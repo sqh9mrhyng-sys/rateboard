@@ -10291,7 +10291,7 @@ export async function mlbPassProbe(env, db) {
    not the game-data one). Round 2: user/{id} answers 200 - what's in it? Dennis's own profile only. Kept for
    health: the shape (field names, types, string lengths) - never any text. Removed once the reset uses it. */
 export async function bioProbe(env, db) {
-  const K = 'diag_bioprobe_1129b';
+  const K = 'diag_bioprobe_1129c';
   try { const o = JSON.parse((await env.RATEBOARD_KV.get(K)) || 'null'); if (o && (o.done || Date.now() - (o.at || 0) < 15 * 60000)) return;
     await env.RATEBOARD_KV.put(K, JSON.stringify({ running: 1, at: Date.now() }), { expirationTtl: 3 * 86400 }); } catch (e) { return; }
   const out = { at: Date.now(), tries: [] }, auth = swapToken(env);
@@ -10306,10 +10306,19 @@ export async function bioProbe(env, db) {
     try { const d = await (await fetch(`https://web.realapp.com/searchusers?query=${encodeURIComponent(name)}`, { headers: rsHeaders(auth) })).json();
       const f = ((d && d.users) || []).find(x => String(x.userName || '').toLowerCase() === String(name).toLowerCase()); if (f && f.id !== (u && u.hashId)) ids.push(['search', f.id]); } catch (e) {}
     out.sameId = ids.length === 1;
-    for (const [lab, id] of ids) for (const c of [`user/${id}`, `user/${id}/profile`, `user/${id}/about`, `user/${id}/details`]) {
+    const nm = encodeURIComponent(name), id = ids[0] && ids[0][1];
+    for (const c of [`user/${nm}`, `user/${nm}/profile`, `user/username/${nm}`, `user?username=${nm}`, `userprofile?username=${nm}`, `user/${id}?full=1`, `users/${id}/feed`, `user/${id}/stats`]) {
       let st = 0, sh = null;
       try { const r = await fetch('https://web.realapp.com/' + c, { headers: rsHeaders(auth) }); st = r.status; if (r.ok) { const t = await r.text(); try { sh = shape(JSON.parse(t)); } catch (e) { sh = 'text' + t.length; } } } catch (e) { sh = String(e.message || e).slice(0, 60); }
-      out.tries.push({ id: lab, c: c.replace(id, '{id}'), st, sh }); if (st === 429) break; await sleep(1500);
+      out.tries.push({ c: c.replace(nm, '{name}').replace(String(id), '{id}'), st, sh }); if (st === 429) break; await sleep(1500);
+    }
+    // The public web profile page: does it carry the bio (meta description or embedded data)? Lengths and names only.
+    for (const pg of [`https://www.realapp.com/u/${nm}`, `https://www.realapp.com/${nm}`, `https://realapp.com/u/${nm}`]) {
+      try { const r = await fetch(pg, { headers: { 'User-Agent': rsHeaders('')['User-Agent'] }, redirect: 'follow' }); const t = await r.text();
+        const metas = [...t.matchAll(/<meta[^>]+(?:name|property)=["']([^"']+)["'][^>]*content=["']([^"']*)["']/gi)].map(m => m[1] + ':' + m[2].length).slice(0, 20);
+        const keys = [...new Set([...t.matchAll(/"([a-zA-Z]*(?:bio|Bio|about|About|description)[a-zA-Z]*)"\s*:/g)].map(m => m[1]))].slice(0, 15);
+        out.tries.push({ c: pg.replace(nm, '{name}'), st: r.status, final: r.url.replace(nm, '{name}').slice(0, 80), len: t.length, metas, keys, next: /__NEXT_DATA__|__NUXT__|window\.__/.test(t) });
+      } catch (e) { out.tries.push({ c: pg.replace(nm, '{name}'), err: String(e.message || e).slice(0, 60) }); }
     }
     out.done = 1;
   } catch (e) { out.err = String(e.message || e).slice(0, 150); out.done = 1; }
