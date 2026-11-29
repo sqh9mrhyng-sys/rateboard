@@ -234,6 +234,125 @@
   .belowtg{display:block;width:100%;margin:12px 0;background:var(--panel);border:1px dashed var(--line);color:var(--mute);font-weight:800;padding:10px;border-radius:10px}
   #below[hidden]{display:none}
   .cdone .n{flex:none;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;background:var(--ok,#3fbf7f);color:#141925;font-size:13px;font-weight:800}
+  /* ===== 2026-11-29 redesign (Dennis: "fully clean it up, make it beautiful") =====
+     Overrides only, so every control keeps working: one calm card style, a real hierarchy,
+     softer borders, accent used for what matters (selected, primary), quiet everything else. */
+  #main{--card:color-mix(in srgb,var(--panel) 92%,#fff 0%);--soft:color-mix(in srgb,var(--line) 70%,transparent);--acc-soft:color-mix(in srgb,var(--accent) 14%,transparent);--r:16px}
+  #main.wrap{max-width:720px;padding:18px 16px 120px}
+  #main .note{color:var(--mute)}
+  /* Header */
+  header.swhd{display:flex!important;align-items:flex-start;justify-content:space-between;gap:14px;margin:6px 0 14px}
+  header.swhd h1{font-size:34px;font-weight:850;letter-spacing:-.03em;line-height:1.05;margin:0}
+  .hsub{margin:6px 0 0;color:var(--mute);font-size:13.5px} .hsub b{color:var(--ink)} .hsub a{color:var(--mute);text-decoration:underline;text-underline-offset:2px}
+  .hdl [data-acct]{display:block;margin-top:6px} .hdl [data-acct]:empty{display:none}
+  .hourgo{flex:none;padding:10px 14px;border-radius:14px;background:var(--acc-soft);border:1px solid color-mix(in srgb,var(--accent) 45%,transparent);box-shadow:none}
+  .hourgo .hg1{font-size:14px} .hourgo .hg2{font-size:11.5px}
+  .toplinks{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 16px}
+  .toplinks .tl{min-height:0;padding:7px 13px;border-radius:999px;border:1px solid var(--soft);background:none;color:var(--mute);font:inherit;font-size:13px;font-weight:700;text-decoration:none;cursor:pointer}
+  .toplinks .tl:hover{color:var(--ink);border-color:var(--line)}
+  .explain,.repbox{border-radius:var(--r);border:1px solid var(--soft);background:var(--panel);padding:16px;margin:-6px 0 16px}
+  .repbox .bar button{border-radius:999px;font-size:13.5px}
+  .repbox .bar button.primary{background:var(--accent)}
+  /* Notifications + confirm reminder: one tidy status card */
+  .remcard{border-radius:var(--r);border:1px solid var(--soft);background:var(--panel);padding:14px 16px;margin:0 0 16px}
+  .remtop{margin:0 0 4px;align-items:center}
+  .remon{display:inline-flex;align-items:center;gap:8px;font-size:14.5px;color:var(--ink)} .remon::before{content:'';width:8px;height:8px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 4px color-mix(in srgb,var(--ok) 22%,transparent)}
+  .remon{font-size:0} .remon::after{content:'Notifications on';font-size:14.5px;font-weight:800}
+  .remtop .note{font-size:12.5px}
+  .remrow{margin-top:12px} .reml{font-size:13.5px;color:var(--mute);font-weight:700;flex:1 1 100%}
+  .remseg{border-radius:12px;border-color:var(--soft);background:var(--bg);padding:3px;gap:3px;width:100%}
+  .remseg button{flex:1;border-radius:9px!important;background:none;color:var(--mute);font-weight:700;min-height:38px}
+  .remseg button[aria-pressed="true"]{background:var(--panel2);color:var(--ink);box-shadow:0 1px 0 rgba(255,255,255,.04),0 2px 8px rgba(0,0,0,.25)}
+  #remat,#remld{border-radius:10px;min-height:42px}
+  /* Segmented "here for" */
+  .herefor{display:flex!important;gap:3px;padding:3px;margin:0 0 18px;border-radius:14px;background:var(--bg);border:1px solid var(--soft)}
+  .herefor button{flex:1;border:0;background:none;color:var(--mute);border-radius:11px;padding:11px 8px;font-weight:800;min-height:44px}
+  .herefor button[aria-pressed="true"]{background:var(--accent);color:#141925;box-shadow:0 4px 14px color-mix(in srgb,var(--accent) 30%,transparent)}
+  /* Step cards */
+  #main section{border-radius:var(--r);border:1px solid var(--soft);background:var(--panel);padding:18px 18px 16px;margin:0 0 14px;box-shadow:0 1px 0 rgba(255,255,255,.02) inset}
+  #main section.step h2,#main section h2{font-size:17.5px;font-weight:800;letter-spacing:-.01em;margin:0 0 6px;gap:10px}
+  section h2 .n{width:26px;height:26px;font-size:13px;background:var(--acc-soft);color:var(--accent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 40%,transparent)}
+  .opt{margin-left:auto;font-size:10.5px;padding:3px 8px;border-radius:999px;background:var(--bg);border:1px solid var(--soft)}
+  #main section > p.note:first-of-type{font-size:14px;line-height:1.5;margin:0 0 12px}
+  .note.sub{font-size:12.5px;line-height:1.5;margin-top:12px}
+  #main input,#main select{border-radius:11px;border-color:var(--soft);background:var(--bg);min-height:44px}
+  #main input:focus,#main select:focus,#main textarea:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--acc-soft)}
+  #main button,#main a.btn{border-radius:11px;border-color:var(--soft)}
+  #main button.primary{box-shadow:0 4px 14px color-mix(in srgb,var(--accent) 22%,transparent)}
+  #main a.btn{background:var(--panel2);font-weight:700}
+  /* Step: comment done */
+  .cdone{border-radius:var(--r);border:1px solid color-mix(in srgb,var(--ok) 35%,transparent);background:var(--panel);padding:14px 16px}
+  /* Passes */
+  .psum{border-radius:14px;border-color:var(--soft);background:var(--bg);padding:12px 14px;gap:10px}
+  .psum #psumtxt{flex:1 1 100%;font-size:15px}
+  .psum button{flex:1 1 0;margin:0!important;font-size:13px;font-weight:700;background:var(--panel2)}
+  .seg.wrap button{min-height:36px;padding:6px 14px;border-color:var(--soft);font-size:13px}
+  #nosp{margin-top:14px;padding-top:14px;border-top:1px solid var(--soft)} #nosp > label{font-size:13.5px}
+  .pass{padding:11px 4px;border-bottom-color:var(--soft)}
+  .pass .lk{border-color:var(--soft)}
+  .untouch,.recb{border-radius:14px;border-color:var(--soft);background:var(--bg)}
+  /* Wants: ranked rows, accent only on the rank */
+  .want1{border:1px solid var(--soft);border-left:3px solid var(--accent);background:var(--bg);border-radius:12px;padding:12px 12px 12px 14px;margin-top:10px}
+  .want1 .mv button{border-radius:8px!important;background:var(--panel2);min-height:30px}
+  .want1 .wg select{background:var(--panel2)}
+  .res div{border-radius:10px;border-bottom:0;padding:9px 10px} .res div:hover{background:var(--panel2)}
+  /* When */
+  .swapnote{display:flex;gap:10px;align-items:flex-start;margin:0 0 14px;padding:12px 14px;border-radius:12px;border:0;background:var(--bg);font-size:13.5px;line-height:1.5;color:var(--mute)}
+  .swapnote b{color:var(--ink)} .swapnote .ic{flex:none;font-size:15px;line-height:1.3}
+  .modeseg{gap:3px;padding:3px;border-radius:12px;border-color:var(--soft);background:var(--bg)}
+  .modeseg button{border-radius:9px!important;background:none;color:var(--mute);font-weight:700;min-height:40px}
+  .modeseg button[aria-pressed="true"]{background:var(--panel2);color:var(--ink);box-shadow:0 2px 8px rgba(0,0,0,.25)}
+  .daypick button{border-radius:10px;border-color:var(--soft);background:var(--bg)}
+  .daypick button[aria-pressed="true"]{background:var(--acc-soft);border-color:var(--accent)}
+  .hours{gap:7px;margin-top:12px}
+  .hours label{border-radius:11px;border-color:var(--soft);background:var(--bg);font-weight:700;min-height:46px;transition:background .12s,border-color .12s}
+  .hours label.on{background:var(--accent);border-color:var(--accent);color:#141925}
+  .hours label.on .cnt{color:#141925;opacity:.7} .hours label.on .rk{color:#141925}
+  #hours label.rst{opacity:.4}
+  /* 160s / niche: switches instead of checkboxes */
+  .o160{border-radius:14px;border-color:var(--soft);background:var(--bg);padding:13px 14px;gap:12px;align-items:center}
+  .o160 > span{flex:1;min-width:0} .o160 .sub{font-size:12.5px;line-height:1.45}
+  .o160 input[type=checkbox]{order:2;appearance:none;-webkit-appearance:none;flex:none;width:46px!important;height:28px!important;margin:0;border-radius:999px;background:var(--panel2);border:1px solid var(--line);position:relative;cursor:pointer;transition:background .15s;min-height:0}
+  .o160 input[type=checkbox]::after{content:'';position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:var(--mute);transition:transform .15s,background .15s}
+  .o160 input[type=checkbox]:checked{background:var(--accent);border-color:var(--accent)} .o160 input[type=checkbox]:checked::after{transform:translateX(18px);background:#141925}
+  #main .o160 input[type=checkbox]{min-height:0;height:28px;padding:0;background:var(--panel2);border-color:var(--line);box-shadow:none}
+  #main .o160 input[type=checkbox]:checked{background:var(--accent);border-color:var(--accent)}
+  #mysw > h2{display:none}
+  .o160 input[type=radio]{accent-color:var(--accent)}
+  #s160opts{margin:8px 0 0}
+  /* Limits / blacklist */
+  .field label{font-size:13px;color:var(--mute)} .field > input{max-width:none}
+  .blchips span{border-color:var(--soft);background:var(--bg)}
+  .bldd,.pkdd{border-radius:12px}
+  /* Save: pinned to the bottom of the screen */
+  .savebar{position:sticky;bottom:0;z-index:30;margin:18px -16px 8px;padding:12px 16px calc(12px + env(safe-area-inset-bottom));background:linear-gradient(to top,var(--bg) 70%,transparent)}
+  .savebar .big{border-radius:14px;padding:16px;font-size:17px;letter-spacing:.01em;box-shadow:0 8px 24px color-mix(in srgb,var(--accent) 30%,transparent)}
+  .savebar .note:empty{display:none}
+  #pauseall{background:none;color:var(--mute);font-weight:700;min-height:44px}
+  .pausenote{text-align:center;margin:8px 4px 0}
+  /* Below: your swaps */
+  .belowtg{display:flex;justify-content:space-between;align-items:center;margin:28px 0 12px;padding:0 2px;background:none;border:0;border-radius:0;color:var(--ink);font-size:20px;font-weight:850;letter-spacing:-.02em;min-height:0}
+  .belowtg .car{font-size:13px;font-weight:700;color:var(--mute);padding:6px 12px;border:1px solid var(--soft);border-radius:999px}
+  #whynot{border-radius:999px;font-size:13px;font-weight:700;color:var(--mute);min-height:36px;padding:6px 14px}
+  .copysw{border-radius:14px;border-color:color-mix(in srgb,var(--accent) 35%,transparent);background:var(--acc-soft);padding:14px}
+  .stabs{gap:3px;padding:3px;border-radius:12px;background:var(--bg);border:1px solid var(--soft);margin:4px 0 12px}
+  .stabs button{border:0!important;background:none;color:var(--mute);border-radius:9px!important;font-weight:700;min-height:40px;padding:8px 4px;font-size:13.5px}
+  .stabs button.on{background:var(--panel2);color:var(--ink);box-shadow:0 2px 8px rgba(0,0,0,.25)}
+  .sw1,.pk1{border-radius:14px;border-color:var(--soft);background:var(--bg);padding:12px 14px}
+  /* Admin tools, folded */
+  .admwrap{margin-top:22px;border:1px dashed var(--soft);border-radius:var(--r);padding:4px 14px}
+  .admwrap > summary{cursor:pointer;padding:12px 0;font-weight:800;color:var(--mute);list-style:none} .admwrap > summary::-webkit-details-marker{display:none}
+  .admwrap > summary::after{content:' ▾'} .admwrap[open] > summary::after{content:' ▴'}
+  .admwrap section{background:var(--bg)!important}
+  #adminund,.dmonly{display:none!important}
+  @media (max-width:600px){
+    #main.wrap{padding:12px 14px 110px}
+    header.swhd h1{font-size:30px}
+    .hourgo{padding:8px 11px} .hourgo .hg2{display:none} .hourgo b{grid-row:1;font-size:16px}
+    #main section{padding:16px 14px 14px}
+    .hours{grid-template-columns:repeat(4,1fr);gap:6px}
+    .savebar{margin:14px -14px 6px;padding-left:14px;padding-right:14px}
+  }
 </style>
 <script src="/theme.js"></script>
 <script src="/nav.js?v=9"></script>
@@ -359,7 +478,9 @@
 </div>
 <div class="wrap" id="main" hidden>
   <div id="modnote" hidden style="margin:10px 0;padding:10px 12px;border-radius:10px;border:1px solid #ffc95a55;background:#ffc95a14;font-size:14px"></div>
-  <header class="hd3 swhd"><h1>Swaps</h1><span data-acct></span><a class="hourgo" id="hourgo" href="#" hidden><span class="hg1">Your swap page</span><span class="hg2">Buy list, offers &amp; hours</span><b>→</b></a></header>
+  <!-- 2026-11-29 redesign (Dennis: "make it look beautiful"): one header, quiet links, cards with clear steps. -->
+  <header class="swhd"><div class="hdl"><h1>Swaps</h1><p class="hsub">Real account <b id="rstop"></b> · <a href="/username">change</a></p><span data-acct></span></div>
+    <a class="hourgo" id="hourgo" href="#" hidden><span class="hg1">Your swap page</span><span class="hg2">Buy list, offers &amp; hours</span><b>→</b></a></header>
   <div class="confbox" id="confbox" hidden><button type="button" class="confbtn" id="confbtn">CONFIRM TIMES FOR TODAY</button><p class="note" id="confmsg" style="margin:6px 2px 0"></p></div>
   <!-- Confirm reminder (Dennis, 2026-11-29): each member picks when it comes, so it doesn't go off while they sleep. -->
   <div class="remcard" id="remcard" hidden>
@@ -370,7 +491,7 @@
     <div class="remrow" id="remlead" hidden><select id="remld"><option value="15">15 min</option><option value="30">30 min</option><option value="60">1 hour</option><option value="120">2 hours</option><option value="240">4 hours</option></select><span class="note">before your confirm deadline (30 min before your first swap)</span></div>
     <p class="note sub" id="remmsg" style="margin:6px 0 0"></p>
   </div>
-  <div class="topbtns"><button class="tb rep" id="repopen">Report</button><button class="tb what" id="whatopen">What are swaps?</button></div>
+  <div class="toplinks"><button type="button" class="tl" id="whatopen">What are swaps?</button><button type="button" class="tl" id="repopen">Report</button><a class="tl" href="/reports">My reports</a></div>
   <div class="repbox" id="repbox" hidden>
     <div class="bar" style="margin-top:0"><button class="primary" id="rk-user">Wrong usage</button><button id="rk-problem">A problem</button><button id="rk-refund">Called-off swap</button></div>
     <div id="repform" hidden>
@@ -388,7 +509,6 @@
     <p>You want JSN cards, someone else wants Gibbs cards. You buy a Gibbs pack, they buy a JSN pack, then you each offer on the 3 cards the other one pulled. The fastest way on the app to grind a player.</p>
     <p class="note">A swap usually costs about <b>241 rax</b>. A legendary pass costs <b>9,200 at most</b> - top players make that back, or you resell.</p>
   </div>
-  <p class="note acct">Real account <b id="rstop"></b> · <a href="/username">change</a></p>
   <!-- What they're here for (Dennis, 2026-11-17): swaps, or only selling 160s - the 160 path hides the swap-only steps. -->
   <div class="seg herefor" id="herefor" role="radiogroup" aria-label="What you're here for"><button type="button" data-hf="swaps">Swap packs</button><button type="button" data-hf="160">Just sell 160s</button></div>
 
@@ -452,7 +572,7 @@
 
   <section class="step" id="swhen">
     <h2><span class="n">5</span>When you can swap</h2>
-    <p class="swapnote">You'll get a notification 30 mins before each time with the packs to buy, and another at the time to send your offers. You're expected to have the packs by the time you selected - the idea is to speed swaps up for everyone and not need communication.</p>
+    <p class="swapnote"><span class="ic">🔔</span><span>A notification comes <b>30 min before</b> each time you pick (buy your packs) and another <b>at</b> the time (send your offers). Have your packs by then - no messaging needed.</span></p>
     <div class="seg modeseg" id="hmode"><button data-m="daily">Every day</button><button data-m="weekly">By weekday</button><button data-m="date">One day</button></div>
     <div class="daypick" id="daypick" hidden></div>
     <p class="note" id="hnote" style="margin:10px 0 0"></p>
@@ -510,10 +630,10 @@
   <div class="savebar"><button class="primary big" id="save">Save my swap</button><span class="note" id="savemsg"></span></div>
   <div class="bar"><button id="pauseall" class="wide">Pause swaps</button></div>
   <span class="note" id="pausemsg"></span>
-  <p class="note sub"><b>Pause swaps</b> = no new matches, and calls off every swap, 160 and niche buy not yet sent (ones already sent, or under 35 minutes away, still go ahead). Tap Save my swap to start again.</p>
+  <p class="note sub pausenote">Pausing stops new matches and calls off anything not yet sent (except swaps under 35 minutes away). Save again to restart.</p>
   <!-- Outside "Show your swaps & more" so the Saved popup shows even when that part is folded (member report 2026-11-20). -->
   <div class="saved" id="saved" hidden role="dialog" aria-modal="true" aria-labelledby="savedh"><div class="card"><div class="tick">✓</div><div class="big1" id="savedh">SAVED</div><div class="big2">YOU'LL GET A NOTIFICATION 30 MIN BEFORE EACH SWAP</div><p class="note extra" id="savedx" hidden></p><button class="primary" id="savedok">Got it</button></div></div>
-  <button type="button" class="belowtg" id="belowtg" aria-expanded="true">Hide everything below ▴</button>
+  <button type="button" class="belowtg" id="belowtg" aria-expanded="true"><span>Your swaps &amp; history</span><span class="car">Hide ▴</span></button>
   <div id="below">
   <div class="bar"><button id="whynot" class="ghost">Why haven't I matched?</button><input id="whyuser" placeholder="Member (Dennis)" hidden style="max-width:170px"></div>
   <div class="note" id="whyout"></div>
@@ -537,6 +657,7 @@
     <div id="swlist"><p class="note">Loading…</p></div>
   </section>
 
+  <details class="admwrap" id="admwrap" hidden><summary>Admin tools</summary>
   <section id="adminprio" class="adm" hidden>
     <h2>Priority swappers (admin)</h2>
     <p class="note">Every hour they pick counts as their 1st, and they get a player ahead of anyone else who wants him (you still go first).</p>
@@ -562,6 +683,7 @@
     <h2>Matches (admin)</h2>
     <div class="bar"><button id="run">Run matching now</button><button id="reload">Refresh</button><span class="note" id="runmsg"></span></div>
     <div id="matches" class="note">Loading…</div>
+    <div class="dmonly">
     <h2 style="margin-top:16px">Test a DM</h2>
     <p class="note">Sends from raxacademy.app to any Real username. Uses the existing chat if there is one; opening a new chat uses one of the 5 a day. <button id="chatsync">Re-read bot chats</button> <span id="chatinfo"></span></p>
     <div class="bar"><input id="dmuser" placeholder="Real username" autocomplete="off" style="flex:0 1 180px"><input id="dmutext" value="Swap bot test"><button id="dmopen">Send DM</button></div>
@@ -571,7 +693,9 @@
       <div class="bar"><input id="dmch" placeholder="Chat number" inputmode="numeric" style="flex:0 1 140px"><input id="dmtext" value="Swap bot test"><button id="dmsend">Send test message</button></div>
       <pre id="praw">Nothing fetched yet.</pre>
     </details>
+    </div>
   </section>
+  </details>
   </div><!-- #below -->
 </div>
 <script>
@@ -1198,7 +1322,7 @@ document.addEventListener('click', e => { const b = e.target.closest('[data-hf]'
   if(want) $('#s160sec').scrollIntoView({ behavior: 'smooth', block: 'start' });
   $('#savemsg').textContent = want ? 'Pick your time(s) to sell, then tap Save my swap.' : 'Pick who you want and your hours, then tap Save my swap.'; });
 /* Everything under Pause swaps folds with one tap, remembered on this phone (2026-11-17). */
-function paintBelow(open){ $('#below').hidden = !open; $('#belowtg').setAttribute('aria-expanded', String(open)); $('#belowtg').textContent = open ? 'Hide everything below ▴' : 'Show your swaps & more ▾'; }
+function paintBelow(open){ $('#below').hidden = !open; $('#belowtg').setAttribute('aria-expanded', String(open)); $('#belowtg').innerHTML = '<span>Your swaps &amp; history</span><span class="car">' + (open ? 'Hide ▴' : 'Show ▾') + '</span>'; }
 setTimeout(() => { let o = true; try{ o = localStorage.getItem('swaps_below_open') !== '0'; }catch(e){} paintBelow(o);
   $('#belowtg').addEventListener('click', () => { const o2 = $('#below').hidden; paintBelow(o2); try{ localStorage.setItem('swaps_below_open', o2 ? '1' : '0'); }catch(e){} });
   // Recommended buys open or folded as last left.
@@ -1669,7 +1793,7 @@ async function showModNote(){
   // Folded or open as they last left it, on this phone (2026-11-11).
   try{ const f = localStorage.getItem('swaps_passes_folded'); if(f != null) collapsed = f === '1'; }catch(e){}
   paintConn(!!j.connected);
-  $('#admin').hidden = !j.admin; $('#whyuser').hidden = !j.admin;
+  $('#admin').hidden = !j.admin; $('#admwrap').hidden = !j.admin; $('#whyuser').hidden = !j.admin;
   savedWants = new Set((j.profile && j.profile.active && j.profile.wants) || []);
   paintPaused();
   nicheReq = {}; for(const [k, v] of Object.entries((j.profile && j.profile.niche) || {})) if(v && v.n) nicheReq[k] = Number(v.n);
