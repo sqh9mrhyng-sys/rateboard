@@ -258,10 +258,17 @@
     <div class="sdcount" id="sdcount"></div>
     <button id="sdsend" type="button" class="sdsend">Send "Swaps is back" notification</button>
     <div class="sdsmall" id="sdamsg"></div>
+    <button id="sdpeek" type="button" class="off">View the swaps page as it is now</button>
   </div>
 </div>
+<div id="sdpeekbar">Preview - members still see the wall <button type="button" id="sdpeekoff">Back</button></div>
 <style>
-  body > *:not(.rbnav-top):not(.rbnav-m):not(#sdwall):not(script):not(style){display:none!important}
+  body:not(.sdpeek) > *:not(.rbnav-top):not(.rbnav-m):not(#sdwall):not(script):not(style){display:none!important}
+  /* Dennis's preview of the page behind the wall (2026-11-29): only on his screen; members still see the wall. */
+  body.sdpeek #sdwall{display:none!important}
+  #sdpeekbar{position:fixed;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:9999;display:flex;gap:10px;align-items:center;background:#c0392b;color:#fff;font-weight:700;font-size:14px;padding:9px 10px 9px 14px;border-radius:999px;box-shadow:0 6px 24px rgba(0,0,0,.45);white-space:nowrap}
+  #sdpeekbar button{font:inherit;font-weight:800;border:0;border-radius:999px;padding:6px 12px;background:#fff;color:#c0392b;cursor:pointer}
+  body:not(.sdpeek) #sdpeekbar{display:none!important}
   #sdwall{min-height:70vh;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px 16px}
   #sdwall h1{font-size:26px;margin:0 0 8px}
   #sdwall p{margin:0;color:var(--mute);font-size:17px;max-width:460px}
@@ -306,6 +313,9 @@
     }
   };
   const load = async () => { const r = await call('swapwall'); if (!r.error) { st = r; paint(); } };
+  // Dennis's preview: show the real page under the wall on his screen only (2026-11-29).
+  $('sdpeek').onclick = () => { document.body.classList.add('sdpeek'); scrollTo(0, 0); };
+  $('sdpeekoff').onclick = () => { document.body.classList.remove('sdpeek'); scrollTo(0, 0); };
   const toggle = async () => {
     const m = t => { const e = $('sdmsg2'); if (e) e.textContent = t; };
     const turnOn = !st.on; $('sdon').disabled = true;
