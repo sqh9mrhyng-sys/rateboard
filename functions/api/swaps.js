@@ -10288,47 +10288,29 @@ export async function mlbPassProbe(env, db) {
 }
 
 /* One-off (Dennis, 2026-11-29: password resets by a code in the member's Real bio, read with the bot account,
-   not the game-data one). Where does Real keep a bio? Tried on Dennis's own profile only. What's kept for health
-   is field names, HTTP statuses and lengths - never the bio's text. Removed once the reset uses it. */
+   not the game-data one). Round 2: user/{id} answers 200 - what's in it? Dennis's own profile only. Kept for
+   health: the shape (field names, types, string lengths) - never any text. Removed once the reset uses it. */
 export async function bioProbe(env, db) {
-  const K = 'diag_bioprobe_1129';
+  const K = 'diag_bioprobe_1129b';
   try { const o = JSON.parse((await env.RATEBOARD_KV.get(K)) || 'null'); if (o && (o.done || Date.now() - (o.at || 0) < 15 * 60000)) return;
     await env.RATEBOARD_KV.put(K, JSON.stringify({ running: 1, at: Date.now() }), { expirationTtl: 3 * 86400 }); } catch (e) { return; }
   const out = { at: Date.now(), tries: [] }, auth = swapToken(env);
-  const bioish = (o, path = '', acc = [], d = 0) => { if (!o || typeof o !== 'object' || d > 4 || acc.length > 12) return acc;
-    for (const [k, v] of Object.entries(o)) { const p = path ? path + '.' + k : k;
-      if (/bio|about|desc|status|tagline|headline|summary/i.test(k) && (typeof v === 'string' || v == null)) acc.push(p + ':' + (v == null ? 'null' : 'str' + v.length));
-      else if (v && typeof v === 'object' && !Array.isArray(v)) bioish(v, p, acc, d + 1); }
-    return acc; };
+  const shape = (v, d = 0) => v === null ? 'null' : Array.isArray(v) ? (d > 3 ? 'arr' + v.length : ['arr' + v.length, v.length ? shape(v[0], d + 1) : null])
+    : typeof v === 'object' ? (d > 3 ? 'obj' : Object.fromEntries(Object.entries(v).slice(0, 50).map(([k, x]) => [k, shape(x, d + 1)])))
+    : typeof v === 'string' ? 'str' + v.length : typeof v;
   try {
     if (!auth) throw new Error('no bot token');
     const u = await db.prepare("SELECT rsUser, hashId FROM swap_users WHERE key='dennis'").first();
-    const name = (u && u.rsUser) || 'dennis'; let id = u && u.hashId;
-    const r0 = await fetch(`https://web.realapp.com/searchusers?query=${encodeURIComponent(name)}`, { headers: rsHeaders(auth) });
-    out.search = r0.status;
-    if (r0.ok) { const d = await r0.json(); const f = ((d && d.users) || []).find(x => String(x.userName || '').toLowerCase() === String(name).toLowerCase());
-      if (f) { id = id || f.id; out.searchKeys = Object.keys(f).slice(0, 40); out.searchBio = bioish(f); } }
-    out.haveId = !!id;
-    const cands = id ? [`users/${id}`, `users/${id}/profile`, `user/${id}`, `userprofile/${id}`, `profile/${id}`, `users/${id}/details`, `userdetails/${id}`, `users/username/${encodeURIComponent(name)}`, `user/username/${encodeURIComponent(name)}`] : [];
-    for (const c of cands) {
-      let st = 0, keys = null, bio = null, err = null;
-      try { const r = await fetch('https://web.realapp.com/' + c, { headers: rsHeaders(auth) }); st = r.status; const t = await r.text();
-        if (r.ok) { try { const d = JSON.parse(t); keys = Object.keys(d).slice(0, 30); const inner = d.user || d.profile || d; if (inner !== d) keys = keys.concat(['|inner:'], Object.keys(inner).slice(0, 40)); bio = bioish(d); } catch (e) { err = 'not json'; } } }
-      catch (e) { err = String(e.message || e).slice(0, 60); }
-      out.tries.push({ c: c.replace(id, '{id}').replace(encodeURIComponent(name), '{name}'), st, keys, bio, err });
-      if (st === 429) break;
-      await sleep(1500);
+    const name = (u && u.rsUser) || 'dennis', ids = [];
+    if (u && u.hashId) ids.push(['stored', u.hashId]);
+    try { const d = await (await fetch(`https://web.realapp.com/searchusers?query=${encodeURIComponent(name)}`, { headers: rsHeaders(auth) })).json();
+      const f = ((d && d.users) || []).find(x => String(x.userName || '').toLowerCase() === String(name).toLowerCase()); if (f && f.id !== (u && u.hashId)) ids.push(['search', f.id]); } catch (e) {}
+    out.sameId = ids.length === 1;
+    for (const [lab, id] of ids) for (const c of [`user/${id}`, `user/${id}/profile`, `user/${id}/about`, `user/${id}/details`]) {
+      let st = 0, sh = null;
+      try { const r = await fetch('https://web.realapp.com/' + c, { headers: rsHeaders(auth) }); st = r.status; if (r.ok) { const t = await r.text(); try { sh = shape(JSON.parse(t)); } catch (e) { sh = 'text' + t.length; } } } catch (e) { sh = String(e.message || e).slice(0, 60); }
+      out.tries.push({ id: lab, c: c.replace(id, '{id}'), st, sh }); if (st === 429) break; await sleep(1500);
     }
-    // Where Real's web app asks for a profile: request paths near "bio" in its scripts (code only, no user data).
-    try { const BASE = 'https://www.realapp.com/', seen = new Set(), queue = [];
-      const html = await (await fetch(BASE, { headers: { 'User-Agent': rsHeaders('')['User-Agent'] } })).text();
-      for (const m of html.matchAll(/(?:src|href)=["']([^"']+\.m?js[^"']*)["']/g)) queue.push(new URL(m[1], BASE).href);
-      out.ctx = []; out.files = 0;
-      while (queue.length && out.files < 60 && out.ctx.length < 10) { const x = queue.shift(); if (seen.has(x)) continue; seen.add(x);
-        let t = ''; try { t = await (await fetch(x)).text(); } catch (e) { continue; } out.files++;
-        for (const m of t.matchAll(/["'`(]((?:\.{0,2}\/|https:\/\/[a-z.]*realapp\.com\/)[A-Za-z0-9_\-./]+\.js)["'`)]/g)) { try { const v = new URL(m[1], x).href; if (!seen.has(v)) queue.push(v); } catch (e) {} }
-        for (const m of t.matchAll(/\bbio\b|aboutMe|"bio"/g)) { out.ctx.push(t.slice(Math.max(0, m.index - 140), m.index + 100)); if (out.ctx.length >= 10) break; } }
-    } catch (e) { out.jsErr = String(e.message || e).slice(0, 100); }
     out.done = 1;
   } catch (e) { out.err = String(e.message || e).slice(0, 150); out.done = 1; }
   try { await env.RATEBOARD_KV.put(K, JSON.stringify(out), { expirationTtl: 3 * 86400 }); } catch (e) {}
