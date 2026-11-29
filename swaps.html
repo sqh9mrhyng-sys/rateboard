@@ -146,6 +146,26 @@
   #s160opts{margin:6px 0 0 18px}
   .o160.sm{padding:8px 10px;margin-top:6px} .o160.sm input{width:18px;height:18px}
   .opt{font-size:11px;font-weight:600;color:var(--mute);text-transform:uppercase;letter-spacing:.05em;margin-left:4px}
+  /* 2026-11-29 clean-up: notifications gate, confirm reminder, Copy my swaps; calmer steps. */
+  section.step{padding:16px 16px 14px;border-radius:14px}
+  section.step h2{font-size:17px;margin-bottom:8px}
+  section.step > .note:first-of-type{margin-top:0}
+  .swapnote{border-color:var(--line);background:color-mix(in srgb,var(--accent) 7%,var(--panel2));font-size:14px}
+  #vgate h1{margin-bottom:8px}
+  .ngsteps ol{margin:0 0 14px;padding-left:20px;text-align:left;color:var(--ink);font-size:14.5px;line-height:1.55}
+  .ngsteps li{margin:3px 0}
+  .remcard{margin:0 0 14px;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}
+  .remtop{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;justify-content:space-between;margin-bottom:8px}
+  .remon{font-weight:800;color:var(--ok)}
+  .remrow{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;margin-top:8px}
+  .reml{font-weight:700;font-size:14px;flex:1 1 140px}
+  .remseg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;flex:0 1 auto}
+  .remseg button{border:0;border-radius:0;padding:8px 12px;font-size:13.5px;background:var(--panel2)}
+  .remseg button[aria-pressed="true"]{background:var(--accent);color:#141925;font-weight:800}
+  #remat,#remld{min-width:120px}
+  .copysw{margin:4px 0 12px;padding:12px;border:1px solid var(--accent);border-radius:12px;background:color-mix(in srgb,var(--accent) 8%,var(--panel2))}
+  .copysw select{flex:1 1 140px}
+  .copysw button{flex:1 1 160px}
   .field{margin-top:12px} .field label{display:block;font-size:13.5px;font-weight:700;margin-bottom:4px}
   .field > input{width:100%;max-width:220px}
   .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
@@ -315,12 +335,15 @@
 </script>
 <div class="lock" id="lock" hidden><h1>Swaps</h1><p class="note" id="lockmsg">Checking…</p><p id="probox" hidden><button class="primary" id="procheck">Pro check</button></p><p class="note" id="rnhint" hidden>Is your Real username different from your board username? <a href="/username">Link your Real account</a> first.</p><p id="signinbtn" hidden><a class="btn" href="/?next=/swaps" style="display:inline-block;padding:10px 14px;border-radius:9px;background:#E8A33D;color:#141925;font-weight:700;text-decoration:none">Sign in</a></p><p class="note" id="signinhint" hidden>Signed in already? Open the board once - it will ask for your password one more time, then this page works. Opened this from inside Real? Use the browser you signed in with.</p></div>
 <div class="lock" id="banbox" hidden style="max-width:520px"><h1>Swaps</h1><div id="banbody"></div></div>
-<!-- Verify gate (Dennis, 2026-11-27: the bot moved to @rax.academy). Nothing on Swaps works, and you aren't matched,
-     until you DM the new bot #packswap - a page of its own so no one scrolls past it. -->
-<div class="lock" id="vgate" hidden style="max-width:480px;padding:0 16px"><h1>Verify to swap</h1>
-  <p class="note" style="font-size:15px">Swaps now run from <b>@rax.academy</b>. Your swaps aren't confirmed, and you won't be matched, until you DM it the word <b>#packswap</b>.</p>
-  <div class="bar two" style="margin:16px 0 10px"><button type="button" id="vgcopy">Copy #packswap</button><a class="btn" href="https://www.realapp.com/u/rax.academy" target="_blank" rel="noopener">Open @rax.academy</a></div>
-  <div class="bar"><button class="primary wide" id="vgcheck">I sent it - check</button></div>
+<!-- Notifications gate (Dennis, 2026-11-29): no more bot DMs - swaps are sent as notifications, so they have to be
+     on before anything else. iPhone needs the Home Screen app; Android and computers turn them on in the browser. -->
+<div class="lock" id="vgate" hidden style="max-width:480px;padding:0 16px"><h1>Turn on notifications</h1>
+  <p class="note" style="font-size:15px">Swaps are sent as notifications: one 30 minutes before each swap time (buy your packs) and one at the swap time (send your offers). They have to be on before you can swap.</p>
+  <div id="vgios" hidden class="ngsteps">
+    <p class="note" style="font-size:15px;margin:14px 0 6px"><b>On iPhone, notifications only work from the Rax Academy app on your Home Screen:</b></p>
+    <ol><li>In Safari, tap the <b>Share</b> button (square with an arrow), or the <b>3 dots</b> then <b>Share</b>.</li><li>Tap <b>View More</b> if you don't see it, then <b>Add to Home Screen</b>.</li><li>Tap <b>Add</b> - don't change anything.</li><li>Open <b>Rax Academy</b> from your Home Screen, sign in, and come back to Swaps.</li></ol>
+  </div>
+  <div class="bar" id="vgonrow"><button class="primary wide" id="vgon">Turn on notifications</button></div>
   <p class="note" id="vgmsg" style="margin-top:12px"></p>
   <p id="vgdown" hidden style="margin-top:16px;padding:12px 14px;border-radius:12px;border:1px solid var(--bad);background:rgba(229,72,77,.12);font-weight:700;text-align:left"></p>
 </div>
@@ -328,6 +351,15 @@
   <div id="modnote" hidden style="margin:10px 0;padding:10px 12px;border-radius:10px;border:1px solid #ffc95a55;background:#ffc95a14;font-size:14px"></div>
   <header class="hd3 swhd"><h1>Swaps</h1><span data-acct></span><a class="hourgo" id="hourgo" href="#" hidden><span class="hg1">Your swap page</span><span class="hg2">Buy list, offers &amp; hours</span><b>→</b></a></header>
   <div class="confbox" id="confbox" hidden><button type="button" class="confbtn" id="confbtn">CONFIRM TIMES FOR TODAY</button><p class="note" id="confmsg" style="margin:6px 2px 0"></p></div>
+  <!-- Confirm reminder (Dennis, 2026-11-29): each member picks when it comes, so it doesn't go off while they sleep. -->
+  <div class="remcard" id="remcard" hidden>
+    <div class="remtop"><span class="remon">🔔 Notifications on</span><span class="note">Heads-up at :30, swap time at :00</span></div>
+    <div class="remrow"><span class="reml">Remind me to confirm</span>
+      <div class="seg remseg" id="remmode"><button type="button" data-rm="time">At a time</button><button type="button" data-rm="lead">Before my deadline</button></div></div>
+    <div class="remrow" id="remtime"><input type="time" id="remat" step="900" value="09:00"><span class="note">your time, every swap day</span></div>
+    <div class="remrow" id="remlead" hidden><select id="remld"><option value="15">15 min</option><option value="30">30 min</option><option value="60">1 hour</option><option value="120">2 hours</option><option value="240">4 hours</option></select><span class="note">before your confirm deadline (30 min before your first swap)</span></div>
+    <p class="note sub" id="remmsg" style="margin:6px 0 0"></p>
+  </div>
   <div class="topbtns"><button class="tb rep" id="repopen">Report</button><button class="tb what" id="whatopen">What are swaps?</button></div>
   <div class="repbox" id="repbox" hidden>
     <div class="bar" style="margin-top:0"><button class="primary" id="rk-user">Wrong usage</button><button id="rk-problem">A problem</button><button id="rk-refund">Called-off swap</button></div>
@@ -350,12 +382,8 @@
   <div class="seg herefor" id="herefor" role="radiogroup" aria-label="What you're here for"><button type="button" data-hf="swaps">Swap packs</button><button type="button" data-hf="160">Just sell 160s</button></div>
 
   <section id="s1" class="step">
-    <h2><span class="n">1</span>Message the bot</h2>
-    <div id="s1how">
-      <p class="note">On Real, DM <b>@rax.academy</b> the word <b>#packswap</b>, then tap Check.</p>
-      <div class="bar two"><a class="btn" href="https://www.realapp.com/u/rax.academy" target="_blank" rel="noopener">Open @rax.academy</a><button type="button" id="copytag">Copy #packswap</button></div>
-      <div class="bar"><button class="primary wide" id="connect">Check verification</button></div>
-    </div>
+    <h2><span class="n">1</span>Notifications</h2>
+    <div id="s1how"><p class="note">Turn on notifications to swap.</p></div>
     <div class="note" id="connmsg"></div>
   </section>
 
@@ -365,7 +393,7 @@
     <button type="button" class="cchg" id="cchg" hidden>Use a different comment</button>
     <div id="s2how">
     <h2><span class="n">2</span>Comment on the swap post</h2>
-    <p class="note">Comment the player you want, then paste your comment's link here. Partners get it in their DM.</p>
+    <p class="note">Comment the player you want, then paste your comment's link here. Your partners see it on their swap page.</p>
     <div class="bar"><a class="btn" href="https://www.realapp.com/9DHKtlFNQA4" target="_blank" rel="noopener">Open the swap post</a></div>
     <div class="bar"><input id="clink" placeholder="Paste your comment link" autocomplete="off" inputmode="url"></div>
     <p class="note cok" id="cok" hidden></p>
@@ -413,7 +441,7 @@
 
   <section class="step" id="swhen">
     <h2><span class="n">5</span>When you can swap</h2>
-    <p class="swapnote">You will get a DM 30 mins before this time with the players you're swapping. You're expected to have the packs by the time you selected - the idea is to speed swaps up for everyone and not need communication.</p>
+    <p class="swapnote">You'll get a notification 30 mins before each time with the packs to buy, and another at the time to send your offers. You're expected to have the packs by the time you selected - the idea is to speed swaps up for everyone and not need communication.</p>
     <div class="seg modeseg" id="hmode"><button data-m="daily">Every day</button><button data-m="weekly">By weekday</button><button data-m="date">One day</button></div>
     <div class="daypick" id="daypick" hidden></div>
     <p class="note" id="hnote" style="margin:10px 0 0"></p>
@@ -461,7 +489,7 @@
   <!-- Blacklist (Dennis, 2026-11-11): members you never want to be matched with. -->
   <section class="step" id="sbl">
     <h2><span class="n">8</span>Blacklist <span class="opt">optional</span></h2>
-    <p class="note sub">Pick members you don't want to swap with. You won't be matched with them - swaps, 160s or niche - until you take them off. Upcoming ones not yet messaged are called off when you save.</p>
+    <p class="note sub">Pick members you don't want to swap with. You won't be matched with them - swaps, 160s or niche - until you take them off. Upcoming ones not yet sent are called off when you save.</p>
     <div class="field" style="position:relative"><label for="blq">Add a member</label>
       <input id="blq" placeholder="Start typing a username" autocomplete="off" autocapitalize="off" spellcheck="false">
       <div id="bldd" class="bldd" hidden></div></div>
@@ -471,15 +499,21 @@
   <div class="savebar"><button class="primary big" id="save">Save my swap</button><span class="note" id="savemsg"></span></div>
   <div class="bar"><button id="pauseall" class="wide">Pause swaps</button></div>
   <span class="note" id="pausemsg"></span>
-  <p class="note sub"><b>Pause swaps</b> = no new matches, and calls off every swap, 160 and niche buy not yet messaged (ones already messaged, or under 35 minutes away, still go ahead). Tap Save my swap to start again.</p>
+  <p class="note sub"><b>Pause swaps</b> = no new matches, and calls off every swap, 160 and niche buy not yet sent (ones already sent, or under 35 minutes away, still go ahead). Tap Save my swap to start again.</p>
   <!-- Outside "Show your swaps & more" so the Saved popup shows even when that part is folded (member report 2026-11-20). -->
-  <div class="saved" id="saved" hidden role="dialog" aria-modal="true" aria-labelledby="savedh"><div class="card"><div class="tick">✓</div><div class="big1" id="savedh">SAVED</div><div class="big2">YOU WILL RECEIVE A DM LATER</div><p class="note extra" id="savedx" hidden></p><button class="primary" id="savedok">Got it</button></div></div>
+  <div class="saved" id="saved" hidden role="dialog" aria-modal="true" aria-labelledby="savedh"><div class="card"><div class="tick">✓</div><div class="big1" id="savedh">SAVED</div><div class="big2">YOU'LL GET A NOTIFICATION 30 MIN BEFORE EACH SWAP</div><p class="note extra" id="savedx" hidden></p><button class="primary" id="savedok">Got it</button></div></div>
   <button type="button" class="belowtg" id="belowtg" aria-expanded="true">Hide everything below ▴</button>
   <div id="below">
   <div class="bar"><button id="whynot" class="ghost">Why haven't I matched?</button><input id="whyuser" placeholder="Member (Dennis)" hidden style="max-width:170px"></div>
   <div class="note" id="whyout"></div>
   <section id="mysw">
     <h2>Your swaps</h2>
+    <!-- Copy my swaps (Dennis, 2026-11-29): no more DMs, so the member copies what the DM would have said and pastes it
+         into any chat on Real, where the links open in the app. -->
+    <div class="copysw" id="copysw" hidden>
+      <div class="bar" style="margin:0"><select id="cphour" aria-label="Swap time"></select><button type="button" class="primary" id="cpbtn">Copy my swaps</button></div>
+      <p class="note" style="margin:8px 0 0">Paste it into any chat on Real (a friend, or a group you're in) - the links open right in the app. <b id="cpmsg"></b></p>
+    </div>
     <div class="stabs"><button id="tabup" class="on">Scheduled</button><button id="tabpast">Previous</button><button id="tabpacks">Packs today</button></div>
     <div id="packsbox" hidden>
       <p class="note" style="margin:0 0 8px">Passes you've used today - each one scheduled to go out in a swap, plus any you add yourself. A pass is only given once a swap day (7am to 7am ET), and you give in at most 25 swaps a swap day per sport + season (Real allows 30 packs) - receiving has no limit.</p>
@@ -966,7 +1000,7 @@ $('#scan').addEventListener('click', async () => {
   $('#scanmsg').textContent = 'Scans typically take 25 seconds, longer at high website volume';
   // Leaving is fine (2026-11-08): the server finishes the scan and the bot DMs them when it's done (if it has a chat with them).
   let canDm = null;
-  const leave = () => canDm ? ' You can leave this page - we\'ll DM you on Real when your scan is complete.' : canDm === false ? ' You can leave this page - your scan keeps running and will be ready when you come back.' : '';
+  const leave = () => canDm != null ? ' You can leave this page - your scan keeps running and will be ready when you come back.' : '';
   const j = await fullScan('&page=swaps' + (quick ? '&quick=1' : ''), p => { if(p.dm != null) canDm = p.dm; if(p.queued){ $('#scanmsg').textContent = `You're #${p.position} in the scan line - about ${p.wait}.` + leave(); return; } $('#scanmsg').textContent = 'Scans typically take 25 seconds, longer at high website volume.' + leave() + ((p.retrying || Date.now() - scanStart > 25000) ? ' • Scan taking longer than expected, please be patient' : ''); });
   $('#scan').disabled = false;
   if(j.error){ $('#scanmsg').textContent = j.error; return; }
@@ -1121,7 +1155,7 @@ $('#pauseall').addEventListener('click', async () => {
   if(j.error){ $('#pausemsg').textContent = j.error; return; }
   prof.active = false; savedWants = new Set(); paintPaused(); loadHourCounts(); loadWantCounts(); loadSwaps();
   $('#pausemsg').innerHTML += (j.calledOff ? ` ${j.calledOff} upcoming swap${j.calledOff === 1 ? '' : 's'} called off.` : '')
-    + (j.late ? ` <b>${j.late} swap${j.late === 1 ? ' was' : 's were'} already messaged or under 35 minutes away, so ${j.late === 1 ? 'it still goes' : 'they still go'} ahead - do ${j.late === 1 ? 'it' : 'them'}.</b>` : '');
+    + (j.late ? ` <b>${j.late} swap${j.late === 1 ? ' was' : 's were'} already sent or under 35 minutes away, so ${j.late === 1 ? 'it still goes' : 'they still go'} ahead - do ${j.late === 1 ? 'it' : 'them'}.</b>` : '');
 });
 if(document.getElementById('endall')) $('#endall').addEventListener('click', async e => {
   const b = e.currentTarget;
@@ -1209,7 +1243,7 @@ $('#savedok').addEventListener('click', hideSaved);
 $('#saved').addEventListener('click', e => { if(e.target.id === 'saved') hideSaved(); });
 document.addEventListener('keydown', e => { if(e.key === 'Escape' && !$('#saved').hidden) hideSaved(); });
 $('#save').addEventListener('click', async () => {
-  if(!connected){ $('#savemsg').textContent = 'Do step 1 first - the bot has to be able to DM you.'; return; }
+  if(!connected){ $('#savemsg').textContent = 'Turn on notifications first - swaps are sent as notifications.'; return; }
   const selling = !!prof.only160 || $('#s160').checked;
   if(selling && sellMode() !== 'swaps' && !(prof.sell160h || []).length){ $('#savemsg').textContent = sellMode() === 'one' ? 'Pick the time to sell your 160s (step 6).' : 'Pick at least one time to sell your 160s (step 6).'; return; }
   { const sc = schedOf(), any = sc.mode === 'weekly' ? Object.values(sc.week || {}).some(l => l.length) : sc.mode === 'date' ? (sc.hours || []).length : prof.slots.length;
@@ -1449,38 +1483,65 @@ $('#whynot').addEventListener('click', async () => {
 });
 function paintConn(ok){
   connected = !!ok;
-  // Not verified with the bot: the whole page waits behind the verify gate.
-  $('#vgate').hidden = !!ok; $('#main').hidden = !ok; if(!ok) window.scrollTo(0, 0);
-  $('#connmsg').innerHTML = ok ? '✅ Verified - DMs come from <b>@rax.academy</b>.' : '';
-  $('#connect').style.display = ok ? 'none' : '';
-  $('#s1how').hidden = !!ok; $('#s1').classList.toggle('ok', !!ok);
-  $('#s1').hidden = !!ok;   // done: step 1 goes away (Dennis, 2026-11-17)
+  // Notifications off: the whole page waits behind the notifications gate (2026-11-29, was the bot-DM verify).
+  $('#vgate').hidden = !!ok; $('#main').hidden = !ok; if(!ok){ window.scrollTo(0, 0); paintGate(); }
+  $('#s1').hidden = true; $('#remcard').hidden = !ok; if(ok) loadRemind();
   renumber();
 }
-$('#vgcopy').addEventListener('click', async () => {
-  let ok = false; try{ await navigator.clipboard.writeText('#packswap'); ok = true; }catch(e){}
-  $('#vgcopy').textContent = ok ? 'Copied' : 'Type #packswap'; setTimeout(() => { $('#vgcopy').textContent = 'Copy #packswap'; }, 2000);
+/* Notifications (2026-11-29). iPhone/iPad: only from the Home Screen app. Elsewhere: straight from the browser. */
+const N_IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const N_APP = window.navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+const N_OK = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+function paintGate(){
+  const needApp = N_IOS && !N_APP;
+  $('#vgios').hidden = !needApp; $('#vgonrow').hidden = needApp || !N_OK;
+  if(!needApp && !N_OK) $('#vgmsg').textContent = N_IOS ? 'Update your iPhone to iOS 16.4 or newer to get notifications.' : "This browser can't receive notifications - try Chrome, or the Rax Academy app on your phone.";
+}
+const b64u = s => { const p = '='.repeat((4 - s.length % 4) % 4), r = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from([...r].map(c => c.charCodeAt(0))); };
+$('#vgon').addEventListener('click', async () => {
+  const b = $('#vgon'), m = t => { $('#vgmsg').textContent = t; };
+  b.disabled = true; m('Turning on…');
+  try {
+    const perm = await Notification.requestPermission();
+    if(perm !== 'granted') throw new Error(N_IOS ? 'Notifications are blocked - turn them on in Settings > Notifications > Rax Academy, then tap again.' : 'Notifications are blocked for this site - allow them in your browser settings, then tap again.');
+    const reg = await navigator.serviceWorker.register('/sw.js'); await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if(!sub){ const k = await api('/api/swaps?op=pushkey'); if(!k || !k.key) throw new Error((k && k.error) || 'Could not reach the site.'); sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(k.key) }); }
+    const r = await api('/api/swaps?op=pushsub', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sub: sub.toJSON() }) });
+    if(!r || r.error) throw new Error((r && r.error) || 'Could not reach the site.');
+    m('On - loading Swaps…'); location.reload();
+  } catch(e){ m(e.message || String(e)); }
+  b.disabled = false;
 });
-$('#vgcheck').addEventListener('click', async () => {
-  $('#vgcheck').disabled = true; $('#vgmsg').textContent = 'Checking…';
-  const j = await api('/api/swaps?op=connect');
-  $('#vgcheck').disabled = false;
-  if(j.error){ $('#vgmsg').textContent = j.error; return; }
-  if(j.connected){ $('#vgmsg').textContent = ''; paintConn(true); }
-  else $('#vgmsg').innerHTML = 'No DM from you yet. Send <b>#packswap</b> to <b>@rax.academy</b> on Real from your own account, wait a few seconds, then tap again.';
-});
-$('#copytag').addEventListener('click', async () => {
-  let ok = false; try{ await navigator.clipboard.writeText('#packswap'); ok = true; }catch(e){}
-  if(!ok){ try{ const a = document.createElement('textarea'); a.value = '#packswap'; document.body.appendChild(a); a.select(); ok = document.execCommand('copy'); a.remove(); }catch(e){} }
-  $('#copytag').textContent = ok ? 'Copied' : 'Type #packswap'; setTimeout(() => { $('#copytag').textContent = 'Copy #packswap'; }, 2000);
-});
-$('#connect').addEventListener('click', async () => {
-  $('#connect').disabled = true;
-  const j = await api('/api/swaps?op=connect');
-  $('#connect').disabled = false;
-  if(j.error){ $('#connmsg').textContent = j.error; return; }
-  if(j.connected){ paintConn(true); if(j.confirmFailed){ $('#connmsg').innerHTML = '<span style="color:var(--bad)">Confirmation failed, your Real account is likely on friends only DMs.</span>'; $('#connect').style.display = ''; } }
-  else $('#connmsg').innerHTML = 'No DM from you yet. Send <b>#packswap</b> to <b>@rax.academy</b> on Real, wait a few seconds, then tap again.';
+let REM = null;
+function paintRemind(){
+  if(!REM) return;
+  document.querySelectorAll('#remmode [data-rm]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.rm === REM.mode)));
+  $('#remtime').hidden = REM.mode !== 'time'; $('#remlead').hidden = REM.mode !== 'lead';
+  if(document.activeElement !== $('#remat')) $('#remat').value = REM.at; $('#remld').value = String(REM.lead);
+  $('#remmsg').textContent = REM.mode === 'time' ? 'If your first swap is too early for that time, it comes 15 minutes before your confirm deadline instead.' : '';
+}
+async function loadRemind(){ const r = await api('/api/swaps?op=swapremind').catch(() => null); if(r && !r.error){ REM = r; paintRemind(); } }
+async function saveRemind(ch){ REM = { ...(REM || { mode: 'lead', at: '09:00', lead: 60 }), ...ch }; paintRemind();
+  const r = await api('/api/swaps?op=swapremind', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(REM) }).catch(() => null);
+  $('#remmsg').textContent = r && !r.error ? 'Saved.' : ((r && r.error) || 'Could not save - try again.'); if(r && !r.error){ REM = r; setTimeout(paintRemind, 1500); } }
+document.querySelectorAll('#remmode [data-rm]').forEach(x => x.addEventListener('click', () => saveRemind({ mode: x.dataset.rm })));
+$('#remat').addEventListener('change', () => { if($('#remat').value) saveRemind({ at: $('#remat').value }); });
+$('#remld').addEventListener('change', () => saveRemind({ lead: Number($('#remld').value) }));
+// Copy my swaps: the text is fetched ahead, so the tap copies straight away (iPhone only allows copying right on the tap).
+let CP = { text: '' };
+async function loadCopy(due){
+  const j = await api('/api/swaps?op=swapcopy' + (due ? '&due=' + due : '')).catch(() => null);
+  if(!j || j.error || !(j.hours || []).length){ $('#copysw').hidden = true; CP = { text: '' }; return; }
+  $('#copysw').hidden = false; CP = j;
+  $('#cphour').innerHTML = j.hours.map(h => `<option value="${h.t}"${h.t === j.due ? ' selected' : ''}>${esc(h.label)}</option>`).join('');
+}
+$('#cphour').addEventListener('change', () => { $('#cpmsg').textContent = ''; loadCopy(Number($('#cphour').value)); });
+$('#cpbtn').addEventListener('click', async () => {
+  const t = CP.text; if(!t){ $('#cpmsg').textContent = 'Still loading - tap again.'; return; }
+  let ok = false; try{ await navigator.clipboard.writeText(t); ok = true; }catch(e){}
+  if(!ok){ try{ const a = document.createElement('textarea'); a.value = t; a.setAttribute('readonly', ''); a.style.position = 'fixed'; a.style.opacity = '0'; document.body.appendChild(a); a.select(); ok = document.execCommand('copy'); a.remove(); }catch(e){} }
+  $('#cpmsg').textContent = ok ? 'Copied - now paste it in a chat on Real.' : 'Could not copy on this device.';
 });
 $('#chatsync').addEventListener('click', async () => {
   const j = await api('/api/swaps?op=chats&sync=1');
@@ -1601,7 +1662,7 @@ async function showModNote(){
   savedWants = new Set((j.profile && j.profile.active && j.profile.wants) || []);
   paintPaused();
   nicheReq = {}; for(const [k, v] of Object.entries((j.profile && j.profile.niche) || {})) if(v && v.n) nicheReq[k] = Number(v.n);
-  loadOwnCounts(); drawBl();
+  loadOwnCounts(); drawBl(); if(j.connected) loadCopy();
   drawPasses(); drawWants(); drawHours(); loadHourCounts(); loadWantCounts(); loadSwaps(); if(j.admin){ loadMatches(); $('#adminprio').hidden = false; $('#adminboss').hidden = false; $('#adminund').hidden = false; loadPrio(); loadBoss(); loadUnd(); }
   resumeScan();
   // The big button to their swap page (next swap time, or the last one).

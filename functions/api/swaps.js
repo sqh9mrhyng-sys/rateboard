@@ -13,7 +13,7 @@ const ET_DAY_FMT = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_Yor
    (RS_SWAP_TOKEN, or any other RS_*TOKEN that isn't the board's or the
    market's), never the board's main key.
    ------------------------------------------------------------------------- */
-import { pushTo, vapidKeys, PUSH_DDL } from '../../lib/webpush.js';
+import { pushTo, vapidKeys, PUSH_DDL, flushHeldPushes } from '../../lib/webpush.js';
 import { isAdminRequest, sessionKey, forbidden, allow, clientIp, touchSeen, ADMINS, etDay } from '../../lib/auth.js';
 import { watchEnv, noteSlowRequest } from '../../lib/dbwatch.js';
 import { TESTER_PAGES, TESTER_LINKS, TESTER_KV, testerMap, testerPagesFor } from '../../lib/testers.js';
@@ -637,7 +637,7 @@ async function wantTop(env, db) {
   let c = null; try { c = JSON.parse((await env.RATEBOARD_KV.get('swap_wanttop_v2')) || 'null'); } catch (e) {}
   if (c && Date.now() - c.at <= 300000) return c;
   const n = {}; let members = 0;
-  for (const r of ((await db.prepare(`SELECT wants FROM swap_users WHERE active=1 AND wants IS NOT NULL AND wants <> '[]' AND hashId IN (SELECT v.hashId FROM swap_ver v JOIN swap_dm d ON d.hashId = v.hashId WHERE d.channelId IS NOT NULL)`).all()).results || [])) {
+  for (const r of ((await db.prepare(`SELECT wants FROM swap_users WHERE active=1 AND wants IS NOT NULL AND wants <> '[]' AND LOWER(key) IN (SELECT key FROM push_subs)`).all()).results || [])) {
     members++; for (const w of parse(r.wants, []).slice(0, MAX_WANTS)) n[w] = (n[w] || 0) + 1; }
   const nc = new Map(), top = Object.entries(n).sort((a, b) => b[1] - a[1]).slice(0, 80);
   const rows = []; for (const [k, v] of top) rows.push({ key: k, name: await indexName(db, k, nc), n: v, url: playerUrl(k) });
@@ -935,7 +935,7 @@ async function runMatchingInner(db, env) {
       AND ((wants IS NOT NULL AND wants <> '[]') OR s160=1 OR only160=1 OR nicheIn=1) AND ((slots IS NOT NULL AND slots <> '[]') OR s160=1 OR only160=1)
       AND key NOT IN (SELECT key FROM restricted) AND key NOT IN (SELECT key FROM swap_block)
       AND LOWER(key) NOT IN (SELECT key FROM dm_403 WHERE n >= 3 AND last - first >= 600000 AND last > ${Date.now() - 86400000})
-      AND hashId IN (SELECT v.hashId FROM swap_ver v JOIN swap_dm d ON d.hashId = v.hashId WHERE d.channelId IS NOT NULL)`))
+      AND LOWER(key) IN (SELECT key FROM push_subs)`))
     .map(u => ({ ...u, nicheReq: parse(u.niche, {}) || {}, bl: new Set((parse(u.blist, []) || []).map(k => String(k).toLowerCase())), lock1: new Set(parse(u.lock1, []) || []), noSp: parse(u.noSp, {}) || {} }))
     .map(u => ({ ...u, sched: parse(u.sched, null), wants: parse(u.wants, []), keep: new Set(parse(u.keep, [])), touch: new Set(parse(u.touch, [])), slots: parse(u.slots, []),
                  passes: parse(u.passes, []), caps: parse(u.caps, {}) || {} }))
@@ -1294,6 +1294,7 @@ const DM_DDL = `CREATE TABLE IF NOT EXISTS swap_dm (hashId TEXT PRIMARY KEY, use
 const VER_DDL = 'CREATE TABLE IF NOT EXISTS swap_ver (hashId TEXT PRIMARY KEY, key TEXT, at INTEGER)';
 
 async function dmChannel(db, auth, hashId, userName, env) {
+  if (SWAP_PUSH_ONLY) return 0;   // DMs are off (2026-11-29): no chats opened on Real
   await db.prepare(DM_DDL).run();
   const had = await db.prepare('SELECT channelId FROM swap_dm WHERE hashId=?').bind(hashId).first();
   if (had && had.channelId) return had.channelId;
@@ -1339,6 +1340,7 @@ async function botFail(db, kind, msg) {
 
 // A send that waits and tries again when Real is busy (429) or hiccups (5xx).
 async function dmSendRetry(auth, channelId, text, prio = 2) {
+  if (SWAP_PUSH_ONLY) return;   // DMs are off (2026-11-29)
   if (DM_STOP) throw new Error('DMs stopped (emergency stop)');
   let last;
   for (const wait of [0, 2500, 6000]) {
@@ -1354,6 +1356,10 @@ async function dmSendRetry(auth, channelId, text, prio = 2) {
    the bot from :25 to :40 and :55 to :10 so Real doesn't throttle it while
    the warnings and contacts go out. */
 const DM_PER_TICK = 60;   // a cap per run; time is the real limit
+/* No more DMs (Dennis, 2026-11-29): swaps run on notifications. Members must have them on to be matched; the
+   heads-up goes at :30 and "swap time" at :00, as notifications only. Every other bot DM is switched off here too
+   (sends below return without touching Real). Flip to false to bring the DMs back. */
+const SWAP_PUSH_ONLY = true;
 const CANCEL_DM_ON = false;   // called-off notices (Dennis, 2026-11-04: too many extra DMs) - flip to bring them back   // Real's message slowmode: 10, then the rest of the minute off
 const dmWindow = (t = new Date()) => { const m = t.getUTCMinutes(); return (m >= 25 && m < 40) || m >= 50 || m < 10; };
 const DMQ_DDL = 'CREATE TABLE IF NOT EXISTS dm_retry (id INTEGER PRIMARY KEY AUTOINCREMENT, channelId INTEGER, parts TEXT, label TEXT, tries INTEGER, at INTEGER)';
@@ -1445,6 +1451,7 @@ async function dmPace(prio = 2) {
 }
 let LAST_SWAP_DM = 0;   // last swap DM sent (anything but the giveaway's prio 9), for the giveaway's quiet gaps
 async function dmSend(auth, channelId, text, prio = 2) {
+  if (SWAP_PUSH_ONLY) return;   // DMs are off (2026-11-29)
   if (DM_STOP) throw new Error('DMs stopped (emergency stop)');
   await dmPace(prio); if (prio < 9) LAST_SWAP_DM = Date.now();
   const res = await fetch(`https://web.realapp.com/messages/channels/${channelId}/messages`, {
@@ -2418,6 +2425,15 @@ async function runDms(env, db, auth, rows, max, force) {
   const unclaim = async (list, col) => { for (const x of list) { await db.prepare(`UPDATE swap_matches SET ${col + x.side}=NULL WHERE id=? AND ${col + x.side}=?`).bind(x.m.id, now).run(); x.m[col + x.side] = null; } };
   const send = async (who, text, kind) => {
     let pushN = 0;
+    if (SWAP_PUSH_ONLY) {   // notifications only (2026-11-29): always sent, whatever the old DM settings said
+      if (kind !== 'warn' && kind !== 'contact') return true;
+      const first = String((Array.isArray(text) ? text[0] : text) || ''), link = (first.match(/https:\/\/raxacademy\.app\/\S+/) || [])[0];
+      const msg = { title: kind === 'warn' ? 'Swaps in 30 minutes - buy your packs' : 'Swap time - send your offers now', body: pushText(first), url: link ? link.replace('https://raxacademy.app', '') : '/swaps', tag: 'swap-' + kind, urgent: true };
+      pushN = await pushTo(env, db, who, msg).catch(() => 0);
+      await stat(db, pushN > 0 ? 'push_' + kind : 'push_none_' + kind);
+      notes.push(`${kind} push to ${who}: ${pushN} device(s)`);
+      return true;   // never retried every minute: a member with no working device just misses it
+    }
     /* A push too, for browsers the member turned on (2026-11-16). If they chose notifications only for this
        one (no DM) and a push actually reached a device, the DM is skipped; if no push got through, the DM
        still goes so they never miss their swaps. */
@@ -2479,7 +2495,7 @@ async function runDms(env, db, auth, rows, max, force) {
     const warnHours = new Map();
     // From :25 (35 minutes before the hour).
     // Past :55 the contact message carries it instead.
-    for (const x of list) if (!x.m['warn' + x.side] && (force || (now >= x.due - 30 * 60000 && now < x.due - 5 * 60000))) { const k = force ? 'now' : x.due; (warnHours.get(k) || warnHours.set(k, []).get(k)).push(x); }
+    for (const x of list) if (!x.m['warn' + x.side] && (force || (now >= x.due - 30 * 60000 && now < x.due - (SWAP_PUSH_ONLY ? 1 : 5) * 60000))) { const k = force ? 'now' : x.due; (warnHours.get(k) || warnHours.set(k, []).get(k)).push(x); }
     let warnFail = false;
     for (const [, wh0] of warnHours) {
       if (sent >= max || Date.now() - now > RUN_MS || (TICK_T0 && !force && tickLeft() - dmWaitAhead() < 6000)) break;   // never past the tick's time
@@ -2501,7 +2517,8 @@ async function runDms(env, db, auth, rows, max, force) {
     // 2-4. contact: one per swap hour that has come.
     const byHour = new Map();
     /* From :55 (Dennis, 2026-11-23: "change it to :55 and DMs also don't start till :55"; was :50 since 11-13). */
-    for (const x of list) if (!x.m['done' + x.side] && now >= x.due - 5 * 60000) { const k = force ? 'now' : x.due; (byHour.get(k) || byHour.set(k, []).get(k)).push(x); }
+    // Notifications: "swap time" goes at :00 itself (2026-11-29); the DMs went from :55.
+    for (const x of list) if (!x.m['done' + x.side] && now >= x.due - (SWAP_PUSH_ONLY ? 0 : 5 * 60000)) { const k = force ? 'now' : x.due; (byHour.get(k) || byHour.set(k, []).get(k)).push(x); }
     for (const [, hr0] of byHour) {
       if (sent >= max || Date.now() - now > RUN_MS || (TICK_T0 && !force && tickLeft() - dmWaitAhead() < 6000)) break;   // never past the tick's time
       const noWarn = hr0.filter(x => !x.m['warn' + x.side]);
@@ -3499,6 +3516,7 @@ async function onceFor(db, campaign, key) {
    people whose first time is the day's first hour (8am ET) first, then by
    first time. Runs until 45 minutes into the day for anyone not reached. */
 async function confirmPrompts(env, db, auth) {
+  if (SWAP_PUSH_ONLY) return;   // the confirm reminder is a notification at the member's own time now (confirmReminders)
   const now = Date.now(), day = confirmDayNow(now), start = swapDayStart(now + 30 * 60000);
   if (now < CONFIRM_SHOW_AT || !confirmOn(day) || now < start - 30 * 60000 || now - start > 45 * 60000) return;
   await matchCols(db);
@@ -3598,7 +3616,7 @@ async function dm160(env, db, auth) {
     const sw = await db.prepare("SELECT 1 AS x FROM swap_matches WHERE (a=? OR b=?) AND dueAt=? AND status NOT IN ('cancelled','cleared','cancelling') LIMIT 1").bind(g.who, g.who, g.due).first();
     if (sw) { await stat(db, 'dm_160_withswaps'); continue; }
     const me = await loadMember(db, g.who);
-    if (!me || !me.hashId) continue;
+    if (!me || (!me.hashId && !SWAP_PUSH_ONLY)) continue;
     // Dennis's wording (2026-11-08). Counted from every 160 they have that hour.
     const all0 = ((await db.prepare("SELECT seller, buyer, kind FROM swap_160 WHERE dueAt=? AND status <> 'cancelled' AND (seller=? OR buyer=?)").bind(g.due, g.who, g.who).all()).results) || [];
     const all1 = all0.filter(r => r.kind !== 'niche'), nAll = all0.filter(r => r.kind === 'niche');
@@ -3612,6 +3630,9 @@ async function dm160(env, db, auth) {
       : `${nTxt}\nGo to ${link} to see them all` + (nBuy ? '\nPlease buy within 30 mins' : ''))
       + ((sells || buys) && nTxt ? '\n\n' + nTxt : '');
     if (!sells && !buys && !nBuy && !nGet) continue;
+    if (SWAP_PUSH_ONLY) {   // a notification instead (2026-11-29)
+      const n = await pushTo(env, db, g.who, { title: sells || nBuy ? '160s in 30 minutes - buy your packs' : '160s in 30 minutes', body: pushText(text), url: link.replace('https://raxacademy.app', ''), tag: 'swap-160', urgent: true }).catch(() => 0);
+      await stat(db, n > 0 ? 'push_160' : 'push_none_160'); sentN++; continue; }
     try { const ch = await dmChannel(db, auth, me.hashId, me.rsUser, env); await dmSendRetry(auth, ch, text, 1); await stat(db, 'dm_160'); sentN++; await dm403(db, g.who, false); }
     catch (e) { for (const [r, col] of got) await db.prepare(`UPDATE swap_160 SET ${col}=NULL WHERE id=? AND ${col}=?`).bind(r.id, now).run();
       if (/send 403/.test(String(e.message || e))) await dm403(db, g.who, true);
@@ -3633,7 +3654,8 @@ async function confirmGate(env, db, auth) {
        swaps when the morning DM hadn't reached them. Confirming is required
        of everyone now (the button is always on /swaps; adding a time counts). */
     // Back to only those the morning DM reached (Dennis, 2026-11-12: calling off and DMing everyone else jammed the swap DMs).
-    const was = k => asked.get(day).has(String(k).toLowerCase());
+    // Notifications (2026-11-29): everyone confirms - the reminder goes to everyone at the time they picked.
+    const was = k => SWAP_PUSH_ONLY || asked.get(day).has(String(k).toLowerCase());
     const ua = await get(m.a), ub = await get(m.b), noA = !isConfirmed(ua, day) && was(m.a), noB = !isConfirmed(ub, day) && was(m.b);
     if (!noA && !noB) continue;
     const who = [noA && m.a, noB && m.b].filter(Boolean);
@@ -3646,7 +3668,7 @@ async function confirmGate(env, db, auth) {
     for (const r of (((await db.prepare(`SELECT * FROM swap_160 WHERE status='pending' AND warnS IS NULL AND warnB IS NULL AND dueAt > ? AND dueAt <= ?`).bind(now, now + 40 * 60000).all()).results) || [])) {
       const day = swapDay(Number(r.dueAt)); if (!confirmOn(day)) continue;
       if (!asked.has(day)) { const rs = ((await db.prepare('SELECT key FROM bot_once WHERE campaign=? AND ok = 2').bind('cprompt_' + day).all()).results) || []; asked.set(day, new Set(rs.map(x => x.key))); }
-      const was = k => asked.get(day).has(String(k).toLowerCase());
+      const was = k => SWAP_PUSH_ONLY || asked.get(day).has(String(k).toLowerCase());
       const no = [r.buyer, r.seller].filter(k => was(k));
       const off = []; for (const k of no) if (!isConfirmed(await get(k), day)) off.push(k);
       if (off.length) { await db.prepare(`UPDATE swap_160 SET status='cancelled', note=? WHERE id=? AND status='pending'`).bind(`called off: ${off.map(k => '@' + k).join(', ')} didn't confirm today`, r.id).run(); await stat(db, 'confirm_calledoff_160'); for (const k of off) if (!told.has(k)) told.set(k, Number(r.dueAt)); }
@@ -3663,8 +3685,9 @@ async function confirmGate(env, db, auth) {
      :30 and the 1pm warnings never went out). dmTick calls the returned job last. */
   return async () => { for (const [k, due] of told) {
     if (TICK_T0 && tickLeft() < 8000) break;
-    const u = cache.get(k); if (!u || !u.hashId) continue;
+    const u = cache.get(k); if (!u || (!u.hashId && !SWAP_PUSH_ONLY)) continue;
     if (!(await onceFor(db, 'noconf_' + due, k))) continue;
+    if (SWAP_PUSH_ONLY) { await pushTo(env, db, k, { title: "You didn't confirm your swaps", body: 'Your next swaps were called off. Open Swaps and confirm to get your later times back.', url: '/swaps', tag: 'swap-noconfirm', urgent: true }).catch(() => 0); await stat(db, 'push_noconfirm'); continue; }
     try { const ch = await dmChannel(db, auth, u.hashId, u.rsUser, env);
       await dmSendRetry(auth, ch, `You didn't confirm your swaps, go to https://raxacademy.app/swaps to confirm it for your next set time`);
       await stat(db, 'dm_noconfirm'); }
@@ -3778,6 +3801,7 @@ async function boostReminders(env, db) {
 /* Confirm reminders at the member's own timing (2026-11-16): N minutes before their confirm deadline
    (30 minutes before their first swap time today), if they haven't confirmed. Opens /swaps. */
 async function confirmReminders(env, db) {
+  if (SWAP_PUSH_ONLY) return confirmRemindersAll(env, db);
   let ix = []; try { ix = JSON.parse((await env.RATEBOARD_KV.get('push_confirm_users_v1')) || '[]') || []; } catch (e) {}
   const now = Date.now(); if (!ix.length || now < CONFIRM_SHOW_AT) return;
   const lk = Number(await env.RATEBOARD_KV.get('push_confirm_lock')) || 0; if (now - lk < 55000) return; await env.RATEBOARD_KV.put('push_confirm_lock', String(now));
@@ -3800,12 +3824,50 @@ async function confirmReminders(env, db) {
   }
   if (ch) { for (const k of Object.keys(sent)) if (now - sent[k] > 3 * 86400000) delete sent[k]; try { await env.RATEBOARD_KV.put('push_confirm_sent_v1', JSON.stringify(sent)); } catch (e) {} }
 }
+/* Confirm reminder for everyone (Dennis, 2026-11-29 - no more morning DM): each member picks when it comes, so it
+   never goes off while they sleep - either a clock time ("9:00am", their time) or N minutes before their confirm
+   deadline (30 minutes before their first swap of the day). Default: 60 minutes before the deadline. A clock time
+   later than the deadline comes 15 minutes before the deadline instead. Once per swap day, only if not confirmed. */
+const tzMinOfDay = (ms, tz) => { try { const p = new Intl.DateTimeFormat('en-US', { timeZone: tz || 'America/New_York', hour: 'numeric', minute: 'numeric', hourCycle: 'h23' }).formatToParts(new Date(ms));
+  return Number(p.find(x => x.type === 'hour').value) * 60 + Number(p.find(x => x.type === 'minute').value); } catch (e) { return 0; } };
+async function confirmRemindersAll(env, db) {
+  const now = Date.now(); if (now < CONFIRM_SHOW_AT) return;
+  const lk = Number(await env.RATEBOARD_KV.get('push_confirm_lock')) || 0; if (now - lk < 55000) return; await env.RATEBOARD_KV.put('push_confirm_lock', String(now));
+  const day = confirmDayNow(now); if (!confirmOn(day)) return;
+  const start = swapDayStart(now + 30 * 60000);
+  let sent = {}; try { sent = JSON.parse((await env.RATEBOARD_KV.get('push_confirm_sent_v1')) || '{}') || {}; } catch (e) {}
+  let ch = false;
+  await db.prepare(PUSH_DDL).run();
+  const us = ((await db.prepare(`SELECT key, slots, sched, confirmDay FROM swap_users WHERE active=1 AND wants IS NOT NULL AND wants <> '[]' AND LOWER(key) IN (SELECT key FROM push_subs)`).all()).results) || [];
+  const pend = ((await db.prepare(`SELECT a, b, slot, createdAt, dueAt FROM swap_matches WHERE status IN ('pending','warned') AND dueAt >= ? AND dueAt < ?`).bind(start, start + 24 * 3600000).all()).results) || [];
+  const dues = new Map(); for (const m of pend) { const t = sideDue(m); for (const k of [m.a, m.b]) (dues.get(k) || dues.set(k, []).get(k)).push(t); }
+  for (const u of us) {
+    if (isConfirmed(u, day)) continue;
+    const who = String(u.key).toLowerCase(), sk = `${who}|${day}`; if (sent[sk]) continue;
+    const hrs = [...new Set([...hoursToday(u, start), ...(dues.get(u.key) || [])])].filter(t => t > now).sort((a, b) => a - b);
+    if (!hrs.length) continue;
+    const by = hrs[0] - 30 * 60000; if (now >= by) continue;
+    const p = (await pushPrefs(env, who)).swaps || {}, tz = tzOf(u);
+    let at;
+    if (p.confirmMode === 'time' && /^\d{1,2}:\d{2}$/.test(String(p.confirmAt || ''))) {
+      const [hh, mm] = String(p.confirmAt).split(':').map(Number), want = hh * 60 + mm, m0 = tzMinOfDay(start, tz);
+      at = Math.min(start + ((want - m0 + 1440) % 1440) * 60000, by - 15 * 60000);
+    } else at = by - Math.max(5, Math.min(600, Number(p.confirmLead) || 60)) * 60000;
+    if (now < at) continue;
+    sent[sk] = now; ch = true;
+    try { await env.RATEBOARD_KV.put('push_confirm_sent_v1', JSON.stringify(sent)); } catch (e) {}   // saved first, so an error can't repeat it next minute
+    const z = tz ? '' : ' ET';
+    await pushTo(env, db, who, { title: 'Confirm your swap times', body: `Your times today: ${hrs.map(t => hLabel(t, tz)).join(', ')}${z}. Confirm by ${hLabel(by, tz)}${z} or they're called off.`, url: '/swaps', tag: 'swap-confirm', urgent: true }).catch(() => 0);
+  }
+  if (ch) { for (const k of Object.keys(sent)) if (now - sent[k] > 3 * 86400000) delete sent[k]; try { await env.RATEBOARD_KV.put('push_confirm_sent_v1', JSON.stringify(sent)); } catch (e) {} }
+}
 export async function swapTick(env) {
   PUSH_ENV = env;
   try { DM_STOP = !!(await env.RATEBOARD_KV.get('swaps_hold')); } catch (e) { DM_STOP = true; }
   if (!DM_STOP) { confirmReminders(env, env.RATEBOARD_DB).catch(() => {});   // not awaited, like boostReminders
     boostReminders(env, env.RATEBOARD_DB).catch(() => {}); }   // not awaited: never holds up the swap DMs (and not while the bot is down)
   otdBackground(env).catch(() => {});   // OTD data kept built (2026-11-25); not awaited
+  flushHeldPushes(env, env.RATEBOARD_DB).catch(() => {});   // notifications held around members' swaps (2026-11-29)
   TICK_T0 = Date.now();
   if (!DM_ON) return null;
   const db = env.RATEBOARD_DB, auth = swapToken(env);
@@ -4136,7 +4198,7 @@ const OTD_OPS = new Set(['me', 'scan', 'scanstatus', 'games', 'boostplan', 'sear
 // Open to every signed-in member: OTD's page, and the Rate Board's Exclude owned list (2026-11-25: members without Swaps got a 403 and "0 passes left out").
 const PUBLIC_OPS = new Set(['projections', 'boardtop', 'swapwall']);
 const PRED_PUB_MEMO = { at: 0, text: '' };   // the EV page for signed-out visitors   // signed-out visitors (2026-11-27); grows as pages open up
-const TEST_OTD_OPS = new Set(['swapwall', 'swapback', 'swapwallset', 'swapbacksend', 'boardtop', 'me', 'scan', 'scanstatus', 'games', 'search', 'otdpool', 'otdloadouts', 'mypassnames', 'myboardpasses', 'myboardall', 'bulkwatch', 'bulkplayers']);
+const TEST_OTD_OPS = new Set(['swapcopy', 'swapremind', 'swapwall', 'swapback', 'swapwallset', 'swapbacksend', 'boardtop', 'me', 'scan', 'scanstatus', 'games', 'search', 'otdpool', 'otdloadouts', 'mypassnames', 'myboardpasses', 'myboardall', 'bulkwatch', 'bulkplayers']);
 
 /* ---------- Moderation (Dennis, 2026-11-11) ----------
    Reports on swap / 160 partners are counted automatically:
@@ -6200,7 +6262,7 @@ export async function whyNotFull(db, env, key) {
     slots: parse(x.slots, []), passes: parse(x.passes, []), caps: parse(x.caps, {}) || {} });
   const u = prep(r), now = Date.now();
   const one = async (sql, ...b) => { try { return await db.prepare(sql).bind(...b).first(); } catch (e) { return null; } };
-  if (!(await one('SELECT 1 AS x FROM swap_ver v JOIN swap_dm d ON d.hashId = v.hashId WHERE v.hashId=? AND d.channelId IS NOT NULL', u.hashId || ''))) out.why.push('Step 1 is not verified - the bot cannot DM you, so you are never matched.');
+  if (!(await one('SELECT 1 AS x FROM push_subs WHERE key=?', String(u.key || '').toLowerCase()))) out.why.push('Notifications are off (step 1) - swaps are only matched for members with notifications on.');
   if (await one('SELECT 1 AS x FROM restricted WHERE key=?', key)) out.why.push('Your swaps are on hold - message Dennis.');
   if (await one('SELECT 1 AS x FROM swap_block WHERE key=?', key)) out.why.push('Your swaps are on hold - message Dennis.');
   if (!u.comment) out.why.push('No comment link saved (step 2).');
@@ -6258,7 +6320,7 @@ export async function whyNotFull(db, env, key) {
   }
   const others = (await pagedRows(db, `SELECT * FROM swap_users WHERE active=1 AND passes IS NOT NULL AND key<>? AND (only160 IS NULL OR only160=0)
       AND wants IS NOT NULL AND wants <> '[]' AND key NOT IN (SELECT key FROM restricted) AND key NOT IN (SELECT key FROM swap_block)
-      AND hashId IN (SELECT v.hashId FROM swap_ver v JOIN swap_dm d ON d.hashId = v.hashId WHERE d.channelId IS NOT NULL)`, [key])).map(prep);
+      AND LOWER(key) IN (SELECT key FROM push_subs)`, [key])).map(prep);
   let lowO = new Set(); try { lowO = await lowPlays(env, db, [...new Set(others.flatMap(o => o.wants.slice(0, MAX_WANTS)))]); } catch (e) {}
   for (const o of others) {
     const og = giveSet(o);
@@ -6565,7 +6627,7 @@ async function handle({ request, env, waitUntil }) {
     if (!key || !due || url.searchParams.get('t') !== await hourSig(env, key, due)) return json({ error: 'This link is not valid.' }, 403);
     const pk = String(url.searchParams.get('k') || '').slice(0, 40);
     if (!/^[a-z]+:\d{4}:t?\d+$/.test(pk)) return json({ error: 'Pick a player.' }, 400);
-    const rs = ((await db.prepare(`SELECT u.rsUser AS n, j.key AS i FROM swap_users u, json_each(u.wants) j WHERE u.active=1 AND u.hashId IN (SELECT v.hashId FROM swap_ver v JOIN swap_dm d ON d.hashId = v.hashId WHERE d.channelId IS NOT NULL) AND u.wants IS NOT NULL AND j.value=?`).bind(pk).all()).results) || [];
+    const rs = ((await db.prepare(`SELECT u.rsUser AS n, j.key AS i FROM swap_users u, json_each(u.wants) j WHERE u.active=1 AND LOWER(u.key) IN (SELECT key FROM push_subs) AND u.wants IS NOT NULL AND j.value=?`).bind(pk).all()).results) || [];
     const names = rs.filter(r => Number(r.i) < MAX_WANTS && r.n).map(r => r.n).sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
     return json({ key: pk, names });
   }
@@ -6576,7 +6638,7 @@ async function handle({ request, env, waitUntil }) {
     if (!ADMINS.includes(key.toLowerCase())) return json({ error: 'Admins only.' }, 403);
     const q = String(url.searchParams.get('q') || '').trim().toLowerCase().replace(/^@/, '').replace(/[%_]/g, '').slice(0, 30);
     if (!q) return json({ users: [] });
-    const rs = ((await db.prepare(`SELECT key, rsUser, wants, active, confirmDay, (hashId IN (SELECT v.hashId FROM swap_ver v JOIN swap_dm d ON d.hashId = v.hashId WHERE d.channelId IS NOT NULL)) AS ver FROM swap_users
+    const rs = ((await db.prepare(`SELECT key, rsUser, wants, active, confirmDay, (LOWER(key) IN (SELECT key FROM push_subs)) AS ver FROM swap_users
       WHERE LOWER(key) LIKE ? OR LOWER(rsUser) LIKE ? ORDER BY (LOWER(rsUser)=? OR LOWER(key)=?) DESC, ver DESC, key LIMIT 12`).bind(q + '%', q + '%', q, q).all()).results) || [];
     const nc = new Map(), day = confirmDayNow(), users = [];
     for (const r of rs) { const ws = parse(r.wants, []).slice(0, MAX_WANTS), picks = [];
@@ -7374,6 +7436,21 @@ async function handle({ request, env, waitUntil }) {
   }
   /* Push notifications (2026-11-16): the public key, turning a browser on or off, a test, and status. */
   if (op === 'pushkey') return json({ key: (await vapidKeys(env)).pub });
+  /* Swaps page: when the confirm reminder comes (2026-11-29) - a clock time, or minutes before the deadline.
+     Only these fields change; the rest of the member's notification settings stay as they are. */
+  if (op === 'swapremind') {
+    if (!acc.who) return json({ error: 'Sign in first.' }, 401);
+    const who = String(acc.who).toLowerCase(), p = await pushPrefs(env, who), sw = { ...(p.swaps || {}) };
+    if (request.method === 'POST') { let b = {}; try { b = await request.json(); } catch (e) {}
+      sw.confirmMode = b.mode === 'time' ? 'time' : 'lead';
+      if (/^\d{1,2}:\d{2}$/.test(String(b.at || '')) && Number(String(b.at).split(':')[0]) < 24) sw.confirmAt = String(b.at).padStart(5, '0');
+      if ([15, 30, 60, 120, 240].includes(Number(b.lead))) sw.confirmLead = Number(b.lead);
+      sw.on = true; sw.confirm = true;
+      await env.RATEBOARD_KV.put(PUSH_PREF(who), JSON.stringify({ ...p, swaps: sw })); }
+    await db.prepare(PUSH_DDL).run();
+    const dv = await db.prepare('SELECT COUNT(*) AS n FROM push_subs WHERE key=?').bind(who).first();
+    return json({ mode: sw.confirmMode === 'time' ? 'time' : 'lead', at: sw.confirmAt || '09:00', lead: [15, 30, 60, 120, 240].includes(Number(sw.confirmLead)) ? Number(sw.confirmLead) : 60, devices: Number(dv && dv.n) || 0 });
+  }
   if (op === 'pushprefs') {
     if (!acc.who) return json({ error: 'Sign in first.' }, 401);
     const who = String(acc.who).toLowerCase(); let p = await pushPrefs(env, who);
@@ -7383,7 +7460,8 @@ async function handle({ request, env, waitUntil }) {
       const dv = await db.prepare('SELECT COUNT(*) AS n FROM push_subs WHERE key=?').bind(who).first();
       if (!(Number(dv && dv.n) > 0)) return json({ error: 'Turn on push notifications for this device first (top of this page).', prefs: p, sports: BOOST_PUSH_SP }, 400);
       const bool = v => v === true || v === false ? v : undefined, clean = {};
-      const sw = b.swaps || {}; clean.swaps = { on: !!sw.on, warn: bool(sw.warn) ?? true, live: bool(sw.live) ?? true, confirm: bool(sw.confirm) ?? true, dmWarn: bool(sw.dmWarn) ?? true, dmLive: bool(sw.dmLive) ?? true, confirmLead: [0, 15, 30, 60, 120, 240].includes(Number(sw.confirmLead)) ? Number(sw.confirmLead) : 0 };
+      const sw = b.swaps || {}; clean.swaps = { on: !!sw.on, warn: bool(sw.warn) ?? true, live: bool(sw.live) ?? true, confirm: bool(sw.confirm) ?? true, dmWarn: bool(sw.dmWarn) ?? true, dmLive: bool(sw.dmLive) ?? true, confirmLead: [0, 15, 30, 60, 120, 240].includes(Number(sw.confirmLead)) ? Number(sw.confirmLead) : 0,
+        confirmMode: sw.confirmMode === 'time' ? 'time' : 'lead', confirmAt: /^\d{1,2}:\d{2}$/.test(String(sw.confirmAt || '')) ? String(sw.confirmAt) : '09:00' };
       const bo = b.boosts || {}, sps = {}; for (const k of Object.keys(BOOST_PUSH_SP)) { const x = (bo.sports || {})[k] || {}; const h = Math.max(0.25, Math.min(36, Number(x.hours) || 2)); sps[k] = { on: !!x.on, hours: Math.round(h * 4) / 4 }; }
       clean.boosts = { on: !!bo.on, sports: sps, all: !!bo.all, allHours: Math.round(Math.max(0.25, Math.min(36, Number(bo.allHours) || 2)) * 4) / 4 }; clean.notes = { on: (b.notes || {}).on !== false };
       // Bulk alerts: Dennis only for now (2026-11-19).
@@ -7547,6 +7625,26 @@ async function handle({ request, env, waitUntil }) {
     const out = { msg: w.msg, at: w.at || null, count: users.length, on: !!who && users.includes(who) };
     if (acc.admin) { out.admin = true; out.lastSend = await rd('swapback_sent_v1'); }
     return json(out);
+  }
+  /* Copy my swaps (Dennis, 2026-11-29): with no DMs, the member copies what the DM would have said for one swap
+     hour and pastes it into any chat on Real, where the links open in the app. */
+  if (op === 'swapcopy') {
+    const who = acc.who; if (!who) return json({ error: 'Sign in first.' }, 401);
+    await ready(db); await matchCols(db);
+    const due = Number(url.searchParams.get('due')) || 0;
+    const ms = ((await db.prepare(`SELECT * FROM swap_matches WHERE (a=?1 OR b=?1) AND status NOT IN ('cancelled','cancelling','cleared') AND dueAt > ?2 AND dueAt < ?3 ORDER BY dueAt, id`)
+      .bind(who, Date.now() - 3 * 3600000, Date.now() + 30 * 3600000).all()).results) || [];
+    const hours = [...new Set(ms.map(m => sideDue(m)))].sort((x, y) => x - y);
+    const h = due && hours.includes(due) ? due : (hours.find(t => t > Date.now() - 3600000) || hours[0]);
+    if (!h) return json({ hours: [], text: '' });
+    const cache = new Map(), member = async k => cache.has(k) ? cache.get(k) : (cache.set(k, await loadMember(db, k)), cache.get(k));
+    const items = []; for (const m of ms) if (sideDue(m) === h) { const l = await sideLines(member, m, m.a === who ? 'A' : 'B'); if (l) items.push(l); }
+    const me0 = await member(who), u = await db.prepare('SELECT sched FROM swap_users WHERE key=?').bind(who).first(), tz = tzOf(u), z = tz ? '' : ' ET';
+    let b160 = 0; try { const c = await db.prepare(`SELECT COUNT(*) AS n FROM swap_160 WHERE dueAt=? AND buyer=? AND status <> 'cancelled' AND kind IS NULL`).bind(h, who).first(); b160 = Number(c && c.n) || 0; } catch (e) {}
+    const buyL = await hourLink(env, who, h), offL = await hourLink(env, who, h, 'offer');
+    const text = `My swaps at ${hLabel(h, tz)}${z}\n\nBuy my packs: ${buyL}\nAt ${hLabel(h, tz)}${z} send 12 hour offers: ${offL}\n\n`
+      + siteDm('', items.length, offL, recvSummary(me0 || { passes: [] }, items), '', b160).replace(/^You have/, 'I have');
+    return json({ hours: hours.map(t => ({ t, label: hLabel(t, tz) + z })), due: h, text });
   }
   const me = acc.who;
   if (op === 'tagview') return tagViewOp(env, db, url, acc, waitUntil);
@@ -7821,7 +7919,7 @@ async function handle({ request, env, waitUntil }) {
     let c = null; try { c = JSON.parse((await env.RATEBOARD_KV.get('swap_wantcounts_v3')) || 'null'); } catch (e) {}
     if (!c || Date.now() - c.at > 300000) {
       const n = {};
-      for (const r of ((await db.prepare(`SELECT wants FROM swap_users WHERE active=1 AND wants IS NOT NULL AND wants <> '[]' AND hashId IN (SELECT v.hashId FROM swap_ver v JOIN swap_dm d ON d.hashId = v.hashId WHERE d.channelId IS NOT NULL)`).all()).results || []))
+      for (const r of ((await db.prepare(`SELECT wants FROM swap_users WHERE active=1 AND wants IS NOT NULL AND wants <> '[]' AND LOWER(key) IN (SELECT key FROM push_subs)`).all()).results || []))
         { for (const w of parse(r.wants, []).slice(0, MAX_WANTS)) n[w] = (n[w] || 0) + 1; }
       c = { at: Date.now(), n };
       try { await env.RATEBOARD_KV.put('swap_wantcounts_v3', JSON.stringify(c)); } catch (e) {}
@@ -7836,7 +7934,7 @@ async function handle({ request, env, waitUntil }) {
     let c = null; try { c = JSON.parse((await env.RATEBOARD_KV.get('swap_hourcounts_v3')) || 'null'); } catch (e) {}
     if (!c || Date.now() - c.at > 300000) {
       const n = Array(24).fill(0);
-      for (const r of ((await db.prepare(`SELECT slots FROM swap_users WHERE active=1 AND slots IS NOT NULL AND slots <> '[]' AND hashId IN (SELECT v.hashId FROM swap_ver v JOIN swap_dm d ON d.hashId = v.hashId WHERE d.channelId IS NOT NULL)`).all()).results || []))
+      for (const r of ((await db.prepare(`SELECT slots FROM swap_users WHERE active=1 AND slots IS NOT NULL AND slots <> '[]' AND LOWER(key) IN (SELECT key FROM push_subs)`).all()).results || []))
         for (const h of parse(r.slots, [])) if (h >= 0 && h < 24) n[h]++;
       c = { at: Date.now(), n };
       try { await env.RATEBOARD_KV.put('swap_hourcounts_v3', JSON.stringify(c)); } catch (e) {}
@@ -8216,7 +8314,8 @@ async function handle({ request, env, waitUntil }) {
     try {
       const [r1, r2, r3] = await db.batch([
         db.prepare('SELECT * FROM swap_users WHERE key=?').bind(me),
-        db.prepare('SELECT 1 AS x FROM swap_ver v JOIN swap_dm d ON d.hashId = v.hashId WHERE v.hashId=(SELECT hashId FROM swap_users WHERE key=?) AND d.channelId IS NOT NULL').bind(me),
+        // "connected" = notifications on for this member (2026-11-29: swaps run on notifications, no more bot DMs).
+        db.prepare('SELECT 1 AS x FROM push_subs WHERE key=?').bind(String(me).toLowerCase()),
         db.prepare('SELECT rsName FROM users WHERE key=?').bind(me)]);
       u = (r1.results || [])[0] || null; connected = !!(r2.results || []).length;
       const rn = (r3.results || [])[0]; if (rn && rn.rsName) realN = String(rn.rsName);
@@ -8304,6 +8403,9 @@ async function handle({ request, env, waitUntil }) {
 
   if (op === 'save' && request.method === 'POST') {
     try { await db.prepare(RESTRICT_DDL).run(); if (await db.prepare('SELECT 1 AS x FROM restricted WHERE key=?').bind(me).first()) return json({ error: 'Your account can no longer use Swaps.' }, 403); } catch (e) {}
+    // Notifications on, on at least one device, before swaps can be saved (2026-11-29: swaps run on notifications).
+    if (SWAP_PUSH_ONLY) { await db.prepare(PUSH_DDL).run(); const dv = await db.prepare('SELECT COUNT(*) AS n FROM push_subs WHERE key=?').bind(String(me).toLowerCase()).first();
+      if (!(Number(dv && dv.n) > 0)) return json({ error: 'Turn on notifications first (step 1) - swaps are sent as notifications now.', needPush: true }, 400); }
     let b = {};
     try { b = await request.json(); } catch (e) {}
     const wants = (Array.isArray(b.wants) ? b.wants : []).map(String).filter(k => /^[a-z]+:\d{4}:t?\d+$/.test(k)).slice(0, MAX_WANTS);
