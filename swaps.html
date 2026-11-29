@@ -372,7 +372,6 @@
   header.swhd .hourgo{position:absolute;right:0;top:0}
   .cdone .n{display:none}
   .cdone{font-size:15px}
-  #sdpeekbar{font-size:12.5px;padding:7px 8px 7px 12px} #sdpeekbar button{padding:5px 10px}
   @media (max-width:600px){
     #main.wrap{padding:12px 14px 110px}
     header.swhd h1{font-size:30px}
@@ -394,102 +393,6 @@
 <meta name="theme-color" content="#141925">
 </head>
 <body>
-<!-- Swaps down wall (Dennis, 2026-11-27 10:11am AK). Everything below stays in the page, just not shown.
-     To take the wall down: delete this block and the style rule under it. -->
-<div id="sdwall"><h1>Swaps is down</h1><p id="sdmsg">Working through a issue, no solid timeline for return, maybe later today</p>
-  <div id="sdnote" class="sdbox" hidden></div>
-  <div id="sdadmin" class="sdbox sdadm" hidden>
-    <label class="sdlbl" for="sdedit">Message on this page</label>
-    <textarea id="sdedit" rows="3" maxlength="300"></textarea>
-    <button id="sdsave" type="button">Save message</button>
-    <div class="sdcount" id="sdcount"></div>
-    <button id="sdsend" type="button" class="sdsend">Send "Swaps is back" notification</button>
-    <div class="sdsmall" id="sdamsg"></div>
-    <button id="sdpeek" type="button" class="off">View the swaps page as it is now</button>
-  </div>
-</div>
-<div id="sdpeekbar">Preview - members still see the wall <button type="button" id="sdpeekoff">Back</button></div>
-<style>
-  body:not(.sdpeek) > *:not(.rbnav-top):not(.rbnav-m):not(#sdwall):not(script):not(style){display:none!important}
-  /* Dennis's preview of the page behind the wall (2026-11-29): only on his screen; members still see the wall. */
-  body.sdpeek #sdwall{display:none!important}
-  #sdpeekbar{position:fixed;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:9999;display:flex;gap:10px;align-items:center;background:#c0392b;color:#fff;font-weight:700;font-size:14px;padding:9px 10px 9px 14px;border-radius:999px;box-shadow:0 6px 24px rgba(0,0,0,.45);white-space:nowrap}
-  #sdpeekbar button{font:inherit;font-weight:800;border:0;border-radius:999px;padding:6px 12px;background:#fff;color:#c0392b;cursor:pointer}
-  body:not(.sdpeek) #sdpeekbar{display:none!important}
-  #sdwall{min-height:70vh;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px 16px}
-  #sdwall h1{font-size:26px;margin:0 0 8px}
-  #sdwall p{margin:0;color:var(--mute);font-size:17px;max-width:460px}
-  #sdwall .sdbox{margin-top:22px;width:100%;max-width:420px;border:1px solid var(--line,#2c3346);border-radius:14px;padding:16px;text-align:center}
-  #sdwall .sdbox button{font:inherit;font-weight:700;border-radius:10px;padding:11px 16px;border:0;background:var(--accent,#e8c36a);color:#141925;cursor:pointer;width:100%}
-  #sdwall .sdbox button.off{background:none;border:1px solid var(--line,#2c3346);color:var(--ink,#e9edf5)}
-  #sdwall .sdsmall{color:var(--mute);font-size:13.5px;margin-top:8px}
-  #sdwall .sdadm{text-align:left;display:grid;gap:10px}
-  #sdwall .sdlbl{font-size:13px;color:var(--mute)}
-  #sdwall textarea{font:inherit;width:100%;box-sizing:border-box;border-radius:10px;border:1px solid var(--line,#2c3346);background:var(--panel,#1c2232);color:var(--ink,#e9edf5);padding:10px}
-  #sdwall .sdcount{font-weight:700}
-  #sdwall .sdsend{background:#c0392b!important;color:#fff!important}
-</style>
-<script>
-/* Swaps-down wall (Dennis, 2026-11-29): message he edits from here, "notify me when it's back" for members on the
-   Home Screen app, and his 3-tap send. */
-(() => {
-  const $ = id => document.getElementById(id);
-  const tok = () => { try { return localStorage.getItem('ratebrd_token_v1') || ''; } catch (e) { return ''; } };
-  const call = async (op, body) => { const r = await fetch('/api/swaps?op=' + op, body ? { method: 'POST', headers: { 'content-type': 'application/json', 'x-rb-token': tok() }, body: JSON.stringify(body) } : { headers: { 'x-rb-token': tok() } }); return r.json().catch(() => ({ error: 'Could not reach the site.' })); };
-  const standalone = window.navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
-  // Only iPhone needs the Home Screen app for notifications; Android and computers can turn them on in the browser (2026-11-29).
-  const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  const pushOk = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
-  const canOpt = ios ? standalone : pushOk;
-  const b64 = s => { const p = '='.repeat((4 - s.length % 4) % 4), r = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from([...r].map(c => c.charCodeAt(0))); };
-  let st = null, taps = 0, tapTimer = null;
-  const paint = () => {
-    if (!st) return;
-    $('sdmsg').textContent = st.msg;
-    const n = $('sdnote'); n.hidden = false;
-    if (!tok()) n.innerHTML = '<div>Receive a notification for when it\'s back?</div><div class="sdsmall">Sign in, then use the webapp to opt in to the notification.</div>';
-    else if (!canOpt) n.innerHTML = '<div>Receive a notification for when it\'s back?</div><div class="sdsmall">Use the webapp (Rax Academy on your Home Screen) to opt in to the notification.</div>';
-    else n.innerHTML = '<div style="margin-bottom:10px">Receive a notification for when it\'s back?</div><button id="sdon" type="button" class="' + (st.on ? 'off' : '') + '">' + (st.on ? "You're on the list - tap to stop" : 'Notify me when it\'s back') + '</button><div class="sdsmall" id="sdmsg2"></div>';
-    const on = $('sdon'); if (on) on.onclick = toggle;
-    if (st.admin) {
-      $('sdadmin').hidden = false;
-      if (document.activeElement !== $('sdedit')) $('sdedit').value = st.msg;
-      $('sdcount').textContent = st.count + (st.count === 1 ? ' person wants' : ' people want') + ' the notification';
-      if (!taps) $('sdsend').textContent = 'Send "Swaps is back" notification (' + st.count + ')';
-      $('sdamsg').textContent = st.lastSend ? 'Last sent ' + new Date(st.lastSend.at).toLocaleString('en-US', { timeZone: 'America/Anchorage', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + ' AK to ' + st.lastSend.n : '';
-    }
-  };
-  const load = async () => { const r = await call('swapwall'); if (!r.error) { st = r; paint(); } };
-  // Dennis's preview: show the real page under the wall on his screen only (2026-11-29).
-  $('sdpeek').onclick = () => { document.body.classList.add('sdpeek'); scrollTo(0, 0); };
-  $('sdpeekoff').onclick = () => { document.body.classList.remove('sdpeek'); scrollTo(0, 0); };
-  const toggle = async () => {
-    const m = t => { const e = $('sdmsg2'); if (e) e.textContent = t; };
-    const turnOn = !st.on; $('sdon').disabled = true;
-    try {
-      if (turnOn) {
-        if (!pushOk) throw new Error('This device can\'t receive notifications.');
-        const perm = await Notification.requestPermission(); if (perm !== 'granted') throw new Error('Notifications are blocked - allow them in Settings > Notifications > Rax Academy.');
-        const reg = await navigator.serviceWorker.register('/sw.js'); await navigator.serviceWorker.ready;
-        let sub = await reg.pushManager.getSubscription();
-        if (!sub) { const k = await call('pushkey'); if (!k.key) throw new Error(k.error || 'no key'); sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(k.key) }); }
-        const r = await call('pushsub', { sub: sub.toJSON() }); if (r.error) throw new Error(r.error);
-      }
-      const r = await call('swapback', { on: turnOn }); if (r.error) throw new Error(r.error);
-      st = { ...st, ...r }; paint(); m(turnOn ? "Done - you'll get a notification when Swaps is back." : 'Taken off the list.');
-    } catch (e) { const b = $('sdon'); if (b) b.disabled = false; m('Could not turn it on: ' + (e.message || e)); }
-  };
-  $('sdsave').onclick = async () => { const r = await call('swapwallset', { msg: $('sdedit').value }); $('sdamsg').textContent = r.error || 'Saved.'; if (!r.error) { st = { ...st, ...r }; paint(); } };
-  $('sdsend').onclick = async () => {
-    taps++; clearTimeout(tapTimer); tapTimer = setTimeout(() => { taps = 0; paint(); }, 8000);
-    if (taps < 3) { $('sdsend').textContent = taps === 1 ? 'Tap again to confirm (2 more)' : 'Last tap sends it to ' + st.count; return; }
-    taps = 0; clearTimeout(tapTimer); $('sdsend').disabled = true;
-    const r = await call('swapbacksend', { confirm: 3 }); $('sdsend').disabled = false;
-    $('sdamsg').textContent = r.error || ('Sending to ' + r.sending + '.'); load();
-  };
-  load(); setInterval(() => { if (!document.hidden) load(); }, 30000);
-})();
-</script>
 <div class="lock" id="lock" hidden><h1>Swaps</h1><p class="note" id="lockmsg">Checking…</p><p id="probox" hidden><button class="primary" id="procheck">Pro check</button></p><p class="note" id="rnhint" hidden>Is your Real username different from your board username? <a href="/username">Link your Real account</a> first.</p><p id="signinbtn" hidden><a class="btn" href="/?next=/swaps" style="display:inline-block;padding:10px 14px;border-radius:9px;background:#E8A33D;color:#141925;font-weight:700;text-decoration:none">Sign in</a></p><p class="note" id="signinhint" hidden>Signed in already? Open the board once - it will ask for your password one more time, then this page works. Opened this from inside Real? Use the browser you signed in with.</p></div>
 <div class="lock" id="banbox" hidden style="max-width:520px"><h1>Swaps</h1><div id="banbody"></div></div>
 <!-- Notifications gate (Dennis, 2026-11-29): no more bot DMs - swaps are sent as notifications, so they have to be

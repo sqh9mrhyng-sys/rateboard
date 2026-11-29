@@ -949,7 +949,8 @@ async function runMatchingInner(db, env) {
       AND ((wants IS NOT NULL AND wants <> '[]') OR s160=1 OR only160=1 OR nicheIn=1) AND ((slots IS NOT NULL AND slots <> '[]') OR s160=1 OR only160=1)
       AND key NOT IN (SELECT key FROM restricted) AND key NOT IN (SELECT key FROM swap_block)
       AND LOWER(key) NOT IN (SELECT key FROM dm_403 WHERE n >= 3 AND last - first >= 600000 AND last > ${Date.now() - 86400000})
-      AND LOWER(key) IN (SELECT key FROM push_subs)`))
+      AND LOWER(key) IN (SELECT key FROM push_subs)
+      AND confirmDay = '${confirmDayNow()}'`))   /* only confirmed members are matched (Dennis, 2026-11-29) */
     .map(u => ({ ...u, nicheReq: parse(u.niche, {}) || {}, bl: new Set((parse(u.blist, []) || []).map(k => String(k).toLowerCase())), lock1: new Set(parse(u.lock1, []) || []), noSp: parse(u.noSp, {}) || {} }))
     .map(u => ({ ...u, sched: parse(u.sched, null), wants: parse(u.wants, []), keep: new Set(parse(u.keep, [])), touch: new Set(parse(u.touch, [])), slots: parse(u.slots, []),
                  passes: parse(u.passes, []), caps: parse(u.caps, {}) || {} }))
@@ -2013,7 +2014,7 @@ export async function swapCommentSweep(env) {
         try { await afterCallOff(env, db, swapToken(env), me, res); } catch (e) {}
         await addNote(db, me, 'mod', `Your swaps are paused: ${why}, so partners can't offer on it. Post a new swap comment, put its link in step 2 on raxacademy.app/swaps, and tap Save my swap to start again.`);
         sw.paused++; await amLog(env, { act: 'swappaused', why: r.state, user: me, link: u.comment });
-        try { await env.RATEBOARD_KV.delete('swap_hourcounts_v3'); await env.RATEBOARD_KV.delete('swap_wantcounts_v3'); } catch (e) {}
+        try { await env.RATEBOARD_KV.delete('swap_hourcounts_v4'); await env.RATEBOARD_KV.delete('swap_wantcounts_v3'); } catch (e) {}
       }
       await new Promise(res => setTimeout(res, 1500));
     }
@@ -3977,6 +3978,20 @@ export async function swapTick(env) {
       await env.RATEBOARD_KV.put('swaps_down', JSON.stringify({ at: Date.now(), msg: 'Feature is down, issue getting resolved. We\u2019ll post in the big group when it\u2019s fixed.' })); }
     // Notice off (Dennis, 2026-11-29 1:47pm AK: remove "Feature is down..."). Only the notice: the hand hold stays, and the wall page still covers Swaps.
     if (!(await env.RATEBOARD_KV.get('swaps_down_off_1129'))) { await env.RATEBOARD_KV.put('swaps_down_off_1129', '1', { expirationTtl: 30 * 86400 }); await env.RATEBOARD_KV.delete('swaps_down'); }
+    /* Swaps back (Dennis, 2026-11-29 1:53pm AK), once: the hand hold comes off; every swap, 160 and niche buy still
+       scheduled is cleared (no notifications for that); everyone's confirmation for today is cleared so nobody is
+       set until they confirm; then one notification to everyone with notifications on, in his words. */
+    if (!(await env.RATEBOARD_KV.get('swaps_back_1129'))) { await env.RATEBOARD_KV.put('swaps_back_1129', JSON.stringify({ at: Date.now(), running: 1 }), { expirationTtl: 30 * 86400 });
+      const out = { at: Date.now() };
+      try { await env.RATEBOARD_KV.delete('swaps_hold'); await env.RATEBOARD_KV.delete('swaps_down'); await env.RATEBOARD_KV.delete('swap_hourcounts_v3'); await env.RATEBOARD_KV.delete('swap_hourcounts_v4'); } catch (e) {}
+      try { const a = await db.prepare("UPDATE swap_matches SET status='cleared', note='cleared: swaps relaunched 2026-11-29' WHERE status IN ('pending','warned')").run(); out.matches = a.meta && a.meta.changes; } catch (e) { out.mErr = String(e.message).slice(0, 80); }
+      try { const b = await db.prepare("UPDATE swap_160 SET status='cancelled', note='cleared: swaps relaunched 2026-11-29' WHERE status IN ('pending','warned')").run(); out.s160 = b.meta && b.meta.changes; } catch (e) {}
+      try { const c = await db.prepare('UPDATE swap_users SET confirmDay=NULL WHERE confirmDay IS NOT NULL').run(); out.unconfirmed = c.meta && c.meta.changes; } catch (e) {}
+      try { await db.prepare("INSERT INTO bot_log (at, kind, msg) VALUES (?, 'match', ?)").bind(Date.now(), 'swaps back: hold lifted, schedule cleared, everyone confirms again').run(); } catch (e) {}
+      let keys = []; try { keys = (((await db.prepare('SELECT DISTINCT LOWER(key) AS k FROM push_subs').all()).results) || []).map(r => r.k).filter(Boolean); } catch (e) {}
+      out.people = keys.length; out.sent = 0;
+      for (const k of keys) { try { await pushTo(env, db, k, { title: 'Swaps are back! 🎉', body: 'Make sure yours are locked in now', url: '/swaps', tag: 'swapsback' }); out.sent++; } catch (e) {} }
+      out.done = 1; await env.RATEBOARD_KV.put('swaps_back_1129', JSON.stringify(out), { expirationTtl: 30 * 86400 }); }
     const hold = JSON.parse((await env.RATEBOARD_KV.get('swaps_hold')) || 'null');
     if (hold && !hold.manual && hold.tok !== tok) { await env.RATEBOARD_KV.delete('swaps_hold'); await env.RATEBOARD_KV.put('swaps_hold_lifted', String(Date.now()), { expirationTtl: 30 * 86400 }); await db.prepare("INSERT INTO bot_log (at, kind, msg) VALUES (?, 'match', ?)").bind(Date.now(), 'hold lifted: new bot token').run().catch(() => {}); }
     else if (hold && !hold.manual && hold.probe && hold.probe.ok >= 2) { await env.RATEBOARD_KV.delete('swaps_hold'); await env.RATEBOARD_KV.put('swaps_hold_lifted', String(Date.now()), { expirationTtl: 30 * 86400 });
@@ -4052,7 +4067,7 @@ export async function swapTick(env) {
       try { await alterOnce(db, 'ALTER TABLE swap_users ADD COLUMN goal REAL'); } catch (e) {}
       await db.prepare("UPDATE swap_users SET wants='[]', keep='[]', slots='[]', goal=NULL, active=0").run();
       await db.prepare("UPDATE swap_matches SET status='cleared' WHERE status IN ('pending','warned','sending','error')").run();
-      try { await env.RATEBOARD_KV.delete('swap_hourcounts_v3'); await env.RATEBOARD_KV.delete('swap_wantcounts_v3'); } catch (e) {}
+      try { await env.RATEBOARD_KV.delete('swap_hourcounts_v4'); await env.RATEBOARD_KV.delete('swap_wantcounts_v3'); } catch (e) {}
       await stat(db, 'cleared');
     }
   } catch (e) {}
@@ -6739,7 +6754,7 @@ async function handle({ request, env, waitUntil }) {
         sched = { mode: 'daily', ...(sched && sched.tz ? { tz: sched.tz } : {}) };
       } else return json({ error: 'Nothing to change.' }, 400);
       await db.prepare('UPDATE swap_users SET wants=?, slots=?, sched=?, updatedAt=? WHERE key=?').bind(JSON.stringify(wants), JSON.stringify(slots), JSON.stringify(sched || { mode: 'daily' }), Date.now(), me).run();
-      try { await env.RATEBOARD_KV.delete('swap_wantcounts_v3'); await env.RATEBOARD_KV.delete('swap_hourcounts_v3'); } catch (e) {}
+      try { await env.RATEBOARD_KV.delete('swap_wantcounts_v3'); await env.RATEBOARD_KV.delete('swap_hourcounts_v4'); } catch (e) {}
       try { const res = await afterCallOff(env, db, auth, me, await cancelDropped(db, me, new Set(wants), new Set(slots), sched)); calledOff = res.n; late = res.late; } catch (e) {}
       msg = 'Saved.';
     }
@@ -7756,7 +7771,7 @@ async function handle({ request, env, waitUntil }) {
     if (!r) return json({ ok: true, slots, calledOff: 0, late: 0 });
     await db.prepare('UPDATE swap_users SET slots=?, sched=?, updatedAt=? WHERE key=?').bind(JSON.stringify(slots), JSON.stringify(sched), Date.now(), me).run();
     let confirmed = false; try { confirmed = await autoConfirm(db, me, r, { slots, sched }); } catch (e) {}
-    try { await env.RATEBOARD_KV.delete('swap_hourcounts_v3'); } catch (e) {}
+    try { await env.RATEBOARD_KV.delete('swap_hourcounts_v4'); } catch (e) {}
     let res = { n: 0, late: 0 }; try { res = await afterCallOff(env, db, auth, me, await cancelDropped(db, me, new Set(parse(r.wants, [])), new Set(slots), sched)); } catch (e) {}
     return json({ ok: true, slots, sched, calledOff: res.n, late: res.late, confirmed: confirmed || undefined, day: confirmed ? confirmDayNow() : undefined });
   }
@@ -7765,7 +7780,7 @@ async function handle({ request, env, waitUntil }) {
   if ((op === 'pause' || op === 'endall') && request.method === 'POST') {
     await matchCols(db);
     await db.prepare('UPDATE swap_users SET active=0, updatedAt=? WHERE key=?').bind(Date.now(), me).run();
-    try { await env.RATEBOARD_KV.delete('swap_hourcounts_v3'); await env.RATEBOARD_KV.delete('swap_wantcounts_v3'); } catch (e) {}
+    try { await env.RATEBOARD_KV.delete('swap_hourcounts_v4'); await env.RATEBOARD_KV.delete('swap_wantcounts_v3'); } catch (e) {}
     let res = { n: 0, late: 0, soon: 0 };
     // Paused: no new matches, and their 160s and niche buys not yet messaged are called off too (2026-11-10).
     if (op === 'pause') { try { const c = await db.prepare(`UPDATE swap_160 SET status='cancelled', note=? WHERE status='pending' AND warnS IS NULL AND warnB IS NULL AND (buyer=? OR seller=?)`).bind(`called off: @${me} paused`, me, me).run(); res.n += (c && c.meta && c.meta.changes) || 0; } catch (e) {} }
@@ -7810,6 +7825,7 @@ async function handle({ request, env, waitUntil }) {
     await db.prepare('UPDATE swap_users SET confirmDay=?, sched=? WHERE key=?').bind(day, JSON.stringify(sc), me).run();
     await stat(db, 'confirm_tap');
     const hrs = hoursToday({ ...u, sched: sc }, start);
+    try { await env.RATEBOARD_KV.delete('swap_hourcounts_v4'); } catch (e) {}   // the hour counts fill in as people confirm
     return json({ ok: true, day, times: hrs, active: confirmOn(day) });
   }
   if (op === 'myhour') {
@@ -7993,13 +8009,14 @@ async function handle({ request, env, waitUntil }) {
   // Counts only people verified with the bot (2026-11-27: after the switch to @rax.academy, not the old totals).
   if (op === 'hourcounts') {
     try { await db.prepare(VER_DDL).run(); } catch (e) {}
-    let c = null; try { c = JSON.parse((await env.RATEBOARD_KV.get('swap_hourcounts_v3')) || 'null'); } catch (e) {}
-    if (!c || Date.now() - c.at > 300000) {
+    /* Only members who have confirmed today count (Dennis, 2026-11-29: the times fill in as people confirm). */
+    let c = null; try { c = JSON.parse((await env.RATEBOARD_KV.get('swap_hourcounts_v4')) || 'null'); } catch (e) {}
+    if (!c || Date.now() - c.at > 60000) {
       const n = Array(24).fill(0);
-      for (const r of ((await db.prepare(`SELECT slots FROM swap_users WHERE active=1 AND slots IS NOT NULL AND slots <> '[]' AND LOWER(key) IN (SELECT key FROM push_subs)`).all()).results || []))
+      for (const r of ((await db.prepare(`SELECT slots FROM swap_users WHERE active=1 AND slots IS NOT NULL AND slots <> '[]' AND confirmDay=? AND LOWER(key) IN (SELECT key FROM push_subs)`).bind(confirmDayNow()).all()).results || []))
         for (const h of parse(r.slots, [])) if (h >= 0 && h < 24) n[h]++;
       c = { at: Date.now(), n };
-      try { await env.RATEBOARD_KV.put('swap_hourcounts_v3', JSON.stringify(c)); } catch (e) {}
+      try { await env.RATEBOARD_KV.put('swap_hourcounts_v4', JSON.stringify(c)); } catch (e) {}
     }
     return json(c);
   }
@@ -8557,7 +8574,7 @@ async function handle({ request, env, waitUntil }) {
       if (!sell) await db.prepare(`UPDATE swap_160 SET status='cancelled', note='called off: seller stopped selling 160s' WHERE seller=? AND kind IS NULL AND status='pending' AND warnS IS NULL AND warnB IS NULL`).bind(me).run().catch(() => {});
       if (!buy) await db.prepare(`UPDATE swap_160 SET status='cancelled', note='called off: buyer stopped buying 160s' WHERE buyer=? AND kind IS NULL AND status='pending' AND warnS IS NULL AND warnB IS NULL`).bind(me).run().catch(() => {}); }
     try { await autoConfirm(db, me, mine, { slots, sched }); } catch (e) {}
-    try { await env.RATEBOARD_KV.delete('swap_hourcounts_v3'); await env.RATEBOARD_KV.delete('swap_wantcounts_v3'); } catch (e) {}
+    try { await env.RATEBOARD_KV.delete('swap_hourcounts_v4'); await env.RATEBOARD_KV.delete('swap_wantcounts_v3'); } catch (e) {}
     let calledOff = 0, late = 0;
     try { const a = await cancelKept(db, me, new Set(keep)), d = await cancelDropped(db, me, new Set(wants), new Set(slots), sched);
       const res = await afterCallOff(env, db, auth, me, { n: a.n + d.n, late: a.late + d.late, soon: a.soon + d.soon }); calledOff = res.n; late = res.late; } catch (e) {}
