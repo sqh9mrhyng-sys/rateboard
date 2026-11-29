@@ -79,7 +79,7 @@
   .hsign input{font:inherit;font-size:16px;padding:12px 14px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);color:var(--ink)}
   .hsign button{font:inherit;font-weight:800;font-size:16px;padding:12px;border-radius:10px;border:0;background:var(--accent);color:#141925;cursor:pointer}
   .hsign button:disabled{opacity:.6}
-  .lock{max-width:460px;margin:14vh auto;text-align:center;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px}
+  .lock{max-width:460px;margin:14vh auto 0;text-align:center;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px}
   .acct .who .lbl{display:block;font-size:11px;text-transform:uppercase;letter-spacing:.05em}
   .nvsub{padding-left:26px;opacity:.9;font-size:13px}
 #hs-try summary::-webkit-details-marker{display:none}
@@ -100,7 +100,6 @@
     <!-- Sign in right here (member suggestion, 2026-11-11), instead of going to the board first. -->
     <form id="hsign" class="hsign" hidden autocomplete="on">
       <h2 style="margin:0 0 4px">Rax Academy</h2>
-      <p style="margin:0 0 8px">Free tools for Real Sports collectors: a buy-offer board, card swaps, pack odds, booster picks, projections and a tag finder. <a href="/about">Learn more</a></p>
       <p class="note" style="margin:0 0 12px">One sign-in for the whole site. A new username signs you up; a returning one signs you in.</p>
       <div id="hs-saved" hidden></div>
       <input id="hs-u" placeholder="Your Real username" autocomplete="username" autocapitalize="off" spellcheck="false">
@@ -131,6 +130,8 @@
         <a href="/guide" style="display:block;padding:10px 12px;border:1px solid #2c3549;border-radius:10px;text-decoration:none;color:inherit"><b>Guide to Real Sports cards</b> <span class="note">- rax, rarities, packs, boosters and swaps</span></a>
       </details>
     </form></section>
+  <!-- What the site is, under the sign-in card instead of inside it (Dennis, 2026-11-29). -->
+  <p id="hs-about" hidden style="max-width:460px;margin:14px auto 14vh;text-align:center;color:var(--mute);font-size:14px;line-height:1.5">Free tools for Real Sports collectors: a buy-offer board, card swaps, pack odds, booster picks, projections and a tag finder. <a href="/about">Learn more</a></p>
 
   <div id="page" class="hide">
     <!-- Row 2: active account · all accounts · sign out. -->
@@ -405,7 +406,7 @@ function openUI(){
 $('#uibtn').addEventListener('click', openUI);
 (async () => {
   const signIn = 'Sign in first.';
-  const showSign = () => { $('#lockmsg').hidden = true; $('#hsign').hidden = false; drawSaved();
+  const showSign = () => { $('#lockmsg').hidden = true; $('#hsign').hidden = false; $('#hs-about').hidden = false; drawSaved();
     try{ if(sessionStorage.getItem('rb_addacct')){ sessionStorage.removeItem('rb_addacct'); $('#hs-msg').textContent = 'Sign in to your other account. The one you were on stays saved.'; } }catch(e){}
     setTimeout(() => $('#hs-u').focus(), 50); };
   if(!getToken()){ showSign(); return; }
@@ -428,7 +429,7 @@ $('#uibtn').addEventListener('click', openUI);
   api('/api/kv', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ op: 'uiPrefs' }) }).then(r => { if(r && r.prefs){ UI = r.prefs; ls.set('rb_ui_v1', JSON.stringify(UI)); if(window.rbApplyTheme) rbApplyTheme(UI.theme || '', UI.custom); drawNav(); } });
   // "Customize this menu" in the page menu lands here (2026-11-17): opens the UI panel.
   if(/[?&]ui=/.test(location.search)){ try{ history.replaceState(null, '', '/'); }catch(e){} openUI(); }
-  $('#lock').classList.add('hide'); $('#page').classList.remove('hide');
+  $('#lock').classList.add('hide'); $('#hs-about').hidden = true; $('#page').classList.remove('hide');
   // Unseen notifications: a count on the Notifications box (cleared when the page is opened).
   try{ const n = await api('/api/swaps?op=notifs'); const seen = Number(ls.get('rb_notifs_seen_v1') || 0);
     const c = [...(n.notes || []), ...(n.news || [])].filter(x => x.ts > seen).length;
