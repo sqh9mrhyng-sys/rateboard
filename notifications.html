@@ -69,15 +69,11 @@
 <div class="act" id="act" hidden>
   <h2 style="margin:0 0 8px">Activate notifications</h2>
   <p class="note lockmsg" id="alock">Turn on push notifications for this device above first - then choose which ones you want here.</p>
-  <div class="ag" data-g="swaps"><div class="ah"><button class="ax" data-x="swaps" aria-expanded="false">▸</button><b>Swaps</b><button class="aon" data-on="swaps">Activate</button></div>
-    <div class="ab" hidden>
-      <label class="ar"><span>Warning 30 minutes before your swaps</span><input type="checkbox" data-k="swaps.warn"></label>
-      <label class="ar sub2"><span>Also send the warning DM on Real</span><input type="checkbox" data-k="swaps.dmWarn"></label>
-      <label class="ar"><span>At swap time, when your swaps are live</span><input type="checkbox" data-k="swaps.live"></label>
-      <label class="ar sub2"><span>Also send the swap DM on Real</span><input type="checkbox" data-k="swaps.dmLive"></label>
-      <label class="ar"><span>Reminder to confirm your set times</span><input type="checkbox" data-k="swaps.confirm"></label>
-      <label class="ar sub2"><span>When</span><select data-cl="1"><option value="0">With the morning DM</option><option value="15">15 min before the deadline</option><option value="30">30 min before the deadline</option><option value="60">1 hour before the deadline</option><option value="120">2 hours before the deadline</option><option value="240">4 hours before the deadline</option></select></label>
-      <p class="note" style="margin:6px 0 0">With a DM turned off you only get the notification - if it can't reach any of your devices, the DM goes anyway so you never miss a swap.</p></div></div>
+  <!-- Swaps (2026-11-29): no more DMs - swap notifications are always on for anyone swapping; the confirm reminder's
+       timing is set on the Swaps page. -->
+  <div class="ag" data-g="swaps"><div class="ah"><button class="ax" data-x="swaps" aria-expanded="false">▸</button><b>Swaps</b><a class="aon" href="/swaps" style="text-decoration:none">Swaps ↗</a></div>
+    <div class="ab" hidden><p class="note" style="margin:4px 0 6px">Always on while you swap - swaps are sent as notifications now, not DMs:</p>
+      <ul class="note" style="margin:0 0 6px;padding-left:18px"><li>30 minutes before each swap time - buy your packs</li><li>At the swap time - send your offers</li><li>A reminder to confirm your times - pick when it comes at the top of the <a href="/swaps">Swaps</a> page</li></ul></div></div>
   <div class="ag" data-g="boosts"><div class="ah"><button class="ax" data-x="boosts" aria-expanded="false">▸</button><b>Boosts</b><button class="aon" data-on="boosts">Activate</button></div>
     <div class="ab" hidden><p class="note" style="margin:4px 0 6px">A reminder to boost before the first game of the day. Pick how long before (up to 36 hours).</p><div id="bsp"></div></div></div>
   <div class="ag" data-g="otd"><div class="ah"><button class="ax" data-x="otd" aria-expanded="false">▸</button><b>OTD claim</b><button class="aon" data-on="otd">Activate</button></div>
@@ -91,10 +87,6 @@
       <div class="bk"><label>Buy now from <input type="number" min="0" inputmode="numeric" data-bk="min" placeholder="any"></label><label>to <input type="number" min="0" inputmode="numeric" data-bk="max" placeholder="any"></label><span>rax</span></div>
       <div class="bkc" id="bksp"></div><div class="bkc" id="bkrar"></div>
       <p class="note" style="margin:6px 0 0">Nothing ticked = every sport / every rarity. Tap a notification to see the deal and open it on Real. At most 30 an hour.</p></div></div>
-  <div class="ag" data-g="owner" hidden><div class="ah"><span class="ax" style="visibility:hidden"></span><b>Bot DMs on Real</b></div>
-    <div class="ab"><p class="note" style="margin:4px 0 6px">The swap bot also DMs you these, on top of the notifications.</p>
-      <label class="ar"><span>Bulk auctions in your range (with links)</span><input type="checkbox" data-k="owner.dmBulk"></label>
-      <label class="ar"><span>Value alerts (team | fair, bet link, betting ladder)</span><input type="checkbox" data-k="owner.dmEv"></label></div></div>
   <!-- Auction alerts (2026-11-27): search a name, set a rate. Also set from the 🔔 by any name on /bulk. -->
   <div class="ag" data-g="pw" id="alerts"><div class="ah"><button class="ax" data-x="pw" aria-expanded="true">▾</button><b>Auction alerts <span class="note" id="pwn"></span></b><a class="aon" href="/bulk" style="text-decoration:none">Bulk ↗</a></div>
     <div class="ab"><p class="note" style="margin:4px 0 8px">Pick a player and the most rax per rating you'd pay. You get a push when one is listed on Bulk at that rate or lower - each listing once.</p>
@@ -151,7 +143,7 @@ const $ = s => document.querySelector(s);
   const BSP = { nba: 'NBA', ncaam: 'CBB', nfl: 'NFL', ncaaf: 'CFB', nhl: 'NHL', mlb: 'MLB', wnba: 'WNBA', golf: 'Golf', soccer: 'FC', ufc: 'UFC' }, BRAR = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary', 'Mystic', 'Iconic'];
   const HRS = [0.5, 1, 2, 3, 4, 6, 8, 12, 18, 24, 30, 36], hl = h => h < 1 ? '30 min' : h + (h === 1 ? ' hour' : ' hours');
   const draw = () => {
-    for (const g of ['swaps', 'boosts', 'notes', 'bulk', 'otd']) { const b = document.querySelector(`[data-on="${g}"]`); b.textContent = P[g].on ? 'Active ✓' : 'Activate'; b.classList.toggle('on', !!P[g].on);
+    for (const g of ['boosts', 'notes', 'bulk', 'otd']) { const b = document.querySelector(`[data-on="${g}"]`); if (!b) continue; b.textContent = P[g].on ? 'Active ✓' : 'Activate'; b.classList.toggle('on', !!P[g].on);
       const body = document.querySelector(`.ag[data-g="${g}"] .ab`); if (body) body.classList.toggle('off', !P[g].on); }
     document.querySelectorAll('[data-k]').forEach(i => { const [g, k] = i.dataset.k.split('.'); i.checked = P[g][k] !== false; });
     const opt = v => HRS.map(h => `<option value="${h}"${Math.abs(h - (v || 2)) < 0.01 ? ' selected' : ''}>${hl(h)} before</option>`).join('');

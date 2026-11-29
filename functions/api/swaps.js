@@ -700,6 +700,20 @@ async function indexNames(db, keys) {
     out.set(k, `${n || 'Player ' + id} ${LG[sp] || sp} ${se}`); }
   return out;
 }
+const RPM_DDL = 'CREATE TABLE IF NOT EXISTS report_msgs (id INTEGER PRIMARY KEY AUTOINCREMENT, ref TEXT, who TEXT, text TEXT, ts INTEGER)';
+// Every report and feature request from the last 60 days, open or closed, for the Reports page.
+async function rpAll(env, db) {
+  const out = [], since = Date.now() - 60 * 86400000, st = v => v === 'open' ? 'open' : v === 'declined' ? 'denied' : 'resolved';
+  const KIND = { user: 'Wrong usage', refund: 'Called-off swap', problem: 'A problem' };
+  for (const r of ((await db.prepare('SELECT rowid AS id, ts, by_user, kind, target, detail, status, matchId FROM swap_reports WHERE ts > ? ORDER BY ts DESC LIMIT 600').bind(since).all()).results || []))
+    out.push({ ref: 'swap:' + r.id, src: 'swap', id: String(r.id), ts: Number(r.ts), by: r.by_user, target: r.target || null, kind: 'Swaps · ' + (KIND[r.kind] || 'Report'), detail: r.detail || '', status: st(r.status || 'open'), matchId: r.matchId || null });
+  try { const m = JSON.parse((await env.RATEBOARD_KV.get(BOARD_KV)) || '{}') || {};
+    for (const r of (m.reports || [])) if (Number(r.ts) > since) out.push({ ref: 'board:' + r.id, src: 'board', id: String(r.id), ts: Number(r.ts), by: r.by, target: r.target || null, kind: 'Board · Member report', detail: r.reason || '', status: st(r.status || 'open') }); } catch (e) {}
+  try { await db.prepare(`CREATE TABLE IF NOT EXISTS features (id TEXT PRIMARY KEY, ts INTEGER NOT NULL, by_user TEXT NOT NULL, kind TEXT, title TEXT NOT NULL, detail TEXT, status TEXT NOT NULL DEFAULT 'open')`).run();
+    for (const r of ((await db.prepare('SELECT id, ts, by_user, kind, title, detail, status FROM features WHERE ts > ? ORDER BY ts DESC LIMIT 600').bind(since).all()).results || []))
+      out.push({ ref: 'feature:' + r.id, src: 'feature', id: String(r.id), ts: Number(r.ts), by: r.by_user, target: null, kind: 'Feature request' + (r.kind ? ' · ' + r.kind : ''), title: r.title, detail: r.detail || '', status: r.status === 'open' ? 'open' : r.status === 'declined' ? 'denied' : 'resolved' }); } catch (e) {}
+  return out;
+}
 async function inboxItems(env, db, only) {
   let out = [];
   await db.prepare(SREPORT_DDL).run();
@@ -4198,7 +4212,7 @@ const OTD_OPS = new Set(['me', 'scan', 'scanstatus', 'games', 'boostplan', 'sear
 // Open to every signed-in member: OTD's page, and the Rate Board's Exclude owned list (2026-11-25: members without Swaps got a 403 and "0 passes left out").
 const PUBLIC_OPS = new Set(['projections', 'boardtop', 'swapwall']);
 const PRED_PUB_MEMO = { at: 0, text: '' };   // the EV page for signed-out visitors   // signed-out visitors (2026-11-27); grows as pages open up
-const TEST_OTD_OPS = new Set(['swapcopy', 'swapremind', 'swapwall', 'swapback', 'swapwallset', 'swapbacksend', 'boardtop', 'me', 'scan', 'scanstatus', 'games', 'search', 'otdpool', 'otdloadouts', 'mypassnames', 'myboardpasses', 'myboardall', 'bulkwatch', 'bulkplayers']);
+const TEST_OTD_OPS = new Set(['rplist', 'rpthread', 'rpsend', 'rpseen', 'swapcopy', 'swapremind', 'swapwall', 'swapback', 'swapwallset', 'swapbacksend', 'boardtop', 'me', 'scan', 'scanstatus', 'games', 'search', 'otdpool', 'otdloadouts', 'mypassnames', 'myboardpasses', 'myboardall', 'bulkwatch', 'bulkplayers']);
 
 /* ---------- Moderation (Dennis, 2026-11-11) ----------
    Reports on swap / 160 partners are counted automatically:
@@ -7626,6 +7640,45 @@ async function handle({ request, env, waitUntil }) {
     if (acc.admin) { out.admin = true; out.lastSend = await rd('swapback_sent_v1'); }
     return json(out);
   }
+  /* Reports page (Dennis, 2026-11-29): /reports. Dennis sees every report and feature request, open and closed,
+     and has a full back-and-forth with whoever sent it; he resolves or denies from there and they're told.
+     Members see their own reports there and can reply. Messages live in report_msgs, keyed "src:id". */
+  if (op === 'rplist' || op === 'rpthread' || op === 'rpsend' || op === 'rpseen') {
+    const who = acc.who ? String(acc.who).toLowerCase() : ''; if (!who) return json({ error: 'Sign in first.' }, 401);
+    await db.prepare(RPM_DDL).run(); await db.prepare(SREPORT_DDL).run();
+    try { await alterOnce(db, 'ALTER TABLE swap_reports ADD COLUMN matchId INTEGER'); } catch (e) {}
+    const all = await rpAll(env, db), mine = x => acc.admin || String(x.by || '').toLowerCase() === who || (x.byReal && x.byReal === who);
+    let rs = null; try { const u = await db.prepare('SELECT rsUser FROM swap_users WHERE key=?').bind(acc.who).first(); rs = u && u.rsUser ? String(u.rsUser).toLowerCase() : null; } catch (e) {}
+    const can = x => acc.admin || String(x.by || '').toLowerCase() === who || (rs && String(x.by || '').toLowerCase() === rs);
+    if (op === 'rplist') {
+      const list = all.filter(can);
+      const refs = list.map(x => x.ref), cnt = new Map();
+      if (refs.length) for (let i = 0; i < refs.length; i += 80) { const c = refs.slice(i, i + 80);
+        for (const r of (((await db.prepare(`SELECT ref, COUNT(*) AS n, MAX(ts) AS last, MAX(CASE WHEN who='dennis' THEN ts END) AS lastD, MAX(CASE WHEN who<>'dennis' THEN ts END) AS lastM FROM report_msgs WHERE ref IN (${c.map(() => '?').join(',')}) GROUP BY ref`).bind(...c).all()).results) || [])) cnt.set(r.ref, r); }
+      let seen = {}; try { seen = JSON.parse((await env.RATEBOARD_KV.get('rp_seen_' + who)) || '{}') || {}; } catch (e) {}
+      for (const x of list) { const c = cnt.get(x.ref) || {}; x.msgs = Number(c.n) || 0; x.last = Math.max(x.ts, Number(c.last) || 0);
+        const theirs = acc.admin ? Number(c.lastM) || 0 : Number(c.lastD) || 0; x.unread = theirs > (Number(seen[x.ref]) || 0); }
+      list.sort((a, b) => (a.status === 'open' ? 0 : 1) - (b.status === 'open' ? 0 : 1) || b.last - a.last);
+      return json({ admin: !!acc.admin, items: list.slice(0, 400) });
+    }
+    const ref = String((request.method === 'POST' ? (await request.clone().json().catch(() => ({}))).ref : url.searchParams.get('ref')) || '');
+    const item = all.find(x => x.ref === ref); if (!item || !can(item)) return json({ error: 'Report not found.' }, 404);
+    if (op === 'rpseen') { let seen = {}; try { seen = JSON.parse((await env.RATEBOARD_KV.get('rp_seen_' + who)) || '{}') || {}; } catch (e) {}
+      seen[ref] = Date.now(); const ks = Object.keys(seen); if (ks.length > 600) for (const k of ks.sort((a, b) => seen[a] - seen[b]).slice(0, ks.length - 600)) delete seen[k];
+      await env.RATEBOARD_KV.put('rp_seen_' + who, JSON.stringify(seen)); return json({ ok: true }); }
+    if (op === 'rpsend') {
+      const b = await request.json().catch(() => ({})), text = String(b.text || '').trim().slice(0, 2000);
+      if (!text) return json({ error: 'Write a message first.' }, 400);
+      if (!acc.admin && !(await allow(url.origin, 'rpsend:' + who, 20, 3600))) return json({ error: 'Too many messages - wait a bit.' }, 429);
+      const from = acc.admin ? 'dennis' : who;
+      await db.prepare('INSERT INTO report_msgs (ref, who, text, ts) VALUES (?, ?, ?, ?)').bind(ref, from, text, Date.now()).run();
+      const to = acc.admin ? String(item.by || '').toLowerCase() : 'dennis', what = item.src === 'feature' ? 'feature request' : 'report';
+      if (to) pushTo(env, db, to, { title: acc.admin ? `Dennis replied to your ${what}` : `@${who} replied · ${item.title || item.kind}`.slice(0, 80), body: text.slice(0, 180), url: '/reports#' + encodeURIComponent(ref), tag: 'report-' + ref.replace(/[^a-z0-9]/gi, '') }).catch(() => {});
+      if (acc.admin && to) await addNote(db, to, 'reply', `Reply to your ${what}: ${text}`).catch(() => {});
+    }
+    const msgs = ((await db.prepare('SELECT id, who, text, ts FROM report_msgs WHERE ref=? ORDER BY ts, id').bind(ref).all()).results) || [];
+    return json({ item, msgs, admin: !!acc.admin });
+  }
   /* Copy my swaps (Dennis, 2026-11-29): with no DMs, the member copies what the DM would have said for one swap
      hour and pastes it into any chat on Real, where the links open in the app. */
   if (op === 'swapcopy') {
@@ -8062,6 +8115,7 @@ async function handle({ request, env, waitUntil }) {
   }
 
   /* ---- Admin inbox ---- */
+  if ((op === 'inbox' || op === 'inboxact') && !acc.admin) return forbidden('Admins only.');
   if (op === 'inbox') return json({ items: await inboxItems(env, db) });
   if (op === 'automod') {   // the board's automatic moderation: what it did, and what it's watching
     if (!acc.admin) return forbidden('Admins only.');
@@ -8128,7 +8182,9 @@ async function handle({ request, env, waitUntil }) {
     }
     const status = action === 'declined' ? 'declined' : action === 'delete' ? 'delete' : 'done';
     await closeItem(env, db, item, status);
-    if (status !== 'delete' && b.notify !== false) out.dm = await adminDm(db, auth, item.from, outcomeText(item, status), `${item.src}:${item.id}`);
+    // Shown in the report's conversation on /reports too (2026-11-29).
+    if (status !== 'delete') { try { await db.prepare(RPM_DDL).run(); await db.prepare('INSERT INTO report_msgs (ref, who, text, ts) VALUES (?, ?, ?, ?)').bind(`${item.src}:${item.id}`, 'system', (status === 'done' ? 'Resolved' : 'Denied') + (b.note ? ' - ' + String(b.note).slice(0, 500) : ''), Date.now()).run(); } catch (e) {} }
+    if (status !== 'delete' && b.notify !== false) out.dm = await adminDm(db, auth, item.from, outcomeText(item, status) + (b.note ? '\n' + String(b.note).slice(0, 500) : ''), `${item.src}:${item.id}`);
     return json(out);
   }
   // Every called-off swap in the last 30 days, both sides, with who was told to buy and who's been refunded.

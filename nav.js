@@ -20,11 +20,12 @@
     ['/graphics', 'Graphics'],   // everyone (2026-11-21)
     ['/tags', 'Tag finder'],
     ['/notifications', 'Notifications'],
+    ['/reports', 'Reports'],   // 2026-11-29: Dennis's report desk; members see their own reports and his replies
     ['/admin', 'Admin', 'admin'],
     ['/testers', 'Testers', 'owner']   // Dennis only (2026-11-25): who can test pages still being built
   ];
   // Default menu order (Dennis, 2026-11-17); a member's own order from the UI panel replaces it.
-  var NAV_DEFAULT = ['/swaps', '/boosts', '/predictions', '/fantasy', '/market', '/graphics', '/board#otd', '/board', '/bulk', '/packs', '/projections', '/tags', '/notifications', '/board#gamedata', '/admin', '/testers'];
+  var NAV_DEFAULT = ['/swaps', '/boosts', '/predictions', '/fantasy', '/market', '/graphics', '/board#otd', '/board', '/bulk', '/packs', '/projections', '/tags', '/notifications', '/reports', '/board#gamedata', '/admin', '/testers'];
   window.RB_NAV_PAGES = PAGES;
   var ls = { get: function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: function (k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
   var ss = { get: function (k) { try { return sessionStorage.getItem(k); } catch (e) { return null; } }, set: function (k, v) { try { sessionStorage.setItem(k, v); } catch (e) {} } };
