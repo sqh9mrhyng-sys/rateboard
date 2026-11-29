@@ -1994,7 +1994,8 @@ async function bulkJsProbe(env) {
 
 async function rsGet(url, auth) {
   for (let attempt = 0; ; attempt++) {
-    const res = await fetch(url, { headers: rsHeaders(auth) });
+    // 2026-11-29: one Real call that never answered froze the game-log walk for hours - none waits past 20s now.
+    const res = await fetch(url, { headers: rsHeaders(auth), signal: AbortSignal.timeout(20000) });
     if (res.ok) return res.json();
     const body = await res.text().catch(() => '');
     if (res.status === 429 && attempt < RETRIES) {
@@ -3591,7 +3592,7 @@ const COLLECT_PAUSE_UNTIL = 0;   // back on 2026-11-02: change-only writes, held
 // NFL 2026 first: a week of NFL is small, and behind CBB's daily sweep (a
 // whole Division I season) it was never reached - Sunday's games were missed
 // and NFL Boosts had nothing to go on (2026-11-03).
-const EXTRA_JOBS = [['ncaaf', 2026], ['nfl', 2026], ['ncaam', 2027], ['nba', 2027], ['nhl', 2026], ['ufc', 2023]];   // NHL (2026-11-09): Boosts use it now - its log stopped at Nov 4 at the back of the line   // CFB first (2026-11-04): stuck at Oct 24   // CBB second (2026-11-03): it was never reached at the back
+const EXTRA_JOBS = [['nfl', 2026], ['ncaaf', 2026], ['ncaam', 2027], ['nba', 2027], ['nhl', 2026], ['ufc', 2023]];   // NHL (2026-11-09): Boosts use it now - its log stopped at Nov 4 at the back of the line   // CFB first (2026-11-04): stuck at Oct 24   // CBB second (2026-11-03): it was never reached at the back
 
 /* Game-data sweeps, on a set schedule at 9am Eastern. On a sweep day the
    season's walk is forgotten, so the queue re-walks it and picks up every game
@@ -8926,6 +8927,11 @@ async function handleGet({ request, env, waitUntil }) {
           const feedN = walked ? 12 : 200;
           const glWin = walked ? await sweepWindow(env, sport, season) : { from: null, to: etYesterday() };
           let perfOk = false; try { await perfReady(db); perfOk = true; } catch (e) {}
+          /* A player Real keeps failing on (gone, or a feed that errors) no longer holds the walk up: after 3 failed
+             tries he is marked done and the walk moves on (2026-11-29: CFB sat at 2,675 of 8,339 for hours). */
+          const FAIL_KEY = `gl_fail_${sport}_${season}`;
+          let fails = {}; try { fails = JSON.parse((await env.RATEBOARD_KV.get(FAIL_KEY)) || '{}') || {}; } catch (e) {}
+          let failsChanged = false;
           for (const id of todo) {
             try {
               const d = await rsGet(feedUrl(id, feedN), auth);
@@ -8953,6 +8959,10 @@ async function handleGet({ request, env, waitUntil }) {
                 for (let i = 0; i < ps.length; i += 100) await db.batch(ps.slice(i, i + 100)); } catch (e) {} }
               done[id] = 1;
             } catch (e) {
+              const msg = String((e && e.message) || e);
+              if (/RS 429/.test(msg)) { if (!firstError) await send(`  ! Real is limiting (429) - stopping this run\n`); firstError = firstError || msg.slice(0, 300); n++; break; }
+              fails[id] = (fails[id] || 0) + 1; failsChanged = true;
+              if (fails[id] >= 3) done[id] = 1;
               if (!firstError) {
                 firstError = String((e && e.message) || e).slice(0, 300);
                 await send(`  ! ${firstError.replace(/\n/g, ' ')}\n`);
@@ -8961,12 +8971,14 @@ async function handleGet({ request, env, waitUntil }) {
             n++;
             if (n % 10 === 0) {
               if (await reset()) { await send('season was reset - stopping\n'); break; }
+              if (failsChanged) { try { await env.RATEBOARD_KV.put(FAIL_KEY, JSON.stringify(fails), { expirationTtl: 3 * 86400 }); } catch (e) {} failsChanged = false; }
               Object.assign(done, await readDone()); await env.RATEBOARD_KV.put(DONE_KEY, JSON.stringify({ done, updated: Date.now() }));
               await send(`  ${n} / ${todo.length}  (${rowsWritten} game rows)\n`);
             }
             await sleep(80);
           }
           if (await reset()) { await send('season was reset - nothing written\n'); await w.close(); return; }
+          if (failsChanged) { try { await env.RATEBOARD_KV.put(FAIL_KEY, JSON.stringify(fails), { expirationTtl: 3 * 86400 }); } catch (e) {} }
           Object.assign(done, await readDone()); await env.RATEBOARD_KV.put(DONE_KEY, JSON.stringify({ done, updated: Date.now() }));
 
           const have = store.ids.filter(id => done[id]).length;
