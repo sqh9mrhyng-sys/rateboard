@@ -345,6 +345,34 @@
   .admwrap > summary::after{content:' ▾'} .admwrap[open] > summary::after{content:' ▴'}
   .admwrap section{background:var(--bg)!important}
   #adminund,.dmonly{display:none!important}
+
+  /* Round 2 (Dennis, 2026-11-29 1:45pm AK): "clean it up more". */
+  .hrow{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;margin-top:8px}
+  .hrow .hsub{margin:0}
+  .hdl [data-acct]{display:inline-block;margin:0}
+  .hdl [data-acct] > button{min-height:0!important;padding:5px 11px!important;border-radius:999px!important;font-size:13px!important;font-weight:700;background:var(--panel2)!important;border:1px solid var(--soft)!important}
+  header.swhd{align-items:center;margin-bottom:12px}
+  .hourgo{border-radius:999px;padding:9px 14px}
+  .toplinks{margin:0 0 18px}
+  #downbar{border-radius:14px!important;font-size:14.5px;font-weight:700;padding:12px 14px!important;margin:0 0 14px!important}
+  .confbox{margin:0 0 14px;padding:14px;border-radius:var(--r);border:1px solid color-mix(in srgb,var(--ok) 35%,transparent);background:color-mix(in srgb,var(--ok) 8%,var(--panel))}
+  .confbtn{border-radius:12px;padding:14px;font-size:16px;font-weight:800;letter-spacing:0;background:var(--ok);color:#0c1a12;box-shadow:0 6px 18px color-mix(in srgb,var(--ok) 25%,transparent)}
+  #confmsg{font-size:12.5px;line-height:1.45;margin:8px 2px 0!important;text-align:center}
+  .remtop{display:flex;align-items:center;justify-content:space-between;margin:0}
+  .remh{margin:0;font-size:16.5px;font-weight:800;letter-spacing:-.01em}
+  .remon{font-size:11.5px!important;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--ok);padding:3px 9px;border-radius:999px;background:color-mix(in srgb,var(--ok) 14%,transparent)}
+  .remon::before,.remon::after{content:none!important;display:none}
+  .remwhy{margin:6px 0 0;font-size:13.5px;line-height:1.5;color:var(--mute)}
+  .reml{font-size:12.5px!important;text-transform:uppercase;letter-spacing:.05em}
+  .remrow{margin-top:12px}
+  #remtime .note,#remlead .note{font-size:13px}
+  .remfoot{display:flex;align-items:center;gap:8px;margin:14px -16px -14px;padding:10px 16px;border-top:1px solid var(--soft);font-size:12.5px;color:var(--mute);border-radius:0 0 var(--r) var(--r);background:color-mix(in srgb,var(--bg) 50%,transparent)}
+  .remfoot .dot{flex:none;width:7px;height:7px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 3px color-mix(in srgb,var(--ok) 22%,transparent)}
+  header.swhd{position:relative;display:block!important}
+  header.swhd .hourgo{position:absolute;right:0;top:0}
+  .cdone .n{display:none}
+  .cdone{font-size:15px}
+  #sdpeekbar{font-size:12.5px;padding:7px 8px 7px 12px} #sdpeekbar button{padding:5px 10px}
   @media (max-width:600px){
     #main.wrap{padding:12px 14px 110px}
     header.swhd h1{font-size:30px}
@@ -479,19 +507,21 @@
 <div class="wrap" id="main" hidden>
   <div id="modnote" hidden style="margin:10px 0;padding:10px 12px;border-radius:10px;border:1px solid #ffc95a55;background:#ffc95a14;font-size:14px"></div>
   <!-- 2026-11-29 redesign (Dennis: "make it look beautiful"): one header, quiet links, cards with clear steps. -->
-  <header class="swhd"><div class="hdl"><h1>Swaps</h1><p class="hsub">Real account <b id="rstop"></b> · <a href="/username">change</a></p><span data-acct></span></div>
+  <header class="swhd"><div class="hdl"><h1>Swaps</h1><div class="hrow"><span data-acct></span><p class="hsub">Real <b id="rstop"></b> · <a href="/username">change</a></p></div></div>
     <a class="hourgo" id="hourgo" href="#" hidden><span class="hg1">Your swap page</span><span class="hg2">Buy list, offers &amp; hours</span><b>→</b></a></header>
-  <div class="confbox" id="confbox" hidden><button type="button" class="confbtn" id="confbtn">CONFIRM TIMES FOR TODAY</button><p class="note" id="confmsg" style="margin:6px 2px 0"></p></div>
+  <div class="toplinks"><button type="button" class="tl" id="whatopen">What are swaps?</button><button type="button" class="tl" id="repopen">Report</button><a class="tl" href="/reports">My reports</a></div>
+  <div class="confbox" id="confbox" hidden><button type="button" class="confbtn" id="confbtn">Confirm today's swap times</button><p class="note" id="confmsg" style="margin:6px 2px 0"></p></div>
   <!-- Confirm reminder (Dennis, 2026-11-29): each member picks when it comes, so it doesn't go off while they sleep. -->
   <div class="remcard" id="remcard" hidden>
-    <div class="remtop"><span class="remon">🔔 Notifications on</span><span class="note">Heads-up at :30, swap time at :00</span></div>
-    <div class="remrow"><span class="reml">Remind me to confirm</span>
+    <div class="remtop"><h3 class="remh">Daily confirm reminder</h3><span class="remon">On</span></div>
+    <p class="remwhy">This sends you a reminder to confirm your swaps every day, so you can't sleep through them. It's not the actual swap notification.</p>
+    <div class="remrow"><span class="reml">When should it come?</span>
       <div class="seg remseg" id="remmode"><button type="button" data-rm="time">At a time</button><button type="button" data-rm="lead">Before my deadline</button></div></div>
-    <div class="remrow" id="remtime"><input type="time" id="remat" step="900" value="09:00"><span class="note">your time, every swap day</span></div>
-    <div class="remrow" id="remlead" hidden><select id="remld"><option value="15">15 min</option><option value="30">30 min</option><option value="60">1 hour</option><option value="120">2 hours</option><option value="240">4 hours</option></select><span class="note">before your confirm deadline (30 min before your first swap)</span></div>
+    <div class="remrow" id="remtime"><input type="time" id="remat" step="900" value="09:00"><span class="note">your time</span></div>
+    <div class="remrow" id="remlead" hidden><select id="remld"><option value="15">15 min</option><option value="30">30 min</option><option value="60">1 hour</option><option value="120">2 hours</option><option value="240">4 hours</option></select><span class="note">before your deadline (30 min before your first swap)</span></div>
     <p class="note sub" id="remmsg" style="margin:6px 0 0"></p>
+    <p class="remfoot"><span class="dot"></span>Notifications on · swap alerts come at :30 (buy packs) and :00 (send offers)</p>
   </div>
-  <div class="toplinks"><button type="button" class="tl" id="whatopen">What are swaps?</button><button type="button" class="tl" id="repopen">Report</button><a class="tl" href="/reports">My reports</a></div>
   <div class="repbox" id="repbox" hidden>
     <div class="bar" style="margin-top:0"><button class="primary" id="rk-user">Wrong usage</button><button id="rk-problem">A problem</button><button id="rk-refund">Called-off swap</button></div>
     <div id="repform" hidden>
@@ -841,7 +871,7 @@ function paintConfirm(j, times){
   if(j.confirmedToday){ $('#confbox').hidden = true; return; }   // confirmed: the box goes away for the day (Dennis, 2026-11-17)
   if(j.confirmedToday){ b.textContent = '✓ Times confirmed for today'; b.classList.add('done');
     m.textContent = times && times.length ? `Today: ${times.map(fmt).join(', ')}. Confirm again tomorrow after 3am Alaska (7am ET).` : 'Confirm again tomorrow after 3am Alaska (7am ET).'; }
-  else { b.textContent = 'CONFIRM TIMES FOR TODAY'; b.classList.remove('done');
+  else { b.textContent = 'Confirm today\'s swap times'; b.classList.remove('done');
     m.textContent = early ? 'Starts Saturday Nov 7: confirm every day (after 3am Alaska / 7am ET), at least 30 minutes before your first time, or that day\'s swaps are called off until you do.'
       : 'Confirm at least 30 minutes before your first time today - until you do, your swaps are called off one time at a time.'; }
 }
@@ -850,7 +880,7 @@ $('#confbtn').addEventListener('click', async () => {
   b.disabled = true; b.textContent = 'Confirming…';
   const r = await api('/api/swaps?op=confirm', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ tz: TZ }) }).catch(() => null);
   b.disabled = false;
-  if(!r || r.error){ b.textContent = 'CONFIRM TIMES FOR TODAY'; $('#confmsg').textContent = (r && r.error) || 'Could not reach the board - try again.'; return; }
+  if(!r || r.error){ b.textContent = 'Confirm today\'s swap times'; $('#confmsg').textContent = (r && r.error) || 'Could not reach the board - try again.'; return; }
   paintConfirm({ confirmShow: true, confirmedToday: true, swapToday: r.day }, r.times);
 });
 async function loadRecBuys(){
@@ -1654,7 +1684,7 @@ function paintRemind(){
   document.querySelectorAll('#remmode [data-rm]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.rm === REM.mode)));
   $('#remtime').hidden = REM.mode !== 'time'; $('#remlead').hidden = REM.mode !== 'lead';
   if(document.activeElement !== $('#remat')) $('#remat').value = REM.at; $('#remld').value = String(REM.lead);
-  $('#remmsg').textContent = REM.mode === 'time' ? 'If your first swap is too early for that time, it comes 15 minutes before your confirm deadline instead.' : '';
+  $('#remmsg').textContent = REM.mode === 'time' ? 'If your first swap is earlier than that, it comes 15 min before your deadline instead.' : '';
 }
 async function loadRemind(){ const r = await api('/api/swaps?op=swapremind').catch(() => null); if(r && !r.error){ REM = r; paintRemind(); } }
 async function saveRemind(ch){ REM = { ...(REM || { mode: 'lead', at: '09:00', lead: 60 }), ...ch }; paintRemind();
