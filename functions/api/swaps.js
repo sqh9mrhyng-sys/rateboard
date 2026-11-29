@@ -9295,7 +9295,9 @@ async function handle({ request, env, waitUntil }) {
           teamLast = {}; for (const x of (r.results || [])) teamLast[x.team] = x.d;
           await env.RATEBOARD_KV.put(tk, JSON.stringify({ at: Date.now(), m: teamLast }), { expirationTtl: 3600 }); } catch (e2) {} }
       }
-      /* 2026-11-29 (jainam1: McCaffrey flagged "missed his team's last game" while the game-log catch-up hadn't reached
+      /* NFL dropped from this check 2026-11-29 (sofakingsunited: CMC still flagged) - NFL has a real injury report,
+         and the game logs run behind after Real limits us. CFB keeps it (no injury list there).
+         2026-11-29 (jainam1: McCaffrey flagged "missed his team's last game" while the game-log catch-up hadn't reached
          him yet): only call it a missed game when his own game log has been read since that game came in. */
       let glDone = null;
       if (sp === 'ncaaf' || sp === 'nfl') { try { const o = JSON.parse((await env.RATEBOARD_KV.get(`gamelog_done_${sp}_${se}`)) || 'null'); glDone = (o && o.done) || null; } catch (e) {} }
@@ -9363,7 +9365,7 @@ async function handle({ request, env, waitUntil }) {
         // Hasn't been playing: no game in the last 15 days of a season under way (football).
         if (sp !== 'ncaam' && cg && lastG && dayMs - Date.parse(lastG.day + 'T12:00:00Z') > 15 * 86400000) { skip = true; flags.push(`No game since ${lastG.day}`); }
         // Football: sat out his team's last game (and wasn't traded) - likely hurt, no booster.
-        else if (!skip && !moved && (sp === 'ncaaf' || sp === 'nfl') && cg >= 2 && lastG && lastG.team && teamLast[lastG.team] && teamLast[lastG.team] > lastG.day && teamLast[lastG.team] < day && (!glDone || glDone[p.id] || glDone[String(p.id)])) {
+        else if (!skip && !moved && sp === 'ncaaf' && cg >= 2 && lastG && lastG.team && teamLast[lastG.team] && teamLast[lastG.team] > lastG.day && teamLast[lastG.team] < day && (!glDone || glDone[p.id] || glDone[String(p.id)])) {
           skip = true; flags.push(`Missed his team's last game (${teamLast[lastG.team]}) - likely hurt`);
         }
         if (sp !== 'ncaam' && !cg && o) { k *= 0.6; flags.push('No games this season yet'); }
