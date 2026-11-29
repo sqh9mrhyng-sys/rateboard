@@ -108,6 +108,16 @@
       <p class="note" id="hs-msg" style="margin:8px 0 0"></p>
       <p class="note" style="margin:8px 0 0">Don't reuse your Real password - this one is only for Rax Academy.</p>
       <p class="note" style="margin:10px 0 0"><a href="#" id="hs-forgot">Forgot your password?</a></p>
+      <div id="hs-reset" hidden style="border-top:1px solid #2a3348;margin-top:10px;padding-top:10px">
+        <b>Reset your password</b>
+        <p class="note">Enter your username above, then tap Get a code. Send that code in a DM to <b>@rax.academy</b> on Real from your own account. Once it arrives your password is cleared, and the next password you sign in with becomes your new one.</p>
+        <button type="button" id="hs-rcode">Get a code</button>
+        <div id="hs-rbox" hidden style="text-align:center;margin-top:8px">
+          <div style="font-size:28px;font-weight:900;letter-spacing:.08em" id="hs-rc"></div>
+          <button type="button" id="hs-rcopy" style="margin:6px 0">Copy code</button>
+          <p class="note" id="hs-rmsg"></p>
+        </div>
+      </div>
       <!-- Open without an account (2026-11-12). -->
       <div style="border-top:1px solid #2a3348;margin-top:14px;padding-top:12px">
         <p class="note" style="margin:0 0 8px">Try it without an account:</p>
@@ -118,16 +128,6 @@
         <a href="/predictions" style="display:block;padding:10px 12px;border:1px solid #2c3549;border-radius:10px;margin-bottom:8px;text-decoration:none;color:inherit"><b>Predictions +EV</b> <span class="note">- Real's prediction markets vs the sportsbooks</span></a>
         <a href="/tags" style="display:block;padding:10px 12px;border:1px solid #2c3549;border-radius:10px;margin-bottom:8px;text-decoration:none;color:inherit"><b>Tag finder</b> <span class="note">- every Iconic, Mystic and Legendary performance</span></a>
         <a href="/guide" style="display:block;padding:10px 12px;border:1px solid #2c3549;border-radius:10px;text-decoration:none;color:inherit"><b>Guide to Real Sports cards</b> <span class="note">- rax, rarities, packs, boosters and swaps</span></a>
-      </div>
-      <div id="hs-reset" hidden style="border-top:1px solid #2a3348;margin-top:10px;padding-top:10px">
-        <b>Reset your password</b>
-        <p class="note">Enter your username above, then tap Get a code. Send that code in a DM to <b>@rax.academy</b> on Real from your own account. Once it arrives your password is cleared, and the next password you sign in with becomes your new one.</p>
-        <button type="button" id="hs-rcode">Get a code</button>
-        <div id="hs-rbox" hidden style="text-align:center;margin-top:8px">
-          <div style="font-size:28px;font-weight:900;letter-spacing:.08em" id="hs-rc"></div>
-          <button type="button" id="hs-rcopy" style="margin:6px 0">Copy code</button>
-          <p class="note" id="hs-rmsg"></p>
-        </div>
       </div>
     </form></section>
 
@@ -325,7 +325,9 @@ $('#hs-saved').addEventListener('click', e => { const b = e.target.closest('[dat
   ls.set(TOKEN, x.token); ls.set(DEVICE, JSON.stringify({ key: x.key, name: x.name, ts: Date.now() })); ls.set(SESSION, x.key); goNext(); });
 // Password reset: a code DM'd to the bot from their own Real account (as the board had).
 let hsTimer = null;
-$('#hs-forgot').addEventListener('click', e => { e.preventDefault(); $('#hs-reset').hidden = !$('#hs-reset').hidden; });
+// Opens right under the link and scrolls to it (2026-11-29: it used to open below the fold and looked broken).
+$('#hs-forgot').addEventListener('click', e => { e.preventDefault(); const r = $('#hs-reset'); r.hidden = !r.hidden;
+  if (!r.hidden) { r.scrollIntoView({ behavior: 'smooth', block: 'center' }); if (!$('#hs-u').value.trim()) $('#hs-u').focus({ preventScroll: true }); } });
 $('#hs-rcode').addEventListener('click', async () => {
   const u = $('#hs-u').value.trim(), msg = t => { $('#hs-msg').textContent = t; };
   if(u.length < 2) return msg('Enter your username first.');
