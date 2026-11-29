@@ -1534,8 +1534,9 @@ const BOT_ID = 'jvbj4p6v';   // raxacademy.app
 
 /* ---- self-serve password reset --------------------------------------------
    Board usernames are Real usernames. Someone who forgot their password gets
-   a short code, sends it in a DM to @raxacademy.app from their Real account,
-   and once the bot sees that code come from that account the password is
+   a short code and puts it in their Real bio (Dennis, 2026-11-29: bios instead
+   of DMs). The bot account reads that profile (web.realapp.com/user/<name>,
+   additionalInfo.bio); once the code is there the password is
    cleared - exactly what an admin reset does - so the next password they
    sign in with becomes theirs. Admin accounts can't be reset this way. */
 const RESET_TTL = 15 * 60000;
@@ -1555,7 +1556,7 @@ async function resetFlow(env, db, url, request, op, waitUntil) {
     const A = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', b = new Uint8Array(5); crypto.getRandomValues(b);
     const code = 'RB-' + [...b].map(x => A[x % A.length]).join('');
     await env.RATEBOARD_KV.put(kvKey, JSON.stringify({ code, at: Date.now(), name }), { expirationTtl: 1800 });
-    return json({ code, bot: 'raxacademy.app', minutes: RESET_TTL / 60000 });
+    return json({ code, how: 'bio', minutes: RESET_TTL / 60000 });
   }
   // resetcheck: has the bot received the code from this account?
   let c = null;
@@ -1564,9 +1565,9 @@ async function resetFlow(env, db, url, request, op, waitUntil) {
   if (!(await allow(url.origin, 'pwreset-check:' + key, 3, 60))) return json({ waiting: true });
   const auth = swapToken(env);
   if (!auth) return json({ error: 'The reset bot is not set up.' }, 503);
-  const found = await findCodeInDms(auth, key, c.code);
+  const found = await findCodeInBio(auth, key, c.code);
   if (found.error) return json({ waiting: true, note: found.error });
-  if (!found.ok) return json({ waiting: true });
+  if (!found.ok) return json({ waiting: true, seen: found.seen });
   const res = await db.prepare("UPDATE users SET hash='' WHERE key=? AND COALESCE(banned, 0) = 0").bind(key).run();
   await stat(db, 'reset_ok');
   await env.RATEBOARD_KV.delete(kvKey);
@@ -1576,14 +1577,20 @@ async function resetFlow(env, db, url, request, op, waitUntil) {
     log.unshift({ key, at: Date.now(), ip });
     await env.RATEBOARD_KV.put('pwreset_log_v1', JSON.stringify(log.slice(0, 200)));
   } catch (e) {}
-  // Accept the request if it was one, then reply in the same chat.
-  try {
-    waitUntil((async () => {
-      if (found.request) { try { await fetch(`https://web.realapp.com/messages/channels/${found.request}/acceptrequest`, { method: 'PUT', headers: { ...rsHeaders(auth), 'content-type': 'application/json' }, body: '{}' }); } catch (e) {} }
-      if (found.channel) { try { await dmSend(auth, found.channel, 'Code confirmed; password reset available on https://raxacademy.app/board'); await stat(db, 'dm_reset'); } catch (e) { await botFail(db, 'dm_reset', e.message); } }
-    })());
-  } catch (e) {}
   return json({ ok: !!(res.meta && res.meta.changes), reset: true });
+}
+/* The member's Real bio, read by the bot account: is the reset code in it? The bio is rich text
+   (additionalInfo.bio.nodes), so every string in it is joined and searched. Nothing from it is kept. */
+async function findCodeInBio(auth, userKey, code) {
+  let r; try { r = await fetch(`https://web.realapp.com/user/${encodeURIComponent(userKey)}`, { headers: rsHeaders(auth) }); } catch (e) { return { error: 'Could not reach Real.' }; }
+  if (r.status === 429) return { error: 'Real is busy - still checking.' };
+  if (!r.ok) return { error: 'Real said ' + r.status };
+  const d = await r.json().catch(() => null), u = d && d.user;
+  if (!u || String(u.userName || '').toLowerCase() !== userKey) return { error: 'No Real account with that username.' };
+  const bits = []; const walk = o => { if (typeof o === 'string') bits.push(o); else if (o && typeof o === 'object') for (const v of Object.values(o)) walk(v); };
+  walk(u.additionalInfo && u.additionalInfo.bio);
+  const norm = t => t.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  return { ok: norm(bits.join(' ')).includes(norm(code)), seen: bits.length > 0 };
 }
 /* Looks through the bot's message requests and chats for one from this Real
    username that contains the code: first in whatever the lists carry, then
@@ -10285,42 +10292,4 @@ export async function mlbPassProbe(env, db) {
       .map(p => ({ id: p.id, se: p.season, lv: p.levelLabel, r: p.rating, m: p.mult, e: p.earned })); out.done = 1;
   } catch (e) { out.err = String(e.message || e).slice(0, 150); }
   try { await env.RATEBOARD_KV.put(K, JSON.stringify(out), { expirationTtl: 86400 }); } catch (e) {}
-}
-
-/* One-off (Dennis, 2026-11-29: password resets by a code in the member's Real bio, read with the bot account,
-   not the game-data one). Round 2: user/{id} answers 200 - what's in it? Dennis's own profile only. Kept for
-   health: the shape (field names, types, string lengths) - never any text. Removed once the reset uses it. */
-export async function bioProbe(env, db) {
-  const K = 'diag_bioprobe_1129c';
-  try { const o = JSON.parse((await env.RATEBOARD_KV.get(K)) || 'null'); if (o && (o.done || Date.now() - (o.at || 0) < 15 * 60000)) return;
-    await env.RATEBOARD_KV.put(K, JSON.stringify({ running: 1, at: Date.now() }), { expirationTtl: 3 * 86400 }); } catch (e) { return; }
-  const out = { at: Date.now(), tries: [] }, auth = swapToken(env);
-  const shape = (v, d = 0) => v === null ? 'null' : Array.isArray(v) ? (d > 3 ? 'arr' + v.length : ['arr' + v.length, v.length ? shape(v[0], d + 1) : null])
-    : typeof v === 'object' ? (d > 3 ? 'obj' : Object.fromEntries(Object.entries(v).slice(0, 50).map(([k, x]) => [k, shape(x, d + 1)])))
-    : typeof v === 'string' ? 'str' + v.length : typeof v;
-  try {
-    if (!auth) throw new Error('no bot token');
-    const u = await db.prepare("SELECT rsUser, hashId FROM swap_users WHERE key='dennis'").first();
-    const name = (u && u.rsUser) || 'dennis', ids = [];
-    if (u && u.hashId) ids.push(['stored', u.hashId]);
-    try { const d = await (await fetch(`https://web.realapp.com/searchusers?query=${encodeURIComponent(name)}`, { headers: rsHeaders(auth) })).json();
-      const f = ((d && d.users) || []).find(x => String(x.userName || '').toLowerCase() === String(name).toLowerCase()); if (f && f.id !== (u && u.hashId)) ids.push(['search', f.id]); } catch (e) {}
-    out.sameId = ids.length === 1;
-    const nm = encodeURIComponent(name), id = ids[0] && ids[0][1];
-    for (const c of [`user/${nm}`, `user/${nm}/profile`, `user/username/${nm}`, `user?username=${nm}`, `userprofile?username=${nm}`, `user/${id}?full=1`, `users/${id}/feed`, `user/${id}/stats`]) {
-      let st = 0, sh = null;
-      try { const r = await fetch('https://web.realapp.com/' + c, { headers: rsHeaders(auth) }); st = r.status; if (r.ok) { const t = await r.text(); try { sh = shape(JSON.parse(t)); } catch (e) { sh = 'text' + t.length; } } } catch (e) { sh = String(e.message || e).slice(0, 60); }
-      out.tries.push({ c: c.replace(nm, '{name}').replace(String(id), '{id}'), st, sh }); if (st === 429) break; await sleep(1500);
-    }
-    // The public web profile page: does it carry the bio (meta description or embedded data)? Lengths and names only.
-    for (const pg of [`https://www.realapp.com/u/${nm}`, `https://www.realapp.com/${nm}`, `https://realapp.com/u/${nm}`]) {
-      try { const r = await fetch(pg, { headers: { 'User-Agent': rsHeaders('')['User-Agent'] }, redirect: 'follow' }); const t = await r.text();
-        const metas = [...t.matchAll(/<meta[^>]+(?:name|property)=["']([^"']+)["'][^>]*content=["']([^"']*)["']/gi)].map(m => m[1] + ':' + m[2].length).slice(0, 20);
-        const keys = [...new Set([...t.matchAll(/"([a-zA-Z]*(?:bio|Bio|about|About|description)[a-zA-Z]*)"\s*:/g)].map(m => m[1]))].slice(0, 15);
-        out.tries.push({ c: pg.replace(nm, '{name}'), st: r.status, final: r.url.replace(nm, '{name}').slice(0, 80), len: t.length, metas, keys, next: /__NEXT_DATA__|__NUXT__|window\.__/.test(t) });
-      } catch (e) { out.tries.push({ c: pg.replace(nm, '{name}'), err: String(e.message || e).slice(0, 60) }); }
-    }
-    out.done = 1;
-  } catch (e) { out.err = String(e.message || e).slice(0, 150); out.done = 1; }
-  try { await env.RATEBOARD_KV.put(K, JSON.stringify(out), { expirationTtl: 3 * 86400 }); } catch (e) {}
 }

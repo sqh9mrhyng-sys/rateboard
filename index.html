@@ -110,7 +110,7 @@
       <p class="note" style="margin:10px 0 0"><a href="#" id="hs-forgot">Forgot your password?</a></p>
       <div id="hs-reset" hidden style="border-top:1px solid #2a3348;margin-top:10px;padding-top:10px">
         <b>Reset your password</b>
-        <p class="note">Enter your username above, then tap Get a code. Send that code in a DM to <b>@rax.academy</b> on Real from your own account. Once it arrives your password is cleared, and the next password you sign in with becomes your new one.</p>
+        <p class="note">Enter your username above, then tap Get a code. Add that code anywhere in your <b>bio on Real</b> (your profile, then Edit profile). Once we see it there your password is cleared, and the next password you sign in with becomes your new one. You can take the code back out after.</p>
         <button type="button" id="hs-rcode">Get a code</button>
         <div id="hs-rbox" hidden style="text-align:center;margin-top:8px">
           <div style="font-size:28px;font-weight:900;letter-spacing:.08em" id="hs-rc"></div>
@@ -323,7 +323,7 @@ function drawSaved(){
 }
 $('#hs-saved').addEventListener('click', e => { const b = e.target.closest('[data-cont]'); if(!b) return; const x = loadAccts().find(a => a.key === b.dataset.cont); if(!x) return;
   ls.set(TOKEN, x.token); ls.set(DEVICE, JSON.stringify({ key: x.key, name: x.name, ts: Date.now() })); ls.set(SESSION, x.key); goNext(); });
-// Password reset: a code DM'd to the bot from their own Real account (as the board had).
+// Password reset: a code put in their Real bio (2026-11-29; was a DM to the bot).
 let hsTimer = null;
 // Opens right under the link and scrolls to it (2026-11-29: it used to open below the fold and looked broken).
 $('#hs-forgot').addEventListener('click', e => { e.preventDefault(); const r = $('#hs-reset'); r.hidden = !r.hidden;
@@ -336,14 +336,14 @@ $('#hs-rcode').addEventListener('click', async () => {
   $('#hs-rcode').disabled = false;
   if(!j || j.error) return msg((j && j.error) || 'Could not start a reset.');
   $('#hs-rbox').hidden = false; $('#hs-rc').textContent = j.code;
-  $('#hs-rmsg').textContent = `Send ${j.code} in a DM to @${j.bot} on Real, from ${u}. Good for ${j.minutes} minutes - this page checks for it automatically.`;
+  $('#hs-rmsg').textContent = `Put ${j.code} anywhere in the bio of ${u} on Real (profile, then Edit profile) and save. Good for ${j.minutes} minutes - this page checks every 15 seconds.`;
   clearInterval(hsTimer); const started = Date.now();
   hsTimer = setInterval(async () => {
     if(Date.now() - started > 15 * 60000){ clearInterval(hsTimer); $('#hs-rmsg').textContent = 'That code ran out. Get a new one.'; return; }
     let c = null; try{ c = await (await fetch('/api/swaps?op=resetcheck&user=' + encodeURIComponent(u))).json(); }catch(e){ return; }
     if(c && c.reset){ clearInterval(hsTimer); $('#hs-rmsg').textContent = 'Got it - your password is cleared. Type a new password above and tap Sign in.'; $('#hs-rmsg').style.color = '#5fbf7a'; $('#hs-p').value = ''; $('#hs-p').focus(); }
     else if(c && c.error){ clearInterval(hsTimer); $('#hs-rmsg').textContent = c.error; }
-  }, 20000);
+  }, 15000);
 });
 $('#hs-rcopy').addEventListener('click', async () => {
   const t = $('#hs-rc').textContent.trim(); if(!t) return; let ok = false;
