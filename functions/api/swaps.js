@@ -4134,9 +4134,9 @@ export async function swapAccess(env, request) {
 const MEMBER_OPS = new Set(['savewants', 'confirm', 'recbuys', 'myhour', 'me', 'save', 'keep', 'touch', 'giveprefs', 'packstoday', 'scan', 'scanstatus', 'search', 'connect', 'whynot', 'hourcounts', 'wantcounts', 'ownercounts', 'usersearch', 'report', 'myswaps', 'dropwant', 'pause', 'endall', 'saveslots']);
 const OTD_OPS = new Set(['me', 'scan', 'scanstatus', 'games', 'boostplan', 'search', 'otdpool']);
 // Open to every signed-in member: OTD's page, and the Rate Board's Exclude owned list (2026-11-25: members without Swaps got a 403 and "0 passes left out").
-const PUBLIC_OPS = new Set(['projections', 'boardtop']);
+const PUBLIC_OPS = new Set(['projections', 'boardtop', 'swapwall']);
 const PRED_PUB_MEMO = { at: 0, text: '' };   // the EV page for signed-out visitors   // signed-out visitors (2026-11-27); grows as pages open up
-const TEST_OTD_OPS = new Set(['boardtop', 'me', 'scan', 'scanstatus', 'games', 'search', 'otdpool', 'otdloadouts', 'mypassnames', 'myboardpasses', 'myboardall', 'bulkwatch', 'bulkplayers']);
+const TEST_OTD_OPS = new Set(['swapwall', 'swapback', 'swapwallset', 'swapbacksend', 'boardtop', 'me', 'scan', 'scanstatus', 'games', 'search', 'otdpool', 'otdloadouts', 'mypassnames', 'myboardpasses', 'myboardall', 'bulkwatch', 'bulkplayers']);
 
 /* ---------- Moderation (Dennis, 2026-11-11) ----------
    Reports on swap / 160 partners are counted automatically:
@@ -7518,6 +7518,36 @@ async function handle({ request, env, waitUntil }) {
   if (testCall || publicCall) { /* allowed */ }
   else if (!acc.ok && !boostCall && !packCall && !publicCall) return forbidden(acc.who ? 'Your account does not have this page yet.' : 'Sign in first (raxacademy.app).');
   if (!testCall && !publicCall && !acc.admin && !boostCall && !packCall && !((acc.swaps && MEMBER_OPS.has(op)) || (acc.otd && OTD_OPS.has(op)))) return forbidden('Your account does not have this.');
+  /* Swaps-down wall (Dennis, 2026-11-29): his message (editable from the wall), who wants a notification when
+     Swaps is back, and his send - only the count is ever shown, never who. */
+  if (op === 'swapwall' || op === 'swapback' || op === 'swapwallset' || op === 'swapbacksend') {
+    const WK = 'swapwall_v1', UK = 'swapback_users_v1';
+    const rd = async k => { try { return JSON.parse((await env.RATEBOARD_KV.get(k)) || 'null'); } catch (e) { return null; } };
+    let w = (await rd(WK)) || { msg: 'Working through a issue, no solid timeline for return, maybe later today', at: 0 };
+    let users = (await rd(UK)) || [];
+    const who = acc.who ? String(acc.who).toLowerCase() : '';
+    let b = {}; if (request.method === 'POST') { try { b = await request.json(); } catch (e) {} }
+    if (op === 'swapback') {
+      if (!who) return json({ error: 'Sign in first.' }, 401);
+      if (request.method === 'POST') { const s0 = new Set(users); b.on === false ? s0.delete(who) : s0.add(who); users = [...s0]; await env.RATEBOARD_KV.put(UK, JSON.stringify(users)); }
+    }
+    if (op === 'swapwallset' || op === 'swapbacksend') {
+      if (!acc.admin) return forbidden('Only Dennis can change this.');
+      if (op === 'swapwallset') { const m = String(b.msg || '').trim().slice(0, 300); if (!m) return json({ error: 'Write a message first.' }, 400); w = { msg: m, at: Date.now() }; await env.RATEBOARD_KV.put(WK, JSON.stringify(w)); }
+      if (op === 'swapbacksend') {
+        if (b.confirm !== 3) return json({ error: 'Not confirmed.' }, 400);
+        const list = users.slice(); let sent = 0;
+        const job = (async () => { for (const k of list) { try { if (await pushTo(env, db, k, { title: 'Swaps is back', body: 'Swaps is back up - open Rax Academy to set your swaps.', url: '/swaps', tag: 'swapsback' })) sent++; } catch (e) {} } })();
+        try { waitUntil(job); } catch (e) {}
+        await env.RATEBOARD_KV.put(UK, '[]'); users = [];
+        await env.RATEBOARD_KV.put('swapback_sent_v1', JSON.stringify({ at: Date.now(), n: list.length }));
+        return json({ ok: true, sending: list.length });
+      }
+    }
+    const out = { msg: w.msg, at: w.at || null, count: users.length, on: !!who && users.includes(who) };
+    if (acc.admin) { out.admin = true; out.lastSend = await rd('swapback_sent_v1'); }
+    return json(out);
+  }
   const me = acc.who;
   if (op === 'tagview') return tagViewOp(env, db, url, acc, waitUntil);
   await ready(db);
