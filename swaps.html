@@ -1566,17 +1566,48 @@ function paintGate(){
   if(!needApp && !N_OK) $('#vgmsg').textContent = N_IOS ? 'Update your iPhone to iOS 16.4 or newer to get notifications.' : "This browser can't receive notifications - try Chrome, or the Rax Academy app on your phone.";
 }
 const b64u = s => { const p = '='.repeat((4 - s.length % 4) % 4), r = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from([...r].map(c => c.charCodeAt(0))); };
+/* Turning notifications on (2026-11-29, member stuck on "Turning on…"): every step has a time limit and says
+   which step stuck, the service worker is waited on directly (iOS can leave serviceWorker.ready hanging), and a
+   subscription that won't come is retried once from a fresh registration. */
+const withTime = (p, ms, why) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error(why)), ms))]);
+async function swActive(){
+  let reg = await navigator.serviceWorker.getRegistration('/').catch(() => null);
+  if(!reg) reg = await navigator.serviceWorker.register('/sw.js', { scope: '/' });
+  if(reg.active) return reg;
+  const w = reg.installing || reg.waiting;
+  if(w) await new Promise(ok => { if(w.state === 'activated') return ok(); w.addEventListener('statechange', () => { if(w.state === 'activated' || w.state === 'redundant') ok(); }); });
+  return reg;
+}
+async function pushSubscribe(reg){
+  let sub = await reg.pushManager.getSubscription().catch(() => null);
+  if(sub) return sub;
+  const k = await api('/api/swaps?op=pushkey'); if(!k || !k.key) throw new Error((k && k.error) || 'Could not reach the site - check your connection and tap again.');
+  return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(k.key) });
+}
+const STUCK = N_IOS ? ' Close the Rax Academy app fully (swipe it away), open it again and tap again. Still stuck? Delete the app from your Home Screen and add it again.' : ' Reload the page and tap again.';
 $('#vgon').addEventListener('click', async () => {
   const b = $('#vgon'), m = t => { $('#vgmsg').textContent = t; };
-  b.disabled = true; m('Turning on…');
+  b.disabled = true;
   try {
-    const perm = await Notification.requestPermission();
+    m('Asking for permission…');
+    const perm = Notification.permission === 'granted' ? 'granted' : await withTime(Notification.requestPermission(), 60000, 'The permission popup didn’t get an answer.' + STUCK);
     if(perm !== 'granted') throw new Error(N_IOS ? 'Notifications are blocked - turn them on in Settings > Notifications > Rax Academy, then tap again.' : 'Notifications are blocked for this site - allow them in your browser settings, then tap again.');
-    const reg = await navigator.serviceWorker.register('/sw.js'); await navigator.serviceWorker.ready;
-    let sub = await reg.pushManager.getSubscription();
-    if(!sub){ const k = await api('/api/swaps?op=pushkey'); if(!k || !k.key) throw new Error((k && k.error) || 'Could not reach the site.'); sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64u(k.key) }); }
-    const r = await api('/api/swaps?op=pushsub', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sub: sub.toJSON() }) });
-    if(!r || r.error) throw new Error((r && r.error) || 'Could not reach the site.');
+    m('Setting up…');
+    let reg = await withTime(swActive(), 15000, 'Setting up notifications took too long.' + STUCK);
+    m('Connecting this device…');
+    let sub = null;
+    try { sub = await withTime(pushSubscribe(reg), 20000, 'timeout'); }
+    catch(e1){
+      // Once more from scratch: drop the old subscription and service worker, then register again.
+      m('Retrying…');
+      try { const old = await reg.pushManager.getSubscription(); if(old) await old.unsubscribe(); } catch(e){}
+      try { await reg.unregister(); } catch(e){}
+      reg = await withTime(swActive(), 15000, 'Setting up notifications took too long.' + STUCK);
+      sub = await withTime(pushSubscribe(reg), 20000, 'Your phone didn’t finish turning notifications on.' + STUCK);
+    }
+    m('Saving…');
+    const r = await withTime(api('/api/swaps?op=pushsub', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sub: sub.toJSON() }) }), 20000, 'The site took too long to answer - tap again.');
+    if(!r || r.error) throw new Error((r && r.error) || 'Could not reach the site - tap again.');
     m('On - loading Swaps…'); location.reload();
   } catch(e){ m(e.message || String(e)); }
   b.disabled = false;
