@@ -8960,7 +8960,11 @@ async function handleGet({ request, env, waitUntil }) {
               done[id] = 1;
             } catch (e) {
               const msg = String((e && e.message) || e);
-              if (/RS 429/.test(msg)) { if (!firstError) await send(`  ! Real is limiting (429) - stopping this run\n`); firstError = firstError || msg.slice(0, 300); n++; break; }
+              if (/RS 429/.test(msg)) { if (!firstError) await send(`  ! Real is limiting (429) - stopping this run\n`); firstError = firstError || msg.slice(0, 300); n++;
+                // Back off for 20 minutes rather than asking again every minute while Real is limiting us (2026-11-29).
+                try { const pc = JSON.parse((await env.RATEBOARD_KV.get('queue_pace_v1')) || '{}') || {};
+                  await env.RATEBOARD_KV.put('queue_pace_v1', JSON.stringify({ ...pc, holdUntil: Date.now() + 20 * 60000, reason: 'Real 429 (high volume)' })); } catch (e2) {}
+                break; }
               fails[id] = (fails[id] || 0) + 1; failsChanged = true;
               if (fails[id] >= 3) done[id] = 1;
               if (!firstError) {
