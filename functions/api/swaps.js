@@ -3975,6 +3975,8 @@ export async function swapTick(env) {
     if (!(await env.RATEBOARD_KV.get('swaps_down_set_1127b'))) { await env.RATEBOARD_KV.put('swaps_down_set_1127b', '1', { expirationTtl: 30 * 86400 });
       await env.RATEBOARD_KV.put('swaps_hold', JSON.stringify({ at: Date.now(), tok, manual: true, why: 'swaps down by Dennis' }));
       await env.RATEBOARD_KV.put('swaps_down', JSON.stringify({ at: Date.now(), msg: 'Feature is down, issue getting resolved. We\u2019ll post in the big group when it\u2019s fixed.' })); }
+    // Notice off (Dennis, 2026-11-29 1:47pm AK: remove "Feature is down..."). Only the notice: the hand hold stays, and the wall page still covers Swaps.
+    if (!(await env.RATEBOARD_KV.get('swaps_down_off_1129'))) { await env.RATEBOARD_KV.put('swaps_down_off_1129', '1', { expirationTtl: 30 * 86400 }); await env.RATEBOARD_KV.delete('swaps_down'); }
     const hold = JSON.parse((await env.RATEBOARD_KV.get('swaps_hold')) || 'null');
     if (hold && !hold.manual && hold.tok !== tok) { await env.RATEBOARD_KV.delete('swaps_hold'); await env.RATEBOARD_KV.put('swaps_hold_lifted', String(Date.now()), { expirationTtl: 30 * 86400 }); await db.prepare("INSERT INTO bot_log (at, kind, msg) VALUES (?, 'match', ?)").bind(Date.now(), 'hold lifted: new bot token').run().catch(() => {}); }
     else if (hold && !hold.manual && hold.probe && hold.probe.ok >= 2) { await env.RATEBOARD_KV.delete('swaps_hold'); await env.RATEBOARD_KV.put('swaps_hold_lifted', String(Date.now()), { expirationTtl: 30 * 86400 });
