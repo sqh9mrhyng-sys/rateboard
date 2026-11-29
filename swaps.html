@@ -263,7 +263,10 @@
   const tok = () => { try { return localStorage.getItem('ratebrd_token_v1') || ''; } catch (e) { return ''; } };
   const call = async (op, body) => { const r = await fetch('/api/swaps?op=' + op, body ? { method: 'POST', headers: { 'content-type': 'application/json', 'x-rb-token': tok() }, body: JSON.stringify(body) } : { headers: { 'x-rb-token': tok() } }); return r.json().catch(() => ({ error: 'Could not reach the site.' })); };
   const standalone = window.navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+  // Only iPhone needs the Home Screen app for notifications; Android and computers can turn them on in the browser (2026-11-29).
+  const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const pushOk = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+  const canOpt = ios ? standalone : pushOk;
   const b64 = s => { const p = '='.repeat((4 - s.length % 4) % 4), r = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from([...r].map(c => c.charCodeAt(0))); };
   let st = null, taps = 0, tapTimer = null;
   const paint = () => {
@@ -271,7 +274,7 @@
     $('sdmsg').textContent = st.msg;
     const n = $('sdnote'); n.hidden = false;
     if (!tok()) n.innerHTML = '<div>Receive a notification for when it\'s back?</div><div class="sdsmall">Sign in, then use the webapp to opt in to the notification.</div>';
-    else if (!standalone) n.innerHTML = '<div>Receive a notification for when it\'s back?</div><div class="sdsmall">Use the webapp (Rax Academy on your Home Screen) to opt in to the notification.</div>';
+    else if (!canOpt) n.innerHTML = '<div>Receive a notification for when it\'s back?</div><div class="sdsmall">Use the webapp (Rax Academy on your Home Screen) to opt in to the notification.</div>';
     else n.innerHTML = '<div style="margin-bottom:10px">Receive a notification for when it\'s back?</div><button id="sdon" type="button" class="' + (st.on ? 'off' : '') + '">' + (st.on ? "You're on the list - tap to stop" : 'Notify me when it\'s back') + '</button><div class="sdsmall" id="sdmsg2"></div>';
     const on = $('sdon'); if (on) on.onclick = toggle;
     if (st.admin) {
