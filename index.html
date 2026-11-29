@@ -120,8 +120,8 @@
         </div>
       </div>
       <!-- Open without an account (2026-11-12). -->
-      <details id="hs-try" open style="border-top:1px solid #2a3348;margin-top:14px;padding-top:12px">
-        <summary class="note" style="margin:0 0 8px;cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center">Try it without an account <span id="hs-tryt" style="font-weight:700">Hide ▴</span></summary>
+      <details id="hs-try" style="border-top:1px solid #2a3348;margin-top:14px;padding-top:12px">
+        <summary class="note" style="margin:0 0 8px;cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center">Try it without an account <span id="hs-tryt" style="font-weight:700">Show ▾</span></summary>
         <a href="/packs" style="display:block;padding:10px 12px;border:1px solid #2c3549;border-radius:10px;margin-bottom:8px;text-decoration:none;color:inherit"><b>Pack data</b> <span class="note">- every player's pack odds by rarity</span></a>
         <a href="/boosts" style="display:block;padding:10px 12px;border:1px solid #2c3549;border-radius:10px;margin-bottom:8px;text-decoration:none;color:inherit"><b>Today's top players to boost</b> <span class="note">- projected rax for today's games</span></a>
         <a href="/leaders" style="display:block;padding:10px 12px;border:1px solid #2c3549;border-radius:10px;margin-bottom:8px;text-decoration:none;color:inherit"><b>Rax leaders</b> <span class="note">- top earners this season in every sport</span></a>
@@ -327,10 +327,8 @@ $('#hs-saved').addEventListener('click', e => { const b = e.target.closest('[dat
 // Password reset: a code put in their Real bio (2026-11-29; was a DM to the bot).
 let hsTimer = null;
 // Opens right under the link and scrolls to it (2026-11-29: it used to open below the fold and looked broken).
-// "Try it without an account" folds away (Dennis, 2026-11-29); remembered on this device, and folded while resetting.
-(() => { const d = $('#hs-try'), t = $('#hs-tryt'); let v = null; try { v = localStorage.getItem('hs_try_v1'); } catch (e) {}
-  if (v === '0') d.open = false; const paint = () => { t.textContent = d.open ? 'Hide ▴' : 'Show ▾'; }; paint();
-  d.addEventListener('toggle', () => { paint(); try { localStorage.setItem('hs_try_v1', d.open ? '1' : '0'); } catch (e) {} }); })();
+// "Try it without an account" starts folded (Dennis, 2026-11-29); folded again while resetting a password.
+(() => { const d = $('#hs-try'), t = $('#hs-tryt'), paint = () => { t.textContent = d.open ? 'Hide ▴' : 'Show ▾'; }; paint(); d.addEventListener('toggle', paint); })();
 $('#hs-forgot').addEventListener('click', e => { e.preventDefault(); const r = $('#hs-reset'); r.hidden = !r.hidden;
   if (!r.hidden) { $('#hs-try').open = false; r.scrollIntoView({ behavior: 'smooth', block: 'center' }); if (!$('#hs-u').value.trim()) $('#hs-u').focus({ preventScroll: true }); } });
 $('#hs-rcode').addEventListener('click', async () => {
