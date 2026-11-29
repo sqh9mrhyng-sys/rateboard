@@ -8984,6 +8984,8 @@ async function handleGet({ request, env, waitUntil }) {
           const have = store.ids.filter(id => done[id]).length;
           const left = store.ids.length - have;
           if (!left) { try { await env.RATEBOARD_KV.put(WALKED_KEY, new Date().toISOString()); } catch (e) {} }
+          // Last run's outcome for the health check: counts and Real's error status only (2026-11-29).
+          try { await env.RATEBOARD_KV.put('gl_lastrun', JSON.stringify({ at: Date.now(), job: `${sport}:${season}`, tried: n, rows: rowsWritten, err: firstError ? firstError.replace(/https?:\S+/g, '').slice(0, 90) : null }), { expirationTtl: 86400 }); } catch (e) {}
           await send(`\ncollected ${n} players this run, ${rowsWritten} game rows.\n`);
           await send(left > 0 ? `${have} of ${store.ids.length} players done - ${left} to go.\n`
                               : `all ${store.ids.length} players done.\n`);
@@ -9975,7 +9977,7 @@ async function collectorHealth(env, url) {
   const pace = await kvj('queue_pace_v1'), stuck = await kvj('queue_stuck_v1');
   const body = JSON.stringify({ at: new Date().toISOString(), seasons,
     queue: { lastJob: pace && pace.lastJob, restingUntil: pace && pace.holdUntil > Date.now() ? new Date(pace.holdUntil).toISOString() : null,
-      stuckOn: stuck && stuck.tag, stuckPasses: stuck && stuck.n, setAsideToday: stuck && stuck.skip ? Object.keys(stuck.skip).filter(k => stuck.skip[k] === new Date().toISOString().slice(0, 10)) : [] },
+      stuckOn: stuck && stuck.tag, stuckPasses: stuck && stuck.n, setAsideToday: stuck && stuck.skip ? Object.keys(stuck.skip).filter(k => String(stuck.skip[k]).startsWith(new Date().toISOString().slice(0, 10))) : [], lastGamelogRun: await kvj('gl_lastrun') },
     scans: await (async () => { try {
       // Pass scans today (Eastern): counts, the line, and the last few failures with no usernames in them.
       const day = ET_DAY_FMT.format(new Date());
