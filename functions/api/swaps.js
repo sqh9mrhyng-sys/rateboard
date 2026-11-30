@@ -6501,10 +6501,8 @@ async function renameFlow(env, db, url, acc, op, waitUntil) {
     const k = name.toLowerCase();
     if (!/^[a-z0-9._-]{2,40}$/i.test(name)) return json({ error: 'Enter a Real username.' }, 400);
     if (!(await allow(url.origin, 'rnstart2:' + acc.who, 10, 600))) return json({ error: 'Too many tries - wait 10 minutes.' }, 429);   // was 6 an hour (2026-11-30, yonyon_: "it's making me wait an hour"); new key clears today's blocks
-    if (k !== String(acc.who).toLowerCase()) {
-      const other = await db.prepare('SELECT key FROM users WHERE (LOWER(key)=? OR LOWER(rsName)=?) AND key<>?').bind(k, k, acc.who).first();
-      if (other) return json({ error: 'That Real username is already linked to another board account. Message Dennis if it is yours.' }, 409);
-    }
+    /* No "already linked" refusal up front any more (2026-11-30, yonyon: his Real account yonyon_ was taken by another
+       board account). The bio code proves who owns the Real account, so the check happens after it (rncheck). */
     /* A code in their Real bio instead of a DM to the bot (Dennis, 2026-11-30: "can we do the bio thing for this
        as well" - members can't message the bot). */
     const A = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', b = new Uint8Array(5); crypto.getRandomValues(b);
@@ -6522,6 +6520,8 @@ async function renameFlow(env, db, url, acc, op, waitUntil) {
   const found = await findCodeInBio(auth, String(p.name).toLowerCase(), p.code);
   if (found.error) return json({ waiting: true, error: /No Real account/.test(found.error) ? `No Real account called @${p.name} - check the spelling and start again.` : 'Could not reach Real just now - try again in a minute.' });
   if (!found.ok) return json({ waiting: true, error: `${p.code} isn't in @${p.name}'s bio yet. Save it in your Real bio, then tap Verify again (it can take a few seconds to show).` });
+  // They proved they own this Real account, so any other board account pointing at it lets go of it.
+  try { await db.prepare('UPDATE users SET rsName=NULL WHERE LOWER(rsName)=? AND key<>?').bind(String(p.name).toLowerCase(), acc.who).run(); } catch (e) {}
   await db.prepare('UPDATE users SET rsName=? WHERE key=?').bind(p.name, acc.who).run();
   await stat(db, 'rename_ok');
   try { await db.prepare(SPRO_DDL).run(); await db.prepare('DELETE FROM swap_pro WHERE key=?').bind(acc.who).run(); } catch (e) {}
