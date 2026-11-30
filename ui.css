@@ -84,7 +84,7 @@ html body .pubhd .brand,html body .site-hd .brand{display:inline-flex;align-item
 
 /* Pages come in gently instead of snapping. */
 @media (prefers-reduced-motion:no-preference){
-  html body > :not(.rbnav-top):not(script):not(style){animation:rbin .28s ease-out backwards}
+  html body > :is(.wrap,main,.page,.container,#main,#app){animation:rbin .28s ease-out backwards}
   @keyframes rbin{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
 }
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{animation:none!important;transition:none!important}}

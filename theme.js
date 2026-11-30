@@ -27,7 +27,7 @@
 /* The site-wide finish (2026-11-30): Inter and ui.css on every page, written in while the page is still being read
    so nothing flashes unstyled. */
 (function () {
-  var V = '2';
+  var V = '3';
   var tags = '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
     + '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap">'
     + '<link rel="stylesheet" href="/ui.css?v=' + V + '">';
