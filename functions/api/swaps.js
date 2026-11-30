@@ -132,6 +132,9 @@ const DDL = [
   `CREATE TABLE IF NOT EXISTS swap_matches (id INTEGER PRIMARY KEY AUTOINCREMENT, a TEXT, b TEXT,
      aGets TEXT, bGets TEXT, slot INTEGER, createdAt INTEGER, sentAt INTEGER, status TEXT, note TEXT)`
 ];
+/* ESPN calls with a time limit (2026-11-30: a member's FC boosts sat on "Working it out" - one slow ESPN answer
+   held the whole plan). 8 seconds, then it's treated like any other failed fetch. */
+const efetch = (u, o = {}) => fetch(u, { ...o, signal: o.signal || AbortSignal.timeout(8000) });
 async function ready(db) { for (const d of DDL) await db.prepare(d).run(); }
 
 /* A small search table of every player-season - name, team, season rax -
@@ -3787,7 +3790,7 @@ async function boostReminders(env, db) {
     const days = [0, 1, 2].map(i => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date(now + i * 86400000)).replace(/-/g, ''));
     fg = { at: now, m: {} };
     for (const sp of Object.keys(BOOST_PUSH_SP)) for (const d of days) {
-      try { const r = await fetch(`https://site.api.espn.com/apis/site/v2/sports/${ESPN_PATH[sp]}/scoreboard?dates=${d}${sp === 'ncaaf' ? '&groups=80&limit=300' : sp === 'ncaam' ? '&groups=50&limit=400' : ''}`);
+      try { const r = await efetch(`https://site.api.espn.com/apis/site/v2/sports/${ESPN_PATH[sp]}/scoreboard?dates=${d}${sp === 'ncaaf' ? '&groups=80&limit=300' : sp === 'ncaam' ? '&groups=50&limit=400' : ''}`);
         const j = r.ok ? await r.json() : null; const ts = ((j && j.events) || []).map(e => Date.parse(e.date)).filter(Number.isFinite);
         if (ts.length) fg.m[`${sp}|${d}`] = Math.min(...ts); } catch (e) {} }
     try { await env.RATEBOARD_KV.put('push_firstgame_v1', JSON.stringify(fg), { expirationTtl: 86400 }); } catch (e) {}
@@ -4562,7 +4565,7 @@ export async function otdBackground(env) {
       if (done !== sunKey) { try {
         const names = new Set(); const nm = v => String(v || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z]/g, '');
         for (const back of [1, 2]) { const d = new Date(ak.getTime() - back * 86400000).toISOString().slice(0, 10).replace(/-/g, '');
-          try { const j = await (await fetch(`https://site.api.espn.com/apis/site/v2/sports/mma/ufc/scoreboard?dates=${d}`)).json();
+          try { const j = await (await efetch(`https://site.api.espn.com/apis/site/v2/sports/mma/ufc/scoreboard?dates=${d}`)).json();
             for (const ev of (j.events || [])) for (const c of (ev.competitions || [])) for (const x of (c.competitors || [])) { const a = x.athlete || {}; if (a.displayName) names.add(nm(a.displayName)); } } catch (e) {} }
         const fought = new Set();
         for (const r of ((await db.prepare('SELECT passes FROM swap_users WHERE passes IS NOT NULL').all()).results || [])) for (const p of parse(r.passes, [])) if (p.sport === 'ufc' && p.kind === 'team' && Number(p.season) === ak.getUTCFullYear() && names.has(nm(p.name))) fought.add(`ufc:${p.season}:${p.id}`);   // this year's pass: past seasons never change
@@ -4642,7 +4645,7 @@ async function boostSchedule(env, sp, day, force) {
   if (!force && c0 && (past || Date.now() - (Number(c0.at) || 0) < 3600000)) return boostSchedAlias(sp, c0);
   let d;
   try {
-    const r = await fetch(`https://site.api.espn.com/apis/site/v2/sports/${ESPN_PATH[sp]}/scoreboard?dates=${day.replace(/-/g, '')}&limit=500${ESPN_GROUP[sp]}`);
+    const r = await efetch(`https://site.api.espn.com/apis/site/v2/sports/${ESPN_PATH[sp]}/scoreboard?dates=${day.replace(/-/g, '')}&limit=500${ESPN_GROUP[sp]}`);
     if (!r.ok) return c0 ? boostSchedAlias(sp, c0) : { error: 'Could not load the schedule (' + r.status + ').' };
     d = await r.json();
   } catch (e) { return c0 ? boostSchedAlias(sp, c0) : { error: 'Could not load the schedule.' }; }
@@ -4756,7 +4759,7 @@ export async function boostRefresh(env) {
       }
       else if (k === 'roster') {
         try {
-          const r = await fetch(`https://site.api.espn.com/apis/site/v2/sports/basketball/mens-college-basketball/teams/${a}/roster`);
+          const r = await efetch(`https://site.api.espn.com/apis/site/v2/sports/basketball/mens-college-basketball/teams/${a}/roster`);
           const d = r.ok ? await r.json() : null;
           if (d) {
             const ab = (d.team || {}).abbreviation || null;
@@ -4791,9 +4794,9 @@ export async function boostRefresh(env) {
 async function nflRosters(env) {
   let old = null; try { old = JSON.parse((await env.RATEBOARD_KV.get('boostrostermap_v1_nfl')) || 'null'); } catch (e) {}
   let ids = [];
-  try { const r = await fetch('https://site.api.espn.com/apis/site/v2/sports/football/nfl/teams'); const d = r.ok ? await r.json() : null;
+  try { const r = await efetch('https://site.api.espn.com/apis/site/v2/sports/football/nfl/teams'); const d = r.ok ? await r.json() : null;
     ids = ((((d || {}).sports || [])[0] || {}).leagues || [{}])[0].teams.map(t => t.team.id); } catch (e) { return; }
-  const got = await Promise.all(ids.map(async id => { try { const r = await fetch(`https://site.api.espn.com/apis/site/v2/sports/football/nfl/teams/${id}/roster`); if (!r.ok) return null; const d = await r.json();
+  const got = await Promise.all(ids.map(async id => { try { const r = await efetch(`https://site.api.espn.com/apis/site/v2/sports/football/nfl/teams/${id}/roster`); if (!r.ok) return null; const d = await r.json();
     const ab = (d.team || {}).abbreviation; if (!ab) return null;
     return { ab, list: (d.athletes || []).flatMap(g => g.items || []).map(a => ({ n: boostName(a.displayName), pos: (a.position || {}).abbreviation || '' })) }; } catch (e) { return null; } }));
   const byTeam = { ...((old && old.byTeam) || {}) };
@@ -5005,7 +5008,7 @@ async function boostInjuries(env, sp, force) {
   if (!force && old && Date.now() - (old.at || 0) < 20 * 60000) return old.map;
   const map = {};
   try {
-    const r = await fetch(`https://site.api.espn.com/apis/site/v2/sports/${ESPN_PATH[sp]}/injuries`);
+    const r = await efetch(`https://site.api.espn.com/apis/site/v2/sports/${ESPN_PATH[sp]}/injuries`);
     if (!r.ok && old) return old.map;
     const d = r.ok ? await r.json() : {};
     for (const t of (d.injuries || [])) for (const x of (t.injuries || [])) {
@@ -5128,7 +5131,7 @@ async function boostTeamInj(env, sp, ids, force) {
     if (!force) { try { const c = JSON.parse((await env.RATEBOARD_KV.get(key)) || 'null'); if (c && Date.now() - c.at < 20 * 60000) m = c.m; } catch (e) {} }
     if (!m) {
       try {
-        const r = await fetch(`https://site.api.espn.com/apis/site/v2/sports/${ESPN_PATH[sp]}/teams/${id}/roster`);
+        const r = await efetch(`https://site.api.espn.com/apis/site/v2/sports/${ESPN_PATH[sp]}/teams/${id}/roster`);
         const d = r.ok ? await r.json() : null;
         if (d) {
           m = {};
@@ -5158,7 +5161,7 @@ async function boostDepth(env, sched, force, only) {
     if (!force) { try { const c = JSON.parse((await env.RATEBOARD_KV.get(key)) || 'null'); if (c) { old = c.m; if (Date.now() - (c.at || 0) < 6 * 3600000) m = c.m; } } catch (e) {} }
     if (m) return m;
     try {
-      const r = await fetch(`https://site.api.espn.com/apis/site/v2/sports/football/nfl/teams/${id}/depthcharts`);
+      const r = await efetch(`https://site.api.espn.com/apis/site/v2/sports/football/nfl/teams/${id}/depthcharts`);
       if (!r.ok) return old || {};
       const d = await r.json(); m = {};
       for (const g of (d.depthchart || [])) for (const [pos, v] of Object.entries(g.positions || {})) {
@@ -5187,7 +5190,7 @@ async function golfEvents(env, force) {
   if (!force) { try { const c = JSON.parse((await env.RATEBOARD_KV.get(key)) || 'null'); if (c && Date.now() - c.at < 2 * 3600000) return c.events; } catch (e) {} }
   const etDate = iso => ET_DAY_FMT.format(new Date(iso));
   let d;
-  try { const r = await fetch('https://site.api.espn.com/apis/site/v2/sports/golf/pga/scoreboard'); if (!r.ok) throw new Error(String(r.status)); d = await r.json(); }
+  try { const r = await efetch('https://site.api.espn.com/apis/site/v2/sports/golf/pga/scoreboard'); if (!r.ok) throw new Error(String(r.status)); d = await r.json(); }
   catch (e) { try { const c = JSON.parse((await env.RATEBOARD_KV.get(key)) || 'null'); if (c) return c.events; } catch (e2) {} return []; }
   const now = Date.now();
   const cal = (((d.leagues || [])[0] || {}).calendar || []).filter(c => c && c.startDate && Date.parse(c.endDate || c.startDate) > now - 12 * 3600000 && Date.parse(c.startDate) < now + 13 * 86400000);
@@ -5195,7 +5198,7 @@ async function golfEvents(env, force) {
   const events = [];
   for (const c of cal.slice(0, 3)) {
     let ev = (d.events || []).find(e => String(e.id) === String(c.id));
-    if (!ev) { try { const r = await fetch(`https://site.api.espn.com/apis/site/v2/sports/golf/pga/scoreboard?dates=${etDate(c.startDate).replace(/-/g, '')}`);
+    if (!ev) { try { const r = await efetch(`https://site.api.espn.com/apis/site/v2/sports/golf/pga/scoreboard?dates=${etDate(c.startDate).replace(/-/g, '')}`);
       if (r.ok) { const x = await r.json(); ev = (x.events || []).find(e => String(e.id) === String(c.id)) || (x.events || [])[0]; } } catch (e) {} }
     events.push({ id: String(c.id), name: c.label, start: c.startDate, end: c.endDate, day: etDate(c.startDate), field: ev ? fieldOf(ev) : [] });
   }
@@ -5306,7 +5309,7 @@ export async function fcSchedule(env, day, force) {
   if (old && !force && (old.lgs || []).length === FC_LEAGUES.length) return old;   // a copy from before a competition was added is read again
   const ymd = day.replace(/-/g, '');
   const got = await Promise.all(FC_LEAGUES.map(async lg => {
-    try { const r = await fetch(`https://site.api.espn.com/apis/site/v2/sports/soccer/${lg}/scoreboard?dates=${ymd}`); return r.ok ? { lg, d: await r.json() } : { lg, err: r.status }; }
+    try { const r = await efetch(`https://site.api.espn.com/apis/site/v2/sports/soccer/${lg}/scoreboard?dates=${ymd}`); return r.ok ? { lg, d: await r.json() } : { lg, err: r.status }; }
     catch (e) { return { lg, err: 'net' }; }
   }));
   const failed = new Set(got.filter(x => x.err).map(x => x.lg));
@@ -5335,7 +5338,7 @@ export async function fcSchedule(env, day, force) {
 const fcLineupKey = id => `fclineup_v1_${id}`;
 async function fcLineupFetch(env, ev) {
   let d;
-  try { const r = await fetch(`https://site.api.espn.com/apis/site/v2/sports/soccer/${ev.lg}/summary?event=${ev.id}`); if (!r.ok) return null; d = await r.json(); } catch (e) { return null; }
+  try { const r = await efetch(`https://site.api.espn.com/apis/site/v2/sports/soccer/${ev.lg}/summary?event=${ev.id}`); if (!r.ok) return null; d = await r.json(); } catch (e) { return null; }
   const teams = {};
   for (const t of (d.rosters || [])) {
     const ro = (t.roster || []).filter(x => x && x.athlete); if (!ro.length || !t.team) continue;
@@ -5389,7 +5392,7 @@ export async function fcLineupTick(env) {
 async function fcSquad(env, lg, id) {
   const key = `fcsquad_v1_${id}`;
   try { const c = JSON.parse((await env.RATEBOARD_KV.get(key)) || 'null'); if (c && Date.now() - c.at < 2 * 86400000) return c.p; } catch (e) {}
-  try { const r = await fetch(`https://site.api.espn.com/apis/site/v2/sports/soccer/${lg}/teams/${id}/roster`); if (!r.ok) return [];
+  try { const r = await efetch(`https://site.api.espn.com/apis/site/v2/sports/soccer/${lg}/teams/${id}/roster`); if (!r.ok) return [];
     const d = await r.json(); const p = (d.athletes || []).map(a => ({ n: a.displayName || '', j: a.jersey != null ? String(a.jersey) : null }));
     try { await env.RATEBOARD_KV.put(key, JSON.stringify({ at: Date.now(), p }), { expirationTtl: 3 * 86400 }); } catch (e) {}
     return p; } catch (e) { return []; }
@@ -5579,19 +5582,22 @@ async function realInjuries(env, sp, ids) {
    booster. Before the lineups, a regular starter keeps his starting number;
    a rotation player's is mixed with what he gets off the bench. */
 async function fcRows(env, db, cards, day, inv) {
-  const sched = await fcSchedule(env, day);
+  // Step times, kept for the health page (numbers only), to see what holds an FC plan up (2026-11-30).
+  const T0 = Date.now(), TT = {}; let tl = T0; const lap = k => { const n = Date.now(); TT[k] = n - tl; tl = n; };
+  const sched = await fcSchedule(env, day); lap('sched');
   if (sched.error) return sched;
   const isM = p => Number(p.season) === FC_MLS_SEASON;
   const ids = [...new Set(cards.players.filter(p => !isM(p)).map(p => Number(p.id)).filter(Number.isFinite))];
   const idsM = [...new Set(cards.players.filter(isM).map(p => Number(p.id)).filter(Number.isFinite))];
   const { cur, old } = await fcGames(db, ids, day);
-  const { cur: curM } = idsM.length ? await fcGames(db, idsM, day, [FC_MLS_SEASON, null]) : { cur: new Map() };
+  const { cur: curM } = idsM.length ? await fcGames(db, idsM, day, [FC_MLS_SEASON, null]) : { cur: new Map() }; lap('games');
   const mlsOnly = a => a.filter(x => String(x.conference || '').toUpperCase() === 'MLS');
   let MT = null; try { MT = JSON.parse((await env.RATEBOARD_KV.get('boostmatch_v2_soccer')) || 'null'); } catch (e) {}
   if (!MT) { try { await fcMatchups(env); MT = JSON.parse((await env.RATEBOARD_KV.get('boostmatch_v2_soccer')) || 'null'); } catch (e) {} }
   MT = MT || { f: {}, fm: {}, ga: {}, gam: {}, lg: 1.35 };
+  lap('matchups');
   let hand = {}; try { hand = await boostManualOut(env, 'soccer', day); } catch (e) {}
-  let rinj = {}; try { rinj = await realInjuries(env, 'soccer', cards.players.map(p => p.id)); } catch (e) {}
+  let rinj = {}; try { rinj = await realInjuries(env, 'soccer', cards.players.map(p => p.id)); } catch (e) {} lap('injuries');
   /* Each club's latest logged game (2026-11-28: every MLS pass was left out as "No game since Nov 1" - the MLS
      playoffs aren't in the game log, so the gap was the log's, not the player's). Games he could have played in only:
      the log holds rows with no rax for games not played yet, which made every MLS club look like it had played Nov 7
@@ -5601,14 +5607,15 @@ async function fcRows(env, db, cards, day, inv) {
     clubLast.set(`${x.season}|${x.team}`, x.d); } catch (e) {}
   // Lineups for every game on the slate that has one (read again if it could still change).
   const lineups = new Map();
-  await Promise.all((sched.events || []).map(async e => { const l = await fcLineup(env, e, true); if (l) lineups.set(e.id, l); }));
+  lap('lastgame');
+  await Promise.all((sched.events || []).map(async e => { const l = await fcLineup(env, e, true); if (l) lineups.set(e.id, l); })); lap('lineups');
   const want = inv ? [...new Set(inv.flatMap(b => (b.attrs || []).map(a => a.stat)))] : [];
   const avg = a => a.length ? a.reduce((t, x) => t + Number(x.rax || 0), 0) / a.length : null;
   const mean = (a, f) => { const v = a.map(f).filter(x => x != null); return v.length ? v.reduce((t, x) => t + x, 0) / v.length : null; };
   const blend = (r5, all, last) => r5 == null ? last : last != null ? 0.5 * r5 + 0.3 * all + 0.2 * last : 0.6 * r5 + 0.4 * all;
   const tm = iso => new Date(iso).toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }) + ' ET';
   const dayMs = Date.parse(day + 'T12:00:00Z');
-  const rows = [], idle = [];
+  const rows = [], idle = []; let tSide = 0;
   for (const p of cards.players) {
     const M = isM(p);
     const gs = (M ? mlsOnly(curM.get(Number(p.id)) || []) : (cur.get(Number(p.id)) || [])).filter(fcPlayed), os = M ? [] : (old.get(Number(p.id)) || []).filter(x => String(x.conference || '').toUpperCase() !== 'MLS').filter(fcPlayed);
@@ -5619,7 +5626,7 @@ async function fcRows(env, db, cards, day, inv) {
     const sides = M ? { club: lastG, nat: null, mls: true } : fcSides(gs, os);
     if (!sides.club && !sides.nat) { idle.push(name); continue; }
     const jersey = (lastG && lastG.jersey != null) ? lastG.jersey : null;
-    const side = await fcTeamOn(env, sched, sides, name, jersey, lineups);
+    const ts0 = Date.now(); const side = await fcTeamOn(env, sched, sides, name, jersey, lineups); tSide += Date.now() - ts0;
     if (!side) { idle.push(name); continue; }
     const g = sched.teams[side.id];
     // Club numbers for a club game, his national-team games for a country's.
@@ -5711,6 +5718,8 @@ async function fcRows(env, db, cards, day, inv) {
       proj: proj == null ? null : Math.round(proj * k * mf * hf * 10) / 10, basis, flags, skip, fresh: false, noData: startProj == null });
   }
   const outN = [...lineups.values()].filter(l => l.out).length;
+  lap('players'); TT.teamOn = tSide; TT.total = Date.now() - T0; TT.n = cards.players.length; TT.events = (sched.events || []).length; TT.at = Date.now();
+  try { const L = JSON.parse((await env.RATEBOARD_KV.get('fcplan_times')) || '[]'); L.unshift(TT); await env.RATEBOARD_KV.put('fcplan_times', JSON.stringify(L.slice(0, 8)), { expirationTtl: 3 * 86400 }); } catch (e) {}
   return { rows, idle, sched: { games: sched.games, lineups: outN, lineupsAt: Math.max(0, ...[...lineups.values()].map(l => l.at || 0)) || null } };
 }
 
@@ -6091,7 +6100,7 @@ async function projBuild(env, db, sp) {
   const sched = fc ? { teams: {}, ids: {} } : await projSchedule(env, sp);
   const inj = {};
   if (!fc) {
-    try { const r = await fetch(`https://site.api.espn.com/apis/site/v2/sports/${PROJ_PATH[sp]}/injuries`); const d = r.ok ? await r.json() : {};
+    try { const r = await efetch(`https://site.api.espn.com/apis/site/v2/sports/${PROJ_PATH[sp]}/injuries`); const d = r.ok ? await r.json() : {};
       for (const t of (d.injuries || [])) for (const x of (t.injuries || [])) if (x.athlete && x.status && !/^active$/i.test(x.status)) { const tid = String((x.athlete.team && x.athlete.team.id) || t.id || ''), e = { status: x.status, tid }; inj[boostName(x.athlete.displayName) + '|' + tid] = e; if (!inj[boostName(x.athlete.displayName)]) inj[boostName(x.athlete.displayName)] = e; } } catch (e) {}
   }
   // NFL: each team's own injury list too (the league list misses some - Lamar, 2026-11-04).
@@ -7340,7 +7349,7 @@ async function handle({ request, env, waitUntil }) {
         const st = Date.parse(x.start || 0); if (!ESPN[x.sport] || !Array.isArray(x.teams) || !Number.isFinite(st) || Date.now() - st < 2 * 3600000 || Date.now() - st > 4 * 86400000) continue;
         const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date(st)).replace(/-/g, ''), bk = `${x.sport}_${day}`;
         if (!(bk in boards)) { const ck = 'pred_espn_' + bk; let d = null; try { d = JSON.parse((await env.RATEBOARD_KV.get(ck)) || 'null'); } catch (e) {}
-          if (!d) { try { const rr = await fetch(`https://site.api.espn.com/apis/site/v2/sports/${ESPN[x.sport]}/scoreboard?dates=${day}${x.sport === 'ncaaf' ? '&groups=80&limit=300' : x.sport === 'ncaam' ? '&groups=50&limit=400' : ''}`); const j = rr.ok ? await rr.json() : null;
+          if (!d) { try { const rr = await efetch(`https://site.api.espn.com/apis/site/v2/sports/${ESPN[x.sport]}/scoreboard?dates=${day}${x.sport === 'ncaaf' ? '&groups=80&limit=300' : x.sport === 'ncaam' ? '&groups=50&limit=400' : ''}`); const j = rr.ok ? await rr.json() : null;
               d = ((j && j.events) || []).map(ev => { const c = (ev.competitions || [])[0] || {}; return { done: !!(c.status && c.status.type && c.status.type.completed) || !!(ev.status && ev.status.type && ev.status.type.completed), t: (c.competitors || []).map(k => ({ n: [k.team && k.team.displayName, k.team && k.team.shortDisplayName, k.athlete && k.athlete.displayName].filter(Boolean), w: !!k.winner })) }; });
               await env.RATEBOARD_KV.put(ck, JSON.stringify(d), { expirationTtl: 600 }); } catch (e) { d = []; } }
           boards[bk] = d; }
@@ -8785,7 +8794,7 @@ async function handle({ request, env, waitUntil }) {
     const SEASON_OUT = /\b(out for the (rest of the )?season|season[- ]ending|rest of the season|remainder of the season|out indefinitely|miss the (rest|remainder) of)\b/i;
     try { const c = JSON.parse((await env.RATEBOARD_KV.get('resell_out_v2_' + SP)) || 'null'); if (c && Date.now() - c.at < 6 * 3600000) { out = c.m; outWk = c.w || {}; } else throw 0; }
     catch (e) {
-      try { const r = await fetch(`https://site.api.espn.com/apis/site/v2/sports/${ESPN_PATH[SP]}/injuries`); const d = r.ok ? await r.json() : {};
+      try { const r = await efetch(`https://site.api.espn.com/apis/site/v2/sports/${ESPN_PATH[SP]}/injuries`); const d = r.ok ? await r.json() : {};
         for (const t of (d.injuries || [])) for (const x of (t.injuries || [])) {
           if (!x.athlete || /^active$/i.test(x.status || '')) continue;
           const txt = `${x.shortComment || ''} ${x.longComment || ''}`, nm = boostName(x.athlete.displayName);

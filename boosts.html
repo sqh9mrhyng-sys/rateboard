@@ -369,7 +369,8 @@
 })();
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const api = async (u, o) => { try{ const r = await fetch(u, o); const j = await r.json().catch(() => ({})); if(!r.ok && !j.error) j.error = 'Error ' + r.status; return j; }catch(e){ return { error: 'Could not reach the board.' }; } };
+// 90-second limit (2026-11-30: FC plans could sit on "Working it out" for good).
+const api = async (u, o) => { try{ const r = await fetch(u, { ...(o || {}), signal: AbortSignal.timeout ? AbortSignal.timeout(90000) : undefined }); const j = await r.json().catch(() => ({})); if(!r.ok && !j.error) j.error = 'Error ' + r.status; return j; }catch(e){ return { error: e && e.name === 'TimeoutError' ? 'That took too long - tap Show my boosts again.' : 'Could not reach the board.' }; } };
 function hashidsEncode(salt, minLength, numbers){
   const ALPHA0 = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890';
   const SEPS0  = 'cfhistuCFHISTU';
