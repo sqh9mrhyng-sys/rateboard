@@ -129,7 +129,8 @@
     scanning = false; if (b) { b.disabled = false; b.classList.remove('on'); }
     if (j.error) { say(j.error); return; }
     if (j.cached) { say(j.note || 'Using your last scan.'); return; }
-    say(((j.passes || []).length) + ' passes read just now.' + (j.note ? ' ' + j.note : ''));
+    // A scan Real refused keeps the last one: say that, not "read just now" (2026-11-30).
+    say(j.realDown || /nothing could be read/i.test(j.note || '') ? 'Real is limiting reads right now - using your last scan (' + (j.passes || []).length + ' passes). Try again in a few minutes.' : ((j.passes || []).length) + ' passes read just now.' + (j.note ? ' ' + j.note : ''));
     try { window.dispatchEvent(new CustomEvent('rb-scanned', { detail: j })); } catch (e) {}
     if (typeof window.rbAfterScan === 'function') { try { await window.rbAfterScan(j); } catch (e) {} }
     else setTimeout(function () { location.reload(); }, 1200);

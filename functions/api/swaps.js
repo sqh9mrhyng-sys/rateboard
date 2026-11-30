@@ -2796,7 +2796,8 @@ async function scanWork(env, db, me, job, auth) {
      account that gets a 429 is rested for 3 minutes (across scans). */
   // Not the collector's account: scans on it got it 429'd and stalled game data (2026-11-04).
   const toks0 = [...new Set([auth, marketTok(env) || env.RS_AUTH_TOKEN].filter(x => typeof x === 'string' && x.length > 20))];
-  const toks = dmWindow() && toks0.length > 1 ? toks0.filter(t => t !== auth) : toks0;   // the bot is busy with DMs at :30 / :00
+  // The bot used to sit out :25-:35 and :55-:05 for swap DMs; there are none now (2026-11-30: a scan at 12:32 got only the throttled account).
+  const toks = !SWAP_PUSH_ONLY && dmWindow() && toks0.length > 1 ? toks0.filter(t => t !== auth) : toks0;
   let rr = Math.floor(Math.random() * toks.length);
   const pickTok = () => { for (let i = 0; i < toks.length; i++) { const t = toks[(rr + i) % toks.length]; if (!(TOK_COOL.get(t) > Date.now())) { rr = (rr + i + 1) % toks.length; return t; } }
     return toks[(rr++) % toks.length]; };
