@@ -5583,8 +5583,7 @@ async function realInjuries(env, sp, ids) {
    a rotation player's is mixed with what he gets off the bench. */
 async function fcRows(env, db, cards, day, inv) {
   // Step times, kept for the health page (numbers only), to see what holds an FC plan up (2026-11-30).
-  const T0 = Date.now(), TT = {}; let tl = T0; const lap = k => { const n = Date.now(); TT[k] = n - tl; tl = n; TT.last = k; TT.n = cards.players.length; env.RATEBOARD_KV.put('fcplan_now', JSON.stringify({ ...TT, start: T0, upd: n }), { expirationTtl: 86400 }).catch(() => {}); };
-  lap('start');
+  const T0 = Date.now(), TT = {}; let tl = T0; const lap = k => { const n = Date.now(); TT[k] = n - tl; tl = n; };
   const sched = await fcSchedule(env, day); lap('sched');
   if (sched.error) return sched;
   const isM = p => Number(p.season) === FC_MLS_SEASON;
