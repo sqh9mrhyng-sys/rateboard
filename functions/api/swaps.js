@@ -4270,6 +4270,9 @@ const MOD_DDL = [
   'CREATE TABLE IF NOT EXISTS mod_state (key TEXT PRIMARY KEY, resetAt INTEGER, banned INTEGER, bannedAt INTEGER)',
   'CREATE TABLE IF NOT EXISTS unban_requests (id INTEGER PRIMARY KEY AUTOINCREMENT, key TEXT, text TEXT, ts INTEGER, status TEXT, answer TEXT)'];
 const MOD_STRIKES = 3;
+/* Dennis, 2026-11-30: "make sure no one can get banned rn, just capped at 2 strikes so they can appeal". While this is
+   on, strikes stop at MOD_CAP and nobody is banned by reports; set MOD_NO_BANS = false to go back to 3 strikes = ban. */
+const MOD_NO_BANS = true, MOD_CAP = MOD_NO_BANS ? MOD_STRIKES - 1 : MOD_STRIKES;
 // Swap times whose reports count for nothing (Dennis, 2026-11-12: the 9:00am Alaska DMs didn't go out).
 const MOD_VOID = new Set([Date.UTC(2026, 10, 12, 18, 0, 0)]);
 /* Whole days whose reports count for nothing (Dennis, 2026-11-15: swap DMs went out
@@ -4478,12 +4481,12 @@ async function moderate(env, db, dry) {
     const struck = new Map();
     for (let i = 1; i < list.length; i++) { const p = list[i].period;
       if (struck.has(p)) { struck.get(p).reports++; continue; }
-      if (struck.size >= MOD_STRIKES) continue;
+      if (struck.size >= MOD_CAP) continue;
       const e = { kind: 'strike', n: struck.size + 1, period: p, at: list[i].ts, reports: 1, src: list[i].src }; struck.set(p, e); want.push(e); }
     const h = had.get(key) || { warn: false, strikes: 0 };
     const fresh = want.filter(e => e.kind === 'warn' ? !h.warn : e.n > h.strikes);
     const s0 = state.get(key), nowStrikes = Math.max(h.strikes, ...want.filter(e => e.kind === 'strike').map(e => e.n), 0);
-    const ban = nowStrikes >= MOD_STRIKES && !(s0 && s0.banned);
+    const ban = !MOD_NO_BANS && nowStrikes >= MOD_STRIKES && !(s0 && s0.banned);
     const u = byKey.get(key);
     out.users.push({ key, rsUser: (u && u.rsUser) || key, reports: list.length, strikes: nowStrikes, warned: true, newEvents: fresh.length, ban });
     if (!fresh.length && !ban) continue;
@@ -4508,6 +4511,7 @@ async function moderate(env, db, dry) {
     const lines = fresh.map(e => e.kind === 'warn'
       ? `You've been reported for not completing a swap at ${modTime(e.period, tz)}${which(e)}. This is a warning, not a strike.`
       : `You've been reported for not doing swaps at ${modTime(e.period, tz)}${which(e)}. Strike ${e.n}/${MOD_STRIKES}.`);
+    if (MOD_NO_BANS && fresh.some(e => e.kind === 'strike' && e.n >= MOD_CAP)) lines.push(`If a strike is wrong, you can appeal it at raxacademy.app/swaps`);
     if (ban) lines.push(`That's ${MOD_STRIKES} strikes, so your Swaps access has been removed (the rest of the site still works). You can request an unban at raxacademy.app/swaps`);
     if (lines.length) await addNote(db, key, 'mod', lines.join('\n'));
     const ch = u && u.hashId && chan.get(String(u.hashId));
