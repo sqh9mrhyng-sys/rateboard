@@ -4202,6 +4202,7 @@ const OTD_DDL = `CREATE TABLE IF NOT EXISTS otd_access (key TEXT PRIMARY KEY, gr
    A grant only ever widens access, so a minute's delay on one is harmless;
    a "no" isn't remembered, so a fresh Pro check counts at once. */
 const ACCESS_MEMO = new Map();
+let ACCESS_DDL_OK = false;
 export async function swapAccess(env, request) {
   const who = await sessionKey(env, request);
   if (!who) return { who: null, admin: false, ok: false, swaps: false, otd: false };
@@ -4212,11 +4213,12 @@ export async function swapAccess(env, request) {
   const db = env.RATEBOARD_DB;
   const norm = x => String(x || '').trim().toLowerCase().replace(/^@/, '');
   let swaps = SWAP_MEMBERS.includes(norm(who)), otd = false;
+  let busy = null;
   try {
-    await db.prepare(SACCESS_DDL).run();
-    await db.prepare(OTD_DDL).run();
-    await db.prepare(SPRO_DDL).run();
-    await db.prepare(SBLOCK_DDL).run();
+    /* The four CREATE TABLEs once per process, not on every call (2026-11-30): they need the write lock, so while
+       the collectors were writing they failed, and a failure here read as "no access" - members were told
+       "Your account does not have this page yet". */
+    if (!ACCESS_DDL_OK) { await db.prepare(SACCESS_DDL).run(); await db.prepare(OTD_DDL).run(); await db.prepare(SPRO_DDL).run(); await db.prepare(SBLOCK_DDL).run(); ACCESS_DDL_OK = true; }
     // All five questions in one trip.
     // A busy database once read as "no access" (2026-11-30, a member saw "does not have this page yet"): ask twice.
     const q = () => db.batch([
@@ -4225,13 +4227,16 @@ export async function swapAccess(env, request) {
       db.prepare('SELECT 1 AS x FROM swap_pro WHERE key=? AND pro=1').bind(who),
       db.prepare('SELECT name FROM users WHERE key=?').bind(who),
       db.prepare('SELECT 1 AS x FROM swap_block WHERE key=?').bind(who)]);
-    let r0; try { r0 = await q(); } catch (e1) { await sleep(400); r0 = await q(); }
+    let r0; for (let i = 0; ; i++) { try { r0 = await q(); break; } catch (e1) { if (i >= 3) throw e1; await sleep(300 * (i + 1)); } }
     const [a, b, c, d, e] = r0;
     const nm = d && d.results && d.results[0];
     swaps = swaps || (!!nm && SWAP_MEMBERS.includes(norm(nm.name))) || !!(a.results && a.results.length) || (SWAPS_OPEN && !!(c.results && c.results.length));
     if (e && e.results && e.results.length) swaps = false;   // Dennis took their swaps away
     otd = !!(b.results && b.results.length);
-  } catch (e) {}
+  } catch (e) { busy = String((e && e.message) || e).slice(0, 120);
+    try { const k = 'access_err_v1', o = JSON.parse((await env.RATEBOARD_KV.get(k)) || '{}') || {}; o.n = (o.n || 0) + 1; o.last = Date.now(); o.msg = busy; await env.RATEBOARD_KV.put(k, JSON.stringify(o), { expirationTtl: 7 * 86400 }); } catch (e2) {} }
+  // Couldn't read access at all: say "busy", never "no access".
+  if (busy && !swaps) return { who, admin: false, ok: false, swaps: false, otd: false, busy: true };
   const v = { who, admin: false, ok: swaps || otd, swaps, otd };
   if (v.ok) { ACCESS_MEMO.set(who, { at: Date.now(), v }); if (ACCESS_MEMO.size > 5000) ACCESS_MEMO.clear(); }
   return v;
@@ -7646,6 +7651,7 @@ async function handle({ request, env, waitUntil }) {
   const publicCall = !acc.who && PUBLIC_OPS.has(op);
   if (publicCall && !(await allow(url.origin, 'pub:' + op + ':' + (request.headers.get('cf-connecting-ip') || ''), 120, 60))) return json({ error: 'Too many loads - wait a minute.' }, 429);
   if (testCall || publicCall) { /* allowed */ }
+  else if (acc.busy && !boostCall && !packCall) return json({ error: 'The site is busy for a moment - trying again…', busy: true }, 503);
   else if (!acc.ok && !boostCall && !packCall && !publicCall) {
     /* Which calls members get turned away on, counted by call and page only (no names) for the health page
        (2026-11-30: two members reported "does not have this page yet" setting up Swaps). */
