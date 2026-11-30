@@ -13,7 +13,7 @@ const ET_DAY_FMT = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_Yor
    (RS_SWAP_TOKEN, or any other RS_*TOKEN that isn't the board's or the
    market's), never the board's main key.
    ------------------------------------------------------------------------- */
-import { pushTo, vapidKeys, PUSH_DDL, flushHeldPushes } from '../../lib/webpush.js';
+import { pushTo, vapidKeys, PUSH_DDL, pushTable, flushHeldPushes } from '../../lib/webpush.js';
 import { isAdminRequest, sessionKey, forbidden, allow, clientIp, touchSeen, ADMINS, etDay } from '../../lib/auth.js';
 import { watchEnv, noteSlowRequest } from '../../lib/dbwatch.js';
 import { TESTER_PAGES, TESTER_LINKS, TESTER_KV, testerMap, testerPagesFor } from '../../lib/testers.js';
@@ -3889,6 +3889,7 @@ export async function swapTick(env) {
   if (!DM_STOP) { confirmReminders(env, env.RATEBOARD_DB).catch(() => {});   // not awaited, like boostReminders
     boostReminders(env, env.RATEBOARD_DB).catch(() => {}); }   // not awaited: never holds up the swap DMs (and not while the bot is down)
   otdBackground(env).catch(() => {});   // OTD data kept built (2026-11-25); not awaited
+  try { await pushTable(env.RATEBOARD_DB); } catch (e) {}   // one device, several accounts (2026-11-29)
   flushHeldPushes(env, env.RATEBOARD_DB).catch(() => {});   // notifications held around members' swaps (2026-11-29)
   TICK_T0 = Date.now();
   if (!DM_ON) return null;
@@ -7522,13 +7523,13 @@ async function handle({ request, env, waitUntil }) {
   }
   if (op === 'pushsub' || op === 'pushunsub' || op === 'pushtest' || op === 'pushstatus') {
     if (!acc.who) return json({ error: 'Sign in first.' }, 401);
-    const who = String(acc.who).toLowerCase(); await db.prepare(PUSH_DDL).run();
+    const who = String(acc.who).toLowerCase(); await pushTable(db);
     let b = {}; if (request.method === 'POST') { try { b = await request.json(); } catch (e) {} }
     if (op === 'pushsub') {
       const sub = b.sub || {}, ep = String(sub.endpoint || ''), k = sub.keys || {};
       if (!/^https:\/\//.test(ep) || !k.p256dh || !k.auth) return json({ error: 'That browser did not give a usable subscription.' }, 400);
       if (!(await allow(url.origin, 'pushsub:' + who, 20, 3600))) return json({ error: 'Too many tries - wait a bit.' }, 429);
-      await db.prepare('INSERT INTO push_subs (endpoint, key, p256dh, auth, at, ua, fails) VALUES (?, ?, ?, ?, ?, ?, 0) ON CONFLICT(endpoint) DO UPDATE SET key=excluded.key, p256dh=excluded.p256dh, auth=excluded.auth, at=excluded.at, ua=excluded.ua, fails=0')
+      await db.prepare('INSERT INTO push_subs (endpoint, key, p256dh, auth, at, ua, fails) VALUES (?, ?, ?, ?, ?, ?, 0) ON CONFLICT(endpoint, key) DO UPDATE SET p256dh=excluded.p256dh, auth=excluded.auth, at=excluded.at, ua=excluded.ua, fails=0')
         .bind(ep.slice(0, 600), who, String(k.p256dh).slice(0, 200), String(k.auth).slice(0, 100), Date.now(), String(request.headers.get('user-agent') || '').slice(0, 160)).run();
     }
     if (op === 'pushunsub') await db.prepare('DELETE FROM push_subs WHERE endpoint=? AND key=?').bind(String(b.endpoint || ''), who).run();

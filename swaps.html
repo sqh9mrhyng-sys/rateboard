@@ -1549,10 +1549,19 @@ $('#whynot').addEventListener('click', async () => {
   $('#whynot').disabled = false;
   $('#whyout').innerHTML = j.error ? esc(j.error) : (j.who ? '<b>@' + esc(j.who) + '</b>' : '') + ((j.why || []).length ? '<ul style="margin:4px 0 0;padding-left:18px">' + j.why.map(w => `<li>${esc(w)}</li>`).join('') + '</ul>' : '<div>Nothing is blocking - swaps come when a partner matches your players and hours.</div>');
 });
+let AUTOSUB = false;
 function paintConn(ok){
   connected = !!ok;
   // Notifications off: the whole page waits behind the notifications gate (2026-11-29, was the bot-DM verify).
   $('#vgate').hidden = !!ok; $('#main').hidden = !ok; if(!ok){ window.scrollTo(0, 0); paintGate(); }
+  /* Another account on a phone that already has notifications on (2026-11-29, jamse): add this account to the
+     same phone quietly, no button - the other account keeps its notifications too. */
+  if(!ok && !AUTOSUB && N_OK && Notification.permission === 'granted'){ AUTOSUB = true; (async () => {
+    try { const reg = await navigator.serviceWorker.getRegistration('/'); const sub = reg && await reg.pushManager.getSubscription(); if(!sub) return;
+      $('#vgmsg').textContent = 'Adding this account to this phone…';
+      const r = await withTime(api('/api/swaps?op=pushsub', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sub: sub.toJSON() }) }), 15000, 'slow');
+      if(r && !r.error){ $('#vgmsg').textContent = 'On - loading Swaps…'; location.reload(); } else $('#vgmsg').textContent = '';
+    } catch(e){ $('#vgmsg').textContent = ''; } })(); }
   $('#s1').hidden = true; $('#remcard').hidden = !ok; if(ok) loadRemind();
   renumber();
 }
