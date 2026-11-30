@@ -78,6 +78,52 @@
   .hide{display:none!important}
   #toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--panel2);border:1px solid var(--line);padding:9px 14px;border-radius:10px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw}
   #toast.show{opacity:1}
+  /* ===== 2026-11-30 redesign (Dennis: "clean it up heavily... I should be able to field any type of report") =====
+     Inbox first, with a "needs you" strip; one tab per job; calmer cards; DM-era tools folded away. */
+  .wrap{max-width:1040px;padding:6px 16px 60px}
+  header{margin:10px 0 14px} header h1{font-size:28px;letter-spacing:-.025em}
+  .tabs{position:sticky;top:58px;z-index:20;display:flex;gap:4px;flex-wrap:nowrap;overflow-x:auto;margin:0 0 16px;padding:4px;border-radius:14px;
+    background:color-mix(in srgb,var(--panel) 88%,transparent);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border:1px solid var(--line);scrollbar-width:none}
+  .tabs::-webkit-scrollbar{display:none}
+  .tabs button{flex:1 0 auto;display:inline-flex;align-items:center;justify-content:center;gap:7px;border:0;background:none;color:var(--mute);font-weight:700;font-size:14px;padding:10px 14px;border-radius:10px;white-space:nowrap}
+  .tabs button i{font-style:normal;opacity:.8}
+  .tabs button em{font-style:normal;font-size:11.5px;font-weight:800;min-width:20px;padding:1px 6px;border-radius:999px;background:var(--bad);color:#fff}
+  .tabs button em:empty{display:none}
+  .tabs button[aria-pressed="true"]{background:var(--panel2);color:var(--ink);box-shadow:0 2px 10px rgba(0,0,0,.3);border:0}
+  section{border-radius:16px;padding:18px;margin-bottom:14px;border-color:color-mix(in srgb,var(--line) 80%,transparent)}
+  section h2{font-size:17px;font-weight:800;letter-spacing:-.015em;margin:0 0 6px;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+  section h2 .note{font-weight:600;font-size:12.5px}
+  section h3{font-size:14px!important;font-weight:800;margin:16px 0 8px!important}
+  .note.sub{font-size:13px;line-height:1.5;margin:0 0 12px}
+  input,button,select{border-radius:10px;min-height:38px}
+  button.sm{min-height:32px;padding:5px 11px;border-radius:9px;font-weight:700}
+  button.danger{background:color-mix(in srgb,var(--bad) 10%,var(--panel2))}
+  .bar{gap:8px;margin:8px 0}
+  .card{border-radius:14px;padding:14px}
+  .grid{gap:12px}
+  /* What needs you */
+  .needs{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin:0 0 16px}
+  .nd{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:12px 14px;border-radius:14px;border:1px solid var(--line);background:var(--panel);text-align:left;min-height:0}
+  .nd b{font-size:24px;font-weight:850;letter-spacing:-.02em;line-height:1.1;color:var(--mute)}
+  .nd span{font-size:12px;font-weight:700;color:var(--mute)}
+  .nd.hot{border-color:color-mix(in srgb,var(--accent) 55%,transparent);background:color-mix(in srgb,var(--accent) 8%,var(--panel))}
+  .nd.hot b{color:var(--accent)}
+  .nd:hover{border-color:var(--accent)}
+  @media (max-width:760px){ .needs{grid-template-columns:repeat(3,1fr)} .nd b{font-size:20px} .tabs{top:54px} }
+  /* Report cards */
+  .ibx{border-radius:14px;padding:14px 16px;background:var(--panel2);border-color:color-mix(in srgb,var(--line) 85%,transparent)}
+  .ibx .tag{font-size:11px;letter-spacing:.04em;text-transform:uppercase}
+  .ibx blockquote{border-left-color:var(--accent);background:color-mix(in srgb,var(--bg) 60%,transparent);border-radius:8px}
+  .ibx .party{border-radius:12px;background:color-mix(in srgb,var(--bg) 35%,transparent)}
+  .ibx .foot button{min-height:34px}
+  .ucard{padding:12px 2px}
+  #ib-list > .note, #md-ap, #md-req, #md-held, #rp-data, #co-list{font-size:14px}
+  /* Folded DM-era tools */
+  details.legacy{margin-top:18px;border:1px dashed var(--line);border-radius:16px;padding:6px 14px}
+  details.legacy > summary{padding:10px 0;font-weight:800;color:var(--mute);list-style:none} details.legacy > summary::-webkit-details-marker{display:none}
+  details.legacy > summary::after{content:' ▾'} details.legacy[open] > summary::after{content:' ▴'}
+  details.legacy section{background:var(--bg)}
+  #toast{border-radius:999px!important;padding:10px 18px!important;font-weight:700;box-shadow:0 12px 30px rgba(0,0,0,.5)}
 </style>
 <script src="/theme.js?v=2"></script>
 <script src="/nav.js?v=10"></script>
@@ -93,37 +139,145 @@
 <body>
 <div class="wrap">
   <header>
-    <h1>Admin</h1>
+    <h1>Admin</h1><span class="note" id="hd-sum"></span>
     
   </header>
 
   <section id="lock" class="hide"><p id="lockmsg">Checking your sign-in…</p><p class="note"><a href="/?next=/admin">Sign in</a> with an admin account.</p></section>
 
   <div id="main" class="hide">
-    <div class="tabs" role="tablist">
-      <button data-tab="status" aria-pressed="true">Status</button>
-      <button data-tab="offers" aria-pressed="false">Offers</button>
-      <button data-tab="users" aria-pressed="false">Users &amp; access</button>
-      <button data-tab="swaps" aria-pressed="false">Swaps &amp; DMs</button>
-      <button data-tab="reports" aria-pressed="false">Reports</button>
+    <nav class="tabs" role="tablist">
+      <button data-tab="reports" aria-pressed="true"><i>✉</i>Inbox<em id="tb-n"></em></button>
+      <button data-tab="users" aria-pressed="false"><i>☺</i>Members</button>
+      <button data-tab="swaps" aria-pressed="false"><i>⇄</i>Swaps</button>
+      <button data-tab="offers" aria-pressed="false"><i>≡</i>Board offers</button>
+      <button data-tab="status" aria-pressed="false"><i>◉</i>System</button>
+    </nav>
+    <div id="t-reports">
+      <div class="needs" id="needs" aria-label="What needs you">
+        <button class="nd" data-go="sec-inbox"><b id="nd-ib">–</b><span>Reports</span></button>
+        <button class="nd" data-go="sec-appeals"><b id="nd-ap">–</b><span>Appeals</span></button>
+        <button class="nd" data-go="sec-unban"><b id="nd-ub">–</b><span>Unban requests</span></button>
+        <button class="nd" data-go="sec-data"><b id="nd-dr">–</b><span>Data reports</span></button>
+        <button class="nd" data-go="sec-refund"><b id="nd-co">–</b><span>Refunds owed</span></button>
+        <button class="nd" data-go="sec-held"><b id="nd-hd">–</b><span>Held reports</span></button>
+      </div>
+<section id="sec-inbox"><h2>Reports &amp; requests <span class="note" id="ib-n"></span></h2><p class="note sub" style="margin:-2px 0 10px">Every swap report, board report and feature request. Reply to either side, mark refunds, restrict or ban, then complete or decline - the sender gets a notification. <a href="/reports" target="_blank" rel="noopener">Open the conversation view ↗</a></p>
+        <div class="bar"><select id="ib-f"><option value="">All</option><option value="swap">Swaps reports</option><option value="board">Board reports</option><option value="feature">Feature requests</option></select><button id="ib-load" class="sm">Refresh</button></div>
+        <div id="ib-list" class="note">Loading…</div></section>
+<section id="sec-appeals"><h2>Strike appeals <span class="note" id="ap-n"></span></h2><p class="note sub">Members asking you to remove a warning or strike. Accepting removes it; either way they're told.</p><div id="md-ap" class="note">Loading…</div></section>
+<section id="sec-unban"><h2>Unban requests</h2><p class="note sub">Members who lost Swaps after 3 strikes. Approving gives Swaps back and clears their record.</p><div id="md-req" class="note">Loading…</div></section>
+<section id="sec-refund"><h2>Refunds owed · called-off swaps <span class="note" id="co-n"></span></h2>
+        <p class="note" style="margin:0 0 8px">Last 30 days. "Told to buy" means they got the warning or contact DM, so they may have bought the pack. Send the rax on Real, then tap <b>Mark refunded</b> (tap again to undo). <span class="pill off">reported</span> = they've filed a called-off report for it.</p>
+        <div class="bar"><label class="note"><input type="checkbox" id="co-told" checked> only people told to buy</label><button id="co-load" class="sm">Refresh</button></div>
+        <div id="co-list" class="note">Loading…</div></section>
+<section id="sec-data"><h2>Data reports <span class="note" id="rp-dn"></span></h2><div id="rp-data" class="note">Loading…</div></section>
+<section id="sec-held"><h2>Held reports <span class="note">possible payback - not counted unless you say so</span></h2><div id="md-held" class="note">Loading…</div></section>
     </div>
-
-    <!-- STATUS -->
-    <div id="t-status">
+    <div id="t-users" class="hide">
+<section>
+        <div class="bar">
+          <input type="search" id="us-q" placeholder="Search accounts" autocomplete="off">
+          <select id="us-f"><option value="">Everyone</option><option value="any">Has any access</option><option value="golfdata">Golf</option><option value="shiftdata">Rax shift / historical</option><option value="banned">Removed (site ban)</option><option value="blocked">Swaps taken / restricted</option><option value="nopass">Password reset</option></select>
+        </div>
+        <p class="note" id="us-count">Loading…</p>
+        <p class="note">Tap a pill to give or take that access. Lit pills are on.</p>
+        <div id="us-rows"></div>
+        <div class="bar"><button id="us-more" class="hide">Show more</button></div>
+      </section>
+<section id="sec-mod"><h2>Moderation <span class="note" id="md-n"></span></h2>
+<p class="note" style="margin:0 0 8px">Automatic, every 10 minutes: only a reporter's first report on someone counts, and only if they really had a swap or 160 together that wasn't called off. 1st counted report = warning; every report after = a strike, but all reports on one swap time make one strike. 3 strikes takes Swaps away (nothing else). Approving an unban gives Swaps back and clears their record.</p>
+        <div class="bar"><button id="md-load" class="sm">Refresh</button><button id="md-dry" class="sm">Preview a run</button><button id="md-run" class="sm">Run now</button><span class="note" id="md-msg"></span></div>
+        <h3 style="font-size:14px;margin:12px 0 6px">Find a member</h3>
+        <input id="md-q" placeholder="Search by username" autocomplete="off" style="width:100%;margin-bottom:6px"><div id="md-found" class="note"></div>
+        <h3 style="font-size:14px;margin:12px 0 6px">Can't send reports</h3><div id="md-norep" class="note">Loading…</div>
+        <h3 style="font-size:14px;margin:12px 0 6px">Can't rate</h3><div id="md-norate" class="note">Loading…</div>
+        <h3 style="font-size:14px;margin:12px 0 6px">Warnings &amp; strikes</h3><div id="md-list" class="note">Loading…</div></section>
+<section><h2>Push notifications <span class="note" id="pu-n"></span></h2>
+        <p class="note" style="margin:0 0 8px">Members with notifications on for at least one device, newest first.</p>
+        <div class="bar"><button id="pu-load" class="sm">Refresh</button><input id="pu-q" placeholder="Filter by username" autocomplete="off" style="flex:1"></div>
+        <div id="pu-list" class="note">Loading…</div></section>
+<section>
+        <h2>Real Pro check</h2>
+        <div class="bar"><input id="pp-user" placeholder="Real username" autocomplete="off" style="flex:0 1 180px"><button id="pp-go">Check profile</button><button id="pp-clear" title="Lets them run the Swaps Pro check again">Clear their Swaps Pro check</button><button id="pp-passes">Their saved passes</button><button id="pp-scan">Let them scan now</button><span class="note" id="pp-msg">Reads one profile on the bot account and shows what Real sends back.</span></div>
+        <div id="pp-hits" class="note"></div>
+        <details><summary class="note">Everything Real sent</summary><pre id="pp-raw" style="max-height:420px;overflow:auto;white-space:pre-wrap;font-size:11px"></pre></details>
+      </section>
+<section>
+        <h2>Named members</h2>
+        <div id="sw-named" class="note">Loading…</div>
+      </section>
+    </div>
+    <div id="t-swaps" class="hide">
+<section><h2>Confirm bypass <span class="note" id="cb-n"></span></h2>
+        <p class="note" style="margin:0 0 8px">These members count as confirmed every day - no confirm prompt, no reminders, and their swaps are never called off for not confirming.</p>
+        <div class="bar"><input id="cb-q" placeholder="Real username" autocomplete="off" style="flex:1"><button id="cb-add" class="sm">Add</button><span class="note" id="cb-m"></span></div>
+        <div id="cb-list" class="note">Loading…</div></section>
+<section><h2>Top swappers</h2>
+        <p class="note" style="margin:0 0 8px">Swaps that went out (messaged) and weren't called off, once their time has passed. 160s and niche buys aren't counted.</p>
+        <div class="bar"><select id="ts-days"><option value="0">All time</option><option value="30">Last 30 days</option><option value="7">Last 7 days</option><option value="1">Last 24 hours</option></select><button id="ts-load" class="sm">Refresh</button></div>
+        <div id="ts-list" class="note">Loading…</div></section>
+<section>
+        <h2>Swappers <span class="note" id="su-n"></span></h2>
+        <div class="bar"><input id="su-q" placeholder="Search username" autocomplete="off" style="flex:1 1 160px">
+          <select id="su-sort"><option value="open">Most open matches</option><option value="m14">Most matches (14 days)</option><option value="recent">Recently saved</option><option value="name">Username A-Z</option></select>
+          <label class="note"><input type="checkbox" id="su-act" checked> active only</label><button id="su-load" class="sm">Refresh</button></div>
+        <div id="su-list" class="note">Loading…</div>
+      </section>
+<section>
+        <h2>Who picked each hour <span class="note" id="hu-n"></span></h2>
+        <div class="bar"><button id="hu-load">Refresh</button><label class="note"><input type="checkbox" id="hu-empty"> show empty hours</label></div>
+        <div id="hu-list" class="note">Loading…</div>
+      </section>
+<section>
+        <h2>Pass scans</h2>
+        <div class="bar"><button id="sw-every">…</button><span class="note" id="sw-everymsg">How often members can scan their passes (Swaps and OTD). You're never limited.</span></div>
+      </section>
+<section>
+        <h2>Boosts injury list <span class="note">players who get no booster</span></h2>
+        <p class="note">ESPN's college injury lists are nearly empty, so Boosts reads this list too. Out, Doubtful or Suspension = no booster; Questionable = projection cut 5%. "Through" is the last day it counts (leave it empty to keep it until you remove it). A note with "season" in it also marks his card out for the season on Resell. Projections read this list too (FC's only injury source): "season" in the note = no more games; Out with a Through day = no games until then; Out with no day = none until you remove him.</p>
+        <div class="bar"><select id="bo-sp"><option value="ncaaf">CFB</option><option value="nfl">NFL</option><option value="ncaam">CBB</option><option value="soccer">FC</option></select><input id="bo-name" placeholder="Player name" autocomplete="off" style="flex:0 1 170px"><select id="bo-st"><option>Out</option><option>Doubtful</option><option>Questionable</option><option>Suspension</option></select><input id="bo-note" placeholder="Note (optional)" style="flex:0 1 170px"><input id="bo-until" type="date" title="Last day it counts"><button id="bo-add">Add</button><span class="note" id="bo-msg"></span></div>
+        <div id="bo-list" class="note">Loading…</div>
+      </section>
+<section hidden>
+        <h2>Matches</h2>
+        <div class="bar"><button id="sw-run">Run matching now</button><button id="sw-reload">Refresh</button><span class="note" id="sw-msg"></span></div>
+        <div class="scroll" id="sw-matches">Loading…</div>
+      </section>
+<section hidden>
+        <h2>Swap reports <span class="note" id="sr-n"></span></h2>
+        <div id="sr-list" class="note">Loading…</div>
+      </section>
+    </div>
+    <div id="t-offers" class="hide">
+<section>
+        <div class="bar">
+          <input type="search" id="of-q" placeholder="Player or member" autocomplete="off">
+          <select id="of-sport"><option value="">All sports</option></select>
+          <select id="of-sort"><option value="ts">Newest</option><option value="rate">Highest rate</option><option value="player">Player</option></select>
+          <button id="of-reload">Reload</button>
+        </div>
+        <p class="note" id="of-count">Loading…</p>
+        <div class="scroll"><table><thead><tr><th>Player</th><th>Sport</th><th>Member</th><th>Rate</th><th>Comment link</th><th></th></tr></thead><tbody id="of-rows"></tbody></table></div>
+        <div class="bar"><button id="of-more" class="hide">Show more</button></div>
+      </section>
+    </div>
+    <div id="t-status" class="hide">
       <div class="bar"><button id="st-refresh">Refresh</button><span class="note" id="st-at"></span></div>
       <div class="grid" id="st-grid"></div>
-      <section style="margin-top:12px">
+<section style="margin-top:12px">
+        <h2>Speed check</h2>
+        <p class="note">Times the calls each page makes when it opens, so you can see exactly which one is slow.</p>
+        <div class="bar"><button id="sp-run">Run speed check</button></div>
+        <div id="sp-out"></div>
+      </section>
+<section style="margin-top:12px">
         <h2>Members</h2>
         <div class="grid" id="us-grid" style="grid-template-columns:repeat(auto-fill,minmax(160px,1fr))"><span class="note">Loading…</span></div>
         <div class="scroll" id="us-days" style="margin-top:10px"></div>
         <p class="note" id="us-note" style="margin-top:6px"></p>
       </section>
-      <section style="margin-top:12px">
-        <h2>Performance pull <span class="note" id="pp-sum"></span></h2>
-        <p class="note">The market account is pulling every season's performances (each game's card and Real's tags - the Tag finder uses them), NFL first, about 80 players a minute. Market data and board rates wait until it's all done, then it goes back to the market on its own.</p>
-        <div id="pp-list"><span class="note">Loading…</span></div>
-      </section>
-      <section style="margin-top:12px">
+<section style="margin-top:12px">
         <h2>Traffic &amp; sponsor</h2>
         <p class="note">Page views are every page opened (crawlers and link previews left out), counted from Nov 8. The sponsor banner shows at the top of the pages ticked below, marked "Sponsored"; views and clicks are counted so you can show a sponsor real numbers.</p>
         <div class="grid" id="tr-grid" style="grid-template-columns:repeat(auto-fill,minmax(160px,1fr))"><span class="note">Loading…</span></div>
@@ -144,173 +298,68 @@
         <div class="bar" style="margin-top:6px"><button id="sp-save">Save</button><span class="note" id="sp-msg"></span></div>
         <div class="scroll" id="sp-stats" style="margin-top:10px"></div>
       </section>
-      <section style="margin-top:12px">
-        <h2>Backup</h2>
-        <p class="note">Downloads everything that can't be pulled from Real again: accounts, offers, reports, feature requests, minimums and keep lists, and every access grant and Swaps record. It includes password fingerprints, so keep the file somewhere private.</p>
-        <div class="bar"><button id="bk-go">Download backup</button><span class="note" id="bk-msg"></span></div>
+<section style="margin-top:12px">
+        <h2>Performance pull <span class="note" id="pp-sum"></span></h2>
+        <p class="note">The market account is pulling every season's performances (each game's card and Real's tags - the Tag finder uses them), NFL first, about 80 players a minute. Market data and board rates wait until it's all done, then it goes back to the market on its own.</p>
+        <div id="pp-list"><span class="note">Loading…</span></div>
       </section>
-      <section style="margin-top:12px">
+<section style="margin-top:12px">
         <h2>Background jobs: daily budget</h2>
         <p class="note">The market pull and collectors stop for the day once they reach this budget, which keeps them inside what the $5 plan includes. Counts reset at midnight UTC (4pm Alaska).</p>
         <div class="bar"><button id="jb-load">Load</button></div>
         <div class="scroll" id="jb-out"></div>
       </section>
-      <section style="margin-top:12px">
+<section style="margin-top:12px">
         <h2>Database usage today</h2>
         <p class="note">What Cloudflare bills for: rows read and rows written, by request, since midnight UTC. Rough cost: $1 per million rows written and $1 per billion read, past the monthly allowance (50M written, 25B read).</p>
         <div class="bar"><button id="du-load">Load</button><button id="du-copy" class="hide">Copy</button></div>
         <div class="scroll" id="du-out"></div>
       </section>
-      <section style="margin-top:12px" hidden>
-        <h2>UFC market check</h2>
-        <p class="note">Asks Real (on the bot account) how many UFC listings it has under each season, and compares with what's stored.</p>
-        <div class="bar"><button id="ufc-run">Run UFC check</button><button id="ufc-copy" class="hide">Copy result</button></div>
-        <pre id="ufc-out" class="hide"></pre>
-      </section>
-      <section style="margin-top:12px">
+<section style="margin-top:12px">
         <h2>Slow database calls</h2>
         <p class="note">Every database call that took over 3 seconds or failed, newest first, with the request behind it.</p>
         <div class="bar"><button id="ds-load">Load</button></div>
         <div class="scroll" id="ds-out"></div>
       </section>
-      <section style="margin-top:12px">
+<section style="margin-top:12px">
         <h2>Speed check</h2>
         <p class="note">Times the calls each page makes when it opens, so you can see exactly which one is slow.</p>
         <div class="bar"><button id="sp-run">Run speed check</button></div>
         <div id="sp-out"></div>
       </section>
-    </div>
-
-    <!-- OFFERS -->
-    <div id="t-offers" class="hide">
-      <section>
-        <div class="bar">
-          <input type="search" id="of-q" placeholder="Player or member" autocomplete="off">
-          <select id="of-sport"><option value="">All sports</option></select>
-          <select id="of-sort"><option value="ts">Newest</option><option value="rate">Highest rate</option><option value="player">Player</option></select>
-          <button id="of-reload">Reload</button>
-        </div>
-        <p class="note" id="of-count">Loading…</p>
-        <div class="scroll"><table><thead><tr><th>Player</th><th>Sport</th><th>Member</th><th>Rate</th><th>Comment link</th><th></th></tr></thead><tbody id="of-rows"></tbody></table></div>
-        <div class="bar"><button id="of-more" class="hide">Show more</button></div>
+<section style="margin-top:12px">
+        <h2>Backup</h2>
+        <p class="note">Downloads everything that can't be pulled from Real again: accounts, offers, reports, feature requests, minimums and keep lists, and every access grant and Swaps record. It includes password fingerprints, so keep the file somewhere private.</p>
+        <div class="bar"><button id="bk-go">Download backup</button><span class="note" id="bk-msg"></span></div>
       </section>
-    </div>
-
-    <!-- USERS -->
-    <div id="t-users" class="hide">
-      <section>
-        <div class="bar">
-          <input type="search" id="us-q" placeholder="Search accounts" autocomplete="off">
-          <select id="us-f"><option value="">Everyone</option><option value="any">Has any access</option><option value="golfdata">Golf</option><option value="shiftdata">Rax shift / historical</option><option value="banned">Removed (site ban)</option><option value="blocked">Swaps taken / restricted</option><option value="nopass">Password reset</option></select>
-        </div>
-        <p class="note" id="us-count">Loading…</p>
-        <p class="note">Tap a pill to give or take that access. Lit pills are on.</p>
-        <div id="us-rows"></div>
-        <div class="bar"><button id="us-more" class="hide">Show more</button></div>
+<section style="margin-top:12px" hidden>
+        <h2>UFC market check</h2>
+        <p class="note">Asks Real (on the bot account) how many UFC listings it has under each season, and compares with what's stored.</p>
+        <div class="bar"><button id="ufc-run">Run UFC check</button><button id="ufc-copy" class="hide">Copy result</button></div>
+        <pre id="ufc-out" class="hide"></pre>
       </section>
-    </div>
-
-    <!-- REPORTS -->
-    <div id="t-reports" class="hide">
-      <section><h2>Inbox <span class="note" id="ib-n"></span></h2>
-        <p class="note" style="margin:0 0 8px">Swaps reports, board member reports and feature requests. When the sender has a chat with the bot, your reply and the outcome are sent to them on Real.</p>
-        <div class="bar"><select id="ib-f"><option value="">All</option><option value="swap">Swaps reports</option><option value="board">Board reports</option><option value="feature">Feature requests</option></select><button id="ib-load" class="sm">Refresh</button></div>
-        <div id="ib-list" class="note">Loading…</div></section>
-      <!-- Push notifications (Dennis, 2026-11-17): who has them on. -->
-      <section><h2>Push notifications <span class="note" id="pu-n"></span></h2>
-        <p class="note" style="margin:0 0 8px">Members with notifications on for at least one device, newest first.</p>
-        <div class="bar"><button id="pu-load" class="sm">Refresh</button><input id="pu-q" placeholder="Filter by username" autocomplete="off" style="flex:1"></div>
-        <div id="pu-list" class="note">Loading…</div></section>
-      <section><h2>Moderation <span class="note" id="md-n"></span></h2>
-        <p class="note" style="margin:0 0 8px">Automatic, every 10 minutes: only a reporter's first report on someone counts, and only if they really had a swap or 160 together that wasn't called off. 1st counted report = warning; every report after = a strike, but all reports on one swap time make one strike. 3 strikes takes Swaps away (nothing else). Approving an unban gives Swaps back and clears their record.</p>
-        <div class="bar"><button id="md-load" class="sm">Refresh</button><button id="md-dry" class="sm">Preview a run</button><button id="md-run" class="sm">Run now</button><span class="note" id="md-msg"></span></div>
-        <h3 style="font-size:14px;margin:12px 0 6px">Appeals <span class="note" id="ap-n"></span></h3><div id="md-ap" class="note">Loading…</div>
-        <h3 style="font-size:14px;margin:12px 0 6px">Held reports <span class="note">possible payback - not counted unless you say so</span></h3><div id="md-held" class="note">Loading…</div>
-        <h3 style="font-size:14px;margin:12px 0 6px">Unban requests</h3><div id="md-req" class="note">Loading…</div>
-        <h3 style="font-size:14px;margin:12px 0 6px">Find a member</h3>
-        <input id="md-q" placeholder="Search by username" autocomplete="off" style="width:100%;margin-bottom:6px"><div id="md-found" class="note"></div>
-        <h3 style="font-size:14px;margin:12px 0 6px">Can't send reports</h3><div id="md-norep" class="note">Loading…</div>
-        <h3 style="font-size:14px;margin:12px 0 6px">Can't rate</h3><div id="md-norate" class="note">Loading…</div>
-        <h3 style="font-size:14px;margin:12px 0 6px">Warnings &amp; strikes</h3><div id="md-list" class="note">Loading…</div></section>
-      <section><h2>Called-off swaps <span class="note" id="co-n"></span></h2>
-        <p class="note" style="margin:0 0 8px">Last 30 days. "Told to buy" means they got the warning or contact DM, so they may have bought the pack. Send the rax on Real, then tap <b>Mark refunded</b> (tap again to undo). <span class="pill off">reported</span> = they've filed a called-off report for it.</p>
-        <div class="bar"><label class="note"><input type="checkbox" id="co-told" checked> only people told to buy</label><button id="co-load" class="sm">Refresh</button></div>
-        <div id="co-list" class="note">Loading…</div></section>
-      <section><h2>Why no swap DMs?</h2>
+<details class="legacy"><summary>Old DM tools <span class="note">swaps don't DM any more - kept for reference</span></summary>
+<section><h2>Why no swap DMs?</h2>
         <p class="note" style="margin:0 0 8px">Type a member's name: their DM link, whether Real is blocking the bot, their notification settings, their last 3 days of swaps and the bot's log lines about them.</p>
         <div class="bar"><input id="dd-who" placeholder="username" autocomplete="off" style="max-width:220px"><button id="dd-go" class="sm">Check</button></div>
         <div id="dd-out" class="note"></div></section>
-      <section><h2>Bot messages <span class="note" id="bm-n"></span></h2>
+<section><h2>Bot messages <span class="note" id="bm-n"></span></h2>
         <p class="note" style="margin:0 0 8px">Everyone you've messaged through the bot. <b>Check replies</b> reads their chats on Real (up to 25). <b>Check</b> sends them "check", which puts the chat at the top of the bot's DMs so you can read the whole conversation there.</p>
         <div class="bar"><button id="bm-load" class="sm">Load</button><button id="bm-check" class="sm">Check replies</button></div>
         <div id="bm-list" class="note"></div></section>
-      <section><h2>Data reports <span class="note" id="rp-dn"></span></h2><div id="rp-data" class="note">Loading…</div></section>
-    </div>
-
-    <!-- SWAPS -->
-    <div id="t-swaps" class="hide">
-      <!-- Confirm bypass (Dennis, 2026-11-17): members who never have to confirm their times. -->
-      <section><h2>Confirm bypass <span class="note" id="cb-n"></span></h2>
-        <p class="note" style="margin:0 0 8px">These members count as confirmed every day - no confirm prompt, no reminders, and their swaps are never called off for not confirming.</p>
-        <div class="bar"><input id="cb-q" placeholder="Real username" autocomplete="off" style="flex:1"><button id="cb-add" class="sm">Add</button><span class="note" id="cb-m"></span></div>
-        <div id="cb-list" class="note">Loading…</div></section>
-      <section><h2>Top swappers</h2>
-        <p class="note" style="margin:0 0 8px">Swaps that went out (messaged) and weren't called off, once their time has passed. 160s and niche buys aren't counted.</p>
-        <div class="bar"><select id="ts-days"><option value="0">All time</option><option value="30">Last 30 days</option><option value="7">Last 7 days</option><option value="1">Last 24 hours</option></select><button id="ts-load" class="sm">Refresh</button></div>
-        <div id="ts-list" class="note">Loading…</div></section>
-      <section hidden>
-        <h2>Matches</h2>
-        <div class="bar"><button id="sw-run">Run matching now</button><button id="sw-reload">Refresh</button><span class="note" id="sw-msg"></span></div>
-        <div class="scroll" id="sw-matches">Loading…</div>
-      </section>
-      <section>
-        <h2>Swappers <span class="note" id="su-n"></span></h2>
-        <div class="bar"><input id="su-q" placeholder="Search username" autocomplete="off" style="flex:1 1 160px">
-          <select id="su-sort"><option value="open">Most open matches</option><option value="m14">Most matches (14 days)</option><option value="recent">Recently saved</option><option value="name">Username A-Z</option></select>
-          <label class="note"><input type="checkbox" id="su-act" checked> active only</label><button id="su-load" class="sm">Refresh</button></div>
-        <div id="su-list" class="note">Loading…</div>
-      </section>
-      <section>
-        <h2>Pass scans</h2>
-        <div class="bar"><button id="sw-every">…</button><span class="note" id="sw-everymsg">How often members can scan their passes (Swaps and OTD). You're never limited.</span></div>
-      </section>
-      <section>
+<section>
         <h2>Bot (@rax.academy)</h2>
         <div class="bar"><button id="sw-sync">Re-read chats &amp; requests</button><span class="note" id="sw-chats"></span></div>
         <div class="bar"><input id="sw-user" placeholder="Real username" autocomplete="off" style="flex:0 1 180px"><input id="sw-text" class="grow" value="Swap bot test"><button id="sw-dm">Send DM</button></div>
         <p class="note" id="sw-dmout"></p>
       </section>
-      <section>
-        <h2>Who picked each hour <span class="note" id="hu-n"></span></h2>
-        <div class="bar"><button id="hu-load">Refresh</button><label class="note"><input type="checkbox" id="hu-empty"> show empty hours</label></div>
-        <div id="hu-list" class="note">Loading…</div>
-      </section>
-      <section hidden>
-        <h2>Swap reports <span class="note" id="sr-n"></span></h2>
-        <div id="sr-list" class="note">Loading…</div>
-      </section>
-      <section>
+<section>
         <h2>Bot stats <span class="note">@rax.academy</span></h2>
         <div class="bar"><button id="bs-load">Refresh</button><span class="note" id="bs-top"></span></div>
         <div class="scroll" id="bs-days" class="note">Loading…</div>
         <details style="margin-top:8px"><summary class="note">Failures (last 30)</summary><div id="bs-fails" class="note"></div></details>
       </section>
-      <section>
-        <h2>Boosts injury list <span class="note">players who get no booster</span></h2>
-        <p class="note">ESPN's college injury lists are nearly empty, so Boosts reads this list too. Out, Doubtful or Suspension = no booster; Questionable = projection cut 5%. "Through" is the last day it counts (leave it empty to keep it until you remove it). A note with "season" in it also marks his card out for the season on Resell. Projections read this list too (FC's only injury source): "season" in the note = no more games; Out with a Through day = no games until then; Out with no day = none until you remove him.</p>
-        <div class="bar"><select id="bo-sp"><option value="ncaaf">CFB</option><option value="nfl">NFL</option><option value="ncaam">CBB</option><option value="soccer">FC</option></select><input id="bo-name" placeholder="Player name" autocomplete="off" style="flex:0 1 170px"><select id="bo-st"><option>Out</option><option>Doubtful</option><option>Questionable</option><option>Suspension</option></select><input id="bo-note" placeholder="Note (optional)" style="flex:0 1 170px"><input id="bo-until" type="date" title="Last day it counts"><button id="bo-add">Add</button><span class="note" id="bo-msg"></span></div>
-        <div id="bo-list" class="note">Loading…</div>
-      </section>
-      <section>
-        <h2>Real Pro check</h2>
-        <div class="bar"><input id="pp-user" placeholder="Real username" autocomplete="off" style="flex:0 1 180px"><button id="pp-go">Check profile</button><button id="pp-clear" title="Lets them run the Swaps Pro check again">Clear their Swaps Pro check</button><button id="pp-passes">Their saved passes</button><button id="pp-scan">Let them scan now</button><span class="note" id="pp-msg">Reads one profile on the bot account and shows what Real sends back.</span></div>
-        <div id="pp-hits" class="note"></div>
-        <details><summary class="note">Everything Real sent</summary><pre id="pp-raw" style="max-height:420px;overflow:auto;white-space:pre-wrap;font-size:11px"></pre></details>
-      </section>
-      <section>
-        <h2>Named members</h2>
-        <div id="sw-named" class="note">Loading…</div>
-      </section>
+</details>
     </div>
   </div>
 </div>
@@ -353,8 +402,8 @@ const loaded = {};
 function show(tab){
   document.querySelectorAll('.tabs button').forEach(b => b.setAttribute('aria-pressed', b.dataset.tab === tab ? 'true' : 'false'));
   for(const t of ['status','offers','users','swaps','reports']) $('#t-' + t).classList.toggle('hide', t !== tab);
-  try{ localStorage.setItem('rb_admin_tab', tab); }catch(e){}
-  if(!loaded[tab]){ loaded[tab] = true; ({ status: loadStatus, offers: loadBoard, users: loadUsers, swaps: () => { loadSwaps(); loadTop(); }, reports: loadReports })[tab](); }
+  try{ localStorage.setItem('rb_admin_tab2', tab); }catch(e){}
+  if(!loaded[tab]){ loaded[tab] = true; ({ status: () => { loadStatus(); loadBot(); }, offers: loadBoard, users: () => { loadUsers(); loadMod(); loadNamed(); }, swaps: () => { loadSwappers(); loadEvery(); loadHourUsers(); loadTop(); }, reports: loadReports })[tab](); }
 }
 document.querySelector('.tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if(b) show(b.dataset.tab); });
 
@@ -720,7 +769,7 @@ $('#us-rows').addEventListener('click', async e => {
 /* ---------- reports ---------- */
 /* ---------- inbox: reports + feature requests, answered through the bot ---------- */
 let ibItems = [];
-const chatPill = w => !w ? '' : w.channelId ? '<span class="pill on">bot chat open</span>' : '<span class="pill off">no bot chat</span>';
+const chatPill = w => '';   // DMs are off (2026-11-29): every message goes to their Notifications page and phone
 const SRC_LBL = { swap: 'Swaps report', board: 'Board report', feature: 'Feature request' };
 const SPORT_LBL = { nba: 'NBA', ncaam: 'CBB', nfl: 'NFL', ncaaf: 'CFB', mlb: 'MLB', nhl: 'NHL', wnba: 'WNBA', soccer: 'FC', golf: 'Golf', ufc: 'UFC' };
 function party(role, w, fallback, action, extra){
@@ -728,7 +777,7 @@ function party(role, w, fallback, action, extra){
   const open = !!(w && w.channelId);
   return `<div class="party"><div class="ph"><span class="note">${role}</span><b><a href="https://www.realapp.com/u/${encodeURIComponent(nm)}" target="_blank" rel="noopener">@${esc(nm)}</a></b>${w && w.key && w.rsUser && w.rsUser.toLowerCase() !== String(w.key).toLowerCase() ? `<span class="note">board: ${esc(w.key)}</span>` : ''}${chatPill(w)}</div>
     ${extra || ''}
-    <textarea data-txt="${action}" placeholder="${open ? 'Message - sent by the bot on Real, and on their Notifications page' : 'No chat with the bot - goes to their Notifications page on the site'}"></textarea>
+    <textarea data-txt="${action}" placeholder="Message - they get a notification and it shows on their Notifications page"></textarea>
     <button class="sm" data-a="${action}">Send to @${esc(nm)}</button></div>`;
 }
 // The called-off swaps a Swaps reporter was in, each with Mark refunded.
@@ -759,7 +808,7 @@ function drawInbox(){
       <div class="foot"><button class="sm ok" data-a="done">${isRep ? 'Complete' : 'Completed'}</button><button class="sm danger" data-a="declined">Decline</button>
         ${x.target ? `<span class="sep"></span><button class="sm danger" data-a="restrict" data-two="1">Take posts/swaps</button><button class="sm danger" data-a="ban" data-two="1">Ban from site</button>` : ''}
         <span class="sep"></span><button class="sm ghost" data-a="delete" data-two="1" title="Remove it with no DM - for spam or duplicates">Delete</button>
-        <label class="note nt"><input type="checkbox" data-notify checked${x.from && x.from.channelId ? '' : ' disabled'}> DM ${isRep ? 'the reporter' : 'them'} the outcome</label></div></div>`; }).join('') || '<span class="note">Nothing open.</span>';
+        <label class="note nt"><input type="checkbox" data-notify checked> Notify ${isRep ? 'the reporter' : 'them'}</label></div></div>`; }).join('') || '<span class="note">Nothing open.</span>';
 }
 async function loadInbox(){ $('#ib-list').textContent = 'Loading…'; const j = await api('/api/swaps?op=inbox'); if(j.error){ $('#ib-list').textContent = j.error; return; } ibItems = j.items || []; drawInbox(); }
 $('#ib-load').addEventListener('click', loadInbox);
@@ -1177,8 +1226,8 @@ $('#sw-dm').addEventListener('click', async () => {
   }
   if(!j.admin){ $('#lock').classList.remove('hide'); $('#lockmsg').textContent = j.error || 'This page is for admins.'; return; }
   $('#main').classList.remove('hide');
-  let tab = 'status'; try{ tab = localStorage.getItem('rb_admin_tab') || 'status'; }catch(e){}
-  show(['status','offers','users','swaps','reports'].includes(tab) ? tab : 'status');
+  let tab = 'reports'; try{ tab = localStorage.getItem('rb_admin_tab2') || 'reports'; }catch(e){}
+  show(['status','offers','users','swaps','reports'].includes(tab) ? tab : 'reports');
 })();
 
 // Boosts injury list (hand-set; ESPN's college lists are nearly empty).
@@ -1231,6 +1280,21 @@ $('#sp-save').addEventListener('click', () => {
   api('/api/sponsor', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then(j => {
     $('#sp-msg').textContent = j.error ? j.error : (j.settings.on ? 'Saved - the banner is live (pages pick it up within a minute).' : 'Saved - the banner is off.'); if(!j.error) loadTraffic(); });
 });
+
+/* "What needs you" (2026-11-30): counts read off each queue as it draws; a tap scrolls to that queue. */
+(function(){
+  const n = (sel, q) => { const el = document.querySelector(sel); return el ? el.querySelectorAll(q).length : 0; };
+  const paint = () => {
+    const v = { ib: n('#ib-list', '.ibx'), ap: n('#md-ap', '[data-apok]'), ub: n('#md-req', '[data-mdok]'), dr: n('#rp-data', '[data-dr][data-st="fixed"]'), co: n('#co-list', '[data-co]'), hd: n('#md-held', '[data-heldk]') };
+    let tot = 0; for (const [k, x] of Object.entries(v)) { const b = document.getElementById('nd-' + k); if (!b) continue; b.textContent = x; b.parentNode.classList.toggle('hot', x > 0); if (k !== 'hd') tot += x; }
+    const t = document.getElementById('tb-n'); if (t) t.textContent = tot ? String(tot) : '';
+    const h = document.getElementById('hd-sum'); if (h) h.textContent = tot ? `${tot} waiting on you` : 'Nothing waiting';
+  };
+  const mo = new MutationObserver(() => { clearTimeout(paint.t); paint.t = setTimeout(paint, 120); });
+  for (const id of ['ib-list', 'md-ap', 'md-req', 'rp-data', 'co-list', 'md-held']) { const el = document.getElementById(id); if (el) mo.observe(el, { childList: true, subtree: true }); }
+  document.getElementById('needs').addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (!b) return; const t = document.getElementById(b.dataset.go); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+})();
+
 </script>
 </body>
 </html>
