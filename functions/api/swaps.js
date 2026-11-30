@@ -9646,7 +9646,10 @@ async function handle({ request, env, waitUntil }) {
           if (d && !d.starter) { skip = true; flags.push(`Backup (${d.pos.toUpperCase()}${d.slot})`); }
         }
         // Hasn't been playing: no game in the last 15 days of a season under way (football).
-        if (sp !== 'ncaam' && cg && lastG && dayMs - Date.parse(lastG.day + 'T12:00:00Z') > 15 * 86400000) { skip = true; flags.push(`No game since ${lastG.day}`); }
+        /* Not NFL (2026-11-30, ingram: "doesn't suggest me to boost any Bucs players"): the NFL game logs run behind
+           while Real limits reads, so every Buc read as "no game since Nov 8" (their Nov 22 game wasn't in yet, with a
+           bye before it). NFL has a real injury report and depth charts, which catch players who aren't playing. */
+        if (sp !== 'ncaam' && sp !== 'nfl' && cg && lastG && dayMs - Date.parse(lastG.day + 'T12:00:00Z') > 15 * 86400000) { skip = true; flags.push(`No game since ${lastG.day}`); }
         // Football: sat out his team's last game (and wasn't traded) - likely hurt, no booster.
         else if (!skip && !moved && sp === 'ncaaf' && cg >= 2 && lastG && lastG.team && teamLast[lastG.team] && teamLast[lastG.team] > lastG.day && teamLast[lastG.team] < day && (!glDone || glDone[p.id] || glDone[String(p.id)])) {
           skip = true; flags.push(`Missed his team's last game (${teamLast[lastG.team]}) - likely hurt`);
