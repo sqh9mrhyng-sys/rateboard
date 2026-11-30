@@ -1748,6 +1748,11 @@ async function showModNote(){
     j = await api('/api/swaps?op=me');
   }
   if(j.error){ showSignin(j.error); return; }
+  /* "me" answers every signed-in member (the OTD page uses it too), so it isn't proof of Swaps access (2026-11-30:
+     members without the Pro check filled the whole page in, then Save said "does not have this page yet"). */
+  if(j.swapsAccess === false){
+    const md = await api('/api/swaps?op=modme'); if(md && md.banned){ showBan(md); return; }
+    if(!(await proGate())) return; j = await api('/api/swaps?op=me'); if(j.error){ showSignin(j.error); return; } }
   $('#main').hidden = false;
   showModNote().catch(() => {});
   try{ wantNames = JSON.parse(localStorage.getItem('ratebrd_swapnames') || '{}') || {}; }catch(e){}
