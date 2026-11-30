@@ -24,6 +24,18 @@
   var p = {}; try { p = JSON.parse(localStorage.getItem('rb_ui_v1') || '{}') || {}; } catch (e) {}
   if (p.theme) window.rbApplyTheme(p.theme, p.custom);
 })();
+/* The site-wide finish (2026-11-30): Inter and ui.css on every page, written in while the page is still being read
+   so nothing flashes unstyled. */
+(function () {
+  var V = '1';
+  var tags = '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
+    + '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap">'
+    + '<link rel="stylesheet" href="/ui.css?v=' + V + '">';
+  try { if (document.readyState === 'loading' && !document.getElementById('rbui')) { document.write(tags.replace('<link rel="stylesheet" href="/ui.css', '<link id="rbui" rel="stylesheet" href="/ui.css')); return; } } catch (e) {}
+  if (document.getElementById('rbui')) return;
+  var d = document.createElement('div'); d.innerHTML = tags.replace('<link rel="stylesheet" href="/ui.css', '<link id="rbui" rel="stylesheet" href="/ui.css');
+  while (d.firstChild) document.head.appendChild(d.firstChild);
+})();
 // A tapped notification asks an open window to go to its page (see sw.js, 2026-11-17). On every page, Home too.
 /* Same page, other spot (or the same game again): no reload happens, so the page is told the hash changed. */
 function rbGo(u) {

@@ -1,0 +1,96 @@
+/* Rax Academy - site-wide finish (Dennis, 2026-11-30: "make it look absolutely gorgeous, like a multimillion
+   dollar company is behind it"). Loaded on every page by theme.js, after the page's own styles.
+   Rules here only refine: type, colour depth, surfaces, focus and motion. Broad element defaults sit inside
+   :where() so any page's own rule still wins; the few deliberate overrides are named. */
+
+:root{
+  --ui-font:"Inter",ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --ui-r-sm:8px;--ui-r:12px;--ui-r-lg:16px;
+  --ui-ring:0 0 0 3px color-mix(in srgb,var(--accent,#E8A33D) 32%,transparent);
+  --ui-shadow:0 1px 0 rgba(255,255,255,.03) inset,0 10px 30px -12px rgba(0,0,0,.55);
+  --ui-glow:color-mix(in srgb,var(--accent,#E8A33D) 9%,transparent);
+  --ui-glow2:color-mix(in srgb,var(--tile,#3d6fd6) 10%,transparent);
+  color-scheme:dark;
+}
+
+/* Type: Inter everywhere, tuned the way product sites do it. */
+html body{font-family:var(--ui-font);-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;text-rendering:optimizeLegibility;
+  font-feature-settings:"cv11","ss01","ss03";letter-spacing:-.006em}
+html body :is(button,input,select,textarea){font-family:inherit}
+html body :is(h1,h2,h3){letter-spacing:-.022em;text-wrap:balance}
+html body h1{font-weight:800}
+html body :is(table,.num,.tile .v,.stat b,.v){font-variant-numeric:tabular-nums}
+html body p{text-wrap:pretty}
+
+/* Depth: a quiet glow behind every page instead of a flat fill. */
+html body{background-image:
+  radial-gradient(1100px 520px at 12% -8%,var(--ui-glow),transparent 62%),
+  radial-gradient(900px 480px at 100% 0%,var(--ui-glow2),transparent 60%);
+  background-repeat:no-repeat;background-attachment:fixed;min-height:100vh}
+::selection{background:color-mix(in srgb,var(--accent,#E8A33D) 35%,transparent);color:#fff}
+html{-webkit-tap-highlight-color:transparent;scroll-behavior:smooth}
+
+/* Links: clean underline that sits off the letters. */
+:where(a){text-underline-offset:3px;text-decoration-thickness:1px;transition:color .15s,opacity .15s}
+:where(a:hover){opacity:.88}
+
+/* Controls: soft motion, a proper focus ring, nothing jumps. */
+:where(button,.btn,a.btn,[role=button],select,input,textarea){transition:background-color .15s,border-color .15s,color .15s,box-shadow .15s,transform .08s,opacity .15s}
+:where(button,.btn,a.btn,[role=button]):not(:disabled):active{transform:translateY(1px)}
+:where(button,select){cursor:pointer}
+:where(button:disabled){cursor:default}
+html body :is(button,a,input,select,textarea,summary,[tabindex]):focus-visible{outline:none;box-shadow:var(--ui-ring)!important}
+html body :is(input,select,textarea):focus{border-color:var(--accent,#E8A33D)}
+:where(input,textarea)::placeholder{color:color-mix(in srgb,var(--mute,#9aa3b5) 75%,transparent)}
+:where(summary){cursor:pointer}
+
+/* Surfaces: the boxes every page uses get one shared depth. */
+html body :is(section,.card,.panel,.box,.tile){box-shadow:var(--ui-shadow)}
+:where(table) th{font-weight:700}
+:where(table) tbody tr{transition:background-color .12s}
+:where(table) tbody tr:hover{background:color-mix(in srgb,var(--panel2,#232b3d) 55%,transparent)}
+:where(hr){border:0;border-top:1px solid var(--line,#2c3549)}
+:where(code,kbd){font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.92em}
+
+/* Scrollbars that belong to the site. */
+*{scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--mute,#9aa3b5) 35%,transparent) transparent}
+::-webkit-scrollbar{width:10px;height:10px}
+::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--mute,#9aa3b5) 30%,transparent);border-radius:99px;border:3px solid transparent;background-clip:padding-box}
+::-webkit-scrollbar-track{background:transparent}
+
+/* The app bar (drawn by nav.js on every page with the menu): brand on the left, Menu and Scan on the right,
+   frosted and pinned to the top. */
+html body .rbnav-top{position:sticky;top:0;z-index:60;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:nowrap;
+  padding:calc(10px + env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 10px max(16px,env(safe-area-inset-left));
+  margin:0 0 6px;background:color-mix(in srgb,var(--bg,#141925) 72%,transparent);-webkit-backdrop-filter:saturate(160%) blur(14px);backdrop-filter:saturate(160%) blur(14px);
+  border-bottom:1px solid color-mix(in srgb,var(--line,#2c3549) 70%,transparent)}
+.rbbrand{display:inline-flex;align-items:center;gap:9px;color:var(--ink,#e9e7e1)!important;text-decoration:none!important;font-weight:800;font-size:15.5px;letter-spacing:-.02em;white-space:nowrap;opacity:1!important}
+.rbbrand i{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;font-style:normal;font-size:14px;font-weight:900;color:#141925;
+  background:linear-gradient(140deg,color-mix(in srgb,var(--accent,#E8A33D) 100%,#fff 18%),var(--accent,#E8A33D) 55%,color-mix(in srgb,var(--accent,#E8A33D) 70%,#000 30%));
+  box-shadow:0 4px 14px color-mix(in srgb,var(--accent,#E8A33D) 35%,transparent),inset 0 1px 0 rgba(255,255,255,.35)}
+.rbbar-r{display:inline-flex;align-items:center;gap:8px;margin-left:auto}
+html body .rbnav-b{border-radius:999px!important;padding:7px 13px!important;font:700 13.5px var(--ui-font)!important;background:color-mix(in srgb,var(--panel2,#232b3d) 85%,transparent)!important;
+  border:1px solid color-mix(in srgb,var(--line,#2c3549) 90%,transparent)!important;box-shadow:0 1px 0 rgba(255,255,255,.04) inset}
+html body .rbnav-b:hover{border-color:color-mix(in srgb,var(--accent,#E8A33D) 60%,transparent)!important}
+html body .rbscan-m{position:absolute;left:0;right:0;top:100%;padding:6px 16px;background:color-mix(in srgb,var(--bg,#141925) 92%,transparent);
+  border-bottom:1px solid color-mix(in srgb,var(--line,#2c3549) 70%,transparent);font:600 12.5px var(--ui-font)!important}
+html body .rbnav-m{border-radius:14px!important;padding:6px!important;background:color-mix(in srgb,var(--panel,#1d2433) 94%,transparent)!important;
+  -webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);box-shadow:0 24px 60px -12px rgba(0,0,0,.7),0 0 0 1px rgba(255,255,255,.03) inset!important;animation:rbpop .14s ease-out}
+html body .rbnav-m a{font:600 14.5px var(--ui-font)!important;border-radius:9px!important}
+@keyframes rbpop{from{opacity:0;transform:translateY(-4px) scale(.98)}to{opacity:1;transform:none}}
+
+/* Pages without the menu (Home signed out, About, Guide, Leaders, Contact, Privacy) use the same brand mark. */
+html body .pubhd .brand,html body .site-hd .brand{display:inline-flex;align-items:center;gap:9px;font-weight:800;letter-spacing:-.02em}
+
+/* Pages come in gently instead of snapping. */
+@media (prefers-reduced-motion:no-preference){
+  html body > :not(.rbnav-top):not(script):not(style){animation:rbin .28s ease-out both}
+  @keyframes rbin{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{animation:none!important;transition:none!important}}
+
+/* Public pages' bar: the same bar, with Sign in as the call to action. They sit inside the page's .wrap, so the bar
+   runs edge to edge from there. */
+html body .rbpub{margin:-20px -16px 18px;border-radius:0}
+html body .rbnav-b.rbcta{background:var(--accent,#E8A33D)!important;color:#141925!important;border-color:transparent!important;text-decoration:none;
+  box-shadow:0 6px 18px -6px color-mix(in srgb,var(--accent,#E8A33D) 60%,transparent)!important}

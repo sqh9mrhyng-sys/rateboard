@@ -95,8 +95,10 @@
   function draw() {
     if (window.top !== window || document.querySelector('.rbnav-top')) return;
     var d = document.createElement('div'); d.className = 'rbnav-top';
-    d.innerHTML = '<span class="rbnav"><button type="button" class="rbnav-b" aria-haspopup="menu" aria-expanded="false"><i></i>Menu &#9662;</button></span>'
+    // App bar (2026-11-30): the brand on the left goes Home; Menu (and Scan where it applies) on the right.
+    d.innerHTML = '<a class="rbbrand" href="/"><i>R</i>Rax Academy</a><span class="rbbar-r">'
       + (scanPage && tok ? '<button type="button" class="rbnav-b rbscan" id="rbscan"><b>&#10227;</b>Scan</button>' : '')
+      + '<span class="rbnav"><button type="button" class="rbnav-b" aria-haspopup="menu" aria-expanded="false"><i></i>Menu &#9662;</button></span></span>'
       + (scanPage && tok ? '<div class="rbscan-m" id="rbscanmsg" role="status" aria-live="polite"></div>' : '');
     document.body.insertBefore(d, document.body.firstChild);
     var b = document.getElementById('rbscan'); if (b) b.addEventListener('click', function () { runScan(); });
