@@ -989,7 +989,7 @@ async function predReal(env) {
         const st = mk.filter(m => m.isSettled && Array.isArray(m.outcomes) && m.outcomes.some(o => o.isWinner));
         if (st.length) { try { const S = JSON.parse((await env.RATEBOARD_KV.get('pred_settled_v1')) || '{}') || {}; let ch = false;
           for (const m of st) { const w = m.outcomes.findIndex(o => o.isWinner); if (S[m.id] == null || S[m.id].w !== w) { S[m.id] = { w, at: Date.now() }; ch = true; } }
-          if (ch) { for (const k of Object.keys(S)) if (Date.now() - S[k].at > 7 * 86400000) delete S[k]; await env.RATEBOARD_KV.put('pred_settled_v1', JSON.stringify(S)); } } catch (e) {} }
+          if (ch) { for (const k of Object.keys(S)) if (Date.now() - S[k].at > 90 * 86400000) delete S[k]; await env.RATEBOARD_KV.put('pred_settled_v1', JSON.stringify(S)); } } catch (e) {} }
         // Totals (over/under) aren't priced yet, so they're skipped; spreads get their own fair below (2026-11-23).
         mk = mk.filter(m => !m.isSettled && Array.isArray(m.outcomes) && m.outcomes.length >= 2 && !isTotalMk(m) && !(m.outcomes.some(x => spLine(x.label) != null) && !isSpreadMk(m))); prevMk[sp] = mk;
         /* Slippage study (Dennis, 2026-11-17): how far Real's price moves per rax bet. Every read keeps each

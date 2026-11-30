@@ -44,6 +44,16 @@
   .pill.off{border-color:var(--bad);color:var(--bad)}
   pre{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px;overflow:auto;font-size:12px;max-height:40vh;white-space:pre-wrap;word-break:break-word}
   .ms{font-variant-numeric:tabular-nums}
+  .seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;padding:2px;background:var(--panel2)}
+  .seg button{border:0;background:transparent;padding:6px 11px;border-radius:8px;font-size:13px;font-weight:600;color:var(--mute)}
+  .seg button[aria-pressed="true"]{background:var(--panel);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.35)}
+  .prk{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:10px 0 12px}
+  .prk div{border:1px solid var(--line);border-radius:10px;padding:9px 11px;background:var(--panel2)}
+  .prk b{display:block;font-size:18px;font-variant-numeric:tabular-nums} .prk i{font-style:normal;font-size:12px;color:var(--mute)}
+  .prt th[data-k]{cursor:pointer;user-select:none;white-space:nowrap} .prt th.on{color:var(--ink)}
+  .prt .r{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .prt tr.pm{cursor:pointer} .prt tr.pd td{background:rgba(0,0,0,.14);font-size:13px;color:var(--mute)}
+  .pos{color:var(--ok)} .neg{color:var(--bad)}
   .ibx{border:1px solid var(--line);border-radius:12px;padding:12px;margin:0 0 12px;background:var(--panel2,#232b3d)}
   .ibx .ih{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
   .ibx .tag{font-size:12px;font-weight:800;padding:2px 9px;border-radius:999px;border:1px solid currentColor}
@@ -158,6 +168,7 @@
       <button data-tab="users" aria-pressed="false">Members</button>
       <button data-tab="swaps" aria-pressed="false">Swaps</button>
       <button data-tab="offers" aria-pressed="false">Board offers</button>
+      <button data-tab="preds" aria-pressed="false">Predictions</button>
       <button data-tab="status" aria-pressed="false">System</button>
     </nav>
     <div id="t-reports">
@@ -268,6 +279,24 @@
         <div class="scroll"><table><thead><tr><th>Player</th><th>Sport</th><th>Member</th><th>Rate</th><th>Comment link</th><th></th></tr></thead><tbody id="of-rows"></tbody></table></div>
         <div class="bar"><button id="of-more" class="hide">Show more</button></div>
       </section>
+    </div>
+    <div id="t-preds" class="hide">
+      <section>
+        <h2>Predictions leaderboard <span class="note" id="pr-at"></span></h2>
+        <p class="note sub" style="margin:-2px 0 10px">Every member's "Bet placed" log, graded from Real's result. Only what members logged - not checked against Real.</p>
+        <div class="bar pr-ctl">
+          <div class="seg" id="pr-days"><button data-d="0" aria-pressed="true">All time</button><button data-d="30" aria-pressed="false">30 days</button><button data-d="7" aria-pressed="false">7 days</button></div>
+          <div class="seg" id="pr-dir"><button data-v="up" aria-pressed="true">Most up</button><button data-v="down" aria-pressed="false">Most down</button></div>
+          <input type="search" id="pr-q" placeholder="Find a member" class="grow">
+        </div>
+        <div class="prk" id="pr-tot"></div>
+        <div class="scroll"><table class="prt"><thead><tr>
+          <th>#</th><th data-k="who">Member</th><th data-k="profit" class="r">Up / down</th><th data-k="roi" class="r">ROI</th><th data-k="staked" class="r">Settled stake</th>
+          <th data-k="winPct" class="r">Won</th><th data-k="avgEv" class="r">Avg EV</th><th data-k="expProfit" class="r">Expected</th><th data-k="openStake" class="r">Open</th><th data-k="last" class="r">Last bet</th>
+        </tr></thead><tbody id="pr-rows"><tr><td colspan="10" class="note">Loading…</td></tr></tbody></table></div>
+        <div class="bar"><button id="pr-more" class="hide">Show all</button></div>
+      </section>
+      <section><h2>By sport</h2><div id="pr-sp" class="note">Loading…</div></section>
     </div>
     <div id="t-status" class="hide">
       <div class="bar"><button id="st-refresh">Refresh</button><span class="note" id="st-at"></span></div>
@@ -408,9 +437,9 @@ const msTag = ms => `<span class="ms note">${ms >= 1000 ? (ms / 1000).toFixed(1)
 const loaded = {};
 function show(tab){
   document.querySelectorAll('.tabs button').forEach(b => b.setAttribute('aria-pressed', b.dataset.tab === tab ? 'true' : 'false'));
-  for(const t of ['status','offers','users','swaps','reports']) $('#t-' + t).classList.toggle('hide', t !== tab);
+  for(const t of ['status','offers','preds','users','swaps','reports']) $('#t-' + t).classList.toggle('hide', t !== tab);
   try{ localStorage.setItem('rb_admin_tab2', tab); }catch(e){}
-  if(!loaded[tab]){ loaded[tab] = true; ({ status: () => { loadStatus(); loadBot(); }, offers: loadBoard, users: () => { loadUsers(); loadMod(); loadNamed(); }, swaps: () => { loadSwappers(); loadEvery(); loadHourUsers(); loadTop(); }, reports: loadReports })[tab](); }
+  if(!loaded[tab]){ loaded[tab] = true; ({ status: () => { loadStatus(); loadBot(); }, offers: loadBoard, preds: loadPreds, users: () => { loadUsers(); loadMod(); loadNamed(); }, swaps: () => { loadSwappers(); loadEvery(); loadHourUsers(); loadTop(); }, reports: loadReports })[tab](); }
 }
 document.querySelector('.tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if(b) show(b.dataset.tab); });
 
@@ -1240,8 +1269,58 @@ $('#sw-dm').addEventListener('click', async () => {
   if(!j.admin){ $('#lock').classList.remove('hide'); $('#lockmsg').textContent = j.error || 'This page is for admins.'; return; }
   $('#main').classList.remove('hide');
   let tab = 'reports'; try{ tab = localStorage.getItem('rb_admin_tab2') || 'reports'; }catch(e){}
-  show(['status','offers','users','swaps','reports'].includes(tab) ? tab : 'reports');
+  show(['status','offers','preds','users','swaps','reports'].includes(tab) ? tab : 'reports');
 })();
+
+
+/* ---------- predictions leaderboard (2026-11-30) ---------- */
+const pr = { days: 0, dir: 'up', sort: 'profit', all: false, open: null, j: null };
+const prN = n => n == null ? '—' : Math.round(n).toLocaleString();
+const prS = n => n == null ? '—' : `<span class="${n > 0 ? 'pos' : n < 0 ? 'neg' : ''}">${n > 0 ? '+' : ''}${Math.round(n).toLocaleString()}</span>`;
+const prP = n => n == null ? '—' : `<span class="${n > 0 ? 'pos' : n < 0 ? 'neg' : ''}">${n > 0 ? '+' : ''}${n}%</span>`;
+const SPN = { nfl: 'NFL', ncaaf: 'CFB', nba: 'NBA', ncaam: 'CBB', nhl: 'NHL', ufc: 'UFC', soccer: 'FC', mlb: 'MLB' };
+async function loadPreds(){
+  $('#pr-at').textContent = 'Loading…';
+  const j = await api('/api/swaps?op=admpreds&days=' + pr.days, {}, 60000);
+  if(!j || j.error){ $('#pr-at').textContent = ''; $('#pr-rows').innerHTML = `<tr><td colspan="10" class="note">${esc((j && j.error) || 'Could not load.')}</td></tr>`; return; }
+  pr.j = j; $('#pr-at').textContent = `${j.members} members · ${ago(j.at)}`;
+  const t = j.tot;
+  $('#pr-tot').innerHTML = `<div><b>${prS(t.profit)}</b><i>net, all members (rax)</i></div><div><b>${prN(t.staked)}</b><i>settled stake</i></div>`
+    + `<div><b>${t.staked ? prP(Math.round(t.profit / t.staked * 1000) / 10) : '—'}</b><i>ROI</i></div><div><b><span class="pos">${t.up}</span> / <span class="neg">${t.down}</span></b><i>members up / down</i></div>`
+    + `<div><b>${prN(t.bets)}</b><i>bets logged</i></div><div><b>${prN(t.openStake)}</b><i>open (${prN(t.open)} bets)</i></div><div><b>${prN(j.alertsOn)}</b><i>alerts on</i></div>`;
+  const sp = Object.entries(j.sports).sort((a, b) => b[1].staked - a[1].staked);
+  $('#pr-sp').innerHTML = sp.length ? `<div class="scroll"><table class="prt"><thead><tr><th>Sport</th><th class="r">Settled bets</th><th class="r">Stake</th><th class="r">Members net</th><th class="r">ROI</th></tr></thead><tbody>`
+    + sp.map(([k, v]) => `<tr><td>${esc(SPN[k] || k.toUpperCase())}</td><td class="r">${prN(v.bets)}</td><td class="r">${prN(v.staked)}</td><td class="r">${prS(v.profit)}</td><td class="r">${v.staked ? prP(Math.round(v.profit / v.staked * 1000) / 10) : '—'}</td></tr>`).join('') + '</tbody></table></div>' : 'No settled bets in this period.';
+  drawPreds();
+}
+function drawPreds(){
+  const j = pr.j; if(!j) return;
+  const q = $('#pr-q').value.trim().toLowerCase();
+  const k = pr.sort, sgn = pr.dir === 'up' ? -1 : 1;
+  let rows = j.rows.filter(r => !q || r.who.includes(q));
+  rows.sort((a, b) => { if(k === 'who') return a.who.localeCompare(b.who) * (pr.dir === 'up' ? 1 : -1);
+    const x = a[k] ?? -Infinity, y = b[k] ?? -Infinity; return (x - y) * sgn || (a.profit - b.profit) * sgn; });
+  if(k === 'profit' && pr.dir === 'down') rows = rows.filter(r => r.profit < 0);
+  const shown = pr.all || q ? rows : rows.slice(0, 50);
+  document.querySelectorAll('.prt th[data-k]').forEach(th => th.classList.toggle('on', th.dataset.k === k));
+  $('#pr-rows').innerHTML = shown.length ? shown.map((r, i) => {
+    const sp = Object.entries(r.sports).sort((a, b) => b[1] - a[1]).map(([s, n]) => `${SPN[s] || s.toUpperCase()} ${n}`).join(' · ');
+    const tag = x => x ? `${esc(x.name || '')}${x.game ? ' · ' + esc(x.game) : ''} (${prN(x.amt)} staked) ${prS(x.pl)}` : '—';
+    return `<tr class="pm" data-w="${esc(r.who)}"><td class="note">${i + 1}</td><td><b>@${esc(r.who)}</b>${r.alerts ? ' <span class="pill on">alerts</span>' : ''}</td><td class="r"><b>${prS(r.profit)}</b></td><td class="r">${prP(r.roi)}</td><td class="r">${prN(r.staked)}</td>`
+      + `<td class="r">${r.won + r.lost ? `${r.won}-${r.lost}` : '—'}${r.winPct != null ? ` <span class="note">${r.winPct}%</span>` : ''}</td><td class="r">${r.avgEv == null ? '—' : prP(Math.round(r.avgEv * 10) / 10)}</td><td class="r">${prS(r.expProfit)}</td>`
+      + `<td class="r">${r.open ? `${prN(r.openStake)} <span class="note">(${r.open})</span>` : '—'}</td><td class="r note">${ago(r.last)}</td></tr>`
+      + (pr.open === r.who ? `<tr class="pd"><td></td><td colspan="9">${r.bets} bets logged since ${r.first ? new Date(r.first).toLocaleDateString() : '—'} · ${esc(sp)}<br>Best: ${tag(r.best)}<br>Worst: ${tag(r.worst)}<br>Expected is what their settled bets were worth at the prices they got (our fair price) - up a lot more than expected is luck, down while expected is positive is bad luck.</td></tr>` : '');
+  }).join('') : `<tr><td colspan="10" class="note">${q ? 'No member matches.' : pr.dir === 'down' ? 'Nobody is down in this period.' : 'No bets in this period.'}</td></tr>`;
+  $('#pr-more').classList.toggle('hide', pr.all || !!q || rows.length <= 50);
+}
+$('#pr-days').addEventListener('click', e => { const b = e.target.closest('button'); if(!b) return; pr.days = Number(b.dataset.d); $('#pr-days').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b))); loadPreds(); });
+$('#pr-dir').addEventListener('click', e => { const b = e.target.closest('button'); if(!b) return; pr.dir = b.dataset.v; pr.sort = 'profit'; $('#pr-dir').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b))); drawPreds(); });
+$('#pr-q').addEventListener('input', drawPreds);
+$('#pr-more').addEventListener('click', () => { pr.all = true; drawPreds(); });
+document.querySelector('#t-preds thead').addEventListener('click', e => { const th = e.target.closest('th[data-k]'); if(!th) return;
+  if(pr.sort === th.dataset.k){ pr.dir = pr.dir === 'up' ? 'down' : 'up'; } else { pr.sort = th.dataset.k; pr.dir = 'up'; }
+  $('#pr-dir').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.v === pr.dir))); drawPreds(); });
+$('#pr-rows').addEventListener('click', e => { const tr = e.target.closest('tr.pm'); if(!tr) return; pr.open = pr.open === tr.dataset.w ? null : tr.dataset.w; drawPreds(); });
 
 // Boosts injury list (hand-set; ESPN's college lists are nearly empty).
 let boData = null;

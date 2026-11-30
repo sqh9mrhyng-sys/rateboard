@@ -7350,6 +7350,43 @@ async function handle({ request, env, waitUntil }) {
       l = l.slice(-60); await env.RATEBOARD_KV.put(K, JSON.stringify(l)); }
     return json({ plans: l });
   }
+  /* Admin: prediction leaderboard (Dennis, 2026-11-30: "admin view, with leaderboard of their logged bets up/down").
+     Every member's "Bet placed" log, graded from the saved result when the member hasn't opened the page since. */
+  if (op === 'admpreds') {
+    if (!acc.admin) return forbidden('Admins only.');
+    const days = Math.max(0, Math.min(365, Number(url.searchParams.get('days')) || 0)), from = days ? Date.now() - days * 86400000 : 0;
+    let S = {}, A = {}; try { S = JSON.parse((await env.RATEBOARD_KV.get('pred_settled_v1')) || '{}') || {}; A = JSON.parse((await env.RATEBOARD_KV.get('pred_ualert_v1')) || '{}') || {}; } catch (e) {}
+    const keys = []; let cur; do { const r = await env.RATEBOARD_KV.list({ prefix: 'pred_bets_v1_', cursor: cur }); keys.push(...r.keys.map(k => k.name)); cur = r.list_complete ? null : r.cursor; } while (cur);
+    const lists = await Promise.all(keys.map(async k => { try { return [k.slice(13), JSON.parse((await env.RATEBOARD_KV.get(k)) || '[]') || []]; } catch (e) { return [k.slice(13), []]; } }));
+    const payOf = b => b.pay != null ? Number(b.pay) : b.price > 0 ? (Number(b.amt) || 0) / b.price : 0;
+    const rows = [], sports = {};
+    for (const [who, l0] of lists) {
+      const l = l0.filter(b => (Number(b.at) || 0) >= from); if (!l.length) continue;
+      const o = { who, bets: l.length, won: 0, lost: 0, open: 0, staked: 0, returned: 0, openStake: 0, evSum: 0, evN: 0, expProfit: 0, last: 0, first: Infinity, sports: {}, alerts: !!(A[who] && A[who].enabled), best: null, worst: null };
+      for (const b of l) {
+        const amt = Number(b.amt) || 0, res = b.res || (S[b.gid] ? (S[b.gid].w === b.side ? 'won' : 'lost') : null);
+        o.last = Math.max(o.last, Number(b.at) || 0); o.first = Math.min(o.first, Number(b.at) || Infinity);
+        const sp = String(b.sport || '?'); o.sports[sp] = (o.sports[sp] || 0) + 1;
+        if (Number.isFinite(Number(b.ev)) && amt > 0) { o.evSum += Number(b.ev) * amt; o.evN += amt; }
+        if (!res) { o.open++; o.openStake += amt; continue; }
+        const pl = res === 'won' ? payOf(b) - amt : -amt;
+        o.staked += amt; if (res === 'won') { o.won++; o.returned += payOf(b); } else o.lost++;
+        if (Number.isFinite(Number(b.fair)) && b.price > 0) o.expProfit += amt * (Number(b.fair) / b.price - 1);
+        const sx = sports[sp] || (sports[sp] = { bets: 0, staked: 0, profit: 0 }); sx.bets++; sx.staked += amt; sx.profit += pl;
+        const tag = { game: b.game || (b.teams || []).join(' vs '), name: b.name, amt: Math.round(amt), pl: Math.round(pl), at: b.at };
+        if (!o.best || pl > o.best.pl) o.best = tag; if (!o.worst || pl < o.worst.pl) o.worst = tag;
+      }
+      const r1 = x => Math.round(x * 10) / 10;
+      rows.push({ who: o.who, bets: o.bets, won: o.won, lost: o.lost, open: o.open, staked: Math.round(o.staked), profit: Math.round(o.returned - o.staked),
+        roi: o.staked ? r1((o.returned - o.staked) / o.staked * 100) : null, winPct: o.won + o.lost ? Math.round(o.won / (o.won + o.lost) * 100) : null,
+        openStake: Math.round(o.openStake), avgEv: o.evN ? r1(o.evSum / o.evN * 100) : null, expProfit: Math.round(o.expProfit),
+        last: o.last || null, first: Number.isFinite(o.first) ? o.first : null, sports: o.sports, alerts: o.alerts, best: o.best, worst: o.worst });
+    }
+    rows.sort((a, b) => b.profit - a.profit);
+    const tot = rows.reduce((t, r) => { t.bets += r.bets; t.staked += r.staked; t.profit += r.profit; t.open += r.open; t.openStake += r.openStake; t.expProfit += r.expProfit; if (r.profit > 0) t.up++; else if (r.profit < 0) t.down++; return t; }, { bets: 0, staked: 0, profit: 0, open: 0, openStake: 0, expProfit: 0, up: 0, down: 0 });
+    for (const v of Object.values(sports)) { v.staked = Math.round(v.staked); v.profit = Math.round(v.profit); }
+    return json({ at: Date.now(), days, members: rows.length, alertsOn: Object.values(A).filter(x => x && x.enabled).length, tot, sports, rows });
+  }
   if (op === 'predbets') {
     const who = String(acc.who || '').toLowerCase();
     if (!who) return json({ error: 'Sign in first.' }, 401);
