@@ -7738,7 +7738,7 @@ async function handle({ request, env, waitUntil }) {
     const ms = ((await db.prepare(`SELECT * FROM swap_matches WHERE (a=?1 OR b=?1) AND status NOT IN ('cancelled','cancelling','cleared') AND dueAt > ?2 AND dueAt < ?3 ORDER BY dueAt, id`)
       .bind(who, Date.now() - 3 * 3600000, Date.now() + 30 * 3600000).all()).results) || [];
     const hours = [...new Set(ms.map(m => sideDue(m)))].sort((x, y) => x - y);
-    const h = due && hours.includes(due) ? due : (hours.find(t => t > Date.now() - 3600000) || hours[0]);
+    const h = due && hours.includes(due) ? due : (hours.find(t => t > Date.now() - 600000) || hours[hours.length - 1]);   // next time once the last is 10 min past (2026-11-30)
     if (!h) return json({ hours: [], text: '' });
     const cache = new Map(), member = async k => cache.has(k) ? cache.get(k) : (cache.set(k, await loadMember(db, k)), cache.get(k));
     const items = []; for (const m of ms) if (sideDue(m) === h) { const l = await sideLines(member, m, m.a === who ? 'A' : 'B'); if (l) items.push(l); }
@@ -7857,7 +7857,9 @@ async function handle({ request, env, waitUntil }) {
   if (op === 'myhour') {
     await matchCols(db);
     const now = Date.now();
-    const n = await db.prepare("SELECT MIN(dueAt) AS d FROM swap_matches WHERE (a=? OR b=?) AND dueAt > ? AND status IN ('pending','sending','warned','sent')").bind(me, me, now - 3600000).first();
+    /* The swap time coming up, once the last one is 10 minutes past (2026-11-30, alex301: at 12:30 his page still showed
+       his 12pm swaps, so he took them for his 1pm ones). Nothing coming up: his latest. */
+    const n = await db.prepare("SELECT MIN(dueAt) AS d FROM swap_matches WHERE (a=? OR b=?) AND dueAt > ? AND status IN ('pending','sending','warned','sent')").bind(me, me, now - 600000).first();
     const l = n && n.d ? null : await db.prepare("SELECT MAX(dueAt) AS d FROM swap_matches WHERE (a=? OR b=?) AND status <> 'cleared'").bind(me, me).first();
     const at = Number((n && n.d) || (l && l.d)) || Math.ceil(now / 3600000) * 3600000;
     return json({ url: `/hour?u=${encodeURIComponent(me)}&d=${at}&t=${await hourSig(env, me, at)}`, next: !!(n && n.d) });
