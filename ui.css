@@ -91,6 +91,6 @@ html body .pubhd .brand,html body .site-hd .brand{display:inline-flex;align-item
 
 /* Public pages' bar: the same bar, with Sign in as the call to action. They sit inside the page's .wrap, so the bar
    runs edge to edge from there. */
-html body .rbpub{margin:-20px -16px 18px;border-radius:0}
+html body .rbpub{margin:-20px calc(50% - 50vw) 18px;width:100vw;border-radius:0}
 html body .rbnav-b.rbcta{background:var(--accent,#E8A33D)!important;color:#141925!important;border-color:transparent!important;text-decoration:none;
   box-shadow:0 6px 18px -6px color-mix(in srgb,var(--accent,#E8A33D) 60%,transparent)!important}
