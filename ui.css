@@ -98,3 +98,15 @@ html body{overflow-x:clip}
 
 /* No logo mark for now (Dennis, 2026-11-30: "remove that R"). */
 .rbbrand i{display:none!important}
+
+/* Shared quiet info strip, meta line and "How it works" disclosure (2026-11-30): explanations stay, clutter goes. */
+.rbinfo{margin:0 0 10px;padding:10px 14px;border-radius:12px;border:1px solid color-mix(in srgb,var(--line,#2c3549) 85%,transparent);border-left:3px solid var(--accent,#E8A33D);
+  background:color-mix(in srgb,var(--panel,#1d2433) 80%,transparent);font-size:13.5px;line-height:1.45;color:var(--ink,#e9e7e1)}
+.rbinfo.warn{border-left-color:var(--bad,#e5484d)}
+.rbinfo b{font-weight:800}
+.rbmeta{margin:0 0 14px;font-size:12.5px;color:var(--mute,#9aa3b5);line-height:1.45}
+details.rbhow{margin:6px 0 2px}
+details.rbhow > summary{list-style:none;display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:700;color:var(--mute,#9aa3b5);cursor:pointer}
+details.rbhow > summary::-webkit-details-marker{display:none}
+details.rbhow > summary::before{content:'ⓘ';font-weight:400}
+details.rbhow[open] > summary{color:var(--ink,#e9e7e1)}

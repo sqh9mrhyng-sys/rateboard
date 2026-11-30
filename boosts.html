@@ -238,6 +238,16 @@
   .rdrow>.rd[hidden]{display:none} .rdrow{grid-template-columns:1fr !important} #scanmsg[hidden]{display:none !important}
   .bout{flex:none;margin-left:6px;border:1px solid var(--bad,#e5484d);color:var(--bad,#e5484d);background:none;border-radius:8px;padding:4px 8px;font-weight:800;font-size:12px}
 .rbearn{display:inline-flex;flex-direction:column;align-items:flex-start;justify-content:center;background:var(--panel2,#1d2433);border:1px solid var(--line,#2a3346);border-radius:10px;padding:4px 11px;line-height:1.15}.rbearn span{font:600 11px system-ui,-apple-system,sans-serif;color:var(--mute,#9aa3b5)}.rbearn b{font:800 15px system-ui,-apple-system,sans-serif;color:var(--accent,#e3c46f)}.rbearn[hidden]{display:none}
+  /* 2026-11-30 cleanup: sports as one row of chips, the read button calm, tabs as a segmented control. */
+  .tabsrow{display:block!important}
+  .tabsrow .sportcol{display:flex!important;flex-direction:row!important;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 12px;grid-template-columns:none!important}
+  .tabsrow .sportcol .seg{display:contents!important}
+  .tabsrow .sportcol .seg button{flex:0 0 auto!important;border-radius:999px!important;padding:7px 14px!important;min-height:0;font-size:13.5px!important;font-weight:700;
+    background:var(--panel)!important;border:1px solid var(--line)!important;color:var(--mute)!important}
+  .tabsrow .sportcol .seg button[aria-pressed="true"]{background:var(--accent)!important;border-color:var(--accent)!important;color:#141925!important}
+  .rd,.rd.bst{--c:var(--accent);background:var(--panel)!important;border-color:var(--line)!important}
+  .rdgo{color:var(--ink)!important}
+  .rdgo::before{content:'↻ ';color:var(--accent)}
 </style>
 <script src="/theme.js?v=2"></script>
 <script src="/nav.js?v=10"></script>
