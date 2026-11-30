@@ -6500,7 +6500,7 @@ async function renameFlow(env, db, url, acc, op, waitUntil) {
     const name = String(url.searchParams.get('user') || '').trim().replace(/^@/, '');
     const k = name.toLowerCase();
     if (!/^[a-z0-9._-]{2,40}$/i.test(name)) return json({ error: 'Enter a Real username.' }, 400);
-    if (!(await allow(url.origin, 'rnstart:' + acc.who, 6, 3600))) return json({ error: 'Too many tries - wait an hour.' }, 429);
+    if (!(await allow(url.origin, 'rnstart2:' + acc.who, 10, 600))) return json({ error: 'Too many tries - wait 10 minutes.' }, 429);   // was 6 an hour (2026-11-30, yonyon_: "it's making me wait an hour"); new key clears today's blocks
     if (k !== String(acc.who).toLowerCase()) {
       const other = await db.prepare('SELECT key FROM users WHERE (LOWER(key)=? OR LOWER(rsName)=?) AND key<>?').bind(k, k, acc.who).first();
       if (other) return json({ error: 'That Real username is already linked to another board account. Message Dennis if it is yours.' }, 409);
@@ -6515,7 +6515,7 @@ async function renameFlow(env, db, url, acc, op, waitUntil) {
   // rncheck
   let p = null; try { p = JSON.parse((await env.RATEBOARD_KV.get(kvKey)) || 'null'); } catch (e) {}
   if (!p || !p.name || !p.code) return json({ error: 'Enter the Real username first.' }, 400);
-  if (!(await allow(url.origin, 'rncheck:' + acc.who, 4, 60))) return json({ error: 'Give it a few seconds and try again.' }, 429);
+  if (!(await allow(url.origin, 'rncheck:' + acc.who, 8, 60))) return json({ error: 'Give it a few seconds and try again.' }, 429);
   if (!(await allow(url.origin, 'rncheck-all', 20, 60))) return json({ error: HIGH_VOL }, 429);
   const auth = swapToken(env);
   if (!auth) return json({ error: 'The bot is not set up.' }, 503);
