@@ -83,6 +83,34 @@
   .acct .who .lbl{display:block;font-size:11px;text-transform:uppercase;letter-spacing:.05em}
   .nvsub{padding-left:26px;opacity:.9;font-size:13px}
 #hs-try summary::-webkit-details-marker{display:none}
+  /* ===== Home, 2026-11-30 (Dennis: "clean as you possibly can... multimillion dollar company") =====
+     Quiet surfaces, left-aligned cards in a grid, one accent. Same pieces and behaviour as before. */
+  .wrap{max-width:1040px;padding:18px 18px 40px}
+  .acct{background:none;border:0;padding:0;margin:0 0 22px;grid-template-columns:1fr auto auto;gap:10px}
+  .acct .who .lbl{font-size:10.5px;letter-spacing:.08em}
+  .acct .who b{font-size:15px}
+  .acct .mid{border-radius:999px;padding:7px 14px;font-size:13px;background:var(--panel)}
+  .acct .out{text-decoration:none;font-weight:600}
+  h1{text-align:left;font-size:32px;letter-spacing:-.03em;margin:0 0 18px}
+  h1 a{text-decoration:none;color:var(--ink)}
+  .acts{grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:0 0 26px}
+  .acts .act,.act.c1,.act.c2,.act.c3{background:var(--panel)!important;border:1px solid color-mix(in srgb,var(--line) 85%,transparent)!important;border-radius:14px;min-height:64px;
+    color:var(--mute);font-weight:600;font-size:12px;box-shadow:none}
+  .acts .act svg{opacity:1;color:var(--ink);width:20px;height:20px}
+  .acts .act:hover,.act.c1:hover,.act.c2:hover,.act.c3:hover{border-color:color-mix(in srgb,var(--accent) 55%,transparent)!important;color:var(--ink)}
+  .tiles{grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px;margin-top:0}
+  .tile,.tile:hover,.tile:active,.tile:focus-within{background:var(--panel)!important;border:1px solid color-mix(in srgb,var(--line) 85%,transparent);border-radius:16px;box-shadow:none}
+  .tile{transition:border-color .15s,transform .15s,box-shadow .15s}
+  .tile:hover{border-color:color-mix(in srgb,var(--accent) 50%,transparent)!important;transform:translateY(-1px);box-shadow:0 12px 30px -14px rgba(0,0,0,.6)}
+  .tile .tl{text-align:left;padding:16px 4px 16px 18px}
+  .tl b{font-size:16.5px;letter-spacing:-.015em;margin-bottom:4px;display:flex;align-items:center;gap:6px}
+  .tl b::after{content:'→';color:var(--mute);font-weight:500;font-size:14px;margin-left:auto;opacity:0;transform:translateX(-4px);transition:opacity .15s,transform .15s}
+  .tile:hover .tl b::after{opacity:1;transform:none}
+  .tl span{font-size:13px;line-height:1.45}
+  .tile .grip{width:40px;opacity:.28} .tile:hover .grip{opacity:.7}
+  .tiles.compact .tile .tl{padding:14px 4px 14px 16px}
+  .lock{border-radius:18px;padding:24px}
+  @media (max-width:520px){ .acts{gap:6px} .acts .act{min-height:60px;font-size:11px} h1{font-size:28px} }
 </style>
 <script src="/theme.js?v=2"></script>
 <link rel="manifest" href="/manifest.webmanifest">
