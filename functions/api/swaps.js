@@ -4218,12 +4218,15 @@ export async function swapAccess(env, request) {
     await db.prepare(SPRO_DDL).run();
     await db.prepare(SBLOCK_DDL).run();
     // All five questions in one trip.
-    const [a, b, c, d, e] = await db.batch([
+    // A busy database once read as "no access" (2026-11-30, a member saw "does not have this page yet"): ask twice.
+    const q = () => db.batch([
       db.prepare('SELECT 1 AS x FROM swap_access WHERE key=?').bind(who),
       db.prepare('SELECT 1 AS x FROM otd_access WHERE key=?').bind(who),
       db.prepare('SELECT 1 AS x FROM swap_pro WHERE key=? AND pro=1').bind(who),
       db.prepare('SELECT name FROM users WHERE key=?').bind(who),
       db.prepare('SELECT 1 AS x FROM swap_block WHERE key=?').bind(who)]);
+    let r0; try { r0 = await q(); } catch (e1) { await sleep(400); r0 = await q(); }
+    const [a, b, c, d, e] = r0;
     const nm = d && d.results && d.results[0];
     swaps = swaps || (!!nm && SWAP_MEMBERS.includes(norm(nm.name))) || !!(a.results && a.results.length) || (SWAPS_OPEN && !!(c.results && c.results.length));
     if (e && e.results && e.results.length) swaps = false;   // Dennis took their swaps away
@@ -6511,8 +6514,9 @@ async function proCheck(env, db, url, acc) {
   if (!auth) return json({ error: 'The check is not set up yet.' }, 503);
   let d;
   const rn = await realName(db, acc.who);
-  try { d = await rsGetJson(`https://web.realapp.com/searchusers?query=${encodeURIComponent(rn)}`, scanTok(env)); }
-  catch (e) { return json({ error: 'Could not reach Real just now - try again in a minute.' }, 502); }
+  /* The bot account first (Dennis, 2026-11-30: it sits idle now swaps don't DM; the game-data account is the one
+     Real keeps throttling), then the scan accounts. */
+  for (const tk of [auth, scanTok(env)]) { try { d = await rsGetJson(`https://web.realapp.com/searchusers?query=${encodeURIComponent(rn)}`, tk); if (d && Array.isArray(d.users)) break; } catch (e) { d = null; } }
   if (!d || !Array.isArray(d.users)) return json({ error: 'Could not reach Real just now - try again in a minute.' }, 502);
   const u = d.users.find(x => String(x.userName || '').toLowerCase() === rn.toLowerCase()) || null;
   const pro = !!(u && u.isRealPro);

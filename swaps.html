@@ -1686,7 +1686,7 @@ async function proGate(){
   $('#lock').hidden = false;
   if(p.error){ showSignin(p.error); return false; }
   if(p.checked){ $('#lockmsg').textContent = 'Real pro required for this page'; proAfter(p); return false; }
-  $('#lockmsg').textContent = ''; $('#probox').hidden = false; $('#rnhint').hidden = false;
+  $('#lockmsg').textContent = 'Swaps is for Real Pro members. Tap Pro check and we look your Real account up - it takes a few seconds.'; $('#probox').hidden = false; $('#rnhint').hidden = false;
   return new Promise(done => {
     $('#procheck').addEventListener('click', async () => {
       $('#procheck').disabled = true; $('#lockmsg').textContent = 'Checking…';
@@ -1736,7 +1736,10 @@ async function showModNote(){
   let j = await api('/api/swaps?op=me');
   if(j.error && !/sign in/i.test(j.error)){
     const md = await api('/api/swaps?op=modme'); if(md && md.banned){ showBan(md); return; }
-    if(!(await proGate())) return; j = await api('/api/swaps?op=me'); }
+    if(!(await proGate())) return; j = await api('/api/swaps?op=me');
+    // Pro check said yes but the page still says no (a busy moment): once more before giving up.
+    if(j.error && /does not have/i.test(j.error)){ await new Promise(r => setTimeout(r, 1500)); j = await api('/api/swaps?op=me'); }
+    if(j.error && /does not have/i.test(j.error)){ $('#lock').hidden = false; $('#lockmsg').textContent = 'Could not open Swaps for your account just now - reload the page. Still stuck? Use Report on the board.'; return; } }
   // Signed in here but the check came back empty: the database was busy. Ask again.
   for(let i = 0; i < 2 && j.error && /sign in/i.test(j.error) && (()=>{try{return !!localStorage.getItem('ratebrd_token_v1')}catch(e){return false}})(); i++){
     await new Promise(r => setTimeout(r, 1200 * (i + 1)));
