@@ -320,6 +320,7 @@ const pct = v => !v ? '0%' : (v * 100 < 1 ? (v * 100).toFixed(2) : (v * 100).toF
 const num = v => v == null ? '–' : Math.round(Number(v)).toLocaleString();
 
 let showRax = ls.get('packs_showrax_v1', false), showOwn = ls.get('packs_showown_v1', false);
+const qLook = new Set();
 let seasons = [], tab = 'all', rows = [], sortK = 'plays', sortD = -1, page = 0, openK = null, showTop = false, price = ls.get('packs_price_v1', 'self');
 const PAGE = 100, cache = new Map();
 let favs = ls.get('packs_favs_v1', []);
@@ -474,7 +475,13 @@ function ladder(r){
 }
 function paint(){
   const q = $('#q').value.trim().toLowerCase(), min = Number($('#min').value) || 0;
-  let list = rows.filter(r => (Number(r.plays) || 0) >= min && (!q || String(r.player || '').toLowerCase().includes(q))).map(enrich);
+  /* A name search ignores Min plays, and players past the first 4,000 of a season are looked up on the server
+     (2026-11-30: James Tyre, 9 plays, couldn't be found). */
+  const byName = q.length >= 3;
+  let list = rows.filter(r => (byName || (Number(r.plays) || 0) >= min) && (!q || String(r.player || '').toLowerCase().includes(q))).map(enrich);
+  if(byName && tab === 'all' && !list.length && !qLook.has(q + '|' + picks.join()) && picks.length){ qLook.add(q + '|' + picks.join());
+    Promise.all(picks.map(pr => api(`/api/rax?plays=board&seasons=${encodeURIComponent(pr)}&min=0&q=${encodeURIComponent(q)}`).then(d => (d.rows || []).map(r => ({ ...r, sport: r.sport || pr.split(':')[0], season: Number(r.season || pr.split(':')[1]) }))).catch(() => [])))
+      .then(l => { const have = new Set(rows.map(keyOf)); const add = l.flat().filter(r => !have.has(keyOf(r))); if(add.length){ rows = rows.concat(add); paint(); } }); }
   list.sort((a, b) => { const x = a[sortK], y = b[sortK]; if(sortK === 'player' || sortK === 'seasonLbl') return String(x || '').localeCompare(String(y || '')) * -sortD;
     return ((Number(x) || 0) - (Number(y) || 0)) * sortD; });
   const pages = Math.max(1, Math.ceil(list.length / PAGE)); if(page >= pages) page = pages - 1;
