@@ -2324,6 +2324,8 @@ async function sideLines(member, m, side) {
 async function matchCols(db) {
   for (const c of ['warnA', 'warnB', 'doneA', 'doneB', 'followA', 'followB', 'dueAt', 'mDoneAt']) { try { await alterOnce(db, `ALTER TABLE swap_matches ADD COLUMN ${c} INTEGER`); } catch (e) {} }
   try { await alterOnce(db, 'ALTER TABLE swap_matches ADD COLUMN mDoneBy TEXT'); } catch (e) {}
+  // Each side's own Done tick (2026-11-30, Dennis: swaps showed finished before he ticked them - his partner's tick showed on his page).
+  for (const c of ['mDoneA', 'mDoneB']) { try { await alterOnce(db, `ALTER TABLE swap_matches ADD COLUMN ${c} INTEGER`); } catch (e) {} }
   try { await alterOnce(db, 'ALTER TABLE swap_users ADD COLUMN comment TEXT'); } catch (e) {}
   /* Niche players (Dennis, 2026-11-09): niche = { passKey: { n, at } } - how many
      people a member asked to buy a player few active swappers own; nicheIn = they
@@ -6623,7 +6625,9 @@ async function handle({ request, env, waitUntil }) {
     const m = await db.prepare("SELECT * FROM swap_matches WHERE id=? AND dueAt=? AND (LOWER(a)=? OR LOWER(b)=?)").bind(id, due, key.toLowerCase(), key.toLowerCase()).first();
     if (!m) return json({ error: 'That swap is not on this page.' }, 404);
     if (['cancelled', 'cleared'].includes(m.status)) return json({ error: 'That swap was called off.' }, 409);
-    const now = Date.now();
+    const now = Date.now(), S = String(m.a).toLowerCase() === key.toLowerCase() ? 'A' : 'B', O = S === 'A' ? 'B' : 'A';
+    await db.prepare(`UPDATE swap_matches SET mDone${S}=? WHERE id=?`).bind(b.done ? now : null, id).run();
+    if (!b.done && m['mDone' + O]) return json({ ok: true });   // their partner still has it ticked: the swap stays done
     if (b.done) {
       if (!m.mDoneAt) await db.prepare(`UPDATE swap_matches SET mDoneAt=?, mDoneBy=?, warnA=COALESCE(warnA, ?), warnB=COALESCE(warnB, ?), doneA=COALESCE(doneA, ?), doneB=COALESCE(doneB, ?), status='sent', sentAt=? WHERE id=?`)
         .bind(now, key.toLowerCase(), now, now, now, now, now, id).run();
@@ -6650,7 +6654,9 @@ async function handle({ request, env, waitUntil }) {
       const recv = side === 'A' ? m.aGets : m.bGets, give = side === 'A' ? m.bGets : m.aGets;
       out.push({ id: m.id, partnerKey: side === 'A' ? m.b : m.a, status: m.status, partner: o && o.rsUser, partnerUrl: o ? profileUrl(o.rsUser, o.hashId) : null, comment: (o && o.comment) || null,
         receive: playerName(me, recv), receiveUrl: playerUrl(recv),
-        give: playerName(me, give), giveUrl: playerUrl(give), yourCard: me ? passUrl(me, give) : null, off: m.status === 'cancelling', mDone: !!m.mDoneAt });
+        give: playerName(me, give), giveUrl: playerUrl(give), yourCard: me ? passUrl(me, give) : null, off: m.status === 'cancelling',
+        // Ticked by this member (older swaps, before per-side ticks: whoever ticked it).
+        mDone: !!(m['mDone' + side] || (m.mDoneAt && m.mDoneA == null && m.mDoneB == null && String(m.mDoneBy || '').toLowerCase() === u.key.toLowerCase())) });
     }
     // Their ratings of these partners (the swap page shows the stars they gave).
     let rated = {}, canRate = true;
