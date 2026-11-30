@@ -7646,7 +7646,13 @@ async function handle({ request, env, waitUntil }) {
   const publicCall = !acc.who && PUBLIC_OPS.has(op);
   if (publicCall && !(await allow(url.origin, 'pub:' + op + ':' + (request.headers.get('cf-connecting-ip') || ''), 120, 60))) return json({ error: 'Too many loads - wait a minute.' }, 429);
   if (testCall || publicCall) { /* allowed */ }
-  else if (!acc.ok && !boostCall && !packCall && !publicCall) return forbidden(acc.who ? 'Your account does not have this page yet.' : 'Sign in first (raxacademy.app).');
+  else if (!acc.ok && !boostCall && !packCall && !publicCall) {
+    /* Which calls members get turned away on, counted by call and page only (no names) for the health page
+       (2026-11-30: two members reported "does not have this page yet" setting up Swaps). */
+    if (acc.who) { try { const k = 'noaccess_ops_v1', o = JSON.parse((await env.RATEBOARD_KV.get(k)) || '{}') || {}; const t = `${op}|${url.searchParams.get('page') || ''}|${(request.headers.get('referer') || '').replace(/^https?:\/\/[^/]+/, '').split('?')[0]}`;
+      o[t] = (o[t] || 0) + 1; o._last = Date.now(); await env.RATEBOARD_KV.put(k, JSON.stringify(o), { expirationTtl: 7 * 86400 }); } catch (e) {} }
+    return forbidden(acc.who ? 'Your account does not have this page yet.' : 'Sign in first (raxacademy.app).');
+  }
   if (!testCall && !publicCall && !acc.admin && !boostCall && !packCall && !((acc.swaps && MEMBER_OPS.has(op)) || (acc.otd && OTD_OPS.has(op)))) return forbidden('Your account does not have this.');
   /* Swaps-down wall (Dennis, 2026-11-29): his message (editable from the wall), who wants a notification when
      Swaps is back, and his send - only the count is ever shown, never who. */
