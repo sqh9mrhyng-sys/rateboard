@@ -4365,19 +4365,48 @@ async function moderate(env, db, dry) {
     }
     await env.RATEBOARD_KV.put('mod_void_1115_n', JSON.stringify({ at: Date.now(), members: hit.length, unbanned: unb }));
   } } catch (e) { out0err = String(e.message || e); } }
+  /* One-off (2026-11-30): reports made from the swap page that were closed as "no swap between you two" only because
+     the swap wasn't loaded. Reopen them so this run judges them properly, and tell the reporter. */
+  if (!dry) { try { if (!(await env.RATEBOARD_KV.get('mod_reopen_1130'))) { await env.RATEBOARD_KV.put('mod_reopen_1130', String(Date.now()));
+    const cand = ((await db.prepare("SELECT rowid AS id, ts, by_user, target, matchId, m160 FROM swap_reports WHERE kind='user' AND status='auto' AND ts >= ? AND (matchId IS NOT NULL OR m160 IS NOT NULL)").bind(Date.now() - 14 * 86400000).all()).results) || [];
+    let n = 0; const who = [];
+    for (const r of cand) {
+      const by = String(r.by_user || '').toLowerCase(), tgt = String(r.target || '').replace(/^@/, '');
+      const note = await db.prepare("SELECT 1 FROM user_notes WHERE key=? AND kind='mod' AND ts >= ? AND text LIKE ?").bind(by, Number(r.ts) || 0, `%report on @${tgt} was closed: there's no swap%`).first().catch(() => null);
+      if (!note) continue;
+      let ok = false;
+      if (r.matchId) { const m = await db.prepare('SELECT a, b FROM swap_matches WHERE id=?').bind(Number(r.matchId)).first(); ok = !!(m && [String(m.a).toLowerCase(), String(m.b).toLowerCase()].includes(by)); }
+      else { const x = await db.prepare('SELECT buyer, seller FROM swap_160 WHERE id=?').bind(Number(r.m160)).first(); ok = !!(x && [String(x.buyer).toLowerCase(), String(x.seller).toLowerCase()].includes(by)); }
+      if (!ok) continue;
+      await db.prepare("UPDATE swap_reports SET status='open' WHERE rowid=? AND status='auto'").bind(r.id).run(); n++; who.push(by);
+      await addNote(db, by, 'mod', `Sorry - your Swaps report on @${tgt} was closed by mistake (the site didn't load that swap). It's been reopened and counts like any other report.`);
+    }
+    await env.RATEBOARD_KV.put('mod_reopen_1130_n', JSON.stringify({ at: Date.now(), checked: cand.length, reopened: n }), { expirationTtl: 14 * 86400 });
+  } } catch (e) { out0err = String(e.message || e); } }
   const rb = await reportBlocks(env);
-  const reps = (await modRows(db, "SELECT rowid AS id, ts, by_user, target, matchId, m160 FROM swap_reports WHERE kind='user' AND status IN ('open','closed','auto')", [], 'ts, rowid'))
+  const reps = (await modRows(db, "SELECT rowid AS id, ts, status, by_user, target, matchId, m160 FROM swap_reports WHERE kind='user' AND status IN ('open','closed','auto')", [], 'ts, rowid'))
     .filter(r => !rb[String(r.by_user || '').toLowerCase()]);   // reporters whose reporting was taken away
   const out = { reports: reps.length, counted: 0, repeats: 0, noSwap: 0, calledOff: 0, early: 0, warned: 0, struck: 0, banned: 0, dms: 0, users: [] };
   if (!reps.length) return out;
-  const since = Math.min(...reps.map(r => Number(r.ts) || 0)) - MOD_LOOKBACK;
-  const [users, ms, ss, st, ev, dmr] = await Promise.all([
+  /* The swaps the reports point at, by id, plus a window for reports that only name someone (2026-11-30: reading
+     every swap since the first report ever stopped at 50,000 rows, so today's swaps weren't loaded and a report made
+     from the swap page was closed as "no swap between you two"). */
+  const nameOnly = reps.filter(r => !r.matchId && !r.m160 && (r.status === 'open' || Number(r.ts) >= Date.now() - 7 * 86400000));
+  const since = nameOnly.length ? Math.min(...nameOnly.map(r => Number(r.ts) || 0)) - MOD_LOOKBACK : Date.now();
+  const byIds = async (tbl, cols, ids) => { const out = []; const l = [...new Set(ids.map(Number).filter(Boolean))];
+    for (let i = 0; i < l.length; i += 90) { const c = l.slice(i, i + 90); out.push(...(((await db.prepare(`SELECT ${cols} FROM ${tbl} WHERE id IN (${c.map(() => '?').join(',')})`).bind(...c).all()).results) || [])); } return out; };
+  const MC = 'id, a, b, aGets, bGets, slot, createdAt, dueAt, status', SC = 'id, buyer, seller, pass, kind, dueAt, status';
+  const uniq = l => [...new Map(l.map(x => [Number(x.id), x])).values()];
+  const [users, msA, msB, ssA, ssB, st, ev, dmr] = await Promise.all([
     modRows(db, 'SELECT key, rsUser, hashId, sched FROM swap_users', [], 'key'),
-    modRows(db, 'SELECT id, a, b, aGets, bGets, slot, createdAt, dueAt, status FROM swap_matches WHERE COALESCE(dueAt, createdAt) >= ?', [since], 'id', 2000),
-    modRows(db, 'SELECT id, buyer, seller, pass, kind, dueAt, status FROM swap_160 WHERE dueAt >= ?', [since], 'id', 2000),
+    byIds('swap_matches', MC, reps.map(r => r.matchId)),
+    nameOnly.length ? modRows(db, `SELECT ${MC} FROM swap_matches WHERE COALESCE(dueAt, createdAt) >= ?`, [since], 'id', 2000) : [],
+    byIds('swap_160', SC, reps.map(r => r.m160)),
+    nameOnly.length ? modRows(db, `SELECT ${SC} FROM swap_160 WHERE dueAt >= ?`, [since], 'id', 2000) : [],
     modRows(db, 'SELECT key, resetAt, banned FROM mod_state', [], 'key'),
     modRows(db, 'SELECT key, kind, n, at FROM mod_events', [], 'id'),
     modRows(db, 'SELECT hashId, channelId FROM swap_dm WHERE channelId IS NOT NULL', [], 'hashId', 2000)]);
+  const ms = uniq([...msA, ...msB]), ss = uniq([...ssA, ...ssB]);
   for (const m of ms) m.dueAt = sideDue(m);
   const lc = x => String(x || '').trim().replace(/^@/, '').toLowerCase();
   const byName = new Map(); for (const u of users) { byName.set(lc(u.key), u); if (u.rsUser) byName.set(lc(u.rsUser), u); }
