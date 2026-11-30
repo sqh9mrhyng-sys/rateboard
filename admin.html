@@ -50,9 +50,29 @@
   .prk{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:10px 0 12px}
   .prk div{border:1px solid var(--line);border-radius:10px;padding:9px 11px;background:var(--panel2)}
   .prk b{display:block;font-size:18px;font-variant-numeric:tabular-nums} .prk i{font-style:normal;font-size:12px;color:var(--mute)}
-  .prt th[data-k]{cursor:pointer;user-select:none;white-space:nowrap} .prt th.on{color:var(--ink)}
   .prt .r{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
-  .prt tr.pm{cursor:pointer} .prt tr.pd td{background:rgba(0,0,0,.14);font-size:13px;color:var(--mute)}
+  @media (max-width:600px){.prk{grid-template-columns:repeat(3,1fr);gap:6px}.prk div{padding:7px 8px}.prk b{font-size:15px}.prk i{font-size:11px;line-height:1.25;display:block}.pr-ctl .seg button{padding:6px 9px}}
+  .prl{display:flex;flex-direction:column;gap:8px}
+  .prc{border:1px solid var(--line);border-radius:12px;background:var(--panel2);padding:11px 12px;display:grid;grid-template-columns:28px 1fr auto;gap:2px 10px;align-items:center;cursor:pointer}
+  .prc:hover{border-color:color-mix(in srgb,var(--accent) 50%,var(--line))}
+  .prc .rk{grid-row:1/3;color:var(--mute);font-weight:700;font-variant-numeric:tabular-nums;text-align:center}
+  .prc .nm{font-weight:800;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .prc .nm a{color:var(--ink);text-decoration:none} .prc .nm a:hover{text-decoration:underline}
+  .prc .big{font-size:18px;font-weight:800;text-align:right;font-variant-numeric:tabular-nums}
+  .prc .st{grid-column:2/4;display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12.5px;color:var(--mute);font-variant-numeric:tabular-nums}
+  .prc .st b{color:var(--ink);font-weight:700}
+  .prc .vb{grid-column:2/4;justify-self:start;margin-top:6px;font-size:12.5px;padding:5px 10px}
+  .prsh{position:fixed;inset:0;z-index:90;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center}
+  .prsh.hide{display:none}
+  .prsh-in{background:var(--panel);border:1px solid var(--line);border-radius:16px 16px 0 0;width:min(720px,100%);max-height:88dvh;display:flex;flex-direction:column;padding:14px 14px calc(14px + env(safe-area-inset-bottom));gap:10px}
+  @media (min-width:760px){.prsh{align-items:center}.prsh-in{border-radius:16px;max-height:82vh}}
+  .prsh-hd{display:flex;justify-content:space-between;gap:10px;align-items:flex-start} .prsh-hd h2{margin:0} .prsh-hd a{color:var(--ink)}
+  .psl{overflow-y:auto;display:flex;flex-direction:column;gap:6px;-webkit-overflow-scrolling:touch}
+  .pb{border:1px solid var(--line);border-radius:10px;padding:9px 11px;display:grid;grid-template-columns:1fr auto;gap:2px 10px;background:var(--panel2)}
+  .pb .g{font-weight:700;min-width:0} .pb .g small{color:var(--mute);font-weight:600;margin-right:6px}
+  .pb .r{text-align:right;font-weight:800;font-variant-numeric:tabular-nums}
+  .pb .m{grid-column:1/3;font-size:12.5px;color:var(--mute);display:flex;flex-wrap:wrap;gap:2px 10px;font-variant-numeric:tabular-nums}
+  .pb .tg{font-size:11px;font-weight:800;padding:1px 7px;border-radius:999px;border:1px solid currentColor}
   .pos{color:var(--ok)} .neg{color:var(--bad)}
   .ibx{border:1px solid var(--line);border-radius:12px;padding:12px;margin:0 0 12px;background:var(--panel2,#232b3d)}
   .ibx .ih{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
@@ -290,14 +310,19 @@
           <input type="search" id="pr-q" placeholder="Find a member" class="grow">
         </div>
         <div class="prk" id="pr-tot"></div>
-        <div class="scroll"><table class="prt"><thead><tr>
-          <th>#</th><th data-k="who">Member</th><th data-k="profit" class="r">Up / down</th><th data-k="roi" class="r">ROI</th><th data-k="staked" class="r">Settled stake</th>
-          <th data-k="winPct" class="r">Won</th><th data-k="avgEv" class="r">Avg EV</th><th data-k="expProfit" class="r">Expected</th><th data-k="openStake" class="r">Open</th><th data-k="last" class="r">Last bet</th>
-        </tr></thead><tbody id="pr-rows"><tr><td colspan="10" class="note">Loading…</td></tr></tbody></table></div>
+        <div class="bar pr-sort"><label class="note" for="pr-sort">Sort by</label><select id="pr-sort">
+          <option value="profit">Up / down</option><option value="roi">ROI</option><option value="staked">Settled stake</option><option value="bets">Bets logged</option>
+          <option value="avgEv">Avg EV</option><option value="expProfit">Expected profit</option><option value="openStake">Open stake</option><option value="last">Last bet</option></select></div>
+        <div id="pr-rows" class="prl"><p class="note">Loading…</p></div>
         <div class="bar"><button id="pr-more" class="hide">Show all</button></div>
       </section>
       <section><h2>By sport</h2><div id="pr-sp" class="note">Loading…</div></section>
     </div>
+    <div id="pr-sheet" class="prsh hide" role="dialog" aria-modal="true" aria-labelledby="ps-h"><div class="prsh-in">
+      <div class="prsh-hd"><div><h2 id="ps-h"></h2><div class="note" id="ps-sub"></div></div><button id="ps-x" aria-label="Close">✕</button></div>
+      <div class="seg" id="ps-f"><button data-f="all" aria-pressed="true">All</button><button data-f="open" aria-pressed="false">Open</button><button data-f="won" aria-pressed="false">Won</button><button data-f="lost" aria-pressed="false">Lost</button></div>
+      <div id="ps-list" class="psl"></div>
+    </div></div>
     <div id="t-status" class="hide">
       <div class="bar"><button id="st-refresh">Refresh</button><span class="note" id="st-at"></span></div>
       <div class="grid" id="st-grid"></div>
@@ -1293,34 +1318,55 @@ async function loadPreds(){
     + sp.map(([k, v]) => `<tr><td>${esc(SPN[k] || k.toUpperCase())}</td><td class="r">${prN(v.bets)}</td><td class="r">${prN(v.staked)}</td><td class="r">${prS(v.profit)}</td><td class="r">${v.staked ? prP(Math.round(v.profit / v.staked * 1000) / 10) : '—'}</td></tr>`).join('') + '</tbody></table></div>' : 'No settled bets in this period.';
   drawPreds();
 }
+const prLink = w => `<a href="https://www.realapp.com/u/${encodeURIComponent(w)}" target="_blank" rel="noopener">@${esc(w)}</a>`;
 function drawPreds(){
   const j = pr.j; if(!j) return;
-  const q = $('#pr-q').value.trim().toLowerCase();
+  const q = $('#pr-q').value.trim().toLowerCase().replace(/^@/, '');
   const k = pr.sort, sgn = pr.dir === 'up' ? -1 : 1;
   let rows = j.rows.filter(r => !q || r.who.includes(q));
-  rows.sort((a, b) => { if(k === 'who') return a.who.localeCompare(b.who) * (pr.dir === 'up' ? 1 : -1);
-    const x = a[k] ?? -Infinity, y = b[k] ?? -Infinity; return (x - y) * sgn || (a.profit - b.profit) * sgn; });
+  rows.sort((a, b) => { const x = a[k] ?? -Infinity, y = b[k] ?? -Infinity; return (x - y) * sgn || (a.profit - b.profit) * sgn; });
   if(k === 'profit' && pr.dir === 'down') rows = rows.filter(r => r.profit < 0);
   const shown = pr.all || q ? rows : rows.slice(0, 50);
-  document.querySelectorAll('.prt th[data-k]').forEach(th => th.classList.toggle('on', th.dataset.k === k));
-  $('#pr-rows').innerHTML = shown.length ? shown.map((r, i) => {
-    const sp = Object.entries(r.sports).sort((a, b) => b[1] - a[1]).map(([s, n]) => `${SPN[s] || s.toUpperCase()} ${n}`).join(' · ');
-    const tag = x => x ? `${esc(x.name || '')}${x.game ? ' · ' + esc(x.game) : ''} (${prN(x.amt)} staked) ${prS(x.pl)}` : '—';
-    return `<tr class="pm" data-w="${esc(r.who)}"><td class="note">${i + 1}</td><td><b>@${esc(r.who)}</b>${r.alerts ? ' <span class="pill on">alerts</span>' : ''}</td><td class="r"><b>${prS(r.profit)}</b></td><td class="r">${prP(r.roi)}</td><td class="r">${prN(r.staked)}</td>`
-      + `<td class="r">${r.won + r.lost ? `${r.won}-${r.lost}` : '—'}${r.winPct != null ? ` <span class="note">${r.winPct}%</span>` : ''}</td><td class="r">${r.avgEv == null ? '—' : prP(Math.round(r.avgEv * 10) / 10)}</td><td class="r">${prS(r.expProfit)}</td>`
-      + `<td class="r">${r.open ? `${prN(r.openStake)} <span class="note">(${r.open})</span>` : '—'}</td><td class="r note">${ago(r.last)}</td></tr>`
-      + (pr.open === r.who ? `<tr class="pd"><td></td><td colspan="9">${r.bets} bets logged since ${r.first ? new Date(r.first).toLocaleDateString() : '—'} · ${esc(sp)}<br>Best: ${tag(r.best)}<br>Worst: ${tag(r.worst)}<br>Expected is what their settled bets were worth at the prices they got (our fair price) - up a lot more than expected is luck, down while expected is positive is bad luck.</td></tr>` : '');
-  }).join('') : `<tr><td colspan="10" class="note">${q ? 'No member matches.' : pr.dir === 'down' ? 'Nobody is down in this period.' : 'No bets in this period.'}</td></tr>`;
+  $('#pr-rows').innerHTML = shown.length ? shown.map((r, i) => `<div class="prc" data-w="${esc(r.who)}">
+      <span class="rk">${i + 1}</span><span class="nm">${prLink(r.who)}${r.alerts ? ' <span class="pill on">alerts</span>' : ''}</span><span class="big">${prS(r.profit)}</span>
+      <div class="st"><span>ROI <b>${prP(r.roi)}</b></span><span>Record <b>${r.won + r.lost ? `${r.won}-${r.lost}` : '—'}</b></span><span>Staked <b>${prN(r.staked)}</b></span>
+        <span>Avg EV <b>${r.avgEv == null ? '—' : prP(Math.round(r.avgEv * 10) / 10)}</b></span><span>Expected <b>${prS(r.expProfit)}</b></span>${r.open ? `<span>Open <b>${prN(r.openStake)}</b> (${r.open})</span>` : ''}<span>Last bet ${ago(r.last)}</span></div>
+      <button class="vb" data-v="${esc(r.who)}">View ${r.bets} bet${r.bets === 1 ? '' : 's'}</button></div>`).join('')
+    : `<p class="note">${q ? 'No member matches.' : pr.dir === 'down' ? 'Nobody is down in this period.' : 'No bets in this period.'}</p>`;
   $('#pr-more').classList.toggle('hide', pr.all || !!q || rows.length <= 50);
 }
+const ps = { who: null, bets: [], f: 'all' };
+async function openBets(w){
+  ps.who = w; ps.f = 'all'; $('#ps-f').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.f === 'all')));
+  const r = pr.j && pr.j.rows.find(x => x.who === w);
+  $('#ps-h').innerHTML = prLink(w); $('#ps-sub').innerHTML = r ? `${prS(r.profit)} rax · ROI ${prP(r.roi)} · ${r.won}-${r.lost}` : '';
+  $('#ps-list').innerHTML = '<p class="note">Loading…</p>'; $('#pr-sheet').classList.remove('hide'); document.body.style.overflow = 'hidden';
+  const j = await api('/api/swaps?op=admpreduser&who=' + encodeURIComponent(w));
+  if(ps.who !== w) return;
+  if(!j || j.error){ $('#ps-list').innerHTML = `<p class="note">${esc((j && j.error) || 'Could not load.')}</p>`; return; }
+  ps.bets = j.bets || []; drawBets();
+}
+function drawBets(){
+  const from = pr.days ? Date.now() - pr.days * 86400000 : 0;
+  const l = ps.bets.filter(b => (Number(b.at) || 0) >= from && (ps.f === 'all' || (ps.f === 'open' ? !b.res : b.res === ps.f)));
+  const pc = v => v > 0 ? Math.round(v * 100) + '¢' : '—';
+  $('#ps-list').innerHTML = l.length ? l.map(b => {
+    const tg = b.res === 'won' ? '<span class="tg pos">Won</span>' : b.res === 'lost' ? '<span class="tg neg">Lost</span>' : '<span class="tg note">Open</span>';
+    return `<div class="pb"><div class="g"><small>${esc(SPN[b.sport] || String(b.sport || '').toUpperCase())}</small>${esc(b.side || '?')}</div><div class="r">${b.pl == null ? prN(b.amt) : prS(b.pl)}</div>
+      <div class="m">${tg}<span>${esc(b.game || '')}</span><span>${prN(b.amt)} at ${pc(b.price)}${b.legs > 1 ? ` (${b.legs} buys)` : ''}</span><span>pays ${prN(b.pays)}</span>${b.fair ? `<span>fair ${pc(b.fair)}</span>` : ''}${b.ev ? `<span>EV ${prP(Math.round(b.ev * 1000) / 10)}</span>` : ''}<span>${b.at ? new Date(b.at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : ''}</span></div></div>`; }).join('')
+    : '<p class="note">No bets here.</p>';
+}
+const closeBets = () => { ps.who = null; $('#pr-sheet').classList.add('hide'); document.body.style.overflow = ''; };
+$('#ps-x').addEventListener('click', closeBets);
+$('#pr-sheet').addEventListener('click', e => { if(e.target.id === 'pr-sheet') closeBets(); });
+document.addEventListener('keydown', e => { if(e.key === 'Escape' && ps.who) closeBets(); });
+$('#ps-f').addEventListener('click', e => { const b = e.target.closest('button'); if(!b) return; ps.f = b.dataset.f; $('#ps-f').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b))); drawBets(); });
 $('#pr-days').addEventListener('click', e => { const b = e.target.closest('button'); if(!b) return; pr.days = Number(b.dataset.d); $('#pr-days').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b))); loadPreds(); });
-$('#pr-dir').addEventListener('click', e => { const b = e.target.closest('button'); if(!b) return; pr.dir = b.dataset.v; pr.sort = 'profit'; $('#pr-dir').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b))); drawPreds(); });
+$('#pr-dir').addEventListener('click', e => { const b = e.target.closest('button'); if(!b) return; pr.dir = b.dataset.v; $('#pr-dir').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b))); drawPreds(); });
+$('#pr-sort').addEventListener('change', e => { pr.sort = e.target.value; drawPreds(); });
 $('#pr-q').addEventListener('input', drawPreds);
 $('#pr-more').addEventListener('click', () => { pr.all = true; drawPreds(); });
-document.querySelector('#t-preds thead').addEventListener('click', e => { const th = e.target.closest('th[data-k]'); if(!th) return;
-  if(pr.sort === th.dataset.k){ pr.dir = pr.dir === 'up' ? 'down' : 'up'; } else { pr.sort = th.dataset.k; pr.dir = 'up'; }
-  $('#pr-dir').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.v === pr.dir))); drawPreds(); });
-$('#pr-rows').addEventListener('click', e => { const tr = e.target.closest('tr.pm'); if(!tr) return; pr.open = pr.open === tr.dataset.w ? null : tr.dataset.w; drawPreds(); });
+$('#pr-rows').addEventListener('click', e => { if(e.target.closest('a')) return; const c = e.target.closest('.prc'); if(c) openBets(c.dataset.w); });
 
 // Boosts injury list (hand-set; ESPN's college lists are nearly empty).
 let boData = null;

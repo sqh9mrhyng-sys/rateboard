@@ -7352,6 +7352,18 @@ async function handle({ request, env, waitUntil }) {
   }
   /* Admin: prediction leaderboard (Dennis, 2026-11-30: "admin view, with leaderboard of their logged bets up/down").
      Every member's "Bet placed" log, graded from the saved result when the member hasn't opened the page since. */
+  // Admin: one member's logged bets, newest first, graded (2026-11-30: "viewing people's bets is impossible").
+  if (op === 'admpreduser') {
+    if (!acc.admin) return forbidden('Admins only.');
+    const who = String(url.searchParams.get('who') || '').toLowerCase().replace(/^@/, '').slice(0, 60); if (!who) return json({ error: 'Who?' }, 400);
+    let S = {}, l = []; try { S = JSON.parse((await env.RATEBOARD_KV.get('pred_settled_v1')) || '{}') || {}; l = JSON.parse((await env.RATEBOARD_KV.get('pred_bets_v1_' + who)) || '[]') || []; } catch (e) {}
+    const payOf = b => b.pay != null ? Number(b.pay) : b.price > 0 ? (Number(b.amt) || 0) / b.price : 0;
+    const bets = l.map(b => { const amt = Number(b.amt) || 0, res = b.res || (S[b.gid] ? (S[b.gid].w === b.side ? 'won' : 'lost') : null), pays = payOf(b);
+      return { sport: b.sport, game: b.game || (b.teams || []).join(' vs '), side: b.name, amt: Math.round(amt), price: b.price, fair: b.fair, ev: b.ev, pays: Math.round(pays),
+        res, pl: res === 'won' ? Math.round(pays - amt) : res === 'lost' ? -Math.round(amt) : null, at: b.at, start: b.start || null, legs: (b.legs || []).length || 1, link: b.link || null }; })
+      .sort((a, b) => (Number(b.at) || 0) - (Number(a.at) || 0));
+    return json({ who, bets });
+  }
   if (op === 'admpreds') {
     if (!acc.admin) return forbidden('Admins only.');
     const days = Math.max(0, Math.min(365, Number(url.searchParams.get('days')) || 0)), from = days ? Date.now() - days * 86400000 : 0;
