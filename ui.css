@@ -95,3 +95,6 @@ html body .rbpub{margin:-20px calc(50% - 50vw) 18px;width:100vw;border-radius:0}
 html body .rbnav-b.rbcta{background:var(--accent,#E8A33D)!important;color:#141925!important;border-color:transparent!important;text-decoration:none;
   box-shadow:0 6px 18px -6px color-mix(in srgb,var(--accent,#E8A33D) 60%,transparent)!important}
 html body{overflow-x:clip}
+
+/* No logo mark for now (Dennis, 2026-11-30: "remove that R"). */
+.rbbrand i{display:none!important}

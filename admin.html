@@ -124,6 +124,13 @@
   details.legacy > summary::after{content:' ▾'} details.legacy[open] > summary::after{content:' ▴'}
   details.legacy section{background:var(--bg)}
   #toast{border-radius:999px!important;padding:10px 18px!important;font-weight:700;box-shadow:0 12px 30px rgba(0,0,0,.5)}
+  .ibx .ih{gap:8px 10px} .ibx .sub2{font-weight:700;font-size:13.5px}
+  .ibx .ih > .note:last-child{margin-left:auto;font-size:12.5px}
+  .ibx .party .msgopen{align-self:flex-start;background:none;border-color:var(--line);color:var(--ink)}
+  .ibx .msgbox{display:flex;flex-direction:column;gap:6px} .ibx .msgbox[hidden]{display:none}
+  .ibx .ev{font-size:13px}
+  .ibx .foot{gap:6px} .ibx .foot .sep{display:none}
+  @media (max-width:680px){ .ibx{padding:12px} .ibx .foot button{flex:1 1 calc(50% - 6px)} .ibx .foot .nt{order:-1;width:100%} .needs .nd{padding:10px 12px} .wrap{padding-left:12px;padding-right:12px} header h1{font-size:24px} }
 </style>
 <script src="/theme.js?v=2"></script>
 <script src="/nav.js?v=10"></script>
@@ -147,11 +154,11 @@
 
   <div id="main" class="hide">
     <nav class="tabs" role="tablist">
-      <button data-tab="reports" aria-pressed="true"><i>✉</i>Inbox<em id="tb-n"></em></button>
-      <button data-tab="users" aria-pressed="false"><i>☺</i>Members</button>
-      <button data-tab="swaps" aria-pressed="false"><i>⇄</i>Swaps</button>
-      <button data-tab="offers" aria-pressed="false"><i>≡</i>Board offers</button>
-      <button data-tab="status" aria-pressed="false"><i>◉</i>System</button>
+      <button data-tab="reports" aria-pressed="true">Inbox<em id="tb-n"></em></button>
+      <button data-tab="users" aria-pressed="false">Members</button>
+      <button data-tab="swaps" aria-pressed="false">Swaps</button>
+      <button data-tab="offers" aria-pressed="false">Board offers</button>
+      <button data-tab="status" aria-pressed="false">System</button>
     </nav>
     <div id="t-reports">
       <div class="needs" id="needs" aria-label="What needs you">
@@ -777,8 +784,9 @@ function party(role, w, fallback, action, extra){
   const open = !!(w && w.channelId);
   return `<div class="party"><div class="ph"><span class="note">${role}</span><b><a href="https://www.realapp.com/u/${encodeURIComponent(nm)}" target="_blank" rel="noopener">@${esc(nm)}</a></b>${w && w.key && w.rsUser && w.rsUser.toLowerCase() !== String(w.key).toLowerCase() ? `<span class="note">board: ${esc(w.key)}</span>` : ''}${chatPill(w)}</div>
     ${extra || ''}
-    <textarea data-txt="${action}" placeholder="Message - they get a notification and it shows on their Notifications page"></textarea>
-    <button class="sm" data-a="${action}">Send to @${esc(nm)}</button></div>`;
+    <button class="sm msgopen" type="button" data-msg="${action}">Message @${esc(nm)}</button>
+    <div class="msgbox" data-box="${action}" hidden><textarea data-txt="${action}" placeholder="${action === 'reply' ? 'Goes into the report conversation - they get a notification and can reply' : 'They get a notification and it shows on their Notifications page'}"></textarea>
+    <button class="sm ok" data-a="${action}">Send</button></div></div>`;
 }
 // The called-off swaps a Swaps reporter was in, each with Mark refunded.
 function offsBox(x){
@@ -801,7 +809,7 @@ function drawInbox(){
       about = party('Reported', ab, x.target, 'replyabout', (tags ? `<div class="tags">${tags}</div>` : '') + ev);
     }
     return `<div class="ibx" data-k="${esc(k)}">
-      <div class="ih"><span class="tag t-${x.src}">${SRC_LBL[x.src]}</span>${x.src === 'swap' ? `<span class="note">${x.kind === 'Swaps: problem' ? 'problem' : x.kind === 'Swaps: called-off swap' ? '<b style="color:var(--accent)">called-off swap - rax back / replacement</b>' : 'wrong usage'}</span>` : ''}<span class="note" style="margin-left:auto">${esc(when(x.ts))}</span></div>
+      <div class="ih"><span class="tag t-${x.src}">${SRC_LBL[x.src]}</span>${x.src === 'swap' ? `<span class="sub2">${x.kind === 'Swaps: problem' ? 'Problem' : x.kind === 'Swaps: called-off swap' ? 'Called-off swap · rax back' : 'Wrong usage'}</span>` : ''}<span class="note" style="margin-left:auto">${esc(when(x.ts))}</span></div>
       ${x.title ? `<div class="ttl">${esc(x.title)}</div>` : ''}
       ${x.detail ? `<blockquote>${esc(x.detail)}</blockquote>` : ''}
       <div class="parties">${party(isRep ? 'Reported by' : 'From', x.from, x.by, 'reply', offsBox(x))}${about}</div>
@@ -827,6 +835,8 @@ $('#ib-list').addEventListener('click', async e => {
     if(sum && it) sum.textContent = `Their board comments (${it.about.offers.length})`;
     toast('Listing deleted from the board.'); return;
   }
+  const mo = e.target.closest('[data-msg]');
+  if(mo){ const bx = mo.parentNode.querySelector(`[data-box="${mo.dataset.msg}"]`); bx.hidden = !bx.hidden; mo.hidden = !bx.hidden; if(!bx.hidden) bx.querySelector('textarea').focus(); return; }
   const b = e.target.closest('[data-a]'); if(!b) return;
   const card = b.closest('[data-k]'), [src, id] = card.dataset.k.split('|'), a = b.dataset.a;
   // Delete, take posts/swaps and ban take two clicks.
@@ -835,11 +845,14 @@ $('#ib-list').addEventListener('click', async e => {
   const ta = card.querySelector(`[data-txt="${a}"]`), text = ta ? ta.value.trim() : '', notify = card.querySelector('[data-notify]').checked;
   if((a === 'reply' || a === 'replyabout') && !text){ toast('Write a message first.'); return; }
   b.disabled = true;
+  /* A reply to the reporter goes into the report's conversation (2026-11-30), so they can answer it on Reports. */
+  if(a === 'reply'){ const r = await api('/api/swaps?op=rpsend', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ref: `${src}:${id}`, text }) });
+    b.disabled = false; if(r.error){ toast(r.error); return; } ta.value = ''; toast('Sent - they got a notification and can reply.'); return; }
   const j = await api('/api/swaps?op=inboxact', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ src, id, action: a, text, notify, matchId: b.dataset.mid }) });
   b.disabled = false;
   if(j.error){ toast(j.error); return; }
-  const dm = j.dm ? (j.dm.sent ? ' · DM sent' : ' · DM not sent: ' + j.dm.why) : '';
-  if(a === 'reply' || a === 'replyabout'){ if(j.dm && j.dm.sent) ta.value = ''; toast(j.dm && j.dm.sent ? 'Sent on Real.' : 'Not sent: ' + ((j.dm && j.dm.why) || '?')); return; }
+  const dm = j.dm ? (j.dm.sent ? ' · they were notified' : ' · not notified: ' + j.dm.why) : '';
+  if(a === 'replyabout'){ if(j.dm && j.dm.sent) ta.value = ''; toast(j.dm && j.dm.sent ? 'Sent - they got a notification.' : 'Not sent: ' + ((j.dm && j.dm.why) || '?')); return; }
   ibItems = ibItems.filter(x => !(x.src === src && x.id === id)); drawInbox();
   toast(({ done: 'Completed', declined: 'Declined', delete: 'Deleted', restrict: 'Posts and swaps taken away', ban: 'Banned from the site', refunded: 'Marked refunded, report completed' })[a] + dm);
   if(a === 'refunded') loadCalledOff();

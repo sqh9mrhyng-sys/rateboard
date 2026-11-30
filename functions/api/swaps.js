@@ -622,7 +622,8 @@ const SITE_NEWS = [
   ['2026-11-09', 'New Home page with every page in one place, and one sign-in for the whole site.']];
 async function adminDm(db, auth, who, text, ref) {
   if (who) await addNote(db, who.key || who.name, 'reply', text);
-  if (!who || !who.channelId) return { sent: false, why: 'no open chat with the bot - kept on their Notifications page' };
+  // Swaps don't DM any more (2026-11-29): the note above is the message - it shows on their Notifications page and pushes.
+  if (SWAP_PUSH_ONLY || !who || !who.channelId) return who ? { sent: true, via: 'notification' } : { sent: false, why: 'no member found' };
   await db.prepare(ADMIN_DM_DDL).run();
   try {
     await dmSend(auth, who.channelId, text);
