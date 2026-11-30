@@ -20,6 +20,7 @@
   .bar input{flex:1 1 200px;min-width:0}
   [hidden]{display:none !important}
   .ok{color:var(--ok)} .bad{color:var(--bad)}
+  .code{font:800 26px/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.08em;padding:14px 16px;border:1px dashed var(--accent,#E8A33D);border-radius:12px;text-align:center;margin:10px 0;user-select:all}
 </style>
 <script src="/theme.js?v=2"></script>
 <script src="/nav.js?v=11"></script>
@@ -44,9 +45,10 @@
       <p class="note" id="startmsg"></p>
     </section>
     <section id="s2" hidden>
-      <h2>2. DM the bot from that account</h2>
-      <p class="note">On Real, from <b id="rn2"></b>, send <b>confirm username change</b> in a DM to <b>@rax.academy</b>.</p>
-      <div class="bar"><a class="btn" href="https://www.realapp.com/" target="_blank" rel="noopener">Open Real</a><button id="copy">Copy message</button><button class="primary" id="check">Ask bot to verify</button></div>
+      <h2>2. Put this code in your Real bio</h2>
+      <p class="note">On Real, sign in as <b id="rn2"></b>, edit your profile and add this code anywhere in your bio. Save, then tap Verify. You can take it out once it says Done.</p>
+      <div class="code" id="code"></div>
+      <div class="bar"><button id="copy">Copy code</button><a class="btn" href="https://www.realapp.com/" target="_blank" rel="noopener">Open Real</a><button class="primary" id="check">Verify</button></div>
       <p class="note" id="checkmsg"></p>
     </section>
   </div>
@@ -63,13 +65,14 @@
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const api = async u => { try{ const r = await fetch(u); const j = await r.json().catch(() => ({})); if(!r.ok && !j.error) j.error = 'Error ' + r.status; return j; }catch(e){ return { error: 'Could not reach the board.' }; } };
-function step2(name){ $('#s2').hidden = false; $('#rn2').textContent = '@' + name; }
+let CODE = '';
+function step2(name, code){ $('#s2').hidden = false; $('#rn2').textContent = '@' + name; CODE = code || ''; $('#code').textContent = CODE; }
 (async () => {
   const j = await api('/api/swaps?op=rnstatus');
   if(j.error){ $('#who').textContent = j.error; return; }
   $('#who').innerHTML = `Board account <b>${esc(j.board)}</b> · Real account used for Swaps: <b>@${esc(j.real)}</b>`;
   $('#main').hidden = false;
-  if(j.pending){ $('#rn').value = j.pending; step2(j.pending); }
+  if(j.pending){ $('#rn').value = j.pending; step2(j.pending, j.code); }
 })();
 $('#start').addEventListener('click', async () => {
   const u = $('#rn').value.trim().replace(/^@/, ''); if(!u){ $('#startmsg').textContent = 'Enter your Real username.'; return; }
@@ -77,18 +80,18 @@ $('#start').addEventListener('click', async () => {
   const j = await api('/api/swaps?op=rnstart&user=' + encodeURIComponent(u));
   $('#start').disabled = false;
   if(j.error){ $('#startmsg').textContent = j.error; return; }
-  $('#startmsg').textContent = ''; step2(j.pending);
+  $('#startmsg').textContent = ''; step2(j.pending, j.code);
 });
 $('#copy').addEventListener('click', async () => {
-  let ok = false; try{ await navigator.clipboard.writeText('confirm username change'); ok = true; }catch(e){}
-  if(!ok){ try{ const a = document.createElement('textarea'); a.value = 'confirm username change'; document.body.appendChild(a); a.select(); ok = document.execCommand('copy'); a.remove(); }catch(e){} }
-  $('#copy').textContent = ok ? 'Copied' : 'Type it in'; setTimeout(() => { $('#copy').textContent = 'Copy message'; }, 2000);
+  let ok = false; try{ await navigator.clipboard.writeText(CODE); ok = true; }catch(e){}
+  if(!ok){ try{ const a = document.createElement('textarea'); a.value = CODE; document.body.appendChild(a); a.select(); ok = document.execCommand('copy'); a.remove(); }catch(e){} }
+  $('#copy').textContent = ok ? 'Copied' : 'Type it in'; setTimeout(() => { $('#copy').textContent = 'Copy code'; }, 2000);
 });
 $('#check').addEventListener('click', async () => {
   $('#check').disabled = true; $('#checkmsg').className = 'note'; $('#checkmsg').textContent = 'Checking…';
   const j = await api('/api/swaps?op=rncheck');
   $('#check').disabled = false;
-  if(j.ok){ $('#checkmsg').className = 'note ok'; $('#checkmsg').innerHTML = `✅ Done - Swaps now uses <b>@${esc(j.real)}</b>. Go back to <a href="/swaps">Swaps</a> and run the Pro check.`; return; }
+  if(j.ok){ $('#checkmsg').className = 'note ok'; $('#checkmsg').innerHTML = `✅ Done - Swaps now uses <b>@${esc(j.real)}</b>. You can remove ${esc(j.code || 'the code')} from your bio now. Go back to <a href="/swaps">Swaps</a> and run the Pro check.`; return; }
   $('#checkmsg').className = 'note bad'; $('#checkmsg').textContent = j.error || 'Not found yet - try again in a few seconds.';
 });
 </script>

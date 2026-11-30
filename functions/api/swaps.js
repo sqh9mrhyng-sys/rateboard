@@ -6494,7 +6494,7 @@ async function renameFlow(env, db, url, acc, op, waitUntil) {
   const kvKey = 'rn_v1_' + acc.who;
   if (op === 'rnstatus') {
     let p = null; try { p = JSON.parse((await env.RATEBOARD_KV.get(kvKey)) || 'null'); } catch (e) {}
-    return json({ board: acc.who, real: await realName(db, acc.who), pending: p && p.name });
+    return json({ board: acc.who, real: await realName(db, acc.who), pending: p && p.code ? p.name : null, code: p && p.code || null });
   }
   if (op === 'rnstart') {
     const name = String(url.searchParams.get('user') || '').trim().replace(/^@/, '');
@@ -6505,25 +6505,29 @@ async function renameFlow(env, db, url, acc, op, waitUntil) {
       const other = await db.prepare('SELECT key FROM users WHERE (LOWER(key)=? OR LOWER(rsName)=?) AND key<>?').bind(k, k, acc.who).first();
       if (other) return json({ error: 'That Real username is already linked to another board account. Message Dennis if it is yours.' }, 409);
     }
-    await env.RATEBOARD_KV.put(kvKey, JSON.stringify({ name, at: Date.now() }), { expirationTtl: 3600 });
-    return json({ pending: name, phrase: 'confirm username change', bot: 'raxacademy.app' });
+    /* A code in their Real bio instead of a DM to the bot (Dennis, 2026-11-30: "can we do the bio thing for this
+       as well" - members can't message the bot). */
+    const A = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', b = new Uint8Array(5); crypto.getRandomValues(b);
+    const code = 'RB-' + [...b].map(x => A[x % A.length]).join('');
+    await env.RATEBOARD_KV.put(kvKey, JSON.stringify({ name, code, at: Date.now() }), { expirationTtl: 3600 });
+    return json({ pending: name, code, how: 'bio' });
   }
   // rncheck
   let p = null; try { p = JSON.parse((await env.RATEBOARD_KV.get(kvKey)) || 'null'); } catch (e) {}
-  if (!p || !p.name) return json({ error: 'Enter the Real username first.' }, 400);
+  if (!p || !p.name || !p.code) return json({ error: 'Enter the Real username first.' }, 400);
   if (!(await allow(url.origin, 'rncheck:' + acc.who, 4, 60))) return json({ error: 'Give it a few seconds and try again.' }, 429);
   if (!(await allow(url.origin, 'rncheck-all', 20, 60))) return json({ error: HIGH_VOL }, 429);
   const auth = swapToken(env);
   if (!auth) return json({ error: 'The bot is not set up.' }, 503);
-  const found = await findCodeInDms(auth, String(p.name).toLowerCase(), RN_PHRASE);
-  if (found.error) return json({ waiting: true, error: 'Could not reach Real just now - try again in a minute.' });
-  if (!found.ok) return json({ waiting: true, error: `No "confirm username change" message from @${p.name} yet. Send it to @rax.academy from that account, then tap verify again.` });
+  const found = await findCodeInBio(auth, String(p.name).toLowerCase(), p.code);
+  if (found.error) return json({ waiting: true, error: /No Real account/.test(found.error) ? `No Real account called @${p.name} - check the spelling and start again.` : 'Could not reach Real just now - try again in a minute.' });
+  if (!found.ok) return json({ waiting: true, error: `${p.code} isn't in @${p.name}'s bio yet. Save it in your Real bio, then tap Verify again (it can take a few seconds to show).` });
   await db.prepare('UPDATE users SET rsName=? WHERE key=?').bind(p.name, acc.who).run();
   await stat(db, 'rename_ok');
   try { await db.prepare(SPRO_DDL).run(); await db.prepare('DELETE FROM swap_pro WHERE key=?').bind(acc.who).run(); } catch (e) {}
   try { await db.prepare('UPDATE swap_users SET rsUser=?, hashId=NULL, passes=NULL, scannedAt=NULL WHERE key=?').bind(p.name, acc.who).run(); } catch (e) {}
   await env.RATEBOARD_KV.delete(kvKey);
-  try {
+  if (false) try {
     waitUntil((async () => {
       if (found.request) { try { await fetch(`https://web.realapp.com/messages/channels/${found.request}/acceptrequest`, { method: 'PUT', headers: { ...rsHeaders(auth), 'content-type': 'application/json' }, body: '{}' }); } catch (e) {} }
       if (found.channel) {
@@ -6533,7 +6537,7 @@ async function renameFlow(env, db, url, acc, op, waitUntil) {
       }
     })());
   } catch (e) {}
-  return json({ ok: true, real: p.name });
+  return json({ ok: true, real: p.name, code: p.code });
 }
 
 async function proCheck(env, db, url, acc) {
