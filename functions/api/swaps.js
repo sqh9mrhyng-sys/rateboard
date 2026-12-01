@@ -4690,9 +4690,9 @@ async function modRecord(db, key) {
   return { banned: !!(s0 && s0.banned), strikes: evs.filter(e => e.kind === 'strike').length, max: MOD_STRIKES,
     events: evs.map(e => ({ kind: e.kind, n: e.n, at: e.period, when: modTime(e.period), reports: e.reports, appeal: apOf(e.period) })), request: req || null };
 }
-const BOOST_OPS = new Set(['me', 'scan', 'scanstatus', 'boostplan', 'boostdays', 'projections', 'tagview', 'boostinv', 'buys', 'legboosts', 'resell', 'nosell']);
+const BOOST_OPS = new Set(['me', 'scan', 'scanstatus', 'boostplan', 'boostdays', 'projections', 'tagview', 'boostinv', 'buys', 'legboosts', 'resell', 'nosell', 'cfbexpect']);
 const BOOSTS_OPEN = true;   // opened to everyone signed in, 2026-11-02
-const PAGE_OPS = new Set(['projections', 'me', 'procheck', 'myswaps', 'hourcounts', 'wantcounts', 'boostplan', 'boostinv', 'buys', 'legboosts', 'resell', 'boostdays']);
+const PAGE_OPS = new Set(['projections', 'me', 'procheck', 'myswaps', 'hourcounts', 'wantcounts', 'boostplan', 'boostinv', 'buys', 'legboosts', 'resell', 'boostdays', 'cfbexpect']);
 
 /* ---- OTD: saved game lists ------------------------------------------------
    Every player's [MM-DD, rax] list for a whole sport-season, built once from
@@ -8987,6 +8987,69 @@ async function handle({ request, env, waitUntil }) {
   /* CFB too (Dennis, 2026-11-04): a 12-game regular season, 5+ games to count,
      offensive players only as buys, and no sells at all for anyone holding
      fewer than 100 CFB 2026 passes - they're shown buys instead. */
+  /* CFB expected boosts (Dennis, 2026-12-01: "remove the resell/buys now that the season is over, in its spot put
+     expected boosts - the range for each player a person has, how many games there are left, and the total range at
+     the top"). Games left per team = this weekend's conference title game (if any) + the postseason: a bowl is one
+     game, the playoff 1-4 (a top-4 seed 1-3). Before the bowls are announced (Dec 6) a team with 6+ wins gets one,
+     and a team ranked in the top 16 (or playing for a title while ranked) could make the playoff. Every game from
+     December pays 2x on Real. Each game: his rax a game x 2, boosted at the Balanced bar it clears. */
+  if (op === 'cfbexpect') {
+    const SE = BOOST_SEASON.ncaaf[0];
+    const u = await db.prepare('SELECT passes, scannedAt FROM swap_users WHERE key=?').bind(me).first();
+    if (!u || !u.passes) return json({ error: 'Read your passes on the Boosts tab first.' }, 400);
+    const mine = parse(u.passes, []).filter(p => p.sport === 'ncaaf' && Number(p.season) === SE && p.kind !== 'team');
+    const PK = 'cfbpost_v1';
+    let P = null; try { P = JSON.parse((await env.RATEBOARD_KV.get(PK)) || 'null'); } catch (e) {}
+    if (!P || Date.now() - P.at > 3 * 3600000) {
+      P = { at: Date.now(), listed: {}, post: {}, rank: {}, wins: {}, announced: false };
+      try { const sc = JSON.parse((await env.RATEBOARD_KV.get('projsched_v2_ncaaf')) || 'null');
+        for (const [ab, gs] of Object.entries((sc && sc.teams) || {})) P.listed[ab] = (gs || []).filter(g => !g[2] && g[0] && Date.parse(g[0]) > Date.now() - 4 * 3600000 && Date.parse(g[0]) < Date.parse('2026-12-08T12:00:00Z')).length; } catch (e) {}
+      try { const d = await (await efetch('https://site.api.espn.com/apis/site/v2/sports/football/college-football/rankings')).json();
+        const rk = (d.rankings || []).find(r => /playoff/i.test(r.name || '')) || (d.rankings || []).find(r => r.type === 'ap') || (d.rankings || [])[0];
+        for (const x of ((rk && rk.ranks) || [])) if (x.team && x.team.abbreviation) P.rank[x.team.abbreviation] = x.current; P.rankName = rk && rk.name; } catch (e) {}
+      try { const d = await (await efetch('https://site.api.espn.com/apis/site/v2/sports/football/college-football/scoreboard?seasontype=3&week=1&dates=2026&groups=80&limit=300')).json();
+        for (const ev of (d.events || [])) { const c = (ev.competitions || [])[0] || {}, h = String(((c.notes || [])[0] || {}).headline || '');
+          const left = /national championship/i.test(h) ? 1 : /semifinal/i.test(h) ? 2 : /quarterfinal/i.test(h) ? 3 : /first round/i.test(h) ? 4 : 0;
+          for (const x of (c.competitors || [])) { const ab = x.team && x.team.abbreviation; if (!ab || ab === 'TBD' || /^tbd$/i.test(x.team.displayName || '')) continue;
+            P.announced = true; const o = P.post[ab] || (P.post[ab] = { min: 1, max: 1, cfp: false, name: h });
+            if (left) { o.cfp = true; o.max = Math.max(o.max, left); o.name = h; } } } } catch (e) {}
+      try { for (const r of (((await db.prepare("SELECT team AS t, SUM(CASE WHEN result='W' THEN 1 ELSE 0 END) AS w FROM (SELECT DISTINCT team, gameId, result FROM gamelog WHERE sport='ncaaf' AND season=? AND team IS NOT NULL AND result IN ('W','L')) GROUP BY team").bind(SE).all()).results) || []))
+        P.wins[boostAlias('ncaaf', r.t)] = Number(r.w) || 0; } catch (e) {}
+      try { await env.RATEBOARD_KV.put(PK, JSON.stringify(P), { expirationTtl: 86400 }); } catch (e) {}
+    }
+    const teamLeft = ab => {
+      const conf = P.listed[ab] || 0, w = P.wins[ab], rk = P.rank[ab];
+      if (P.post[ab]) { const x = P.post[ab]; return { min: conf + x.min, max: conf + x.max, why: x.cfp ? `Playoff (${x.name.replace(/^College Football Playoff\s*/i, '').replace(/\s+(at|Presented by).*$/i, '')})` : `${x.name.replace(/\s+Presented by.*$/i, '')}` }; }
+      if (P.announced && Date.now() > Date.parse('2026-12-07T06:00:00Z')) return { min: conf, max: conf, why: conf ? 'Title game, no bowl' : 'Season over' };
+      const elig = w == null || w >= 6, cfpShot = rk && (rk <= 16 || (conf && rk <= 25));
+      return { min: conf + (elig ? 1 : 0), max: conf + (elig ? (cfpShot ? 4 : 1) : 0),
+        why: [conf ? 'title game' : '', !elig ? `${w} wins - no bowl` : cfpShot ? `#${rk} - bowl or playoff` : 'likely bowl'].filter(Boolean).join(' + ') };
+    };
+    // His rax a game this season (last 4 weighted), and season-ending injuries.
+    const ids = [...new Set(mine.map(p => Number(p.id)).filter(Boolean))], gl = new Map();
+    for (let i = 0; i < ids.length; i += 90) { const part = ids.slice(i, i + 90);
+      for (const r of (((await db.prepare(`SELECT playerId AS i, MAX(player) AS n, team AS t, position AS pos, day, rax FROM gamelog WHERE sport='ncaaf' AND season=? AND rax IS NOT NULL AND playerId IN (${part.map(() => '?').join(',')}) GROUP BY playerId, day ORDER BY day`).bind(SE, ...part).all()).results) || []))
+        (gl.get(Number(r.i)) || gl.set(Number(r.i), []).get(Number(r.i))).push(r); }
+    let out = {}; try { const c = JSON.parse((await env.RATEBOARD_KV.get('resell_out_v2_ncaaf')) || 'null'); if (c) out = c.m || {}; } catch (e) {}
+    try { const mo = await boostManualOut(env, 'ncaaf'); for (const [k, v] of Object.entries(mo)) if (/season|indefinite/i.test(`${v.status} ${v.note}`)) out[k] = v.note || v.status; } catch (e) {}
+    const BAR = [[22, 25, 'legendary'], [15, 15, 'epic'], [10, 10, 'rare']];
+    const rows = [];
+    for (const p of mine) {
+      const g = gl.get(Number(p.id)) || [], nm = p.name || (g[0] && g[0].n) || 'Player ' + p.id, last = g[g.length - 1] || {};
+      const ab = last.t ? boostAlias('ncaaf', last.t) : null, cm = Number(p.mult) || 1;
+      const avg = l => l.length ? l.reduce((t, x) => t + Number(x.rax || 0), 0) / l.length : null;
+      const ca = avg(g), r4 = avg(g.slice(-4)), rpg = g.length >= 4 ? 0.6 * r4 + 0.4 * ca : ca;
+      const tl = ab ? teamLeft(ab) : { min: 0, max: 0, why: 'team not found' }, o = out[boostName(nm)];
+      const pg = rpg == null ? null : rpg * 2, bar = pg == null ? null : BAR.find(b => pg >= b[0]);
+      const per = pg == null ? 0 : pg * ((bar ? bar[1] : 0) + cm);
+      const L = o ? { min: 0, max: 0, why: 'out for the season' } : tl;
+      rows.push({ id: p.id, passId: p.passId || null, name: nm, team: ab, pos: last.pos || '', mult: cm, rpg: rpg == null ? null : Math.round(rpg * 10) / 10, games: g.length,
+        heart: bar ? bar[2] : null, perGame: Math.round(per), left: L, why: o ? String(o).slice(0, 120) : L.why, lo: Math.round(per * L.min), hi: Math.round(per * L.max) });
+    }
+    rows.sort((a, b) => b.hi - a.hi || b.lo - a.lo);
+    const tot = rows.reduce((t, r) => ({ lo: t.lo + r.lo, hi: t.hi + r.hi }), { lo: 0, hi: 0 });
+    return json({ at: Date.now(), scannedAt: u.scannedAt || null, passes: rows.length, playing: rows.filter(r => r.left.max > 0).length, tot, announced: P.announced, rankName: P.rankName || null, rows });
+  }
   if (op === 'resell') {
     /* Every sport now (Dennis, 2026-11-16: "add the CFB resells/buys to every other sport"). HIT: a good game's
        rax, for consistency. SHARE: how many of his games a card is likely boosted in - CFB and NFL play once

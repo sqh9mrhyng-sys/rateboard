@@ -254,6 +254,11 @@
   .tcg label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mute)} .tcg select{font-size:15px;width:100%;max-width:100%;box-sizing:border-box}.tcg input[type=number]{font-size:15px}
   .tcg .tck{flex-direction:row;align-items:center;gap:8px;color:var(--ink)} .tcc{display:flex;gap:10px;align-items:end;flex-wrap:wrap} .tcc label{flex-direction:row;align-items:center} .tcc input{width:70px}
   .tcpre{white-space:pre-wrap;word-break:break-all;font:12.5px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;max-height:240px;overflow:auto;margin:6px 0 0;color:var(--mute)}
+  .xtot{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0 4px}
+  .xtot div{border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--panel2)} .xtot b{display:block;font-size:20px;font-variant-numeric:tabular-nums} .xtot span{font-size:12px;color:var(--mute)}
+  .xr{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:0 0 8px;background:var(--panel2);display:grid;grid-template-columns:1fr auto;gap:2px 10px}
+  .xr .nm{font-weight:800} .xr .rg{text-align:right;font-weight:800;font-variant-numeric:tabular-nums} .xr .m{grid-column:1/3;font-size:12.5px;color:var(--mute);display:flex;flex-wrap:wrap;gap:2px 12px;font-variant-numeric:tabular-nums}
+  .xr.done{opacity:.55} @media (max-width:520px){.xtot b{font-size:17px}}
 </style>
 <script src="/theme.js?v=2"></script>
 <script src="/nav.js?v=11"></script>
@@ -341,6 +346,13 @@
       <p class="note" id="rsmsg" style="margin:6px 0 0">Your weakest cards and who to replace them with.</p>
       <div id="rslist" style="margin-top:10px"><p class="note">Loading…</p></div>
       <details class="how"><summary>How this is worked out</summary><p class="note"><b>Steady rax/game</b> is his average with his best game left out, so one huge game can't carry him; buys rank on that and on how often he has a good game (CFB/NFL 20+, NBA 15+, CBB 10+, NHL 8+), and profits use it. Games left go by his <b>team's</b> games (CFB 12, NFL 17, CBB 31, NBA/NHL 82), less what the team has played. <b>Booster on</b>: football plays once a week, so every game gets a booster; CBB, NBA and NHL play too often for that, so profits count the booster on only part of his games (change it at the top). Postseason games (bowls, CFP) count in rax a game once played. "Out for the season" only when the injury note says so (season-ending, rest of the season, indefinitely); "out N weeks" takes those weeks of games off his games left. <b>Swap</b> = new card's rax over his games left × the booster (on the share of games you boost), minus 200 for the pack and the resell cost (everything your old card made past 100 rax). <b>Keep</b> = your card's rax over his games left × the booster (0 if he's out for the season). Replace only when swap beats keep.</p></details>
+    </section>
+    <section id="expect" hidden>
+      <div class="bar"><b class="h">Expected boosts · CFB postseason</b></div>
+      <div class="xtot" id="xtot"></div>
+      <p class="note" id="xmsg" style="margin:6px 0 0"></p>
+      <div id="xlist" style="margin-top:10px"><p class="note">Loading…</p></div>
+      <details class="how"><summary>How this is worked out</summary><p class="note">Every CFB game from December pays <b>2x</b> on Real. <b>Games left</b> is his team's: this weekend's conference title game if they're in one, then the postseason - a bowl is 1 game, the playoff 1 to 4 (a top-4 seed starts in the quarterfinals, so 1 to 3). Until the bowls are announced on Dec 6, a team with 6+ wins is counted for a bowl, and a team ranked in the top 16 (or playing for a title while ranked) could be in the playoff - that's the high end of the range. <b>Each game</b> is his rax a game this season (last 4 weighted) x 2, boosted with the heart it clears on Balanced (💜 22+, ❤️ 15+, 🧡 10+, otherwise no booster), times booster + card multiplier. Attribute bonuses aren't included, so real totals run a little higher.</p></details>
     </section>
     <section id="legs" hidden>
       <div class="bar"><b class="h">Legendary boosts · CFB</b><div class="seg" id="legseg" style="margin-left:auto"><button data-p="daily" aria-pressed="true">Daily packs</button><button data-p="weekly" aria-pressed="false">Weekly packs</button></div></div>
@@ -725,13 +737,14 @@ function showTab(t){
   // The second tab's sub-pick: what each sport has.
   // CBB resell is hidden for now (Dennis, 2026-11-04): just the top 78.
   // Resell / buys for every sport with game logs (2026-11-16).
-  const subs = sp === 'ncaam' ? [['resell', 'Resell / buys'], ['top', 'Top 78 buys']] : sp === 'ncaaf' ? [['resell', 'Resell / buys'], ['legs', 'Legendary boosts']] : RS_SL[sp] ? [['resell', 'Resell / buys']] : [];
+  const subs = sp === 'ncaam' ? [['resell', 'Resell / buys'], ['top', 'Top 78 buys']] : sp === 'ncaaf' ? [['expect', 'Expected boosts'], ['legs', 'Legendary boosts']]   // CFB resell off after the regular season (2026-12-01)
+    : RS_SL[sp] ? [['resell', 'Resell / buys']] : [];
   if(!subs.some(([v]) => v === subPick)) subPick = subs.length ? subs[0][0] : '';
   $('#subseg').hidden = subs.length < 2;
   $('#subseg').innerHTML = subs.map(([v, l]) => `<button data-sub="${v}" aria-pressed="${v === subPick}">${l}</button>`).join('');
   const sv = subPick;
-  $('#cbbbuys').hidden = sv !== 'top'; $('#legs').hidden = sv !== 'legs'; $('#resell').hidden = sv !== 'resell';
-  if(t === 'buys'){ if(sv === 'top') loadBuys(); else if(sv === 'legs') loadLegs(); else if(sv === 'resell') loadResell(); }
+  $('#cbbbuys').hidden = sv !== 'top'; $('#legs').hidden = sv !== 'legs'; $('#resell').hidden = sv !== 'resell'; $('#expect').hidden = sv !== 'expect';
+  if(t === 'buys'){ if(sv === 'top') loadBuys(); else if(sv === 'legs') loadLegs(); else if(sv === 'resell') loadResell(); else if(sv === 'expect') loadExpect(); }
 }
 $('#rsshare').addEventListener('change', e => { const sp = $('#sport').value; try{ localStorage.setItem('rs_share_' + sp, e.target.value); }catch(e2){} loadResell(); });
 $('#subseg').addEventListener('click', e => { const b = e.target.closest('[data-sub]'); if(!b) return; subPick = b.dataset.sub; showTab('buys'); });
@@ -740,6 +753,20 @@ document.addEventListener('click', async e => { const b = e.target.closest('[dat
   const j = await api('/api/swaps?op=nosell&page=boosts', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: b.dataset.nosell, on: b.dataset.on === '1' }) });
   if(j.error){ b.disabled = false; b.textContent = j.error; return; }
   for (const k of Object.keys(rsData)) if (k.startsWith($('#sport').value + '|')) delete rsData[k]; loadResell(); });
+// --- CFB expected boosts (2026-12-01)
+async function loadExpect(){
+  $('#xlist').innerHTML = '<p class="note">Loading…</p>'; $('#xtot').innerHTML = ''; $('#xmsg').textContent = '';
+  const j = await api('/api/swaps?op=cfbexpect&page=boosts');
+  if(!j || j.error){ $('#xlist').innerHTML = `<p class="note">${esc((j && j.error) || 'Could not load.')}</p>`; return; }
+  const n = v => Math.round(v).toLocaleString(), rg = (a, b) => a === b ? n(a) : `${n(a)}–${n(b)}`, H = { legendary: '💜', epic: '❤️', rare: '🧡' };
+  $('#xtot').innerHTML = `<div><b>${rg(j.tot.lo, j.tot.hi)}</b><span>rax expected, all passes</span></div><div><b>${j.playing}</b><span>of ${j.passes} still playing</span></div><div><b>2x</b><span>every December game</span></div>`;
+  $('#xmsg').textContent = j.announced ? 'Bowls and playoff are set - ranges are each team\'s real games.' : `Bowls are announced Dec 6 - until then, ranges are estimates${j.rankName ? ` (playoff chances from the ${j.rankName})` : ''}.`;
+  const rows = j.rows || [];
+  $('#xlist').innerHTML = rows.length ? rows.map(r => { const L = r.left, gl = L.min === L.max ? `${L.max} game${L.max === 1 ? '' : 's'}` : `${L.min}–${L.max} games`;
+    return `<div class="xr${L.max ? '' : ' done'}"><div class="nm">${esc(r.name)} <span class="note">${esc(r.pos || '')}${r.team ? ' · ' + esc(r.team) : ''}${r.mult > 1 ? ` · ${r.mult}x card` : ''}</span></div><div class="rg">${L.max ? rg(r.lo, r.hi) : '—'}</div>
+      <div class="m"><span><b>${gl}</b> left · ${esc(r.why || '')}</span>${r.rpg != null ? `<span>${r.rpg} rax/game → ${n(r.perGame)} a game ${r.heart ? H[r.heart] : '(no booster)'}</span>` : '<span>no games this season</span>'}</div></div>`; }).join('')
+    : '<p class="note">No 2026 CFB passes found - scan on the Boosts tab first.</p>';
+}
 // --- Resell / replacements (CBB)
 const rsData = {};
 const RS_SL = { ncaaf: 'CFB 2026', nfl: 'NFL 2026', ncaam: 'CBB 2026-27', nba: 'NBA 2026-27', nhl: 'NHL 2026-27' };
@@ -794,7 +821,7 @@ function paintSport(){
   $('#setsplbl').hidden = !all; $('#allctl').hidden = !all;
   if(all){ $('#out').hidden = true; drawShow(); } else $('#allout').hidden = true;
   const noBuys = all || sp === 'golf' || sp === 'soccer';
-  $('#tab2').hidden = noBuys; $('#tab2').textContent = 'Buys';
+  $('#tab2').hidden = noBuys; $('#tab2').textContent = sp === 'ncaaf' ? 'Postseason' : 'Buys';
   showTab(noBuys && curTab === 'buys' ? 'boosts' : curTab);
 }
 document.querySelectorAll('#sportseg button, #allseg button').forEach(b => b.addEventListener('click', () => {
