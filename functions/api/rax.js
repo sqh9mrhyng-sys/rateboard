@@ -10189,7 +10189,7 @@ export async function onRequestGet(ctx) {
     ctx.waitUntil((async () => { const k = 'boosttop_warm_at'; const last = Number(await env.RATEBOARD_KV.get(k)) || 0; if (Date.now() - last < 8 * 60000) return;
       await env.RATEBOARD_KV.put(k, String(Date.now()), { expirationTtl: 3600 });
       const f = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' });
-      for (const d of [f.format(new Date()), f.format(new Date(Date.now() + 86400000))]) await boostTopBuild(env, d, p => ctx.waitUntil(p));
+      for (let i = 0; i < 4; i++) await boostTopBuild(env, f.format(new Date(Date.now() + i * 86400000)), p => ctx.waitUntil(p));   // 4 days (a cold Friday timed out, 2026-12-01)
     })().catch(() => {}));
     ctx.waitUntil(draftScan(env).catch(() => {}));
     ctx.waitUntil(predTick(env).catch(() => {}));

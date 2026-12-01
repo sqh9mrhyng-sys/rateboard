@@ -1784,6 +1784,10 @@ export async function realBusy(env) {
    background and from the tick, and the page is always handed the saved copy). */
 export async function boostTopBuild(env, today, waitUntil = () => {}) {
   const db = env.RATEBOARD_DB, ETF = ET_DAY_FMT, etd = d => ETF.format(d), K = BOOSTTOP_KEY + today;
+  // How many own each player on Real (latest daily snapshot), for the "at least N owners" filter (2026-12-01).
+  const addOwners = async (sp, l, se) => { try { const ids = l.map(x => Number(x.id)).filter(Boolean); if (!ids.length) return;
+    const rs = (await db.prepare(`SELECT playerId AS i, owners AS o FROM owners WHERE sport=? AND season=? AND day=(SELECT MAX(day) FROM owners WHERE sport=? AND season=?) AND playerId IN (${ids.map(() => '?').join(',')})`).bind(sp, se, sp, se, ...ids).all()).results || [];
+    const om = new Map(rs.map(r => [Number(r.i), Number(r.o)])); for (const x of l) { const o = om.get(Number(x.id)); if (o != null) x.ow = o; } } catch (e) {} };
   const out = { at: Date.now(), day: today, sports: {} };
   for (const sp of ['nfl', 'ncaaf', 'nba', 'ncaam', 'nhl', 'soccer']) {
     let pj = null, sc = null;
@@ -1826,7 +1830,7 @@ export async function boostTopBuild(env, today, waitUntil = () => {}) {
         list.push({ id: r.i, n: r.n, u: r.i ? playerUrl(`soccer:${(PROJ_SEASON.soccer || [])[0]}:${r.i}`) : null, t: r.t, p: r.p, opp: tm.oppAb || tm.opp, h: tm.home ? 'home' : 'away', at: tm.at,
           v: Math.round(c.v * 10) / 10, a: r.a, gp: r.gp, inj: /question|day-to-day/i.test(st) ? st : undefined, lu: LT ? 'start' : undefined }); }
       list.sort((a, b) => b.v - a.v);
-      const topS = list.slice(0, 100); for (const x of topS) delete x.id;
+      const topS = list.slice(0, 100); await addOwners(sp, topS, (PROJ_SEASON.soccer || [])[0]); for (const x of topS) delete x.id;
       if (topS.length) out.sports[sp] = topS;
       continue;
     }
@@ -1885,6 +1889,7 @@ export async function boostTopBuild(env, today, waitUntil = () => {}) {
         for (const x of top) { const a = acc.get(Number(x.id)); if (a && a.n) { x.st = {}; for (const [k, v] of Object.entries(a.t)) x.st[k] = Math.round(v / a.n * 100) / 100; } }
       } catch (e) {}
     }
+    await addOwners(sp, top, (PROJ_SEASON[sp] || [])[0]);
     for (const x of top) delete x.id;
     if (top.length) out.sports[sp] = top;
   }
@@ -1913,8 +1918,9 @@ export async function boostTopBuild(env, today, waitUntil = () => {}) {
         if (want.has(boostName(r.player)) && !ids.has(boostName(r.player))) ids.set(boostName(r.player), { id: Number(r.playerId), name: r.player });
       const gr = await golfRows(env, db, { players: [...ids.values()] }, ev.day);
       const list = ((gr && gr.rows) || []).filter(r => r.proj != null).sort((a, b) => b.proj - a.proj).slice(0, 100)
-        .map(r => ({ n: r.name, u: playerUrl(`golf:${GOLF_SEASON[0]}:${r.id}`), t: '', p: r.course ? `${r.course.n}x here, avg ${r.course.avg}` : '', opp: ev.name, h: 'home', at: ev.start, v: r.proj, a: r.avg, gp: r.games,
+        .map(r => ({ id: r.id, n: r.name, u: playerUrl(`golf:${GOLF_SEASON[0]}:${r.id}`), t: '', p: r.course ? `${r.course.n}x here, avg ${r.course.avg}` : '', opp: ev.name, h: 'home', at: ev.start, v: r.proj, a: r.avg, gp: r.games,
           inj: (r.flags || []).find(f => /cuts/.test(f)) || undefined, st: r.exp && Object.keys(r.exp).length ? r.exp : { BIRD: 14, EAG: 0.4 } }));
+      await addOwners('golf', list, GOLF_SEASON[0]); for (const x of list) delete x.id;
       if (list.length) { out.sports.golf = list; out.golf = { event: ev.name, start: ev.day, field: ev.field.length }; }
     } } catch (e) {}
   const GOLF_ = out.sports.golf; delete out.sports.golf;
@@ -1924,7 +1930,7 @@ export async function boostTopBuild(env, today, waitUntil = () => {}) {
   return out;
 }
 // v4: no one who sat out his team's last game; v10-11: FC; v12: attributes for the copy button; v13: CFB postseason 2x.
-const BOOSTTOP_KEY = 'boosttop_v15_';   // v14: golf
+const BOOSTTOP_KEY = 'boosttop_v16_';   // v16: owners   // v14: golf
 export async function realWait(env, name, maxMs = 15 * 60000) {
   const k = 'real_last_go_' + name; let last = 0; try { last = Number(await env.RATEBOARD_KV.get(k)) || 0; } catch (e) {}
   if (Date.now() - last < maxMs && await realBusy(env)) return true;

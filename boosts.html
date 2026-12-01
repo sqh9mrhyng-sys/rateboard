@@ -386,7 +386,7 @@
   <!-- Top players (Dennis, 2026-11-12): each sport's top 100 by projected rax for a day; All sports = top 100 across them. -->
   <div id="t-top" hidden>
     <section>
-      <div class="ctl"><label class="note">Day <select id="topday"></select></label></div>
+      <div class="ctl"><label class="note">Day <select id="topday"></select></label><label class="note">Owners <select id="topown"><option value="0">Any</option><option value="50">50+</option><option value="100">100+</option><option value="250">250+</option><option value="500">500+</option><option value="1000">1,000+</option><option value="2500">2,500+</option><option value="5000">5,000+</option></select></label></div>
       <p class="note" id="tophead" style="margin:8px 0"></p>
       <!-- Copy the list as a boost post (Dennis, 2026-12-01: "Rank. Link | heart | attribute", with settings to go heavy on one type). -->
       <div class="tcp" id="tcp" hidden>
@@ -666,16 +666,19 @@ async function drawTop(){
   $('#tcp').hidden = true;
   $('#tophead').textContent = 'Loading…';
   const j = topCache[day] && Date.now() - topCache[day].t < 10 * 60000 ? topCache[day].j : await api('/api/swaps?op=boosttop&day=' + day);
-  if(!j || j.error){ $('#tophead').textContent = (j && j.error) || 'Could not load the list.'; return; }
+  if(!j || j.error){ $('#tophead').textContent = (j && j.error ? j.error : 'Could not load the list') + ' - try again in a moment.'; box.innerHTML = ''; return; }   // clear it: the last day's list stayed up under a failed one (2026-12-01)
   topCache[day] = { j, t: Date.now() };
   if(sel.value !== day || $('#sport').value !== sp) return;
-  const all = sp === 'all', list = all ? (j.all || []) : ((j.sports || {})[sp] || []);
+  // At least N owners on Real (2026-12-01, Dennis) - for the list and the copy. Players with no owner count stay in.
+  const mo = Number($('#topown').value) || 0, all = sp === 'all', list = (all ? (j.all || []) : ((j.sports || {})[sp] || [])).filter(x => !mo || x.ow == null || x.ow >= mo);
   if(sp === 'golf'){ $('#tophead').textContent = list.length && j.golf ? `Top ${list.length} golfers for ${j.golf.event} (starts ${new Date(j.golf.start + 'T12:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' })}) by projected rax for the whole tournament - recent form plus their history at this event and course.` : 'No PGA Tour field out for this week yet.'; }
   else $('#tophead').textContent = list.length ? `Top ${list.length} ${all ? 'across all sports' : TOP_SP[sp] || ''} by projected rax - from each player's games this season and the opponent. Estimates, not guarantees.` : `No ${all ? '' : (TOP_SP[sp] || '') + ' '}games that day.`;
   tcDraw(j, sp, list);
-  box.innerHTML = list.map((x, i) => `<div style="display:flex;gap:10px;align-items:center;padding:7px 0;border-bottom:1px solid #2c3549"><span class="note" style="width:26px;text-align:right">${i + 1}</span><span style="flex:1"><b>${x.u ? `<a href="${esc(x.u)}" target="_blank" rel="noopener" style="color:inherit">${esc(x.n)}</a>` : esc(x.n)}</b> <span class="note">${all ? esc(TOP_SP[x.sp] || '') + ' · ' : ''}${esc(x.t || '')}${x.p ? ' · ' + esc(x.p) : ''} ${x.h === 'away' ? '@' : 'vs'} ${esc(x.opp || '')}${x.inj ? ' · ' + esc(x.inj) : ''}</span></span><span style="text-align:right"><b>${x.v}</b><span class="note" style="display:block;font-size:11px">proj. rax · avg ${x.a ?? '-'}</span></span></div>`).join('');
+  box.innerHTML = list.map((x, i) => `<div style="display:flex;gap:10px;align-items:center;padding:7px 0;border-bottom:1px solid #2c3549"><span class="note" style="width:26px;text-align:right">${i + 1}</span><span style="flex:1"><b>${x.u ? `<a href="${esc(x.u)}" target="_blank" rel="noopener" style="color:inherit">${esc(x.n)}</a>` : esc(x.n)}</b> <span class="note">${all ? esc(TOP_SP[x.sp] || '') + ' · ' : ''}${esc(x.t || '')}${x.p ? ' · ' + esc(x.p) : ''} ${x.h === 'away' ? '@' : 'vs'} ${esc(x.opp || '')}${x.inj ? ' · ' + esc(x.inj) : ''}</span></span><span style="text-align:right"><b>${x.v}</b><span class="note" style="display:block;font-size:11px">proj. rax · avg ${x.a ?? '-'}${x.ow != null ? ` · ${Number(x.ow).toLocaleString()} owners` : ''}</span></span></div>`).join('');
 }
 /* Copy the Top players list as a boost post: "Rank. Link | heart | attribute" (2026-12-01). */
+try{ const v = localStorage.getItem('rb_topown'); if(v != null && $('#topown')) $('#topown').value = v; }catch(e){}
+$('#topown').addEventListener('change', e => { try{ localStorage.setItem('rb_topown', e.target.value); }catch(e2){} drawTop(); });
 const TC_KEY = 'rb_topcopy_v2', TC_HEART = { 5: '💜', 4: '❤️', 3: '🧡' };
 let tcList = [], tcAll = false, tcJ = null, tcSp = '';
 function tcLoad(){ try{ const o = JSON.parse(localStorage.getItem(TC_KEY) || '{}') || {}; for(const k of ['n','mix','5','4']) if(o[k] != null && $('#tc-' + k)) $('#tc-' + k).value = o[k]; if(!$('#tc-mix').value) $('#tc-mix').value = 'balanced'; if(o.join === false) $('#tc-join').checked = false; if(o.val === false) $('#tc-val').checked = false; if(o.proj) $('#tc-proj').checked = true; if(o.avg) $('#tc-avg').checked = true; }catch(e){} }
@@ -1360,7 +1363,7 @@ async function pubTop(){
   box.hidden = false;
   box.innerHTML = `<h2 style="margin:22px 0 4px;font-size:19px">Today's top players to boost</h2><p class="note" style="margin:0 0 10px">${esc(t)} - the players with the most projected rax in today's games, from their own games this season and the opponent.</p>`
     + `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">${sps.map(k => `<button type="button" data-ptsp="${k}" style="padding:6px 12px;border-radius:8px;border:1px solid #2c3549;background:${k === ptSp ? '#E8A33D' : 'transparent'};color:${k === ptSp ? '#141925' : 'inherit'};font-weight:700">${PT_SP[k]}</button>`).join('')}</div>`
-    + `<div style="text-align:left">${j.sports[ptSp].slice(0, 30).map((x, i) => `<div style="display:flex;gap:10px;align-items:center;padding:7px 0;border-bottom:1px solid #2c3549"><span class="note" style="width:22px;text-align:right">${i + 1}</span><span style="flex:1"><b>${x.u ? `<a href="${esc(x.u)}" target="_blank" rel="noopener" style="color:inherit">${esc(x.n)}</a>` : esc(x.n)}</b> <span class="note">${esc(x.t)}${x.p ? ' · ' + esc(x.p) : ''} ${x.h === 'away' ? '@' : 'vs'} ${esc(x.opp || '')}${x.inj ? ' · ' + esc(x.inj) : ''}</span></span><span style="text-align:right"><b>${x.v}</b><span class="note" style="display:block;font-size:11px">proj. rax · avg ${x.a}</span></span></div>`).join('')}</div>`
+    + `<div style="text-align:left">${j.sports[ptSp].slice(0, 30).map((x, i) => `<div style="display:flex;gap:10px;align-items:center;padding:7px 0;border-bottom:1px solid #2c3549"><span class="note" style="width:22px;text-align:right">${i + 1}</span><span style="flex:1"><b>${x.u ? `<a href="${esc(x.u)}" target="_blank" rel="noopener" style="color:inherit">${esc(x.n)}</a>` : esc(x.n)}</b> <span class="note">${esc(x.t)}${x.p ? ' · ' + esc(x.p) : ''} ${x.h === 'away' ? '@' : 'vs'} ${esc(x.opp || '')}${x.inj ? ' · ' + esc(x.inj) : ''}</span></span><span style="text-align:right"><b>${x.v}</b><span class="note" style="display:block;font-size:11px">proj. rax · avg ${x.a}${x.ow != null ? ` · ${Number(x.ow).toLocaleString()} owners` : ''}</span></span></div>`).join('')}</div>`
     + '<p class="note" style="margin-top:10px">Projections are estimates, not guarantees. Sign in to see which of <b>your</b> cards to boost and with which booster.</p>';
 }
 document.addEventListener('click', e => { const b = e.target.closest('[data-ptsp]'); if(b){ ptSp = b.dataset.ptsp; pubTop(); } });
