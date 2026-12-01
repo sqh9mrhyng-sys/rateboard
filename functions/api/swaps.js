@@ -9951,7 +9951,10 @@ async function handle({ request, env, waitUntil }) {
           const m = a => { const v = a.map(x => statOf(x, st)).filter(x => x != null); return v.length ? v.reduce((t, x) => t + x, 0) / v.length : null; };
           const c4 = m(gs.slice(-4)), cA = m(gs), oA = o ? m(o.rows) : null;
           let e = null;
-          if (cg >= 4) e = oA != null ? 0.5 * c4 + 0.3 * cA + 0.2 * oA : 0.6 * c4 + 0.4 * cA;
+          /* Steals, blocks and threes swing a lot game to game, so a hot last 4 games counts for less there (2026-12-01,
+             tfj: "weighs steals too highly in CBB") - mostly the season average instead. */
+          const noisy = st === 'STL' || st === 'BLK' || st === '3PM';
+          if (cg >= 4) e = noisy ? (oA != null ? 0.2 * c4 + 0.55 * cA + 0.25 * oA : 0.25 * c4 + 0.75 * cA) : oA != null ? 0.5 * c4 + 0.3 * cA + 0.2 * oA : 0.6 * c4 + 0.4 * cA;
           else if (cA != null && oA != null) e = 0.5 * cA + 0.5 * oA;
           else e = cA ?? oA;
           if (e == null && fresh && sp === 'ncaam' && FRESH_LINE[st] != null) {
