@@ -2035,7 +2035,7 @@ const BW_DDL = 'CREATE TABLE IF NOT EXISTS bulk_watch (id TEXT PRIMARY KEY, who 
 const BW_SPN = { nba: 'NBA', ncaam: 'CBB', nfl: 'NFL', ncaaf: 'CFB', nhl: 'NHL', mlb: 'MLB', wnba: 'WNBA', golf: 'Golf', soccer: 'FC', ufc: 'UFC' };
 const bwPrice = x => Number(x.buyNow) > 0 ? Number(x.buyNow) : Math.max(Number(x.minBid) || 0, Number(x.curBid) || 0) || null;
 async function bwMatches(db, w) {
-  const rows = ((await db.prepare('SELECT id, endsAt, rarity, rating, buyNow, minBid, curBid FROM bulk_listings WHERE sport=? AND season=? AND playerId=? AND endsAt > ?').bind(w.sport, w.season, w.playerId, Date.now()).all().catch(() => ({ results: [] }))).results) || [];
+  const rows = ((await db.prepare('SELECT id, endsAt, rarity, rating, buyNow, minBid, curBid FROM bulk_listings WHERE sport=? AND season=? AND playerId=? AND endsAt > ? AND missAt IS NULL').bind(w.sport, w.season, w.playerId, Date.now()).all().catch(() => ({ results: [] }))).results) || [];
   return rows.map(x => ({ ...x, price: bwPrice(x) })).filter(x => x.price && Number(x.rating) > 0).map(x => ({ ...x, rpr: x.price / Number(x.rating) }))
     .filter(x => x.rpr <= Number(w.maxRpr) + 1e-9).sort((a, b) => a.rpr - b.rpr);
 }
@@ -7538,7 +7538,7 @@ async function handle({ request, env, waitUntil }) {
     // Auction alerts (2026-11-27): anyone sold in 60 days or listed now, with the usual sold rate to help pick one.
     const like = '%' + q + '%', since = Date.now() - 60 * 86400000;
     const sold = ((await db.prepare("SELECT sport, season, playerId, MAX(name) AS name, COUNT(*) AS n, AVG(price / rating) AS rate FROM bulk_results WHERE LOWER(name) LIKE ? AND endsAt > ? AND price IS NOT NULL AND rating > 0 GROUP BY sport, season, playerId ORDER BY n DESC LIMIT 20").bind(like, since).all().catch(() => ({ results: [] }))).results) || [];
-    const live = ((await db.prepare("SELECT sport, season, playerId, MAX(name) AS name, COUNT(*) AS live FROM bulk_listings WHERE LOWER(name) LIKE ? AND endsAt > ? GROUP BY sport, season, playerId LIMIT 20").bind(like, Date.now()).all().catch(() => ({ results: [] }))).results) || [];
+    const live = ((await db.prepare("SELECT sport, season, playerId, MAX(name) AS name, COUNT(*) AS live FROM bulk_listings WHERE LOWER(name) LIKE ? AND endsAt > ? AND missAt IS NULL GROUP BY sport, season, playerId LIMIT 20").bind(like, Date.now()).all().catch(() => ({ results: [] }))).results) || [];
     const M = new Map(); for (const r of sold) M.set(`${r.sport}:${r.season}:${r.playerId}`, { ...r, live: 0 });
     for (const r of live) { const k = `${r.sport}:${r.season}:${r.playerId}`; if (M.has(k)) M.get(k).live = r.live; else M.set(k, { ...r, n: 0, rate: null }); }
     const out = [...M.values()].sort((a, b) => (b.n + b.live) - (a.n + a.live)).slice(0, 15).map(r => ({ sport: r.sport, season: r.season, playerId: r.playerId, name: r.name, n: r.n, live: r.live, rate: r.rate ? Math.round(r.rate * 100) / 100 : null, sp: BW_SPN[r.sport] || r.sport }));
@@ -7551,7 +7551,7 @@ async function handle({ request, env, waitUntil }) {
       if (!BULK_MEMO.building) BULK_MEMO.building = (async () => {
         let st = {}; try { st = JSON.parse((await env.RATEBOARD_KV.get('bulk_state_v2')) || '{}') || {}; } catch (e) {}
         let rows = [], ended = [];
-        try { rows = ((await db.prepare('SELECT id, endsAt, sport, season, playerId, name, rarity, rating, buyNow, minBid, curBid, bids FROM bulk_listings WHERE endsAt > ? ORDER BY endsAt LIMIT 6000').bind(Date.now()).all()).results) || []; } catch (e) {}
+        try { rows = ((await db.prepare('SELECT id, endsAt, sport, season, playerId, name, rarity, rating, buyNow, minBid, curBid, bids FROM bulk_listings WHERE endsAt > ? AND missAt IS NULL ORDER BY endsAt LIMIT 6000').bind(Date.now()).all()).results) || []; } catch (e) {}
         // Not seen on the last read of their stretch of the list: likely gone, waiting to be checked (2026-11-26).
         { const gq = new Set((st.goneQ || []).map(Number)); if (gq.size) rows = rows.filter(r => !gq.has(Number(r.id))); }
         try { ended = ((await db.prepare("SELECT id, endsAt, sport, season, playerId, name, rarity, rating, buyNow, price, bids, how FROM bulk_results WHERE endsAt > ? AND price IS NOT NULL ORDER BY endsAt DESC LIMIT 20000").bind(Date.now() - 60 * 86400000).all()).results) || []; } catch (e) {}

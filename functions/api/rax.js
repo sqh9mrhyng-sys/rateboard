@@ -589,6 +589,7 @@ async function bulkTick(env) {
   if (!full && !watchDue) return;
   st.lock = Date.now(); await env.RATEBOARD_KV.put(SK, JSON.stringify(st));
   await db.prepare(BULK_DDL).run(); await db.prepare(BULK_RES_DDL).run();
+  try { await alterOnce(db, 'ALTER TABLE bulk_listings ADD COLUMN missAt INTEGER'); } catch (e) {}
   const base = 'cohort=all&listingType=userpassfull&prestige=all&rarity=all';
   const num = v => { const n = parseFloat(v); return Number.isFinite(n) ? n : null; };
   let n = 0, stop = false;
@@ -670,7 +671,7 @@ async function bulkTick(env) {
         const hist = ((await db.prepare("SELECT sport, season, playerId, price, rating FROM bulk_results WHERE price IS NOT NULL AND rating > 0 AND endsAt > ?").bind(Date.now() - 7 * 86400000).all()).results) || [];
         const by = new Map(); for (const h of hist) { const k = `${h.sport}:${h.season}:${h.playerId}`; (by.get(k) || by.set(k, []).get(k)).push(h.price / h.rating); }
         const med = a => { const x = a.slice().sort((p, q) => p - q), m = x.length >> 1; return x.length % 2 ? x[m] : (x[m - 1] + x[m]) / 2; };
-        const live = ((await db.prepare("SELECT * FROM bulk_listings WHERE endsAt > ? AND rating > 0").bind(Date.now()).all()).results) || [];
+        const live = ((await db.prepare("SELECT * FROM bulk_listings WHERE endsAt > ? AND rating > 0 AND missAt IS NULL").bind(Date.now()).all()).results) || [];
         const cand = live.filter(x => !/mystic|iconic/i.test(x.rarity || '')).map(x => { const a = by.get(`${x.sport}:${x.season}:${x.playerId}`), p = x.buyNow ?? x.curBid ?? x.minBid;
           return a && a.length >= 5 && p != null ? { x, gain: med(a) * x.rating * 0.9 - p } : null; }).filter(c => c && c.gain >= 100)
           /* Oldest-checked first (2026-11-17: a Messi bought 7 hours earlier still showed - the same top 8 by
@@ -696,10 +697,16 @@ async function bulkTick(env) {
         const r = await walk(st.sweepCur, null, 4); st.sweepCur = r.done ? null : r.cur; if (r.done) st.sweeps = (st.sweeps || 0) + 1; }
       // 2e. Listings in a stretch read in full that didn't come back: read each on its own (6 a run).
       if (!stop) { try {
+        /* Hidden right away (2026-11-30, geauxcajuns: "bulk's serving a lot of expired auctions again"): the one-by-one
+           check below only gets through 6 a run and its queue sat full at ~300, so gone listings stayed up for hours.
+           A listing missing from a stretch read in full is marked missing and the page stops showing it; if a later
+           walk sees it again it's re-saved and shows again. */
+        try { await alterOnce(db, 'ALTER TABLE bulk_listings ADD COLUMN missAt INTEGER'); } catch (e) {}
+        for (const [a, b] of spans) await db.prepare('UPDATE bulk_listings SET missAt=? WHERE endsAt >= ? AND endsAt <= ? AND seenAt < ? AND missAt IS NULL').bind(Date.now(), a, Number.isFinite(b) ? b : 9e15, runStart).run();
         const q = new Set(st.goneQ || []);
         for (const [a, b] of spans) for (const r of (((await db.prepare('SELECT id FROM bulk_listings WHERE endsAt >= ? AND endsAt <= ? AND seenAt < ?').bind(a, Number.isFinite(b) ? b : 9e15, runStart).all()).results) || [])) q.add(Number(r.id));
-        const ids = [...q]; st.goneQ = ids.slice(6, 300);
-        for (const id of ids.slice(0, 6)) { if (stop) break; const x = await db.prepare('SELECT * FROM bulk_listings WHERE id=?').bind(id).first(); if (x) await checkOne(x); }
+        const ids = [...q]; st.goneQ = ids.slice(12, 600);
+        for (const id of ids.slice(0, 12)) { if (stop) break; const x = await db.prepare('SELECT * FROM bulk_listings WHERE id=?').bind(id).first(); if (x) await checkOne(x); }
       } catch (e) {} }
       st.lastWatch = now; st.nextWatch = now + BULK_EVERY * 60000; st.watches = (st.watches || 0) + 1;
     }
