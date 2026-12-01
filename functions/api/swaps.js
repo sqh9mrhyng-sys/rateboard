@@ -9017,13 +9017,23 @@ async function handle({ request, env, waitUntil }) {
         P.wins[boostAlias('ncaaf', r.t)] = Number(r.w) || 0; } catch (e) {}
       try { await env.RATEBOARD_KV.put(PK, JSON.stringify(P), { expirationTtl: 86400 }); } catch (e) {}
     }
+    /* Expected games (2026-12-01, Dennis: "people need a number to go off of ... based on odds, so they don't have to
+       base numbers off a massive range"). A playoff game is taken as a coin flip to win once the bracket is out; before
+       that, playoff chances and how far a team goes are by its ranking (rough odds, not a model):
+       ranked 1-8 ~97% in, 9-10 90%, 11-12 75%, 13-14 50%, 15-16 30%, 17-25 playing for a title 25%; games once in:
+       1-4 (a bye) 1.9, 5-8 2.0, 9-12 1.7, lower 1.4. Not in = a bowl (1). */
+    const cfpOdds = (rk, conf) => !rk ? 0 : rk <= 8 ? 0.97 : rk <= 10 ? 0.9 : rk <= 12 ? 0.75 : rk <= 14 ? 0.5 : rk <= 16 ? 0.3 : conf ? 0.25 : 0;
+    const cfpGames = rk => !rk ? 1.4 : rk <= 4 ? 1.9 : rk <= 8 ? 2.0 : rk <= 12 ? 1.7 : 1.4;
+    const r1 = v => Math.round(v * 10) / 10;
     const teamLeft = ab => {
       const conf = P.listed[ab] || 0, w = P.wins[ab], rk = P.rank[ab];
-      if (P.post[ab]) { const x = P.post[ab]; return { min: conf + x.min, max: conf + x.max, why: x.cfp ? `Playoff (${x.name.replace(/^College Football Playoff\s*/i, '').replace(/\s+(at|Presented by).*$/i, '')})` : `${x.name.replace(/\s+Presented by.*$/i, '')}` }; }
-      if (P.announced && Date.now() > Date.parse('2026-12-07T06:00:00Z')) return { min: conf, max: conf, why: conf ? 'Title game, no bowl' : 'Season over' };
-      const elig = w == null || w >= 6, cfpShot = rk && (rk <= 16 || (conf && rk <= 25));
-      return { min: conf + (elig ? 1 : 0), max: conf + (elig ? (cfpShot ? 4 : 1) : 0),
-        why: [conf ? 'title game' : '', !elig ? `${w} wins - no bowl` : cfpShot ? `#${rk} - bowl or playoff` : 'likely bowl'].filter(Boolean).join(' + ') };
+      if (P.post[ab]) { const x = P.post[ab], k = x.max, e = x.cfp ? (k >= 4 ? 1.875 : k === 3 ? 1.75 : k === 2 ? 1.5 : 1) : 1;
+        return { min: conf + x.min, max: conf + x.max, exp: r1(conf + e), why: x.cfp ? `Playoff (${x.name.replace(/^College Football Playoff\s*/i, '').replace(/\s+(at|Presented by).*$/i, '')})` : `${x.name.replace(/\s+Presented by.*$/i, '')}` }; }
+      if (P.announced && Date.now() > Date.parse('2026-12-07T06:00:00Z')) return { min: conf, max: conf, exp: conf, why: conf ? 'Title game, no bowl' : 'Season over' };
+      const elig = w == null || w >= 6, po = elig ? cfpOdds(rk, conf) : 0, cfpShot = po > 0;
+      const ePost = elig ? po * cfpGames(rk) + (1 - po) * 1 : 0;
+      return { min: conf + (elig ? 1 : 0), max: conf + (elig ? (cfpShot ? 4 : 1) : 0), exp: r1(conf + ePost),
+        why: [conf ? 'title game' : '', !elig ? `${w} wins - no bowl` : cfpShot ? `#${rk} - ${Math.round(po * 100)}% playoff` : 'likely bowl'].filter(Boolean).join(' + ') };
     };
     // His rax a game this season (last 4 weighted), and season-ending injuries.
     const ids = [...new Set(mine.map(p => Number(p.id)).filter(Boolean))], gl = new Map();
@@ -9042,12 +9052,12 @@ async function handle({ request, env, waitUntil }) {
       const tl = ab ? teamLeft(ab) : { min: 0, max: 0, why: 'team not found' }, o = out[boostName(nm)];
       const pg = rpg == null ? null : rpg * 2, bar = pg == null ? null : BAR.find(b => pg >= b[0]);
       const per = pg == null ? 0 : bar ? pg * (bar[1] + (cm > 1 ? cm : 0)) : pg * cm;   // same as Boosts: booster + card (a 1x card adds nothing)
-      const L = o ? { min: 0, max: 0, why: 'out for the season' } : tl;
+      const L = o ? { min: 0, max: 0, exp: 0, why: 'out for the season' } : tl;
       rows.push({ id: p.id, passId: p.passId || null, name: nm, team: ab, pos: last.pos || '', mult: cm, rpg: rpg == null ? null : Math.round(rpg * 10) / 10, games: g.length,
-        heart: bar ? bar[2] : null, perGame: Math.round(per), left: L, why: o ? String(o).slice(0, 120) : L.why, lo: Math.round(per * L.min), hi: Math.round(per * L.max) });
+        heart: bar ? bar[2] : null, perGame: Math.round(per), left: L, why: o ? String(o).slice(0, 120) : L.why, lo: Math.round(per * L.min), hi: Math.round(per * L.max), ex: Math.round(per * (L.exp || 0)) });
     }
-    rows.sort((a, b) => b.hi - a.hi || b.lo - a.lo);
-    const tot = rows.reduce((t, r) => ({ lo: t.lo + r.lo, hi: t.hi + r.hi }), { lo: 0, hi: 0 });
+    rows.sort((a, b) => b.ex - a.ex || b.hi - a.hi);
+    const tot = rows.reduce((t, r) => ({ lo: t.lo + r.lo, hi: t.hi + r.hi, ex: t.ex + r.ex }), { lo: 0, hi: 0, ex: 0 });
     // Boosters he has now (the saved read from Boosts - no new read from Real), by rarity.
     const have = { legendary: 0, epic: 0, rare: 0 }; let invAt = null;
     try { const hu = await db.prepare('SELECT hashId FROM swap_users WHERE key=?').bind(me).first();

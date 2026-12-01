@@ -254,7 +254,8 @@
   .tcg label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mute)} .tcg select{font-size:15px;width:100%;max-width:100%;box-sizing:border-box}.tcg input[type=number]{font-size:15px}
   .tcg .tck{flex-direction:row;align-items:center;gap:8px;color:var(--ink)} .tcc{display:flex;gap:10px;align-items:end;flex-wrap:wrap} .tcc label{flex-direction:row;align-items:center} .tcc input{width:70px}
   .tcpre{white-space:pre-wrap;word-break:break-all;font:12.5px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;max-height:240px;overflow:auto;margin:6px 0 0;color:var(--mute)}
-  .xtot{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0 4px}
+  .xtot{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin:10px 0 4px}
+  .xtot small,.xneed>summary small,.xnt small,.xr .rg small{display:block;font-size:11.5px;font-weight:600;color:var(--mute)} .xneed>summary small{width:100%}
   .xtot div{border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--panel2)} .xtot b{display:block;font-size:20px;font-variant-numeric:tabular-nums} .xtot span{font-size:12px;color:var(--mute)}
   .xneed{grid-column:1/-1;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--panel2)}
   .xneed>summary{list-style:none;cursor:pointer;display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px} .xneed>summary::-webkit-details-marker{display:none}
@@ -358,7 +359,7 @@
       <div class="xtot" id="xtot"></div>
       <p class="note" id="xmsg" style="margin:6px 0 0"></p>
       <div id="xlist" style="margin-top:10px"><p class="note">Loading…</p></div>
-      <details class="how"><summary>How this is worked out</summary><p class="note">Every CFB game from December pays <b>2x</b> on Real. <b>Games left</b> is his team's: this weekend's conference title game if they're in one, then the postseason - a bowl is 1 game, the playoff 1 to 4 (a top-4 seed starts in the quarterfinals, so 1 to 3). Until the bowls are announced on Dec 6, a team with 6+ wins is counted for a bowl, and a team ranked in the top 16 (or playing for a title while ranked) could be in the playoff - that's the high end of the range. <b>Each game</b> is his rax a game this season (last 4 weighted) x 2, then x (booster + card multiplier): the booster is the heart that 2x number clears on Balanced (💜 25x at 22+, ❤️ 15x at 15+, 🧡 10x at 10+, otherwise none). <b>Boosters needed</b> is one per game left, by that heart. Attribute bonuses aren't included, so real totals run a little higher.</p></details>
+      <details class="how"><summary>How this is worked out</summary><p class="note">Every CFB game from December pays <b>2x</b> on Real. <b>Games left</b> is his team's: this weekend's conference title game if they're in one, then the postseason - a bowl is 1 game, the playoff 1 to 4 (a top-4 seed starts in the quarterfinals, so 1 to 3). Until the bowls are announced on Dec 6, a team with 6+ wins is counted for a bowl, and a team ranked in the top 16 (or playing for a title while ranked) could be in the playoff - that's the high end of the range. <b>Each game</b> is his rax a game this season (last 4 weighted) x 2, then x (booster + card multiplier): the booster is the heart that 2x number clears on Balanced (💜 25x at 22+, ❤️ 15x at 15+, 🧡 10x at 10+, otherwise none). <b>Expected games</b>: a bowl is 1; a playoff game is treated as a coin flip once the bracket is out; before that, playoff odds and how deep a team goes are rough numbers by ranking (top 8 ~97% in, 9-10 90%, 11-12 75%, 13-14 50%, 15-16 30%). The big numbers are expected; ranges sit under them. <b>Boosters needed</b> is one per expected game, by that heart. Attribute bonuses aren't included, so real totals run a little higher.</p></details>
     </section>
     <section id="legs" hidden>
       <div class="bar"><b class="h">Legendary boosts · CFB</b><div class="seg" id="legseg" style="margin-left:auto"><button data-p="daily" aria-pressed="true">Daily packs</button><button data-p="weekly" aria-pressed="false">Weekly packs</button></div></div>
@@ -765,21 +766,22 @@ async function loadExpect(){
   const j = await api('/api/swaps?op=cfbexpect&page=boosts');
   if(!j || j.error){ $('#xlist').innerHTML = `<p class="note">${esc((j && j.error) || 'Could not load.')}</p>`; return; }
   const n = v => Math.round(v).toLocaleString(), rg = (a, b) => a === b ? n(a) : `${n(a)}–${n(b)}`, H = { legendary: '💜', epic: '❤️', rare: '🧡' };
-  // Boosters needed: one per game left, by the heart each player clears (2026-12-01, Dennis).
-  const need = { legendary: [0, 0], epic: [0, 0], rare: [0, 0] }, gt = [0, 0];
-  for (const r of (j.rows || [])) { gt[0] += r.left.min; gt[1] += r.left.max; if (r.heart) { need[r.heart][0] += r.left.min; need[r.heart][1] += r.left.max; } }
-  $('#xtot').innerHTML = `<div><b>${rg(j.tot.lo, j.tot.hi)}</b><span>rax expected, all passes</span></div><div><b>${rg(gt[0], gt[1])}</b><span>games left (${j.playing} of ${j.passes} passes playing)</span></div><div><b>2x</b><span>every December game</span></div>`
-    + (() => { const tn = [need.legendary[0] + need.epic[0] + need.rare[0], need.legendary[1] + need.epic[1] + need.rare[1]], hv = j.have;
-      const get = k => hv ? [Math.max(0, need[k][0] - hv[k]), Math.max(0, need[k][1] - hv[k])] : null;
-      const tget = hv ? ['legendary', 'epic', 'rare'].reduce((t, k) => [t[0] + get(k)[0], t[1] + get(k)[1]], [0, 0]) : null;
-      const row = (k, h, nm) => `<tr><td>${h} ${nm}</td><td>${rg(need[k][0], need[k][1])}</td><td>${hv ? n(hv[k]) : '—'}</td><td class="${hv && get(k)[1] ? 'neg' : 'pos'}">${hv ? (get(k)[1] ? rg(get(k)[0], get(k)[1]) : '✓ covered') : '—'}</td></tr>`;
-      return `<details class="xneed"><summary><span>Boosters needed <i>tap for rarities</i></span><b>${rg(tn[0], tn[1])}</b>${tget ? `<em class="${tget[1] ? 'neg' : 'pos'}">${tget[1] ? `need to get ${rg(tget[0], tget[1])}` : 'you have enough'}</em>` : ''}</summary>
-        <table class="xnt"><thead><tr><th></th><th>Need</th><th>Have</th><th>To get</th></tr></thead><tbody>${row('legendary', '💜', 'Legendary')}${row('epic', '❤️', 'Epic')}${row('rare', '🧡', 'Rare')}</tbody></table>
-        <p class="note" style="margin:6px 0 0">${hv ? `Have = your CFB boosters as of your last booster read${j.invAt ? ` (${new Date(j.invAt).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })})` : ''}. Re-read them on the Boosts tab to update.` : 'Open the Boosts tab once to read your boosters, then this shows what you have.'}</p></details>`; })();
+  // Boosters needed: one per game left, by the heart each player clears - the expected number first, the range under it.
+  const e1 = v => (Math.round(v * 10) / 10).toLocaleString(), eN = v => Math.round(v).toLocaleString();
+  const need = { legendary: [0, 0, 0], epic: [0, 0, 0], rare: [0, 0, 0] }, gt = [0, 0, 0];
+  for (const r of (j.rows || [])) { const L = r.left; gt[0] += L.min; gt[1] += L.max; gt[2] += L.exp || 0; if (r.heart) { const q = need[r.heart]; q[0] += L.min; q[1] += L.max; q[2] += L.exp || 0; } }
+  const hv = j.have, K = ['legendary', 'epic', 'rare'];
+  const tn = K.reduce((t, k) => [t[0] + need[k][0], t[1] + need[k][1], t[2] + need[k][2]], [0, 0, 0]);
+  const getE = k => hv ? Math.max(0, Math.round(need[k][2]) - hv[k]) : null, tget = hv ? K.reduce((t, k) => t + getE(k), 0) : null;
+  const row = (k, h, nm) => `<tr><td>${h} ${nm}</td><td><b>${eN(need[k][2])}</b><small>${rg(need[k][0], need[k][1])}</small></td><td>${hv ? n(hv[k]) : '—'}</td><td class="${hv && getE(k) ? 'neg' : 'pos'}">${hv ? (getE(k) ? '<b>' + n(getE(k)) + '</b>' : '✓ covered') : '—'}</td></tr>`;
+  $('#xtot').innerHTML = `<div><b>${eN(j.tot.ex)}</b><span>rax expected, all passes</span><small>range ${rg(j.tot.lo, j.tot.hi)}</small></div><div><b>${e1(gt[2])}</b><span>games expected (${j.playing} of ${j.passes} passes playing)</span><small>range ${rg(gt[0], gt[1])}</small></div>`
+    + `<details class="xneed"><summary><span>Boosters needed <i>tap for rarities</i></span><b>${eN(tn[2])}</b>${tget != null ? `<em class="${tget ? 'neg' : 'pos'}">${tget ? `need to get ${n(tget)}` : 'you have enough'}</em>` : ''}<small>range ${rg(tn[0], tn[1])}</small></summary>
+      <table class="xnt"><thead><tr><th></th><th>Need</th><th>Have</th><th>To get</th></tr></thead><tbody>${row('legendary', '💜', 'Legendary')}${row('epic', '❤️', 'Epic')}${row('rare', '🧡', 'Rare')}</tbody></table>
+      <p class="note" style="margin:6px 0 0">Need = expected (range under it). ${hv ? `Have = your CFB boosters as of your last booster read${j.invAt ? ` (${new Date(j.invAt).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })})` : ''}. Re-read them on the Boosts tab to update.` : 'Open the Boosts tab once to read your boosters, then this shows what you have.'}</p></details>`;
   $('#xmsg').textContent = j.announced ? 'Bowls and playoff are set - ranges are each team\'s real games.' : `Bowls are announced Dec 6 - until then, ranges are estimates${j.rankName ? ` (playoff chances from the ${j.rankName})` : ''}.`;
   const rows = j.rows || [];
-  $('#xlist').innerHTML = rows.length ? rows.map(r => { const L = r.left, gl = L.min === L.max ? `${L.max} game${L.max === 1 ? '' : 's'}` : `${L.min}–${L.max} games`;
-    return `<div class="xr${L.max ? '' : ' done'}"><div class="nm">${esc(r.name)} <span class="note">${esc(r.pos || '')}${r.team ? ' · ' + esc(r.team) : ''}${r.mult > 1 ? ` · ${r.mult}x card` : ''}</span></div><div class="rg">${L.max ? rg(r.lo, r.hi) : '—'}</div>
+  $('#xlist').innerHTML = rows.length ? rows.map(r => { const L = r.left, gl = L.min === L.max ? `${L.max} game${L.max === 1 ? '' : 's'}` : `≈${e1(L.exp)} games <span class="note">(${L.min}–${L.max})</span>`;
+    return `<div class="xr${L.max ? '' : ' done'}"><div class="nm">${esc(r.name)} <span class="note">${esc(r.pos || '')}${r.team ? ' · ' + esc(r.team) : ''}${r.mult > 1 ? ` · ${r.mult}x card` : ''}</span></div><div class="rg">${L.max ? `${n(r.ex)}${r.lo !== r.hi ? `<small>${rg(r.lo, r.hi)}</small>` : ''}` : '—'}</div>
       <div class="m"><span><b>${gl}</b> left · ${esc(r.why || '')}</span>${r.rpg != null ? `<span>${r.rpg} rax/game × 2 = ${Math.round(r.rpg * 20) / 10} × (${r.heart ? `${{ legendary: 25, epic: 15, rare: 10 }[r.heart]} ${H[r.heart]}` : 'no booster'}${r.mult > 1 ? `${r.heart ? ' + ' : ''}${r.mult} card` : r.heart ? '' : '1x card'}) = <b>${n(r.perGame)}</b> a game</span>` : '<span>no games this season</span>'}</div></div>`; }).join('')
     : '<p class="note">No 2026 CFB passes found - scan on the Boosts tab first.</p>';
 }
