@@ -219,13 +219,15 @@ async function readBoard(env, includeHashes) {
     env.RATEBOARD_DB.prepare(
       'SELECT key, name, hash, created, banned FROM users').all()
   ]);
+  // A linked Real username (raxacademy.app/username, proven by a bio code) is the name everyone sees (Dennis, 2026-11-30).
+  let rsn = {}; if (!includeHashes) { try { for (const r of (((await env.RATEBOARD_DB.prepare("SELECT key, rsName FROM users WHERE rsName IS NOT NULL AND rsName <> ''").all()).results) || [])) rsn[r.key] = r.rsName; } catch (e) {} }
   const users = {};
   for (const u of (usersRes.results || [])) {
     users[u.key] = includeHashes
       ? { name: u.name, hash: u.hash, created: u.created, banned: !!u.banned }
       // What everyone downloads. A password fingerprint is never in it: only
       // whether one is set, which is what the page needs to spot a reset.
-      : { name: u.name, hasPass: !!u.hash, created: u.created, banned: !!u.banned };
+      : { name: rsn[u.key] || u.name, hasPass: !!u.hash, created: u.created, banned: !!u.banned };
   }
   // Swap trust levels (Trusted / Vet), only from the swaps cache — never built here.
   try {
@@ -699,7 +701,8 @@ export async function onRequestPost({ request, env, waitUntil }) {
       }
       const token = await newSession(env, key);
       if (created) await bustBoard(origin);
-      return json({ ok: true, token, key, name: (u && u.name) || name || key,
+      let shown = null; try { const r0 = await db.prepare('SELECT rsName FROM users WHERE key=?').bind(key).first(); shown = r0 && r0.rsName; } catch (e) {}
+      return json({ ok: true, token, key, name: shown || (u && u.name) || name || key,
                     admin: ADMINS.includes(key), created, reset });
     } catch (e) {
       return json({ error: 'could not sign in: ' + (e && e.message || e) }, 503);

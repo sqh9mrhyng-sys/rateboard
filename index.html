@@ -450,6 +450,8 @@ $('#uibtn').addEventListener('click', openUI);
     showSign(); $('#hs-msg').textContent = 'Please sign in once more with your password.'; return;
   }
   ACC = j;
+  // The shown name follows a linked Real username (2026-11-30): update this device's copy and the account list.
+  try{ const d0 = loadDevice(); if(j.name && d0 && d0.name !== j.name){ d0.name = j.name; ls.set(DEVICE, JSON.stringify(d0)); keepCurrent(); } }catch(e){}
   const d = loadDevice();
   $('#me').textContent = (d && (d.name || d.key)) || '';
   drawNav();

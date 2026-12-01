@@ -10200,7 +10200,8 @@ export async function onRequestGet(ctx) {
       let pred = !!a.who;   // open to every signed-in member (Dennis, 2026-11-17)
       try { if (!pred && a.who) pred = (JSON.parse((await env.RATEBOARD_KV.get('pred_access_v1')) || '[]') || []).includes(String(a.who).toLowerCase()); } catch (e) {}
       let tests = []; try { tests = await testerPagesFor(env, a.who); } catch (e) {}
-      return json({ signedIn: !!a.who, access: a.ok, admin: a.admin, owner: String(a.who || '').toLowerCase() === 'dennis', tests, swaps, otd, pack, pred,
+      let shownName = null; try { if (a.who) { const r0 = await env.RATEBOARD_DB.prepare('SELECT name, rsName FROM users WHERE key=?').bind(a.who).first(); shownName = r0 ? (r0.rsName || r0.name || a.who) : null; } } catch (e) {}
+      return json({ signedIn: !!a.who, name: shownName, access: a.ok, admin: a.admin, owner: String(a.who || '').toLowerCase() === 'dennis', tests, swaps, otd, pack, pred,
         ...(await (async () => { if (a.admin) return { puller: true, grant: { all: true, queue: [], pull: [], players: [] } };
           const g = a.who ? await pullGrantFor(env, a.who) : null; return { puller: !!g, grant: g }; })()) });
     }
