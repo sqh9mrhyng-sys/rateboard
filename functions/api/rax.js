@@ -1546,7 +1546,7 @@ async function predMemberAlerts(env, out) {
     if (A[who].mode === 'simple') Object.assign(c, { ev: { on: true, tier: true, minEv: 0.06, minFair: 0.30 }, add: { on: true, minEv: 0.05 }, steady: { on: true, minEv: 0.06 }, start: { on: true }, sell: { on: false, pts: 5 } });
     /* Dennis's own Value alerts (predBuildTick) already cover pregame value and adding more, sized to his portfolio, so
        the member versions of those are off for him while his are on (2026-12-01: "why am I getting double notifications"). */
-    if (who === 'dennis' && OWNER_ALERTS_ON) { c.ev = { ...c.ev, on: false }; c.add = { ...c.add, on: false }; c.start = { ...c.start, on: false }; c.steady = { ...c.steady, on: false }; }
+    if (who === 'dennis' && OWNER_ALERTS_ON) { c.ev = { ...c.ev, on: false, liveOk: c.ev.on }; c.add = { ...c.add, on: false }; c.start = { ...c.start, on: false }; c.steady = { ...c.steady, on: false }; }
     let me = {}, bets = [], port = {};
     try { me = JSON.parse((await env.RATEBOARD_KV.get('pred_me_v1_' + who)) || '{}') || {}; bets = JSON.parse((await env.RATEBOARD_KV.get('pred_bets_v1_' + who)) || '[]') || []; port = JSON.parse((await env.RATEBOARD_KV.get('pred_port_v1_' + who)) || '{}') || {}; } catch (e) {}
     const unit = (Number(me.bank) || 0) * (Number(me.upct) || 1) / 100;
@@ -1592,7 +1592,7 @@ async function predMemberAlerts(env, out) {
         const U = (k, a) => `/predictions#g=${g.id}&s=${si}&k=${k}${a > 0 ? '&a=' + Math.round(a / 50) * 50 : ''}&q=${Math.round(q * 100)}`, tag = k => 'pu-' + k + '-' + g.id + '-' + si;
         // Holding one side of a game: never pushed toward another side of it.
         if (g._left != null) {   // in game: Simple long shots only
-          if (c.ev.tier && c.ev.on && !holdAny && fair >= 0.07 && fair < 0.14 && evp >= 0.90)
+          if (c.ev.tier && (c.ev.on || c.ev.liveOk) && !holdAny && fair >= 0.07 && fair < 0.14 && evp >= 0.90)
             await fire('ev:' + g.id + ':' + si, evp, { title: `Live long shot · ${nm} +${(evp * 100).toFixed(0)}%`, body: `${g.game}: about ${Math.floor(g._left)} min left. Real ${Math.round(q * 100)}%, fair ${pct(fair)}.\nSmall only: ${fair < 0.10 ? '0.1u' : '0.25u'} at most${unit > 0 ? ` (${Math.round((fair < 0.10 ? 0.1 : 0.25) * unit).toLocaleString()} rax)` : ''}.`, url: U('ev', (fair < 0.10 ? 0.1 : 0.25) * unit), tag: tag('ev') });
           continue; }
         const evNeed = c.ev.tier ? puSimpleMinEv(fair) : c.ev.minEv;
