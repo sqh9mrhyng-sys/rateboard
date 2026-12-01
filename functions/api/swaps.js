@@ -5798,7 +5798,7 @@ async function projSchedule(env, sp) {
   try { const c = JSON.parse((await env.RATEBOARD_KV.get(key)) || 'null'); if (c && Date.now() - c.at < 6 * 3600000) return c; } catch (e) {}
   const base = `https://site.api.espn.com/apis/site/v2/sports/${PROJ_PATH[sp]}/scoreboard`;
   const urls = sp === 'nfl' ? [...Array(18).keys()].map(w => `${base}?seasontype=2&week=${w + 1}&dates=2026&limit=100`)
-    : sp === 'ncaaf' ? [...Array(16).keys()].map(w => `${base}?seasontype=2&week=${w + 1}&dates=2026&groups=80&limit=400`)
+    : sp === 'ncaaf' ? [...Array(16).keys()].map(w => `${base}?seasontype=2&week=${w + 1}&dates=2026&groups=80&limit=400`).concat(`${base}?seasontype=3&week=1&dates=2026&groups=80&limit=400`)   // + bowls and the playoff (2026-12-01)
     : (() => { const [d0, d1, ex] = PROJ_DAYS[sp], out = []; for (let t = Date.parse(d0 + 'T12:00:00Z'); t <= Date.parse(d1 + 'T12:00:00Z'); t += 86400000)
         out.push(`${base}?dates=${new Date(t).toISOString().slice(0, 10).replace(/-/g, '')}${ex}`); return out; })();
   const teams = {}, ids = {}, seen = new Set();
@@ -5808,7 +5808,7 @@ async function projSchedule(env, sp) {
     for (const d of res) {
       if (!d) continue; ok++;
       for (const ev of (d.events || [])) {
-        if (seen.has(ev.id) || (ev.season && Number(ev.season.type) !== 2)) continue;
+        if (seen.has(ev.id) || (ev.season && Number(ev.season.type) !== 2 && !(sp === 'ncaaf' && Number(ev.season.type) === 3))) continue;
         seen.add(ev.id);
         const c = (ev.competitions || [])[0]; if (!c) continue;
         const cs = c.competitors || []; if (cs.length !== 2) continue;
