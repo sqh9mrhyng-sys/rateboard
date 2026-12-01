@@ -62,6 +62,9 @@
   .guide{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:6px 16px 14px;margin-top:10px} .guide h2{font-size:16px;margin:14px 0 4px;color:var(--accent)} .guide p{margin:4px 0 8px;font-size:14px;line-height:1.55}
   .sd .fr{display:block;font-size:12px;font-weight:700;color:var(--ink);opacity:.85} .sd .fr b{color:var(--accent)}
   .ev .rx{display:block;font-size:11px;color:var(--good);font-weight:800;margin-top:2px}
+  .g{scroll-margin-top:84px}
+  .g.flash{outline:2px solid var(--ok,#3fb950);outline-offset:2px;transition:outline-color .6s}
+  .jumpb{border:0;background:none;padding:0;font:inherit;font-weight:800;color:var(--ok,#3fb950);cursor:pointer;text-decoration:underline;text-underline-offset:3px}
   .sph{display:flex;justify-content:space-between;align-items:center;width:100%;border-bottom:1px solid var(--line);color:var(--ink);font-weight:900;font-size:17px;padding:14px 2px 8px}
   .sph .note{font-weight:600}
   .bkbox{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px 12px;margin:8px 0}
@@ -986,7 +989,7 @@ function draw(){
     // Fixed order (sport, start time, game) so cards don't jump when prices refresh.
     html = (chip ? [chip] : sps).map(sp => { const l = vis.filter(g => g.sport === sp).sort(stable); if (!l.length) return '';
       const n = l.filter(g => g.sides.some(s => stillToBet(g, s))).length;
-      return `<div class="sph"><span>${esc(SPN[sp] || sp)}</span><span class="note">${l.length} game${l.length === 1 ? '' : 's'}${n ? ` · <b class="pos">${n} bet${n === 1 ? '' : 's'}</b>` : ''}</span></div>${l.map(card).join('')}`; }).join('');
+      return `<div class="sph"><span>${esc(SPN[sp] || sp)}</span><span class="note">${l.length} game${l.length === 1 ? '' : 's'}${n ? ` · <button type="button" class="jumpb pos" data-jump="${esc(sp)}" title="Go to the bet${n === 1 ? '' : 's'}">${n} bet${n === 1 ? '' : 's'} ↓</button>` : ''}</span></div>${l.map(card).join('')}`; }).join('');
     html = html || `<div class="empty">${chip === '_ev' && games.length ? 'No +EV bets right now.' : preOnly && games.length ? 'No games that haven\'t started yet.' : (J.errs || []).some(e => / real 40[13]/.test(String(e))) ? 'Real is turning away the site\'s login right now, so its markets can\'t be read. They\'ll show up here again as soon as it\'s fixed.' : 'No open game markets on Real right now.'}</div>`;
   }
   // Locked and ended games (kept 24 h) at the bottom, so a bet can still be logged after the fact.
@@ -996,6 +999,16 @@ function draw(){
   $('#tabs [data-t="a"]').hidden = true;   // public now: the access list does nothing { const n = [...document.querySelectorAll('#tabs button')].filter(x => !x.hidden).length; $('#tabs').style.setProperty('--tc', n <= 4 ? 2 : 3); } $('#tabs [data-t="r"]').hidden = !J.owner; $('#garb').hidden = !J.owner;
   tick();
 }
+/* "N bets" in a sport's header jumps to the games with a bet, one after another on each tap (2026-12-01, cashoute:
+   "hyperlink it to that bet so you don't have to scroll to find it"). */
+const jumpAt = {};
+document.addEventListener('click', e => { const b = e.target.closest('.jumpb'); if(!b) return; e.preventDefault();
+  const sp = b.dataset.jump, ids = (J && J.games || []).filter(g => g.sport === sp && !g.locked && g.sides.some(x => stillToBet(g, x))).map(g => 'g-' + g.id)
+    .map(id => document.getElementById(id)).filter(Boolean).sort((a, c) => a.getBoundingClientRect().top - c.getBoundingClientRect().top);
+  if(!ids.length) return; const i = (jumpAt[sp] = ((jumpAt[sp] ?? -1) + 1) % ids.length), el = ids[i];
+  if(el.classList.contains('col')){ const c = el.querySelector('[data-cl]'); if(c) c.click(); }
+  const t = document.getElementById(el.id) || el; t.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  t.classList.add('flash'); setTimeout(() => t.classList.remove('flash'), 1600); });
 document.addEventListener('toggle', e => { const d = e.target; if(!d.matches || !d.matches('details.bd')) return; d.open ? openBd.add(d.dataset.bd) : openBd.delete(d.dataset.bd); }, true);
 $('#chips').addEventListener('change', e => { if (e.target.id !== 'minev') return; minEv = Number(e.target.value) || 0; ls.set('pred_minev', String(minEv)); draw(); });
 $('#chips').addEventListener('click', e => { if (e.target.closest('[data-pre]')) { preOnly = !preOnly; ls.set('pred_pre', preOnly ? '1' : '0'); draw(); return; } const b = e.target.closest('[data-c]'); if(!b) return; chip = b.dataset.c; ls.set('pred_chip', chip); draw(); });
