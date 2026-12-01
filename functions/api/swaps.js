@@ -1791,6 +1791,7 @@ export async function boostTopBuild(env, today, waitUntil = () => {}) {
     const rs = (await db.prepare(`SELECT playerId AS i, stats FROM gamelog WHERE sport=? AND season=? AND stats IS NOT NULL AND playerId IN (${ids.map(() => '?').join(',')}) AND COALESCE(seasonType, 'regularseason') <> 'preseason'`).bind(sp, se, ...ids).all()).results || [];
     const acc = new Map();
     for (const r of rs) { let o; try { o = JSON.parse(r.stats || '{}') || {}; } catch (e) { continue; } const a = acc.get(Number(r.i)) || acc.set(Number(r.i), { n: 0, t: {} }).get(Number(r.i)); a.n++;
+      if (o['sv/s'] != null && o.sv == null) o.sv = parseInt(String(o['sv/s']), 10);   // goalies: saves are "37/37"
       for (const [st, k] of Object.entries(M)) { const v = Number(o[k] ?? o[k.toUpperCase()]); if (Number.isFinite(v)) a.t[st] = (a.t[st] || 0) + v; } }
     for (const x of l) { const a = acc.get(Number(x.id)); if (a && a.n) { x.st = {}; for (const st of Object.keys(M)) x.st[st] = Math.round(((a.t[st] || 0) / a.n) * 100) / 100; } } } catch (e) {} };
   // How many own each player on Real (latest daily snapshot), for the "at least N owners" filter (2026-12-01).
@@ -1940,7 +1941,7 @@ export async function boostTopBuild(env, today, waitUntil = () => {}) {
   return out;
 }
 // v4: no one who sat out his team's last game; v10-11: FC; v12: attributes for the copy button; v13: CFB postseason 2x.
-const BOOSTTOP_KEY = 'boosttop_v17_';   // v16: owners   // v14: golf
+const BOOSTTOP_KEY = 'boosttop_v18_';   // v16: owners   // v14: golf
 export async function realWait(env, name, maxMs = 15 * 60000) {
   const k = 'real_last_go_' + name; let last = 0; try { last = Number(await env.RATEBOARD_KV.get(k)) || 0; } catch (e) {}
   if (Date.now() - last < maxMs && await realBusy(env)) return true;
