@@ -9041,7 +9041,7 @@ async function handle({ request, env, waitUntil }) {
       const ca = avg(g), r4 = avg(g.slice(-4)), rpg = g.length >= 4 ? 0.6 * r4 + 0.4 * ca : ca;
       const tl = ab ? teamLeft(ab) : { min: 0, max: 0, why: 'team not found' }, o = out[boostName(nm)];
       const pg = rpg == null ? null : rpg * 2, bar = pg == null ? null : BAR.find(b => pg >= b[0]);
-      const per = pg == null ? 0 : pg * ((bar ? bar[1] : 0) + cm);
+      const per = pg == null ? 0 : bar ? pg * (bar[1] + (cm > 1 ? cm : 0)) : pg * cm;   // same as Boosts: booster + card (a 1x card adds nothing)
       const L = o ? { min: 0, max: 0, why: 'out for the season' } : tl;
       rows.push({ id: p.id, passId: p.passId || null, name: nm, team: ab, pos: last.pos || '', mult: cm, rpg: rpg == null ? null : Math.round(rpg * 10) / 10, games: g.length,
         heart: bar ? bar[2] : null, perGame: Math.round(per), left: L, why: o ? String(o).slice(0, 120) : L.why, lo: Math.round(per * L.min), hi: Math.round(per * L.max) });

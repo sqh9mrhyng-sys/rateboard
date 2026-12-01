@@ -256,6 +256,7 @@
   .tcpre{white-space:pre-wrap;word-break:break-all;font:12.5px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;max-height:240px;overflow:auto;margin:6px 0 0;color:var(--mute)}
   .xtot{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0 4px}
   .xtot div{border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--panel2)} .xtot b{display:block;font-size:20px;font-variant-numeric:tabular-nums} .xtot span{font-size:12px;color:var(--mute)}
+  .xneed{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 16px} .xneed span{font-size:12px;color:var(--mute);width:100%} .xneed b{font-size:17px}
   .xr{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:0 0 8px;background:var(--panel2);display:grid;grid-template-columns:1fr auto;gap:2px 10px}
   .xr .nm{font-weight:800} .xr .rg{text-align:right;font-weight:800;font-variant-numeric:tabular-nums} .xr .m{grid-column:1/3;font-size:12.5px;color:var(--mute);display:flex;flex-wrap:wrap;gap:2px 12px;font-variant-numeric:tabular-nums}
   .xr.done{opacity:.55} @media (max-width:520px){.xtot b{font-size:17px}}
@@ -352,7 +353,7 @@
       <div class="xtot" id="xtot"></div>
       <p class="note" id="xmsg" style="margin:6px 0 0"></p>
       <div id="xlist" style="margin-top:10px"><p class="note">Loading…</p></div>
-      <details class="how"><summary>How this is worked out</summary><p class="note">Every CFB game from December pays <b>2x</b> on Real. <b>Games left</b> is his team's: this weekend's conference title game if they're in one, then the postseason - a bowl is 1 game, the playoff 1 to 4 (a top-4 seed starts in the quarterfinals, so 1 to 3). Until the bowls are announced on Dec 6, a team with 6+ wins is counted for a bowl, and a team ranked in the top 16 (or playing for a title while ranked) could be in the playoff - that's the high end of the range. <b>Each game</b> is his rax a game this season (last 4 weighted) x 2, boosted with the heart it clears on Balanced (💜 22+, ❤️ 15+, 🧡 10+, otherwise no booster), times booster + card multiplier. Attribute bonuses aren't included, so real totals run a little higher.</p></details>
+      <details class="how"><summary>How this is worked out</summary><p class="note">Every CFB game from December pays <b>2x</b> on Real. <b>Games left</b> is his team's: this weekend's conference title game if they're in one, then the postseason - a bowl is 1 game, the playoff 1 to 4 (a top-4 seed starts in the quarterfinals, so 1 to 3). Until the bowls are announced on Dec 6, a team with 6+ wins is counted for a bowl, and a team ranked in the top 16 (or playing for a title while ranked) could be in the playoff - that's the high end of the range. <b>Each game</b> is his rax a game this season (last 4 weighted) x 2, then x (booster + card multiplier): the booster is the heart that 2x number clears on Balanced (💜 25x at 22+, ❤️ 15x at 15+, 🧡 10x at 10+, otherwise none). <b>Boosters needed</b> is one per game left, by that heart. Attribute bonuses aren't included, so real totals run a little higher.</p></details>
     </section>
     <section id="legs" hidden>
       <div class="bar"><b class="h">Legendary boosts · CFB</b><div class="seg" id="legseg" style="margin-left:auto"><button data-p="daily" aria-pressed="true">Daily packs</button><button data-p="weekly" aria-pressed="false">Weekly packs</button></div></div>
@@ -759,12 +760,16 @@ async function loadExpect(){
   const j = await api('/api/swaps?op=cfbexpect&page=boosts');
   if(!j || j.error){ $('#xlist').innerHTML = `<p class="note">${esc((j && j.error) || 'Could not load.')}</p>`; return; }
   const n = v => Math.round(v).toLocaleString(), rg = (a, b) => a === b ? n(a) : `${n(a)}–${n(b)}`, H = { legendary: '💜', epic: '❤️', rare: '🧡' };
-  $('#xtot').innerHTML = `<div><b>${rg(j.tot.lo, j.tot.hi)}</b><span>rax expected, all passes</span></div><div><b>${j.playing}</b><span>of ${j.passes} still playing</span></div><div><b>2x</b><span>every December game</span></div>`;
+  // Boosters needed: one per game left, by the heart each player clears (2026-12-01, Dennis).
+  const need = { legendary: [0, 0], epic: [0, 0], rare: [0, 0] }, gt = [0, 0];
+  for (const r of (j.rows || [])) { gt[0] += r.left.min; gt[1] += r.left.max; if (r.heart) { need[r.heart][0] += r.left.min; need[r.heart][1] += r.left.max; } }
+  $('#xtot').innerHTML = `<div><b>${rg(j.tot.lo, j.tot.hi)}</b><span>rax expected, all passes</span></div><div><b>${rg(gt[0], gt[1])}</b><span>games left (${j.playing} of ${j.passes} passes playing)</span></div><div><b>2x</b><span>every December game</span></div>`
+    + `<div class="xneed"><span>Boosters needed</span><b>💜 ${rg(need.legendary[0], need.legendary[1])}</b><b>❤️ ${rg(need.epic[0], need.epic[1])}</b><b>🧡 ${rg(need.rare[0], need.rare[1])}</b></div>`;
   $('#xmsg').textContent = j.announced ? 'Bowls and playoff are set - ranges are each team\'s real games.' : `Bowls are announced Dec 6 - until then, ranges are estimates${j.rankName ? ` (playoff chances from the ${j.rankName})` : ''}.`;
   const rows = j.rows || [];
   $('#xlist').innerHTML = rows.length ? rows.map(r => { const L = r.left, gl = L.min === L.max ? `${L.max} game${L.max === 1 ? '' : 's'}` : `${L.min}–${L.max} games`;
     return `<div class="xr${L.max ? '' : ' done'}"><div class="nm">${esc(r.name)} <span class="note">${esc(r.pos || '')}${r.team ? ' · ' + esc(r.team) : ''}${r.mult > 1 ? ` · ${r.mult}x card` : ''}</span></div><div class="rg">${L.max ? rg(r.lo, r.hi) : '—'}</div>
-      <div class="m"><span><b>${gl}</b> left · ${esc(r.why || '')}</span>${r.rpg != null ? `<span>${r.rpg} rax/game → ${n(r.perGame)} a game ${r.heart ? H[r.heart] : '(no booster)'}</span>` : '<span>no games this season</span>'}</div></div>`; }).join('')
+      <div class="m"><span><b>${gl}</b> left · ${esc(r.why || '')}</span>${r.rpg != null ? `<span>${r.rpg} rax/game × 2 = ${Math.round(r.rpg * 20) / 10} × (${r.heart ? `${{ legendary: 25, epic: 15, rare: 10 }[r.heart]} ${H[r.heart]}` : 'no booster'}${r.mult > 1 ? `${r.heart ? ' + ' : ''}${r.mult} card` : r.heart ? '' : '1x card'}) = <b>${n(r.perGame)}</b> a game</span>` : '<span>no games this season</span>'}</div></div>`; }).join('')
     : '<p class="note">No 2026 CFB passes found - scan on the Boosts tab first.</p>';
 }
 // --- Resell / replacements (CBB)
