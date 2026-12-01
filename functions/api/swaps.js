@@ -7165,7 +7165,12 @@ async function handle({ request, env, waitUntil }) {
       out.attrs = {};
       for (const [sp, l] of Object.entries((inv && inv.sports) || {})) { const by = {};
         for (const b of (l || [])) for (const a of (b.attrs || [])) { const r = by[b.rarity] = by[b.rarity] || []; if (!r.some(x => x.stat === a.stat)) r.push({ stat: a.stat, boost: a.boost, pair: (b.attrs || []).length > 1 ? b.stat : undefined }); }
-        if (Object.keys(by).length) out.attrs[sp] = by; }
+        /* Every attribute at every heart (Real's values go 0.6 / 0.8 / 1 / 1.2 / 1.4 x the Legendary one): the owner
+           doesn't hold every type at every rarity. */
+        const RT = { 3: 0.6, 4: 0.8, 5: 1, 6: 1.2, 7: 1.4 }, base = {};
+        for (const [r, l] of Object.entries(by)) for (const a of l) if (RT[r] && base[a.stat] == null) base[a.stat] = a.boost / RT[r];
+        const full = {}; for (const r of [3, 4, 5]) full[r] = Object.entries(base).map(([stat, v]) => ({ stat, boost: Math.round(v * RT[r] * 100) / 100 }));
+        if (Object.keys(base).length) out.attrs[sp] = full; }
     } catch (e) {}
     out.all = Object.entries(out.sports).flatMap(([sp, l]) => l.map(x => ({ ...x, sp }))).sort((a, b) => b.v - a.v).slice(0, 100);
     try { await env.RATEBOARD_KV.put(K, JSON.stringify(out), { expirationTtl: 3600 }); } catch (e) {}
