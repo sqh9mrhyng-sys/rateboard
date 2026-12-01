@@ -7054,7 +7054,7 @@ async function handle({ request, env, waitUntil }) {
     const ETF = ET_DAY_FMT, etd = d => ETF.format(d);
     const days0 = [...Array(7)].map((_, i) => etd(new Date(Date.now() + i * 86400000)));
     const today = days0.includes(url.searchParams.get('day')) ? url.searchParams.get('day') : days0[0];
-    const K = 'boosttop_v12_' + today;   // v12: attributes for the copy button   // v10-11: FC included   // v4: no one who sat out his team's last game
+    const K = 'boosttop_v13_' + today;   // v12: attributes for the copy button   // v10-11: FC included   // v4: no one who sat out his team's last game
     try { const c = JSON.parse((await env.RATEBOARD_KV.get(K)) || 'null'); if (c && Date.now() - c.at < 10 * 60000) return json(c); } catch (e) {}
     const out = { at: Date.now(), day: today, sports: {} };
     for (const sp of ['nfl', 'ncaaf', 'nba', 'ncaam', 'nhl', 'soccer']) {
@@ -7125,7 +7125,7 @@ async function handle({ request, env, waitUntil }) {
         const ij = injOf(inj, r.n, sc.ids ? sc.ids[x.ab] : null);
         if (ij && /^(out|injured reserve|doubtful|suspen)/i.test(ij.status)) continue;
         const injNow = ij && /questionable|day-to-day/i.test(ij.status) ? ij.status : undefined;
-        const v = x.rate * x.av * (of[g[1]] || 1) * (hf[g[3]] || 1);
+        const v = x.rate * x.av * (of[g[1]] || 1) * (hf[g[3]] || 1) * (sp === 'ncaaf' && today >= '2026-12-01' ? 2 : 1);   // CFB postseason pays 2x (2026-12-01)
         list.push({ id: r.i, n: r.n, u: r.i ? playerUrl(`${sp}:${(PROJ_SEASON[sp] || [])[0]}:${r.i}`) : null, t: r.t, p: r.p, opp: g[1], h: g[3], at: g[0], v: Math.round(v * 10) / 10, a: r.a, gp: r.gp, inj: injNow });
       }
       list.sort((a, b) => b.v - a.v);
@@ -9547,6 +9547,9 @@ async function handle({ request, env, waitUntil }) {
     if (!BOOST_SEASON[sp] && sp !== 'golf' && sp !== 'soccer') return json({ error: 'Pick CBB, CFB, NFL, NBA, NHL, Golf or FC.' }, 400);
     const day = String(url.searchParams.get('date') || '');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return json({ error: 'Pick a date.' }, 400);
+    /* CFB postseason - conference championships, bowls and the playoff - pays 2x on Real (Dennis, 2026-12-01): every
+       CFB game from December on is projected at 2x and there are no daily booster limits. */
+    const CFB_PO = sp === 'ncaaf' && day >= '2026-12-01', POX = CFB_PO ? 2 : 1;
     let mode = BOOST_MODES[url.searchParams.get('mode')] ? url.searchParams.get('mode') : 'balanced';
     // Heavy Legendary and Boost saver are only for Dennis and quas23 for now; Custom is for everyone.
     if (mode !== 'balanced' && mode !== 'custom' && !acc.admin && !BOOST_FAST.has(String(me || '').toLowerCase())) mode = 'balanced';
@@ -9728,7 +9731,7 @@ async function handle({ request, env, waitUntil }) {
         /* Not NFL (2026-11-30, ingram: "doesn't suggest me to boost any Bucs players"): the NFL game logs run behind
            while Real limits reads, so every Buc read as "no game since Nov 8" (their Nov 22 game wasn't in yet, with a
            bye before it). NFL has a real injury report and depth charts, which catch players who aren't playing. */
-        if (sp !== 'ncaam' && sp !== 'nfl' && cg && lastG && dayMs - Date.parse(lastG.day + 'T12:00:00Z') > 15 * 86400000) { skip = true; flags.push(`No game since ${lastG.day}`); }
+        if (sp !== 'ncaam' && sp !== 'nfl' && !(sp === 'ncaaf' && CFB_PO) && cg && lastG && dayMs - Date.parse(lastG.day + 'T12:00:00Z') > 15 * 86400000) {   // not CFB postseason: bowls come weeks after the last game skip = true; flags.push(`No game since ${lastG.day}`); }
         // Football: sat out his team's last game (and wasn't traded) - likely hurt, no booster.
         else if (!skip && !moved && sp === 'ncaaf' && cg >= 2 && lastG && lastG.team && teamLast[lastG.team] && teamLast[lastG.team] > lastG.day && teamLast[lastG.team] < day && (!glDone || glDone[p.id] || glDone[String(p.id)])) {
           skip = true; flags.push(`Missed his team's last game (${teamLast[lastG.team]}) - likely hurt`);
@@ -9756,11 +9759,11 @@ async function handle({ request, env, waitUntil }) {
             const big = /^(F|C|PF|C-F|F-C)$/i.test(pos), sc = proj / 8;
             e = FRESH_LINE[st] * sc * (big ? ({ REB: 1.35, BLK: 1.8, AST: 0.6, '3PM': 0.5 }[st] || 1) : ({ AST: 1.3, '3PM': 1.3, REB: 0.8, BLK: 0.5 }[st] || 1));
           }
-          if (e != null) exp[st] = Math.round(e * k * mf * 100) / 100;
+          if (e != null) exp[st] = Math.round(e * k * mf * POX * 100) / 100;
         }
         rows.push({ id: p.id, passId: p.passId, pm: p.mult || null, plv: p.levelLabel || null, name, team, tid: g.id, pos, opp: g.opp, home: g.home, at: g.at, exp,
           avg: ca == null ? null : Math.round(ca * 10) / 10, games: cg, avgLast: oa == null ? null : Math.round(oa * 10) / 10,
-          proj: proj == null ? null : Math.round(proj * k * mf * 10) / 10, basis, flags, skip, fresh, noData });
+          proj: proj == null ? null : Math.round(proj * k * mf * POX * 10) / 10, basis, flags: POX > 1 ? flags.concat('Playoffs x2') : flags, skip, fresh, noData });
       }
     }
     /* Each team's own injury list too (the league list misses some, like a
@@ -9846,6 +9849,8 @@ async function handle({ request, env, waitUntil }) {
     /* Custom sets its own Epic and Rare maxes on NBA/NHL (2026-11-19, member: "can't get it to give me more than 2 epic
        boosts" with Custom) - blank still means no limit. The set modes keep 2 Epic; Legendary stays at most 1. */
     // Custom is theirs (Dennis, 2026-11-27): no 1-Legendary limit, only their own Max.
+    // CFB postseason (Dennis, 2026-12-01: "all playoff games are 2x, remove any caps for boosters in CFB"): no daily limits.
+    if (sp === 'ncaaf' && CFB_PO && !CUS) { dayCap[5] = Infinity; dayCap[4] = Infinity; dayCap[3] = Infinity; }
     if (sp === 'nba' || sp === 'nhl') { if (!CUS) dayCap[5] = 0;
       if (!CUS) { dayCap[4] = Math.min(dayCap[4], 2); dayCap[3] = Math.min(dayCap[3], inv ? Math.max(1, Math.floor(held(3) * 0.2)) : 6); } }
     const usedR = { 5: 0, 4: 0, 3: 0 };
