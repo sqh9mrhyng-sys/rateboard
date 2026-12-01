@@ -633,7 +633,7 @@ drawDays(); golfLook();
 
 let curTab = 'boosts', subPick = '';
 /* Top players: today and the next 6 days (Eastern), the server's list per day. */
-const TOP_SP = { nfl: 'NFL', ncaaf: 'CFB', nba: 'NBA', ncaam: 'CBB', nhl: 'NHL', soccer: 'FC' };
+const TOP_SP = { nfl: 'NFL', ncaaf: 'CFB', nba: 'NBA', ncaam: 'CBB', nhl: 'NHL', soccer: 'FC', golf: 'Golf' };
 const topCache = {};
 function topDays(){
   const f = d => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
@@ -645,14 +645,14 @@ async function drawTop(){
   if(!sel.options.length){ sel.innerHTML = topDays().map(([v, l]) => `<option value="${v}">${l}</option>`).join(''); sel.addEventListener('change', drawTop); }
   const sp = $('#sport').value, day = sel.value, box = $('#toplist');
   $('#tcp').hidden = true;
-  if(sp === 'golf'){ $('#tophead').textContent = 'No projections for golf - pick another sport.'; box.innerHTML = ''; return; }
   $('#tophead').textContent = 'Loading…';
   const j = topCache[day] && Date.now() - topCache[day].t < 10 * 60000 ? topCache[day].j : await api('/api/swaps?op=boosttop&day=' + day);
   if(!j || j.error){ $('#tophead').textContent = (j && j.error) || 'Could not load the list.'; return; }
   topCache[day] = { j, t: Date.now() };
   if(sel.value !== day || $('#sport').value !== sp) return;
   const all = sp === 'all', list = all ? (j.all || []) : ((j.sports || {})[sp] || []);
-  $('#tophead').textContent = list.length ? `Top ${list.length} ${all ? 'across all sports' : TOP_SP[sp] || ''} by projected rax - from each player's games this season and the opponent. Estimates, not guarantees.` : `No ${all ? '' : (TOP_SP[sp] || '') + ' '}games that day.`;
+  if(sp === 'golf'){ $('#tophead').textContent = list.length && j.golf ? `Top ${list.length} golfers for ${j.golf.event} (starts ${new Date(j.golf.start + 'T12:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' })}) by projected rax for the whole tournament - recent form plus their history at this event and course.` : 'No PGA Tour field out for this week yet.'; }
+  else $('#tophead').textContent = list.length ? `Top ${list.length} ${all ? 'across all sports' : TOP_SP[sp] || ''} by projected rax - from each player's games this season and the opponent. Estimates, not guarantees.` : `No ${all ? '' : (TOP_SP[sp] || '') + ' '}games that day.`;
   tcDraw(j, sp, list);
   box.innerHTML = list.map((x, i) => `<div style="display:flex;gap:10px;align-items:center;padding:7px 0;border-bottom:1px solid #2c3549"><span class="note" style="width:26px;text-align:right">${i + 1}</span><span style="flex:1"><b>${x.u ? `<a href="${esc(x.u)}" target="_blank" rel="noopener" style="color:inherit">${esc(x.n)}</a>` : esc(x.n)}</b> <span class="note">${all ? esc(TOP_SP[x.sp] || '') + ' · ' : ''}${esc(x.t || '')}${x.p ? ' · ' + esc(x.p) : ''} ${x.h === 'away' ? '@' : 'vs'} ${esc(x.opp || '')}${x.inj ? ' · ' + esc(x.inj) : ''}</span></span><span style="text-align:right"><b>${x.v}</b><span class="note" style="display:block;font-size:11px">proj. rax · avg ${x.a ?? '-'}</span></span></div>`).join('');
 }

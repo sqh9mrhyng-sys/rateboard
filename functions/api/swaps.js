@@ -1780,6 +1780,149 @@ export async function realBusy(env) {
   try { const q = await env.RATEBOARD_DB.prepare('SELECT COUNT(*) AS n FROM scan_queue WHERE startedAt IS NOT NULL').first(); return !!(q && q.n > 0); } catch (e) { return false; }
 }
 // The same, but a collector never waits more than maxMs in a row (so Bulk deals and FC data don't go stale).
+/* Top players build for one day (moved out of op=boosttop 2026-12-01: a fresh build takes ~10s, so it runs in the
+   background and from the tick, and the page is always handed the saved copy). */
+export async function boostTopBuild(env, today, waitUntil = () => {}) {
+  const db = env.RATEBOARD_DB, ETF = ET_DAY_FMT, etd = d => ETF.format(d), K = BOOSTTOP_KEY + today;
+  const out = { at: Date.now(), day: today, sports: {} };
+  for (const sp of ['nfl', 'ncaaf', 'nba', 'ncaam', 'nhl', 'soccer']) {
+    let pj = null, sc = null;
+    try { [pj, sc] = await Promise.all([env.RATEBOARD_KV.get(`proj_v3_${sp}`), env.RATEBOARD_KV.get(`projsched_v2_${sp}`)]); pj = JSON.parse(pj || 'null'); sc = JSON.parse(sc || 'null'); } catch (e) {}
+    // Built before the current model version: build again in the background (one at a time per sport).
+    let pf = 0; try { pf = Number(await env.RATEBOARD_KV.get(`proj_force_v1_${sp}`)) || 0; } catch (e) {}
+    if (pj && (Number(pj.zfix || 0) < 4 || pf > Number(pj.at || 0))) { try { const lk = `proj_lock_v1_${sp}`; if (!(await env.RATEBOARD_KV.get(lk))) { await env.RATEBOARD_KV.put(lk, '1', { expirationTtl: 120 });
+      const job = projBuild(env, db, sp).finally(() => env.RATEBOARD_KV.delete(lk).catch(() => {})); try { waitUntil(job.catch(() => {})); } catch (e) { job.catch(() => {}); } } } catch (e) {} }
+    /* FC (2026-11-28: Top players always said "No FC games that day" - FC has no season schedule to read, so it was
+       skipped). The day's games from the FC schedule Boosts already uses, each player's per-start rate x how often
+       he plays from the season projections, home 1.05 / away 0.95; out of a posted lineup or on the bench = left
+       off; Real's injury list and the hand list = left off when Out/Doubtful/Suspended. */
+    if (sp === 'soccer') {
+      if (!pj) continue;
+      let fs = null; try { fs = await fcSchedule(env, today); } catch (e) {}
+      if (!fs || fs.error || !fs.teams) continue;
+      const byAb = new Map(); for (const tm of Object.values(fs.teams)) { if (!tm.ab) continue; (byAb.get(tm.ab) || byAb.set(tm.ab, []).get(tm.ab)).push(tm); }
+      const evs = new Map((fs.events || []).map(e => [e.id, e])), lus = new Map(), list = [];
+      const cand = [];
+      for (const r of (pj.rows || [])) { const x = r.x || {}; if (!(x.av > 0) || x.sk || x.sn || x.ml) continue;
+        // His club's ESPN id the way FC boosts find it (Real's codes aren't ESPN's: Bayern is FCB on Real, MUN on ESPN).
+        const lgc = String((x.fc && x.fc.lg) || '').toUpperCase();
+        let ids = fcClubIds({ team: r.t, conference: lgc }).filter(id => fs.teams[id] && fs.teams[id].lg !== 'usa.1');
+        if (!ids.length && !FC_CLUBS[String(r.t).toUpperCase()]) ids = (byAb.get(r.t) || []).filter(tm0 => tm0.lg === FC_CONF_LG[lgc]).map(tm0 => tm0.id);
+        if (ids.length !== 1) continue; const tm = fs.teams[ids[0]];
+        cand.push({ r, tm, v: x.rate * x.av * (tm.home ? 1.05 : 0.95) }); }
+      cand.sort((a, b) => b.v - a.v);
+      const short = cand.slice(0, 160);
+      let hand = {}, rinj = {};
+      try { hand = await boostManualOut(env, 'soccer', today); } catch (e) {}
+      try { rinj = await realInjuries(env, 'soccer', short.map(c => c.r.i)); } catch (e) {}
+      for (const c of short) { const { r, tm } = c;
+        const hj = hand[boostName(r.n)], ri = rinj[Number(r.i)], st = (hj && hj.status) || (ri && ri.s) || '';
+        if (/^(out|injured|doubtful|suspen)/i.test(st)) continue;
+        // A posted lineup decides: not starting = no booster.
+        const ev = evs.get(tm.ev); let lu = ev ? lus.get(ev.id) : null;
+        if (ev && lu === undefined) { try { lu = await fcLineup(env, ev, false); } catch (e) { lu = null; } lus.set(ev.id, lu); }
+        const LT = lu && lu.out ? lu.teams[tm.id] : null;
+        if (LT) { const fnd = fcFind(r.n, LT.p, null); if (!fnd || !fnd.p.s) continue; }
+        list.push({ id: r.i, n: r.n, u: r.i ? playerUrl(`soccer:${(PROJ_SEASON.soccer || [])[0]}:${r.i}`) : null, t: r.t, p: r.p, opp: tm.oppAb || tm.opp, h: tm.home ? 'home' : 'away', at: tm.at,
+          v: Math.round(c.v * 10) / 10, a: r.a, gp: r.gp, inj: /question|day-to-day/i.test(st) ? st : undefined, lu: LT ? 'start' : undefined }); }
+      list.sort((a, b) => b.v - a.v);
+      const topS = list.slice(0, 100); for (const x of topS) delete x.id;
+      if (topS.length) out.sports[sp] = topS;
+      continue;
+    }
+    if (!pj || !sc || !sc.teams) continue;
+    const of = pj.of || {}, hf = pj.hf || {}, list = [], todayG = new Map();
+    // Each team's game that day, worked out once per team.
+    for (const [ab, gs] of Object.entries(sc.teams)) { const g = (gs || []).find(t => !t[2] && t[0] && etd(new Date(t[0])) === today); if (g) todayG.set(ab, g); }
+    /* Today's injury report, not the one from when the projections were built
+       (2026-11-15: Kenneth Walker was ruled out and still showed Questionable). */
+    let inj = {};
+    if (sp !== 'soccer') {
+      try { inj = { ...(await boostInjuries(env, sp)) }; } catch (e) {}
+      if (sp === 'nfl' && sc.ids) { try { Object.assign(inj, await boostTeamInj(env, sp, [...todayG.keys()].map(ab => sc.ids[ab]))); } catch (e) {} }
+    }
+    try { Object.assign(inj, await boostManualOut(env, sp, today)); } catch (e) {}
+    /* "Sat out his team's last game" only where that game is in the log (2026-11-25: NFL Week 12 wasn't logged for
+       most players yet, so Gibbs, Lamb, Allen and whole teams were left off Thanksgiving). A team where most regulars
+       look like they sat out is a log that hasn't caught up, not a team that sat out. */
+    const mlT = new Map(); for (const r of (pj.rows || [])) { const x = r.x || {}; if (!x.ab || !(x.av > 0.5)) continue; const c = mlT.get(x.ab) || mlT.set(x.ab, [0, 0]).get(x.ab); c[1]++; if (x.ml) c[0]++; }
+    const mlOk = ab => { const c = mlT.get(ab); return !c || c[1] < 3 || c[0] / c[1] <= 0.4; };
+    for (const r of (pj.rows || [])) {
+      const x = r.x || {}; if (!x.ab || !(x.av > 0) || x.sk || x.sn || (x.ml && mlOk(x.ab))) continue;
+      const g = todayG.get(x.ab); if (!g) continue;
+      const ij = injOf(inj, r.n, sc.ids ? sc.ids[x.ab] : null);
+      if (ij && /^(out|injured reserve|doubtful|suspen)/i.test(ij.status)) continue;
+      const injNow = ij && /questionable|day-to-day/i.test(ij.status) ? ij.status : undefined;
+      const v = x.rate * x.av * (of[g[1]] || 1) * (hf[g[3]] || 1) * (sp === 'ncaaf' && today >= '2026-12-01' ? 2 : 1);   // CFB postseason pays 2x (2026-12-01)
+      list.push({ id: r.i, n: r.n, u: r.i ? playerUrl(`${sp}:${(PROJ_SEASON[sp] || [])[0]}:${r.i}`) : null, t: r.t, p: r.p, opp: g[1], h: g[3], at: g[0], v: Math.round(v * 10) / 10, a: r.a, gp: r.gp, inj: injNow });
+    }
+    list.sort((a, b) => b.v - a.v);
+    const top = list.slice(0, 100);
+    /* Football: each player's average a game of every booster stat (Dennis, 2026-11-15),
+       so the best attribute can be picked from the day's booster values. */
+    if ((sp === 'nfl' || sp === 'ncaaf') && top.length) {
+      try { const ids = top.map(x => x.id).filter(Boolean);
+        const rs = (await db.prepare(`SELECT playerId, position, rax, stats FROM gamelog WHERE sport=? AND season=? AND playerId IN (${ids.map(() => '?').join(',')}) AND COALESCE(seasonType, 'regularseason') <> 'preseason'`).bind(sp, Number((PROJ_SEASON[sp] || [])[0]), ...ids).all()).results || [];
+        const acc = new Map();
+        for (const g of rs) { if (!g.stats && !(Number(g.rax) > 0)) continue;   // sat out
+          let o = {}; try { o = JSON.parse(g.stats || '{}') || {}; } catch (e) {}
+          const a = acc.get(Number(g.playerId)) || acc.set(Number(g.playerId), { n: 0, t: {} }).get(Number(g.playerId)); a.n++;
+          for (const st of ['PTD', 'RUYDS', 'REC', 'TD', 'FGM', 'TKL', 'SACK', 'INT', 'FF', 'TFL']) { const v = footStat(o, st, g.position); if (v != null) a.t[st] = (a.t[st] || 0) + v; } }
+        for (const x of top) { const a = acc.get(Number(x.id)); if (a && a.n) { x.st = {}; for (const [k, v] of Object.entries(a.t)) x.st[k] = Math.round(v / a.n * 100) / 100; x.gp = a.n; } }
+      } catch (e) {}
+    }
+    /* Basketball: each player's average a game of every booster stat too (2026-12-01, the copy-a-list button picks
+       the attribute that adds the most for him). */
+    if ((sp === 'nba' || sp === 'ncaam') && top.length) {
+      try { const ids = top.map(x => x.id).filter(Boolean);
+        const rs = (await db.prepare(`SELECT playerId, pts, reb, ast, stl, blk, fg3, rax FROM gamelog WHERE sport=? AND season=? AND playerId IN (${ids.map(() => '?').join(',')}) AND COALESCE(seasonType, 'regularseason') <> 'preseason'`).bind(sp, (PROJ_SEASON[sp] || [])[0], ...ids).all()).results || [];
+        const acc = new Map();
+        for (const g of rs) { if (g.pts == null && !(Number(g.rax) > 0)) continue;
+          const a = acc.get(Number(g.playerId)) || acc.set(Number(g.playerId), { n: 0, t: {} }).get(Number(g.playerId)); a.n++;
+          for (const st of ['PTS', 'REB', 'AST', 'STL', 'BLK', '3PM']) { const v = statOf(g, st); if (v != null) a.t[st] = (a.t[st] || 0) + v; } }
+        for (const x of top) { const a = acc.get(Number(x.id)); if (a && a.n) { x.st = {}; for (const [k, v] of Object.entries(a.t)) x.st[k] = Math.round(v / a.n * 100) / 100; } }
+      } catch (e) {}
+    }
+    for (const x of top) delete x.id;
+    if (top.length) out.sports[sp] = top;
+  }
+  /* Booster attributes and what each adds, per sport and rarity (Real's standard boosters, read off the owner's own
+     booster list - names and values only), for the copy-a-list button. */
+  try { const dh = await db.prepare("SELECT hashId FROM swap_users WHERE key='dennis'").first();
+    const inv = dh && dh.hashId ? JSON.parse((await env.RATEBOARD_KV.get(`boostinv_v8_${dh.hashId}`)) || 'null') : null;
+    out.attrs = {};
+    for (const [sp, l] of Object.entries((inv && inv.sports) || {})) { const by = {};
+      for (const b of (l || [])) for (const a of (b.attrs || [])) { const r = by[b.rarity] = by[b.rarity] || []; if (!r.some(x => x.stat === a.stat)) r.push({ stat: a.stat, boost: a.boost, pair: (b.attrs || []).length > 1 ? b.stat : undefined }); }
+      /* Every attribute at every heart (Real's values go 0.6 / 0.8 / 1 / 1.2 / 1.4 x the Legendary one): the owner
+         doesn't hold every type at every rarity. */
+      const RT = { 3: 0.6, 4: 0.8, 5: 1, 6: 1.2, 7: 1.4 }, base = {};
+      for (const [r, l] of Object.entries(by)) for (const a of l) if (RT[r] && base[a.stat] == null) base[a.stat] = a.boost / RT[r];
+      const full = {}; for (const r of [3, 4, 5]) full[r] = Object.entries(base).map(([stat, v]) => ({ stat, boost: Math.round(v * RT[r] * 100) / 100 }));
+      if (Object.keys(base).length) out.attrs[sp] = full; }
+  } catch (e) {}
+  /* Golf (2026-12-01, Dennis: "why is there no golf projections"): the PGA Tour event that's on or starts within the
+     week, its field projected the way golf boosts are (form plus history at the event / course), whole tournament.
+     Kept out of "All" - a tournament's rax isn't comparable with one game's. */
+  try { const evs = await golfEvents(env);
+    const ev = evs.find(e => e.day <= today && etDayOf(e.end) >= today) || evs.filter(e => e.day >= today).sort((a, b) => a.day.localeCompare(b.day))[0];
+    if (ev && ev.field && ev.field.length && Date.parse(ev.day + 'T12:00:00Z') - Date.parse(today + 'T12:00:00Z') <= 6 * 86400000) {
+      const want = new Set(ev.field.map(boostName)), ids = new Map();
+      for (const r of (((await db.prepare("SELECT playerId, MAX(player) AS player FROM gamelog WHERE sport='golf' AND season IN (?, ?) GROUP BY playerId").bind(GOLF_SEASON[0], GOLF_SEASON[1]).all()).results) || []))
+        if (want.has(boostName(r.player)) && !ids.has(boostName(r.player))) ids.set(boostName(r.player), { id: Number(r.playerId), name: r.player });
+      const gr = await golfRows(env, db, { players: [...ids.values()] }, ev.day);
+      const list = ((gr && gr.rows) || []).filter(r => r.proj != null).sort((a, b) => b.proj - a.proj).slice(0, 100)
+        .map(r => ({ n: r.name, u: playerUrl(`golf:${GOLF_SEASON[0]}:${r.id}`), t: '', p: r.course ? `${r.course.n}x here, avg ${r.course.avg}` : '', opp: ev.name, h: 'home', at: ev.start, v: r.proj, a: r.avg, gp: r.games,
+          inj: (r.flags || []).find(f => /cuts/.test(f)) || undefined, st: { BIRD: 14, EAG: 0.4 } }));
+      if (list.length) { out.sports.golf = list; out.golf = { event: ev.name, start: ev.day, field: ev.field.length }; }
+    } } catch (e) {}
+  const GOLF_ = out.sports.golf; delete out.sports.golf;
+  out.all = Object.entries(out.sports).flatMap(([sp, l]) => l.map(x => ({ ...x, sp }))).sort((a, b) => b.v - a.v).slice(0, 100);
+  if (GOLF_) out.sports.golf = GOLF_;
+  try { await env.RATEBOARD_KV.put(K, JSON.stringify(out), { expirationTtl: 12 * 3600 }); } catch (e) {}
+  return out;
+}
+// v4: no one who sat out his team's last game; v10-11: FC; v12: attributes for the copy button; v13: CFB postseason 2x.
+const BOOSTTOP_KEY = 'boosttop_v14_';   // v14: golf
 export async function realWait(env, name, maxMs = 15 * 60000) {
   const k = 'real_last_go_' + name; let last = 0; try { last = Number(await env.RATEBOARD_KV.get(k)) || 0; } catch (e) {}
   if (Date.now() - last < maxMs && await realBusy(env)) return true;
@@ -7054,127 +7197,13 @@ async function handle({ request, env, waitUntil }) {
     const ETF = ET_DAY_FMT, etd = d => ETF.format(d);
     const days0 = [...Array(7)].map((_, i) => etd(new Date(Date.now() + i * 86400000)));
     const today = days0.includes(url.searchParams.get('day')) ? url.searchParams.get('day') : days0[0];
-    const K = 'boosttop_v13_' + today;   // v12: attributes for the copy button   // v10-11: FC included   // v4: no one who sat out his team's last game
-    try { const c = JSON.parse((await env.RATEBOARD_KV.get(K)) || 'null'); if (c && Date.now() - c.at < 10 * 60000) return json(c); } catch (e) {}
-    const out = { at: Date.now(), day: today, sports: {} };
-    for (const sp of ['nfl', 'ncaaf', 'nba', 'ncaam', 'nhl', 'soccer']) {
-      let pj = null, sc = null;
-      try { [pj, sc] = await Promise.all([env.RATEBOARD_KV.get(`proj_v3_${sp}`), env.RATEBOARD_KV.get(`projsched_v2_${sp}`)]); pj = JSON.parse(pj || 'null'); sc = JSON.parse(sc || 'null'); } catch (e) {}
-      // Built before the current model version: build again in the background (one at a time per sport).
-      let pf = 0; try { pf = Number(await env.RATEBOARD_KV.get(`proj_force_v1_${sp}`)) || 0; } catch (e) {}
-      if (pj && (Number(pj.zfix || 0) < 4 || pf > Number(pj.at || 0))) { try { const lk = `proj_lock_v1_${sp}`; if (!(await env.RATEBOARD_KV.get(lk))) { await env.RATEBOARD_KV.put(lk, '1', { expirationTtl: 120 });
-        const job = projBuild(env, db, sp).finally(() => env.RATEBOARD_KV.delete(lk).catch(() => {})); try { waitUntil(job.catch(() => {})); } catch (e) { job.catch(() => {}); } } } catch (e) {} }
-      /* FC (2026-11-28: Top players always said "No FC games that day" - FC has no season schedule to read, so it was
-         skipped). The day's games from the FC schedule Boosts already uses, each player's per-start rate x how often
-         he plays from the season projections, home 1.05 / away 0.95; out of a posted lineup or on the bench = left
-         off; Real's injury list and the hand list = left off when Out/Doubtful/Suspended. */
-      if (sp === 'soccer') {
-        if (!pj) continue;
-        let fs = null; try { fs = await fcSchedule(env, today); } catch (e) {}
-        if (!fs || fs.error || !fs.teams) continue;
-        const byAb = new Map(); for (const tm of Object.values(fs.teams)) { if (!tm.ab) continue; (byAb.get(tm.ab) || byAb.set(tm.ab, []).get(tm.ab)).push(tm); }
-        const evs = new Map((fs.events || []).map(e => [e.id, e])), lus = new Map(), list = [];
-        const cand = [];
-        for (const r of (pj.rows || [])) { const x = r.x || {}; if (!(x.av > 0) || x.sk || x.sn || x.ml) continue;
-          // His club's ESPN id the way FC boosts find it (Real's codes aren't ESPN's: Bayern is FCB on Real, MUN on ESPN).
-          const lgc = String((x.fc && x.fc.lg) || '').toUpperCase();
-          let ids = fcClubIds({ team: r.t, conference: lgc }).filter(id => fs.teams[id] && fs.teams[id].lg !== 'usa.1');
-          if (!ids.length && !FC_CLUBS[String(r.t).toUpperCase()]) ids = (byAb.get(r.t) || []).filter(tm0 => tm0.lg === FC_CONF_LG[lgc]).map(tm0 => tm0.id);
-          if (ids.length !== 1) continue; const tm = fs.teams[ids[0]];
-          cand.push({ r, tm, v: x.rate * x.av * (tm.home ? 1.05 : 0.95) }); }
-        cand.sort((a, b) => b.v - a.v);
-        const short = cand.slice(0, 160);
-        let hand = {}, rinj = {};
-        try { hand = await boostManualOut(env, 'soccer', today); } catch (e) {}
-        try { rinj = await realInjuries(env, 'soccer', short.map(c => c.r.i)); } catch (e) {}
-        for (const c of short) { const { r, tm } = c;
-          const hj = hand[boostName(r.n)], ri = rinj[Number(r.i)], st = (hj && hj.status) || (ri && ri.s) || '';
-          if (/^(out|injured|doubtful|suspen)/i.test(st)) continue;
-          // A posted lineup decides: not starting = no booster.
-          const ev = evs.get(tm.ev); let lu = ev ? lus.get(ev.id) : null;
-          if (ev && lu === undefined) { try { lu = await fcLineup(env, ev, false); } catch (e) { lu = null; } lus.set(ev.id, lu); }
-          const LT = lu && lu.out ? lu.teams[tm.id] : null;
-          if (LT) { const fnd = fcFind(r.n, LT.p, null); if (!fnd || !fnd.p.s) continue; }
-          list.push({ id: r.i, n: r.n, u: r.i ? playerUrl(`soccer:${(PROJ_SEASON.soccer || [])[0]}:${r.i}`) : null, t: r.t, p: r.p, opp: tm.oppAb || tm.opp, h: tm.home ? 'home' : 'away', at: tm.at,
-            v: Math.round(c.v * 10) / 10, a: r.a, gp: r.gp, inj: /question|day-to-day/i.test(st) ? st : undefined, lu: LT ? 'start' : undefined }); }
-        list.sort((a, b) => b.v - a.v);
-        const topS = list.slice(0, 100); for (const x of topS) delete x.id;
-        if (topS.length) out.sports[sp] = topS;
-        continue;
-      }
-      if (!pj || !sc || !sc.teams) continue;
-      const of = pj.of || {}, hf = pj.hf || {}, list = [], todayG = new Map();
-      // Each team's game that day, worked out once per team.
-      for (const [ab, gs] of Object.entries(sc.teams)) { const g = (gs || []).find(t => !t[2] && t[0] && etd(new Date(t[0])) === today); if (g) todayG.set(ab, g); }
-      /* Today's injury report, not the one from when the projections were built
-         (2026-11-15: Kenneth Walker was ruled out and still showed Questionable). */
-      let inj = {};
-      if (sp !== 'soccer') {
-        try { inj = { ...(await boostInjuries(env, sp)) }; } catch (e) {}
-        if (sp === 'nfl' && sc.ids) { try { Object.assign(inj, await boostTeamInj(env, sp, [...todayG.keys()].map(ab => sc.ids[ab]))); } catch (e) {} }
-      }
-      try { Object.assign(inj, await boostManualOut(env, sp, today)); } catch (e) {}
-      /* "Sat out his team's last game" only where that game is in the log (2026-11-25: NFL Week 12 wasn't logged for
-         most players yet, so Gibbs, Lamb, Allen and whole teams were left off Thanksgiving). A team where most regulars
-         look like they sat out is a log that hasn't caught up, not a team that sat out. */
-      const mlT = new Map(); for (const r of (pj.rows || [])) { const x = r.x || {}; if (!x.ab || !(x.av > 0.5)) continue; const c = mlT.get(x.ab) || mlT.set(x.ab, [0, 0]).get(x.ab); c[1]++; if (x.ml) c[0]++; }
-      const mlOk = ab => { const c = mlT.get(ab); return !c || c[1] < 3 || c[0] / c[1] <= 0.4; };
-      for (const r of (pj.rows || [])) {
-        const x = r.x || {}; if (!x.ab || !(x.av > 0) || x.sk || x.sn || (x.ml && mlOk(x.ab))) continue;
-        const g = todayG.get(x.ab); if (!g) continue;
-        const ij = injOf(inj, r.n, sc.ids ? sc.ids[x.ab] : null);
-        if (ij && /^(out|injured reserve|doubtful|suspen)/i.test(ij.status)) continue;
-        const injNow = ij && /questionable|day-to-day/i.test(ij.status) ? ij.status : undefined;
-        const v = x.rate * x.av * (of[g[1]] || 1) * (hf[g[3]] || 1) * (sp === 'ncaaf' && today >= '2026-12-01' ? 2 : 1);   // CFB postseason pays 2x (2026-12-01)
-        list.push({ id: r.i, n: r.n, u: r.i ? playerUrl(`${sp}:${(PROJ_SEASON[sp] || [])[0]}:${r.i}`) : null, t: r.t, p: r.p, opp: g[1], h: g[3], at: g[0], v: Math.round(v * 10) / 10, a: r.a, gp: r.gp, inj: injNow });
-      }
-      list.sort((a, b) => b.v - a.v);
-      const top = list.slice(0, 100);
-      /* Football: each player's average a game of every booster stat (Dennis, 2026-11-15),
-         so the best attribute can be picked from the day's booster values. */
-      if ((sp === 'nfl' || sp === 'ncaaf') && top.length) {
-        try { const ids = top.map(x => x.id).filter(Boolean);
-          const rs = (await db.prepare(`SELECT playerId, position, rax, stats FROM gamelog WHERE sport=? AND season=? AND playerId IN (${ids.map(() => '?').join(',')}) AND COALESCE(seasonType, 'regularseason') <> 'preseason'`).bind(sp, Number((PROJ_SEASON[sp] || [])[0]), ...ids).all()).results || [];
-          const acc = new Map();
-          for (const g of rs) { if (!g.stats && !(Number(g.rax) > 0)) continue;   // sat out
-            let o = {}; try { o = JSON.parse(g.stats || '{}') || {}; } catch (e) {}
-            const a = acc.get(Number(g.playerId)) || acc.set(Number(g.playerId), { n: 0, t: {} }).get(Number(g.playerId)); a.n++;
-            for (const st of ['PTD', 'RUYDS', 'REC', 'TD', 'FGM', 'TKL', 'SACK', 'INT', 'FF', 'TFL']) { const v = footStat(o, st, g.position); if (v != null) a.t[st] = (a.t[st] || 0) + v; } }
-          for (const x of top) { const a = acc.get(Number(x.id)); if (a && a.n) { x.st = {}; for (const [k, v] of Object.entries(a.t)) x.st[k] = Math.round(v / a.n * 100) / 100; x.gp = a.n; } }
-        } catch (e) {}
-      }
-      /* Basketball: each player's average a game of every booster stat too (2026-12-01, the copy-a-list button picks
-         the attribute that adds the most for him). */
-      if ((sp === 'nba' || sp === 'ncaam') && top.length) {
-        try { const ids = top.map(x => x.id).filter(Boolean);
-          const rs = (await db.prepare(`SELECT playerId, pts, reb, ast, stl, blk, fg3, rax FROM gamelog WHERE sport=? AND season=? AND playerId IN (${ids.map(() => '?').join(',')}) AND COALESCE(seasonType, 'regularseason') <> 'preseason'`).bind(sp, (PROJ_SEASON[sp] || [])[0], ...ids).all()).results || [];
-          const acc = new Map();
-          for (const g of rs) { if (g.pts == null && !(Number(g.rax) > 0)) continue;
-            const a = acc.get(Number(g.playerId)) || acc.set(Number(g.playerId), { n: 0, t: {} }).get(Number(g.playerId)); a.n++;
-            for (const st of ['PTS', 'REB', 'AST', 'STL', 'BLK', '3PM']) { const v = statOf(g, st); if (v != null) a.t[st] = (a.t[st] || 0) + v; } }
-          for (const x of top) { const a = acc.get(Number(x.id)); if (a && a.n) { x.st = {}; for (const [k, v] of Object.entries(a.t)) x.st[k] = Math.round(v / a.n * 100) / 100; } }
-        } catch (e) {}
-      }
-      for (const x of top) delete x.id;
-      if (top.length) out.sports[sp] = top;
-    }
-    /* Booster attributes and what each adds, per sport and rarity (Real's standard boosters, read off the owner's own
-       booster list - names and values only), for the copy-a-list button. */
-    try { const dh = await db.prepare("SELECT hashId FROM swap_users WHERE key='dennis'").first();
-      const inv = dh && dh.hashId ? JSON.parse((await env.RATEBOARD_KV.get(`boostinv_v8_${dh.hashId}`)) || 'null') : null;
-      out.attrs = {};
-      for (const [sp, l] of Object.entries((inv && inv.sports) || {})) { const by = {};
-        for (const b of (l || [])) for (const a of (b.attrs || [])) { const r = by[b.rarity] = by[b.rarity] || []; if (!r.some(x => x.stat === a.stat)) r.push({ stat: a.stat, boost: a.boost, pair: (b.attrs || []).length > 1 ? b.stat : undefined }); }
-        /* Every attribute at every heart (Real's values go 0.6 / 0.8 / 1 / 1.2 / 1.4 x the Legendary one): the owner
-           doesn't hold every type at every rarity. */
-        const RT = { 3: 0.6, 4: 0.8, 5: 1, 6: 1.2, 7: 1.4 }, base = {};
-        for (const [r, l] of Object.entries(by)) for (const a of l) if (RT[r] && base[a.stat] == null) base[a.stat] = a.boost / RT[r];
-        const full = {}; for (const r of [3, 4, 5]) full[r] = Object.entries(base).map(([stat, v]) => ({ stat, boost: Math.round(v * RT[r] * 100) / 100 }));
-        if (Object.keys(base).length) out.attrs[sp] = full; }
-    } catch (e) {}
-    out.all = Object.entries(out.sports).flatMap(([sp, l]) => l.map(x => ({ ...x, sp }))).sort((a, b) => b.v - a.v).slice(0, 100);
-    try { await env.RATEBOARD_KV.put(K, JSON.stringify(out), { expirationTtl: 3600 }); } catch (e) {}
-    return json(out);
+    /* The saved copy straight away, however old (kept 12 hours); over 10 minutes old it's rebuilt in the background
+       (2026-12-01, Dennis: "why does the top players tab take so damn long to load" - a rebuild was ~10s on the tap). */
+    let c = null; try { c = JSON.parse((await env.RATEBOARD_KV.get(BOOSTTOP_KEY + today)) || 'null'); } catch (e) {}
+    if (c) { if (Date.now() - c.at > 10 * 60000) { const lk = 'boosttop_lock_' + today; try { if (!(await env.RATEBOARD_KV.get(lk))) { await env.RATEBOARD_KV.put(lk, '1', { expirationTtl: 120 });
+      const job = boostTopBuild(env, today, waitUntil).finally(() => env.RATEBOARD_KV.delete(lk).catch(() => {})); try { waitUntil(job.catch(() => {})); } catch (e) { job.catch(() => {}); } } } catch (e) {} }
+      return json(c); }
+    return json(await boostTopBuild(env, today, waitUntil));
   }
   // Bulk rating listings (Dennis only, 2026-11-15): what account 2's slow loop has read.
   // Drafts (2026-11-15): today's and tomorrow's contests with the best lineup for each.

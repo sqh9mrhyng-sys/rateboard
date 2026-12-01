@@ -1,5 +1,5 @@
 import { isAdminRequest, allow, clientIp, forbidden, sessionKey, ADMINS, touchSeen, userStats, sessionState } from '../../lib/auth.js';
-import { boardAutoMod, swapCommentSweep, bulkWatchTick, nicheNudge, otdReminders, grpDmTick, grpDmStatus, draftScan, draftCheck, draftGap, swapTick, dmTickKey, boostRefresh, swapAccess, fcKeysOf, fcLineupTick, fcSchedule, whyNotFull, TAG_DEFS, scanProbe, boostProbe, wiltProbe, multProbe, untouchProbe, keepProbe, dennisProbe, pfpProbe, dmOwner, testPredPushOnce, tzProbe, cfbPassProbe, routeId, realWait, realBusy } from './swaps.js';
+import { boostTopBuild, boardAutoMod, swapCommentSweep, bulkWatchTick, nicheNudge, otdReminders, grpDmTick, grpDmStatus, draftScan, draftCheck, draftGap, swapTick, dmTickKey, boostRefresh, swapAccess, fcKeysOf, fcLineupTick, fcSchedule, whyNotFull, TAG_DEFS, scanProbe, boostProbe, wiltProbe, multProbe, untouchProbe, keepProbe, dennisProbe, pfpProbe, dmOwner, testPredPushOnce, tzProbe, cfbPassProbe, routeId, realWait, realBusy } from './swaps.js';
 import { watchEnv, readSlow, readUse, jobOverBudget, addJobUse, jobUse, jobHistory, capNow } from '../../lib/dbwatch.js';
 import { packAllowed } from './kv.js';
 import { testerPagesFor } from '../../lib/testers.js';
@@ -10185,6 +10185,12 @@ export async function onRequestGet(ctx) {
     ctx.waitUntil(fcGameRefresh(env).catch(() => {}));
     ctx.waitUntil(gapPush(ctx).catch(() => {}));
     ctx.waitUntil(bulkTick(env).catch(() => {}));
+    // Top players on Boosts kept built for today and tomorrow (2026-12-01: a build on the tap took ~10s).
+    ctx.waitUntil((async () => { const k = 'boosttop_warm_at'; const last = Number(await env.RATEBOARD_KV.get(k)) || 0; if (Date.now() - last < 8 * 60000) return;
+      await env.RATEBOARD_KV.put(k, String(Date.now()), { expirationTtl: 3600 });
+      const f = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' });
+      for (const d of [f.format(new Date()), f.format(new Date(Date.now() + 86400000))]) await boostTopBuild(env, d, p => ctx.waitUntil(p));
+    })().catch(() => {}));
     ctx.waitUntil(draftScan(env).catch(() => {}));
     ctx.waitUntil(predTick(env).catch(() => {}));
     // CBB market on its own minute (2026-11-19): riding the collector calls left it ~1 page a minute between their phases.
