@@ -1537,12 +1537,16 @@ async function predMemberAlerts(env, out) {
      ties shuffled, and each member gets at most one alert per run (every ~10 s), so a burst of good games is
      spread across members instead of the first few getting all of them. A member is told about a game once; the
      only repeat is Add more when the size the price earns really calls for more (see fire). Dennis: never limited. */
+  let OWNER_ALERTS_ON = false; try { const oc = JSON.parse((await env.RATEBOARD_KV.get('pred_owner_cfg')) || '{}') || {}; OWNER_ALERTS_ON = !!(oc.alerts && oc.unit > 0); } catch (e) {}
   const akDay = new Date(now - 9 * 3600000).toISOString().slice(0, 10);
   const today = w => { const x = ST[w] && ST[w]._day; return x && x.d === akDay ? x.n : 0; };
   users.sort((a, b) => today(a) - today(b));
   for (const who of users) {
     const c = { ...PU_DEF, ...A[who], ev: { ...PU_DEF.ev, ...(A[who].ev || {}) }, add: { ...PU_DEF.add, ...(A[who].add || {}) }, sell: { ...PU_DEF.sell, ...(A[who].sell || {}) }, start: { ...PU_DEF.start, ...(A[who].start || {}) }, steady: { ...PU_DEF.steady, ...(A[who].steady || {}) } };
     if (A[who].mode === 'simple') Object.assign(c, { ev: { on: true, tier: true, minEv: 0.06, minFair: 0.30 }, add: { on: true, minEv: 0.05 }, steady: { on: true, minEv: 0.06 }, start: { on: true }, sell: { on: false, pts: 5 } });
+    /* Dennis's own Value alerts (predBuildTick) already cover pregame value and adding more, sized to his portfolio, so
+       the member versions of those are off for him while his are on (2026-12-01: "why am I getting double notifications"). */
+    if (who === 'dennis' && OWNER_ALERTS_ON) { c.ev = { ...c.ev, on: false }; c.add = { ...c.add, on: false }; c.start = { ...c.start, on: false }; c.steady = { ...c.steady, on: false }; }
     let me = {}, bets = [], port = {};
     try { me = JSON.parse((await env.RATEBOARD_KV.get('pred_me_v1_' + who)) || '{}') || {}; bets = JSON.parse((await env.RATEBOARD_KV.get('pred_bets_v1_' + who)) || '[]') || []; port = JSON.parse((await env.RATEBOARD_KV.get('pred_port_v1_' + who)) || '{}') || {}; } catch (e) {}
     const unit = (Number(me.bank) || 0) * (Number(me.upct) || 1) / 100;
