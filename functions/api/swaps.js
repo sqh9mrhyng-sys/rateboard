@@ -9036,7 +9036,7 @@ async function handle({ request, env, waitUntil }) {
     const rows = [];
     for (const p of mine) {
       const g = gl.get(Number(p.id)) || [], nm = p.name || (g[0] && g[0].n) || 'Player ' + p.id, last = g[g.length - 1] || {};
-      const ab = last.t ? boostAlias('ncaaf', last.t) : null, cm = Number(p.mult) || 1;
+      const ab = last.t ? boostAlias('ncaaf', last.t) : null, cm = Number(cardMultOf(p)) || 1;   // the card's own rarity - p.mult includes a booster sitting on it (Toney: general card + Legendary booster showed 25x)
       const avg = l => l.length ? l.reduce((t, x) => t + Number(x.rax || 0), 0) / l.length : null;
       const ca = avg(g), r4 = avg(g.slice(-4)), rpg = g.length >= 4 ? 0.6 * r4 + 0.4 * ca : ca;
       const tl = ab ? teamLeft(ab) : { min: 0, max: 0, why: 'team not found' }, o = out[boostName(nm)];
