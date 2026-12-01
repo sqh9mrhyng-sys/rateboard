@@ -384,6 +384,10 @@
               <option value="cus">Custom counts</option></select></label>
             <div class="tcc" id="tc-cus" hidden><label>💜 <input id="tc-5" type="number" min="0" inputmode="numeric" value="2"></label><label>❤️ <input id="tc-4" type="number" min="0" inputmode="numeric" value="6"></label><span class="note">🧡 the rest</span></div>
             <label>Attribute <select id="tc-at"><option value="best">Best for each player</option></select></label>
+            <div class="note" style="margin-top:2px">End of each line</div>
+            <label class="tck"><input type="checkbox" id="tc-val" checked> Attribute amount (REB <b>+2.5</b>)</label>
+            <label class="tck"><input type="checkbox" id="tc-proj"> Projected rax that day</label>
+            <label class="tck"><input type="checkbox" id="tc-avg"> Avg rax</label>
             <label class="tck"><input type="checkbox" id="tc-join" checked> Start with the Rax Academy join line</label>
           </div>
         </details>
@@ -655,8 +659,8 @@ async function drawTop(){
 /* Copy the Top players list as a boost post: "Rank. Link | heart | attribute" (2026-12-01). */
 const TC_KEY = 'rb_topcopy_v1', TC_HEART = { 5: '💜', 4: '❤️', 3: '🧡' };
 let tcList = [], tcAll = false, tcJ = null, tcSp = '';
-function tcLoad(){ try{ const o = JSON.parse(localStorage.getItem(TC_KEY) || '{}') || {}; for(const k of ['n','mix','5','4']) if(o[k] != null && $('#tc-' + k)) $('#tc-' + k).value = o[k]; if(o.join === false) $('#tc-join').checked = false; }catch(e){} }
-function tcSave(){ try{ const o = JSON.parse(localStorage.getItem(TC_KEY) || '{}') || {}; Object.assign(o, { n: $('#tc-n').value, mix: $('#tc-mix').value, 5: $('#tc-5').value, 4: $('#tc-4').value, join: $('#tc-join').checked }); if(!tcAll) o['at_' + tcSp] = $('#tc-at').value; localStorage.setItem(TC_KEY, JSON.stringify(o)); }catch(e){} }
+function tcLoad(){ try{ const o = JSON.parse(localStorage.getItem(TC_KEY) || '{}') || {}; for(const k of ['n','mix','5','4']) if(o[k] != null && $('#tc-' + k)) $('#tc-' + k).value = o[k]; if(o.join === false) $('#tc-join').checked = false; if(o.val === false) $('#tc-val').checked = false; if(o.proj) $('#tc-proj').checked = true; if(o.avg) $('#tc-avg').checked = true; }catch(e){} }
+function tcSave(){ try{ const o = JSON.parse(localStorage.getItem(TC_KEY) || '{}') || {}; Object.assign(o, { n: $('#tc-n').value, mix: $('#tc-mix').value, 5: $('#tc-5').value, 4: $('#tc-4').value, join: $('#tc-join').checked, val: $('#tc-val').checked, proj: $('#tc-proj').checked, avg: $('#tc-avg').checked }); if(!tcAll) o['at_' + tcSp] = $('#tc-at').value; localStorage.setItem(TC_KEY, JSON.stringify(o)); }catch(e){} }
 function tcRarities(n){
   const m = $('#tc-mix').value, r = [];
   const fill = (a, b) => { for(let i = 0; i < n; i++) r.push(i < a ? 5 : i < a + b ? 4 : 3); };
@@ -668,7 +672,7 @@ function tcRarities(n){
 function tcAttr(x, sp, rar){
   const A = ((tcJ && tcJ.attrs) || {})[sp] || {}, l = A[rar] || A[4] || A[3] || A[5] || [];
   if(!l.length) return '';
-  const pick = !tcAll ? $('#tc-at').value : 'best', lab = a => `${a.stat} +${a.boost}`;
+  const pick = !tcAll ? $('#tc-at').value : 'best', lab = a => $('#tc-val').checked ? `${a.stat} +${a.boost}` : a.stat;
   if(pick !== 'best'){ const a = l.find(a => a.stat === pick); if(a) return lab(a); }
   const st = x.st || {}; let best = null;
   for(const a of l){ const e = st[a.stat]; if(e == null) continue; const g = e * a.boost; if(!best || g > best.g) best = { g, a }; }
@@ -677,7 +681,7 @@ function tcAttr(x, sp, rar){
 function tcText(){
   const n = Math.min(tcList.length, Number($('#tc-n').value) || 20), rs = tcRarities(n);
   const lines = tcList.slice(0, n).map((x, i) => { const sp = x.sp || tcSp, at = tcAttr(x, sp, rs[i]);
-    return `${i + 1}. ${x.u || x.n} | ${TC_HEART[rs[i]]}${at ? ' | ' + at : ''}`; });
+    return `${i + 1}. ${x.u || x.n} | ${TC_HEART[rs[i]]}${at ? ' | ' + at : ''}${$('#tc-proj').checked && x.v != null ? ` | Proj ${x.v}` : ''}${$('#tc-avg').checked && x.a != null ? ` | Avg ${x.a}` : ''}`; });
   return lines.length ? ($('#tc-join').checked ? 'JOIN RAX ACADEMY ON REAL https://www.realapp.com/ngWcxFRF4E8\n\n' : '') + lines.join('\n\n') : '';
 }
 function tcDraw(j, sp, list){
@@ -692,7 +696,7 @@ function tcDraw(j, sp, list){
 }
 function tcPrev(){ $('#tc-cus').hidden = $('#tc-mix').value !== 'cus'; const t = tcText(); $('#tcpre').textContent = t;
   const n = Math.min(tcList.length, Number($('#tc-n').value) || 20); $('#tcopy').textContent = `Copy list (${n})`; }
-['tc-n','tc-mix','tc-5','tc-4','tc-at','tc-join'].forEach(id => $('#' + id).addEventListener(id === 'tc-5' || id === 'tc-4' ? 'input' : 'change', () => { tcSave(); tcPrev(); }));
+['tc-n','tc-mix','tc-5','tc-4','tc-at','tc-join','tc-val','tc-proj','tc-avg'].forEach(id => $('#' + id).addEventListener(id === 'tc-5' || id === 'tc-4' ? 'input' : 'change', () => { tcSave(); tcPrev(); }));
 $('#tcopy').addEventListener('click', async () => { const t = tcText(); if(!t) return;
   let ok = false; try{ await navigator.clipboard.writeText(t); ok = true; }catch(e){ const a = document.createElement('textarea'); a.value = t; document.body.appendChild(a); a.select(); try{ ok = document.execCommand('copy'); }catch(e2){} a.remove(); }
   const b = $('#tcopy'), was = b.textContent; b.textContent = ok ? 'Copied ✓' : 'Copy failed - select the text below'; setTimeout(() => { b.textContent = was; }, 1800); });
