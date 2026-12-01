@@ -1784,6 +1784,15 @@ export async function realBusy(env) {
    background and from the tick, and the page is always handed the saved copy). */
 export async function boostTopBuild(env, today, waitUntil = () => {}) {
   const db = env.RATEBOARD_DB, ETF = ET_DAY_FMT, etd = d => ETF.format(d), K = BOOSTTOP_KEY + today;
+  /* NHL and FC: each player's average a game of every booster stat, from the box score Real keeps (2026-12-01,
+     Dennis: "only goals on balanced, why" - with no per-stat numbers every player got the attribute worth the most). */
+  const STK = { nhl: { GOAL: 'goal', AST: 'ast', PTS: 'pts', HITS: 'hits', BLKS: 'blks', TKA: 'tka', SV: 'sv' }, soccer: { GOAL: 'goal', AST: 'ast', SAVE: 'saves', DUEL: 'duels' } };
+  const addStats = async (sp, l, se) => { const M = STK[sp]; if (!M) return; try { const ids = l.map(x => Number(x.id)).filter(Boolean); if (!ids.length) return;
+    const rs = (await db.prepare(`SELECT playerId AS i, stats FROM gamelog WHERE sport=? AND season=? AND stats IS NOT NULL AND playerId IN (${ids.map(() => '?').join(',')}) AND COALESCE(seasonType, 'regularseason') <> 'preseason'`).bind(sp, se, ...ids).all()).results || [];
+    const acc = new Map();
+    for (const r of rs) { let o; try { o = JSON.parse(r.stats || '{}') || {}; } catch (e) { continue; } const a = acc.get(Number(r.i)) || acc.set(Number(r.i), { n: 0, t: {} }).get(Number(r.i)); a.n++;
+      for (const [st, k] of Object.entries(M)) { const v = Number(o[k] ?? o[k.toUpperCase()]); if (Number.isFinite(v)) a.t[st] = (a.t[st] || 0) + v; } }
+    for (const x of l) { const a = acc.get(Number(x.id)); if (a && a.n) { x.st = {}; for (const st of Object.keys(M)) x.st[st] = Math.round(((a.t[st] || 0) / a.n) * 100) / 100; } } } catch (e) {} };
   // How many own each player on Real (latest daily snapshot), for the "at least N owners" filter (2026-12-01).
   const addOwners = async (sp, l, se) => { try { const ids = l.map(x => Number(x.id)).filter(Boolean); if (!ids.length) return;
     const rs = (await db.prepare(`SELECT playerId AS i, owners AS o FROM owners WHERE sport=? AND season=? AND day=(SELECT MAX(day) FROM owners WHERE sport=? AND season=?) AND playerId IN (${ids.map(() => '?').join(',')})`).bind(sp, se, sp, se, ...ids).all()).results || [];
@@ -1830,7 +1839,7 @@ export async function boostTopBuild(env, today, waitUntil = () => {}) {
         list.push({ id: r.i, n: r.n, u: r.i ? playerUrl(`soccer:${(PROJ_SEASON.soccer || [])[0]}:${r.i}`) : null, t: r.t, p: r.p, opp: tm.oppAb || tm.opp, h: tm.home ? 'home' : 'away', at: tm.at,
           v: Math.round(c.v * 10) / 10, a: r.a, gp: r.gp, inj: /question|day-to-day/i.test(st) ? st : undefined, lu: LT ? 'start' : undefined }); }
       list.sort((a, b) => b.v - a.v);
-      const topS = list.slice(0, 100); await addOwners(sp, topS, (PROJ_SEASON.soccer || [])[0]); for (const x of topS) delete x.id;
+      const topS = list.slice(0, 100); await addOwners(sp, topS, (PROJ_SEASON.soccer || [])[0]); await addStats('soccer', topS, (PROJ_SEASON.soccer || [])[0]); for (const x of topS) delete x.id;
       if (topS.length) out.sports[sp] = topS;
       continue;
     }
@@ -1890,6 +1899,7 @@ export async function boostTopBuild(env, today, waitUntil = () => {}) {
       } catch (e) {}
     }
     await addOwners(sp, top, (PROJ_SEASON[sp] || [])[0]);
+    await addStats(sp, top, (PROJ_SEASON[sp] || [])[0]);
     for (const x of top) delete x.id;
     if (top.length) out.sports[sp] = top;
   }
@@ -1930,7 +1940,7 @@ export async function boostTopBuild(env, today, waitUntil = () => {}) {
   return out;
 }
 // v4: no one who sat out his team's last game; v10-11: FC; v12: attributes for the copy button; v13: CFB postseason 2x.
-const BOOSTTOP_KEY = 'boosttop_v16_';   // v16: owners   // v14: golf
+const BOOSTTOP_KEY = 'boosttop_v17_';   // v16: owners   // v14: golf
 export async function realWait(env, name, maxMs = 15 * 60000) {
   const k = 'real_last_go_' + name; let last = 0; try { last = Number(await env.RATEBOARD_KV.get(k)) || 0; } catch (e) {}
   if (Date.now() - last < maxMs && await realBusy(env)) return true;
