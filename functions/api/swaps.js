@@ -1832,6 +1832,7 @@ export async function boostTopBuild(env, today, waitUntil = () => {}) {
     }
     if (!pj || !sc || !sc.teams) continue;
     const of = pj.of || {}, hf = pj.hf || {}, list = [], todayG = new Map();
+    const FMT = await footMatchLoad(env, sp); let SCT = null; if (FMT) { try { SCT = await boostSchedule(env, sp, today); } catch (e) {} }
     // Each team's game that day, worked out once per team.
     for (const [ab, gs] of Object.entries(sc.teams)) { const g = (gs || []).find(t => !t[2] && t[0] && etd(new Date(t[0])) === today); if (g) todayG.set(ab, g); }
     /* Today's injury report, not the one from when the projections were built
@@ -1853,7 +1854,8 @@ export async function boostTopBuild(env, today, waitUntil = () => {}) {
       const ij = injOf(inj, r.n, sc.ids ? sc.ids[x.ab] : null);
       if (ij && /^(out|injured reserve|doubtful|suspen)/i.test(ij.status)) continue;
       const injNow = ij && /questionable|day-to-day/i.test(ij.status) ? ij.status : undefined;
-      const v = x.rate * x.av * (of[g[1]] || 1) * (hf[g[3]] || 1) * (sp === 'ncaaf' && today >= '2026-12-01' ? 2 : 1);   // CFB postseason pays 2x (2026-12-01)
+      const fmT = FMT ? footMatch(FMT, sp, r.i, r.p, g[1], (SCT && SCT.teams && SCT.teams[x.ab]) || null) : null;
+      const v = x.rate * x.av * (fmT ? fmT.mf : (of[g[1]] || 1)) * (hf[g[3]] || 1) * (sp === 'ncaaf' && today >= '2026-12-01' ? 2 : 1);   // CFB postseason pays 2x (2026-12-01)
       list.push({ id: r.i, n: r.n, u: r.i ? playerUrl(`${sp}:${(PROJ_SEASON[sp] || [])[0]}:${r.i}`) : null, t: r.t, p: r.p, opp: g[1], h: g[3], at: g[0], v: Math.round(v * 10) / 10, a: r.a, gp: r.gp, inj: injNow });
     }
     list.sort((a, b) => b.v - a.v);
@@ -1922,7 +1924,7 @@ export async function boostTopBuild(env, today, waitUntil = () => {}) {
   return out;
 }
 // v4: no one who sat out his team's last game; v10-11: FC; v12: attributes for the copy button; v13: CFB postseason 2x.
-const BOOSTTOP_KEY = 'boosttop_v14_';   // v14: golf
+const BOOSTTOP_KEY = 'boosttop_v15_';   // v14: golf
 export async function realWait(env, name, maxMs = 15 * 60000) {
   const k = 'real_last_go_' + name; let last = 0; try { last = Number(await env.RATEBOARD_KV.get(k)) || 0; } catch (e) {}
   if (Date.now() - last < maxMs && await realBusy(env)) return true;
@@ -4845,7 +4847,10 @@ async function boostSchedule(env, sp, day, force) {
     games++;
     for (const [i, x] of cs.entries()) {
       const t = x.team || {}, o = (cs[1 - i] || {}).team || {};
-      if (t.abbreviation) teams[t.abbreviation] = { id: t.id || null, opp: o.shortDisplayName || o.abbreviation || '', oppAb: o.abbreviation || null, home: x.homeAway === 'home', at: ev.date || null };
+      // Betting line (2026-12-01): the game total and spread give each team's expected points; spr < 0 = favored.
+      const od = (c.odds || [])[0] || {}, ou = Number(od.overUnder), hs = Number(od.spread), home = x.homeAway === 'home';
+      const ln = Number.isFinite(ou) && ou > 0 && Number.isFinite(hs) ? { tot: ou, spr: home ? hs : -hs, pts: Math.round((home ? (ou - hs) : (ou + hs)) / 2 * 10) / 10 } : null;
+      if (t.abbreviation) teams[t.abbreviation] = { id: t.id || null, opp: o.shortDisplayName || o.abbreviation || '', oppAb: o.abbreviation || null, home, at: ev.date || null, ...(ln || {}) };
     }
   }
   const out = { at: Date.now(), games, teams };
@@ -4872,6 +4877,66 @@ function boostSchedAlias(sp, s) {
    them (last season's regular season and this season so far), against the
    average for everyone, pulled toward 1 when the sample is small and kept
    between 0.85 and 1.15. Built once a day by the refresh; keyed by ESPN code. */
+/* Football matchups, the full version (Dennis, 2026-12-01: "make the projections even more accurate by fully
+   accounting for opponents"). Three parts, each by position group (QB, RB, pass catchers, kickers, DL, LB, DB):
+   - how much each defense gives up to that group, worked out together with how good every player is (so a defense
+     isn't made to look bad by the stars it faced, nor a player good by the weak defenses he faced) - this season;
+   - each player's own schedule so far, so his average is read as "against an average defense";
+   - the betting line: the team's expected points move the offense, the spread shifts run vs pass and how many plays
+     the defense is on the field for. */
+const FOOT_GRP = p => { p = String(p || '').toUpperCase(); return p === 'QB' ? 'QB' : p === 'RB' || p === 'FB' ? 'RB' : p === 'WR' || p === 'TE' ? 'REC' : p === 'K' || p === 'PK' || p === 'P' ? 'K'
+  : /^(DL|DE|DT|NT|EDGE)$/.test(p) ? 'DL' : /^(LB|ILB|OLB|MLB)$/.test(p) ? 'LB' : /^(DB|CB|S|FS|SS)$/.test(p) ? 'DB' : null; };
+async function boostMatchups2(env, sp) {
+  const db = env.RATEBOARD_DB; if (!db || (sp !== 'ncaaf' && sp !== 'nfl')) return;
+  const se = BOOST_SEASON[sp][0];
+  let rows = [];
+  try { rows = (await db.prepare("SELECT playerId AS i, position AS p, opponent AS o, rax AS r, teamScore AS ts FROM gamelog WHERE sport=? AND season=? AND rax > 0 AND opponent IS NOT NULL AND COALESCE(seasonType, 'regularseason') <> 'preseason'").bind(sp, se).all()).results || []; } catch (e) { return; }
+  const by = {}; let ptsT = 0, ptsN = 0;
+  for (const x of rows) { const g = FOOT_GRP(x.p); if (!g) continue; (by[g] = by[g] || []).push({ i: Number(x.i), o: boostAlias(sp, x.o), r: Number(x.r) }); if (Number.isFinite(Number(x.ts)) && x.ts != null && g === 'QB') { ptsT += Number(x.ts); ptsN++; } }
+  const f = {}, sos = {}, K = sp === 'ncaaf' ? 40 : 60;
+  for (const [g, l] of Object.entries(by)) {
+    const ab = new Map(), fo = new Map();
+    for (const x of l) { const a = ab.get(x.i) || ab.set(x.i, [0, 0]).get(x.i); a[0] += x.r; a[1]++; }
+    for (const [k, a] of ab) ab.set(k, a[0] / a[1]);
+    for (let it = 0; it < 6; it++) {
+      const acc = new Map(); for (const x of l) { const a = acc.get(x.o) || acc.set(x.o, [0, 0]).get(x.o); a[0] += x.r / (ab.get(x.i) || 1); a[1]++; }
+      fo.clear(); let wt = 0, wn = 0;
+      for (const [o, [t, n]] of acc) { const v = 1 + (t / n - 1) * n / (n + K); fo.set(o, v); wt += v * n; wn += n; }
+      const norm = wn ? wt / wn : 1; for (const [o, v] of fo) fo.set(o, v / norm);
+      const pa = new Map(); for (const x of l) { const a = pa.get(x.i) || pa.set(x.i, [0, 0]).get(x.i); a[0] += x.r / (fo.get(x.o) || 1); a[1]++; }
+      for (const [k, a] of pa) ab.set(k, a[0] / a[1]);
+    }
+    f[g] = {}; for (const [o, v] of fo) f[g][o] = Math.round(Math.min(1.3, Math.max(0.75, v)) * 100) / 100;
+    const ps = new Map(); for (const x of l) { const a = ps.get(x.i) || ps.set(x.i, [0, 0]).get(x.i); a[0] += f[g][x.o] || 1; a[1]++; }
+    for (const [k, [t, n]] of ps) { const v = Math.round(t / n * 100) / 100; if (v !== 1) sos[k] = v; }
+  }
+  const out = { at: Date.now(), f, sos, avgPts: ptsN ? Math.round(ptsT / ptsN * 10) / 10 : (sp === 'nfl' ? 22.5 : 28) };
+  try { await env.RATEBOARD_KV.put('boostmatch_v2_' + sp, JSON.stringify(out), { expirationTtl: 5 * 86400 }); } catch (e) {}
+  return out;
+}
+async function footMatchLoad(env, sp) {
+  if (sp !== 'ncaaf' && sp !== 'nfl') return null;
+  let m = null; try { m = JSON.parse((await env.RATEBOARD_KV.get('boostmatch_v2_' + sp)) || 'null'); } catch (e) {}
+  if (!m || Date.now() - m.at > 30 * 3600000) { try { m = (await boostMatchups2(env, sp)) || m; } catch (e) {} }
+  return m;
+}
+// One player's matchup: { mf, note }. t = his team's line on the slate ({ pts, spr }), oppAb = opponent's ESPN code.
+function footMatch(M, sp, pid, pos, oppAb, t) {
+  const g = FOOT_GRP(pos); if (!M || !g) return null;
+  const fo = (M.f[g] || {})[boostAlias(sp, oppAb)] || 1, sos = (M.sos || {})[Number(pid)] || 1;
+  let vf = 1, line = '';
+  if (t && Number(t.pts) > 0) {
+    const pts = Number(t.pts), spr = Number(t.spr) || 0, rel = pts / (M.avgPts || 25);
+    if (g === 'QB' || g === 'REC') vf = Math.pow(rel, 0.6) * (1 + Math.max(-0.03, Math.min(0.05, spr * 0.004)));      // more points; trailing throws more
+    else if (g === 'RB') vf = Math.pow(rel, 0.6) * (1 + Math.max(-0.04, Math.min(0.06, -spr * 0.005)));                  // more points; leading runs more
+    else if (g === 'K') vf = Math.pow(rel, 0.5);
+    else vf = 1 + Math.max(-0.05, Math.min(0.07, spr * 0.005));                                                        // underdog's defense is on the field more
+    vf = Math.min(1.25, Math.max(0.8, vf)); line = `line ${pts} pts${spr ? `, ${spr > 0 ? '+' : ''}${spr}` : ''}`;
+  }
+  const mf = Math.round(Math.min(1.35, Math.max(0.7, fo / sos * vf)) * 100) / 100;
+  const note = [`vs ${oppAb} ${g} x${fo}`, sos !== 1 ? `his schedule x${Math.round(1 / sos * 100) / 100}` : '', line].filter(Boolean).join(', ');
+  return { mf, note };
+}
 async function boostMatchups(env, sp) {
   const db = env.RATEBOARD_DB; if (!db) return;
   const [se, prev] = BOOST_SEASON[sp];
@@ -4932,7 +4997,7 @@ export async function boostRefresh(env) {
       }
       else if (k === 'depth') await boostDepth(env, null, true, [a]);
       else if (k === 'nflrosters') await nflRosters(env);
-      else if (k === 'match') await boostMatchups(env, a);
+      else if (k === 'match') { await boostMatchups(env, a); if (a === 'ncaaf' || a === 'nfl') await boostMatchups2(env, a); }
       else if (k === 'rosterlist') {
         // CBB rosters for every team on the saved slates, refreshed weekly.
         const ids = new Set();
@@ -9670,6 +9735,7 @@ async function handle({ request, env, waitUntil }) {
       if (sp === 'nfl') { try { nflRos = JSON.parse((await env.RATEBOARD_KV.get('boostrostermap_v1_nfl')) || 'null'); } catch (e) {}
         if (!nflRos || Date.now() - nflRos.at > 12 * 3600000) { try { await nflRosters(env); nflRos = JSON.parse((await env.RATEBOARD_KV.get('boostrostermap_v1_nfl')) || 'null'); } catch (e) {} } }
       try { match = (JSON.parse((await env.RATEBOARD_KV.get('boostmatch_v1_' + sp)) || 'null') || {}).f || {}; } catch (e) {}
+      const FM = await footMatchLoad(env, sp);
       // Freshmen and anyone new: Real's owner counts stand in for hype.
       const ownersBy = new Map();
       const noGames = ids.filter(id => !games.has(id) && !old.has(id));
@@ -9723,7 +9789,8 @@ async function handle({ request, env, waitUntil }) {
         const g = tAb ? sched.teams[tAb] : null;
         if (!g) { idle.push(name); continue; }
         const pos = (lastG && lastG.position) || (o && o.position) || (ros && ros.pos) || '';
-        const mf = g.oppAb && match[g.oppAb] ? match[g.oppAb] : 1;
+        const fm2 = FM && g.oppAb ? footMatch(FM, sp, p.id, (lastG && lastG.position) || (o && o.position) || (ros && ros.pos) || '', g.oppAb, g) : null;
+        const mf = fm2 ? fm2.mf : g.oppAb && match[g.oppAb] ? match[g.oppAb] : 1;
         const ca = avg(gs), r4 = avg(gs.slice(-4)), oa = o ? Number(o.avg) : null, cg = gs.length;
         let proj = null, basis = '';
         // NBA / NHL: rax runs far higher this season than last, so once he has 8 games last season is left out (2026-11-09).
@@ -9743,7 +9810,7 @@ async function handle({ request, env, waitUntil }) {
             basis = `freshman · #${rk} on the top 175`;
           } else { noData = true; basis = 'not enough data'; }
         }
-        if (proj != null && mf !== 1) basis += ` · matchup x${mf}`;
+        if (proj != null && (mf !== 1 || fm2)) basis += ` · matchup x${mf}${fm2 ? ` (${fm2.note})` : ''}`;
         const flags = [];
         let skip = false, k = 1;
         if (moved) flags.push(`Now with ${moved.to} (his last game was for ${moved.from})`);
