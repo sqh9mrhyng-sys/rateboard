@@ -9048,7 +9048,13 @@ async function handle({ request, env, waitUntil }) {
     }
     rows.sort((a, b) => b.hi - a.hi || b.lo - a.lo);
     const tot = rows.reduce((t, r) => ({ lo: t.lo + r.lo, hi: t.hi + r.hi }), { lo: 0, hi: 0 });
-    return json({ at: Date.now(), scannedAt: u.scannedAt || null, passes: rows.length, playing: rows.filter(r => r.left.max > 0).length, tot, announced: P.announced, rankName: P.rankName || null, rows });
+    // Boosters he has now (the saved read from Boosts - no new read from Real), by rarity.
+    const have = { legendary: 0, epic: 0, rare: 0 }; let invAt = null;
+    try { const hu = await db.prepare('SELECT hashId FROM swap_users WHERE key=?').bind(me).first();
+      const inv = hu && hu.hashId ? JSON.parse((await env.RATEBOARD_KV.get(`boostinv_v8_${hu.hashId}`)) || 'null') : null;
+      if (inv) { invAt = Number((inv.spAt || {}).ncaaf || inv.at) || null; for (const b of ((inv.sports || {}).ncaaf || [])) { const k = { 5: 'legendary', 4: 'epic', 3: 'rare' }[b.rarity]; if (k) have[k] += Number(b.count) || 0; } }
+    } catch (e) {}
+    return json({ at: Date.now(), have: invAt ? have : null, invAt, scannedAt: u.scannedAt || null, passes: rows.length, playing: rows.filter(r => r.left.max > 0).length, tot, announced: P.announced, rankName: P.rankName || null, rows });
   }
   if (op === 'resell') {
     /* Every sport now (Dennis, 2026-11-16: "add the CFB resells/buys to every other sport"). HIT: a good game's

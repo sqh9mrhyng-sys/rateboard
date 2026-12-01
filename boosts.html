@@ -256,7 +256,12 @@
   .tcpre{white-space:pre-wrap;word-break:break-all;font:12.5px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;max-height:240px;overflow:auto;margin:6px 0 0;color:var(--mute)}
   .xtot{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0 4px}
   .xtot div{border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--panel2)} .xtot b{display:block;font-size:20px;font-variant-numeric:tabular-nums} .xtot span{font-size:12px;color:var(--mute)}
-  .xneed{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 16px} .xneed span{font-size:12px;color:var(--mute);width:100%} .xneed b{font-size:17px}
+  .xneed{grid-column:1/-1;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--panel2)}
+  .xneed>summary{list-style:none;cursor:pointer;display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px} .xneed>summary::-webkit-details-marker{display:none}
+  .xneed>summary span{font-size:12px;color:var(--mute);width:100%} .xneed>summary span i{font-style:normal;opacity:.75} .xneed[open]>summary span i{display:none}
+  .xneed>summary b{font-size:20px;font-variant-numeric:tabular-nums} .xneed>summary em{font-style:normal;font-weight:700;font-size:14px}
+  .xnt{width:100%;border-collapse:collapse;margin-top:10px;font-variant-numeric:tabular-nums} .xnt th,.xnt td{padding:6px 4px;text-align:right;border-bottom:1px solid var(--line)} .xnt th:first-child,.xnt td:first-child{text-align:left}
+  .xnt th{font-size:12px;color:var(--mute);font-weight:700} .neg{color:var(--bad,#e5484d)} .pos{color:var(--ok,#3fb950)}
   .xr{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:0 0 8px;background:var(--panel2);display:grid;grid-template-columns:1fr auto;gap:2px 10px}
   .xr .nm{font-weight:800} .xr .rg{text-align:right;font-weight:800;font-variant-numeric:tabular-nums} .xr .m{grid-column:1/3;font-size:12.5px;color:var(--mute);display:flex;flex-wrap:wrap;gap:2px 12px;font-variant-numeric:tabular-nums}
   .xr.done{opacity:.55} @media (max-width:520px){.xtot b{font-size:17px}}
@@ -764,7 +769,13 @@ async function loadExpect(){
   const need = { legendary: [0, 0], epic: [0, 0], rare: [0, 0] }, gt = [0, 0];
   for (const r of (j.rows || [])) { gt[0] += r.left.min; gt[1] += r.left.max; if (r.heart) { need[r.heart][0] += r.left.min; need[r.heart][1] += r.left.max; } }
   $('#xtot').innerHTML = `<div><b>${rg(j.tot.lo, j.tot.hi)}</b><span>rax expected, all passes</span></div><div><b>${rg(gt[0], gt[1])}</b><span>games left (${j.playing} of ${j.passes} passes playing)</span></div><div><b>2x</b><span>every December game</span></div>`
-    + `<div class="xneed"><span>Boosters needed</span><b>💜 ${rg(need.legendary[0], need.legendary[1])}</b><b>❤️ ${rg(need.epic[0], need.epic[1])}</b><b>🧡 ${rg(need.rare[0], need.rare[1])}</b></div>`;
+    + (() => { const tn = [need.legendary[0] + need.epic[0] + need.rare[0], need.legendary[1] + need.epic[1] + need.rare[1]], hv = j.have;
+      const get = k => hv ? [Math.max(0, need[k][0] - hv[k]), Math.max(0, need[k][1] - hv[k])] : null;
+      const tget = hv ? ['legendary', 'epic', 'rare'].reduce((t, k) => [t[0] + get(k)[0], t[1] + get(k)[1]], [0, 0]) : null;
+      const row = (k, h, nm) => `<tr><td>${h} ${nm}</td><td>${rg(need[k][0], need[k][1])}</td><td>${hv ? n(hv[k]) : '—'}</td><td class="${hv && get(k)[1] ? 'neg' : 'pos'}">${hv ? (get(k)[1] ? rg(get(k)[0], get(k)[1]) : '✓ covered') : '—'}</td></tr>`;
+      return `<details class="xneed"><summary><span>Boosters needed <i>tap for rarities</i></span><b>${rg(tn[0], tn[1])}</b>${tget ? `<em class="${tget[1] ? 'neg' : 'pos'}">${tget[1] ? `need to get ${rg(tget[0], tget[1])}` : 'you have enough'}</em>` : ''}</summary>
+        <table class="xnt"><thead><tr><th></th><th>Need</th><th>Have</th><th>To get</th></tr></thead><tbody>${row('legendary', '💜', 'Legendary')}${row('epic', '❤️', 'Epic')}${row('rare', '🧡', 'Rare')}</tbody></table>
+        <p class="note" style="margin:6px 0 0">${hv ? `Have = your CFB boosters as of your last booster read${j.invAt ? ` (${new Date(j.invAt).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })})` : ''}. Re-read them on the Boosts tab to update.` : 'Open the Boosts tab once to read your boosters, then this shows what you have.'}</p></details>`; })();
   $('#xmsg').textContent = j.announced ? 'Bowls and playoff are set - ranges are each team\'s real games.' : `Bowls are announced Dec 6 - until then, ranges are estimates${j.rankName ? ` (playoff chances from the ${j.rankName})` : ''}.`;
   const rows = j.rows || [];
   $('#xlist').innerHTML = rows.length ? rows.map(r => { const L = r.left, gl = L.min === L.max ? `${L.max} game${L.max === 1 ? '' : 's'}` : `${L.min}–${L.max} games`;
