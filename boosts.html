@@ -376,14 +376,14 @@
           <div class="tcg">
             <label>Players <select id="tc-n"><option>10</option><option>15</option><option selected>20</option><option>25</option><option>30</option><option>50</option><option>100</option></select></label>
             <label>Hearts <select id="tc-mix">
-              <option value="bal" selected>Balanced - 💜 top 2, ❤️ next 6, 🧡 rest</option>
-              <option value="leg">Heavy 💜 Legendary - half 💜, then ❤️</option>
-              <option value="epic">Heavy ❤️ Epic - 💜 top 1, ❤️ most, 🧡 last 5</option>
-              <option value="rare">Heavy 🧡 Rare - ❤️ top 2, 🧡 rest</option>
+              <option value="balanced" selected>Balanced - same bars as Boosts</option>
+              <option value="heavy">Heavy - lower bars, more 💜 and ❤️</option>
+              <option value="saver">Saver - higher bars, fewer 💜 and ❤️</option>
               <option value="all5">All 💜 Legendary</option><option value="all4">All ❤️ Epic</option><option value="all3">All 🧡 Rare</option>
               <option value="cus">Custom counts</option></select></label>
+            <p class="note" id="tc-bars" style="margin:-4px 0 0;font-size:12px"></p>
             <div class="tcc" id="tc-cus" hidden><label>💜 <input id="tc-5" type="number" min="0" inputmode="numeric" value="2"></label><label>❤️ <input id="tc-4" type="number" min="0" inputmode="numeric" value="6"></label><span class="note">🧡 the rest</span></div>
-            <label>Attribute <select id="tc-at"><option value="best">Best for each player</option></select></label>
+            <label>Attribute <select id="tc-at"><option value="mix">Balanced mix</option></select></label>
             <div class="note" style="margin-top:2px">End of each line</div>
             <label class="tck"><input type="checkbox" id="tc-val" checked> Attribute amount (REB <b>+2.5</b>)</label>
             <label class="tck"><input type="checkbox" id="tc-proj"> Projected rax that day</label>
@@ -657,45 +657,60 @@ async function drawTop(){
   box.innerHTML = list.map((x, i) => `<div style="display:flex;gap:10px;align-items:center;padding:7px 0;border-bottom:1px solid #2c3549"><span class="note" style="width:26px;text-align:right">${i + 1}</span><span style="flex:1"><b>${x.u ? `<a href="${esc(x.u)}" target="_blank" rel="noopener" style="color:inherit">${esc(x.n)}</a>` : esc(x.n)}</b> <span class="note">${all ? esc(TOP_SP[x.sp] || '') + ' · ' : ''}${esc(x.t || '')}${x.p ? ' · ' + esc(x.p) : ''} ${x.h === 'away' ? '@' : 'vs'} ${esc(x.opp || '')}${x.inj ? ' · ' + esc(x.inj) : ''}</span></span><span style="text-align:right"><b>${x.v}</b><span class="note" style="display:block;font-size:11px">proj. rax · avg ${x.a ?? '-'}</span></span></div>`).join('');
 }
 /* Copy the Top players list as a boost post: "Rank. Link | heart | attribute" (2026-12-01). */
-const TC_KEY = 'rb_topcopy_v1', TC_HEART = { 5: '💜', 4: '❤️', 3: '🧡' };
+const TC_KEY = 'rb_topcopy_v2', TC_HEART = { 5: '💜', 4: '❤️', 3: '🧡' };
 let tcList = [], tcAll = false, tcJ = null, tcSp = '';
-function tcLoad(){ try{ const o = JSON.parse(localStorage.getItem(TC_KEY) || '{}') || {}; for(const k of ['n','mix','5','4']) if(o[k] != null && $('#tc-' + k)) $('#tc-' + k).value = o[k]; if(o.join === false) $('#tc-join').checked = false; if(o.val === false) $('#tc-val').checked = false; if(o.proj) $('#tc-proj').checked = true; if(o.avg) $('#tc-avg').checked = true; }catch(e){} }
+function tcLoad(){ try{ const o = JSON.parse(localStorage.getItem(TC_KEY) || '{}') || {}; for(const k of ['n','mix','5','4']) if(o[k] != null && $('#tc-' + k)) $('#tc-' + k).value = o[k]; if(!$('#tc-mix').value) $('#tc-mix').value = 'balanced'; if(o.join === false) $('#tc-join').checked = false; if(o.val === false) $('#tc-val').checked = false; if(o.proj) $('#tc-proj').checked = true; if(o.avg) $('#tc-avg').checked = true; }catch(e){} }
 function tcSave(){ try{ const o = JSON.parse(localStorage.getItem(TC_KEY) || '{}') || {}; Object.assign(o, { n: $('#tc-n').value, mix: $('#tc-mix').value, 5: $('#tc-5').value, 4: $('#tc-4').value, join: $('#tc-join').checked, val: $('#tc-val').checked, proj: $('#tc-proj').checked, avg: $('#tc-avg').checked }); if(!tcAll) o['at_' + tcSp] = $('#tc-at').value; localStorage.setItem(TC_KEY, JSON.stringify(o)); }catch(e){} }
-function tcRarities(n){
-  const m = $('#tc-mix').value, r = [];
-  const fill = (a, b) => { for(let i = 0; i < n; i++) r.push(i < a ? 5 : i < a + b ? 4 : 3); };
-  if(m === 'bal') fill(2, 6); else if(m === 'leg') fill(Math.ceil(n / 2), n); else if(m === 'epic') fill(1, Math.max(0, n - 6));
-  else if(m === 'rare') fill(0, 2); else if(m === 'all5') fill(n, 0); else if(m === 'all4') fill(0, n); else if(m === 'all3') fill(0, 0);
+/* Bars on projected rax, the same ones Boosts uses for each setting ([Legendary, Epic, Rare]; NBA/NHL never a
+   Legendary). CFB from December is projected at 2x already, like its bars are compared on Boosts. */
+const TC_BARS = { ncaam: { balanced: [14.5, 10, 5], heavy: [11.5, 9, 5], saver: [18, 14.5, 5] }, ncaaf: { balanced: [22, 15, 10], heavy: [18, 12, 10], saver: [27.5, 20, 10] },
+  nfl: { balanced: [22.5, 17, 7], heavy: [19, 14.9, 5], saver: [29.7, 23.9, 5] }, nba: { balanced: [Infinity, 7.5, 4] }, nhl: { balanced: [Infinity, 7.5, 4] },
+  golf: { balanced: [19, 15, 10], heavy: [17, 13.5, 10], saver: [22, 18, 10] }, soccer: { balanced: [11.2, 9, 6], heavy: [9.8, 7.8, 6], saver: [13, 10.5, 6] } };
+const tcBar = (sp, m) => { const b = TC_BARS[sp] || TC_BARS.ncaam; return b[m] || b.balanced; };
+const tcThr = () => ['balanced', 'heavy', 'saver'].includes($('#tc-mix').value);
+// The players in the list: by bars, only those who'd get a booster; otherwise the top n.
+function tcPicks(){
+  const n = Number($('#tc-n').value) || 20, m = $('#tc-mix').value;
+  if(tcThr()) return tcList.map(x => { const b = tcBar(x.sp || tcSp, m), v = Number(x.v); return { x, r: v >= b[0] ? 5 : v >= b[1] ? 4 : v >= b[2] ? 3 : 0 }; }).filter(q => q.r).slice(0, n);
+  const l = tcList.slice(0, n), r = [];
+  const fill = (a, b) => { for(let i = 0; i < l.length; i++) r.push(i < a ? 5 : i < a + b ? 4 : 3); };
+  if(m === 'all5') fill(l.length, 0); else if(m === 'all4') fill(0, l.length); else if(m === 'all3') fill(0, 0);
   else fill(Math.max(0, Number($('#tc-5').value) || 0), Math.max(0, Number($('#tc-4').value) || 0));
-  return r;
+  return l.map((x, i) => ({ x, r: r[i] }));
 }
-function tcAttr(x, sp, rar){
+function tcAttr(x, sp, rar, used){
   const A = ((tcJ && tcJ.attrs) || {})[sp] || {}, l = A[rar] || A[4] || A[3] || A[5] || [];
   if(!l.length) return '';
-  const pick = !tcAll ? $('#tc-at').value : 'best', lab = a => $('#tc-val').checked ? `${a.stat} +${a.boost}` : a.stat;
-  if(pick !== 'best'){ const a = l.find(a => a.stat === pick); if(a) return lab(a); }
-  const st = x.st || {}; let best = null;
-  for(const a of l){ const e = st[a.stat]; if(e == null) continue; const g = e * a.boost; if(!best || g > best.g) best = { g, a }; }
-  return lab(best ? best.a : l.slice().sort((p, q) => q.boost - p.boost)[0]);
+  const pick = !tcAll ? $('#tc-at').value : 'mix', lab = a => $('#tc-val').checked ? `${a.stat} +${a.boost}` : a.stat;
+  if(pick !== 'mix' && pick !== 'best'){ const a = l.find(a => a.stat === pick); if(a) return lab(a); }
+  const st = x.st || {}, gs = l.map(a => ({ a, g: st[a.stat] != null ? st[a.stat] * a.boost : null })).filter(q => q.g != null).sort((p, q) => q.g - p.g);
+  if(!gs.length) return lab(l.slice().sort((p, q) => q.boost - p.boost)[0]);
+  if(pick === 'best' || !used) return lab(gs[0].a);
+  /* Balanced mix (2026-12-01, Dennis: "it's always just birdie or just eagle"): any attribute worth at least 60% of his
+     best is fair game, and the one used least so far in the list gets it - so types spread out. */
+  const ok = gs.filter(q => q.g >= gs[0].g * 0.6); ok.sort((p, q) => (used[p.a.stat] || 0) - (used[q.a.stat] || 0) || q.g - p.g);
+  const a = ok[0].a; used[a.stat] = (used[a.stat] || 0) + 1; return lab(a);
 }
 function tcText(){
-  const n = Math.min(tcList.length, Number($('#tc-n').value) || 20), rs = tcRarities(n);
-  const lines = tcList.slice(0, n).map((x, i) => { const sp = x.sp || tcSp, at = tcAttr(x, sp, rs[i]);
-    return `${i + 1}. ${x.u || x.n} | ${TC_HEART[rs[i]]}${at ? ' | ' + at : ''}${$('#tc-proj').checked && x.v != null ? ` | Proj ${x.v}` : ''}${$('#tc-avg').checked && x.a != null ? ` | Avg ${x.a}` : ''}`; });
+  const P = tcPicks(), used = {};
+  const lines = P.map((q, i) => { const x = q.x, sp = x.sp || tcSp, at = tcAttr(x, sp, q.r, used);
+    return `${i + 1}. ${x.u || x.n} | ${TC_HEART[q.r]}${at ? ' | ' + at : ''}${$('#tc-proj').checked && x.v != null ? ` | Proj ${x.v}` : ''}${$('#tc-avg').checked && x.a != null ? ` | Avg ${x.a}` : ''}`; });
   return lines.length ? ($('#tc-join').checked ? 'JOIN RAX ACADEMY ON REAL https://www.realapp.com/ngWcxFRF4E8\n\n' : '') + lines.join('\n\n') : '';
 }
 function tcDraw(j, sp, list){
   tcJ = j; tcSp = sp; tcAll = sp === 'all'; tcList = list || [];
   $('#tcp').hidden = !tcList.length; if(!tcList.length) return;
   const A = ((j.attrs || {})[sp]) || {}, stats = [...new Set(Object.values(A).flat().map(a => a.stat))];
-  let saved = 'best'; try{ saved = (JSON.parse(localStorage.getItem(TC_KEY) || '{}') || {})['at_' + sp] || 'best'; }catch(e){}
-  $('#tc-at').innerHTML = '<option value="best">Best for each player</option>' + stats.map(s0 => `<option value="${esc(s0)}">Heavy on ${esc(s0)}</option>`).join('');
-  $('#tc-at').value = stats.includes(saved) ? saved : 'best'; $('#tc-at').disabled = tcAll;
+  let saved = 'mix'; try{ saved = (JSON.parse(localStorage.getItem(TC_KEY) || '{}') || {})['at_' + sp] || 'mix'; }catch(e){}
+  $('#tc-at').innerHTML = '<option value="mix">Balanced mix</option><option value="best">Best for each player</option>' + stats.map(s0 => `<option value="${esc(s0)}">Heavy on ${esc(s0)}</option>`).join('');
+  $('#tc-at').value = stats.includes(saved) || saved === 'best' ? saved : 'mix'; $('#tc-at').disabled = tcAll;
   $('#tc-at').closest('label').title = tcAll ? 'Pick one sport to choose the attribute' : '';
   tcPrev();
 }
-function tcPrev(){ $('#tc-cus').hidden = $('#tc-mix').value !== 'cus'; const t = tcText(); $('#tcpre').textContent = t;
-  const n = Math.min(tcList.length, Number($('#tc-n').value) || 20); $('#tcopy').textContent = `Copy list (${n})`; }
+function tcPrev(){ $('#tc-cus').hidden = $('#tc-mix').value !== 'cus'; const t = tcText(); $('#tcpre').textContent = t || 'No one clears the bars for this setting - try Heavy, or more players.';
+  const m = $('#tc-mix').value, b = !tcAll && tcThr() ? tcBar(tcSp, m) : null, f = v => Number.isFinite(v) ? v : 'never';
+  $('#tc-bars').textContent = b ? `Projected rax: 💜 ${f(b[0])}+, ❤️ ${f(b[1])}+, 🧡 ${f(b[2])}+. Players below that are left off.` : tcAll && tcThr() ? 'Each sport uses its own Boosts bars. Players below them are left off.' : '';
+  $('#tcopy').textContent = `Copy list (${tcPicks().length})`; }
 ['tc-n','tc-mix','tc-5','tc-4','tc-at','tc-join','tc-val','tc-proj','tc-avg'].forEach(id => $('#' + id).addEventListener(id === 'tc-5' || id === 'tc-4' ? 'input' : 'change', () => { tcSave(); tcPrev(); }));
 $('#tcopy').addEventListener('click', async () => { const t = tcText(); if(!t) return;
   let ok = false; try{ await navigator.clipboard.writeText(t); ok = true; }catch(e){ const a = document.createElement('textarea'); a.value = t; document.body.appendChild(a); a.select(); try{ ok = document.execCommand('copy'); }catch(e2){} a.remove(); }

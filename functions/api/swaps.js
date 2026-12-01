@@ -1912,7 +1912,7 @@ export async function boostTopBuild(env, today, waitUntil = () => {}) {
       const gr = await golfRows(env, db, { players: [...ids.values()] }, ev.day);
       const list = ((gr && gr.rows) || []).filter(r => r.proj != null).sort((a, b) => b.proj - a.proj).slice(0, 100)
         .map(r => ({ n: r.name, u: playerUrl(`golf:${GOLF_SEASON[0]}:${r.id}`), t: '', p: r.course ? `${r.course.n}x here, avg ${r.course.avg}` : '', opp: ev.name, h: 'home', at: ev.start, v: r.proj, a: r.avg, gp: r.games,
-          inj: (r.flags || []).find(f => /cuts/.test(f)) || undefined, st: { BIRD: 14, EAG: 0.4 } }));
+          inj: (r.flags || []).find(f => /cuts/.test(f)) || undefined, st: r.exp && Object.keys(r.exp).length ? r.exp : { BIRD: 14, EAG: 0.4 } }));
       if (list.length) { out.sports.golf = list; out.golf = { event: ev.name, start: ev.day, field: ev.field.length }; }
     } } catch (e) {}
   const GOLF_ = out.sports.golf; delete out.sports.golf;
@@ -5414,7 +5414,7 @@ async function golfRows(env, db, cards, day) {
   const recent = new Map(), hist = new Map();
   for (let i = 0; i < ids.length; i += 90) {
     const part = ids.slice(i, i + 90), ph = part.map(() => '?').join(',');
-    try { const r = await db.prepare(`SELECT playerId, player, team, day, rax, position FROM gamelog WHERE sport='golf' AND season IN (?, ?) AND rax IS NOT NULL AND day < ? AND playerId IN (${ph}) ORDER BY day DESC`)
+    try { const r = await db.prepare(`SELECT playerId, player, team, day, rax, position, stats FROM gamelog WHERE sport='golf' AND season IN (?, ?) AND rax IS NOT NULL AND day < ? AND playerId IN (${ph}) ORDER BY day DESC`)
         .bind(GOLF_SEASON[0], GOLF_SEASON[1], day, ...part).all();
       for (const x of (r.results || [])) { const a = recent.get(Number(x.playerId)) || recent.set(Number(x.playerId), []).get(Number(x.playerId)); if (a.length < 8) a.push(x); } } catch (e) {}
     if (histIds.length) {
@@ -5431,6 +5431,10 @@ async function golfRows(env, db, cards, day) {
     const name = p.name || (rc[0] && rc[0].player) || (hs[0] && hs[0].player) || 'Player ' + p.id;
     if (ev.field.length && !field.has(boostName(name))) { idle.push(name); continue; }
     const form = avg(rc), cuts = rc.filter(x => String(x.position).toUpperCase() === 'CUT').length;
+    /* Birdies and eagles a tournament from his recent events (2026-12-01, Dennis: "it's always just birdie or just
+       eagle" - with no stat estimates every golfer got the same booster type). */
+    const gst = k => { const v = rc.map(x => { try { const o = JSON.parse(x.stats || '{}') || {}; return Number(o[k]); } catch (e) { return NaN; } }).filter(Number.isFinite); return v.length ? Math.round(v.reduce((t, y) => t + y, 0) / v.length * 100) / 100 : null; };
+    const gexp = {}; { const b = gst('bird'), e = gst('eag'); if (b != null) gexp.BIRD = b; if (e != null) gexp.EAG = e; }
     const ha = avg(hs), hn = hs.length, best = hs.map(x => posN(x.position)).filter(x => x != null).sort((a, b) => a - b)[0];
     const w = hn ? Math.min(0.5, hn / (hn + 3)) : 0;
     let proj = form != null ? form * (1 - w) + (hn ? ha * w : 0) : hn ? ha : null;
@@ -5439,7 +5443,7 @@ async function golfRows(env, db, cards, day) {
     if (rc.length >= 4 && cuts >= Math.ceil(rc.length / 2)) flags.push(`Missed ${cuts} of his last ${rc.length} cuts`);
     const basis = [form != null ? `form ${Math.round(form * 10) / 10} over ${rc.length} event${rc.length === 1 ? '' : 's'}` : 'no recent events',
       hn ? `here ${Math.round(ha * 10) / 10} over ${hn} (best ${best != null ? (best === 1 ? 'win' : '#' + best) : '-'})` : 'no history here'].join(' · ');
-    rows.push({ id: p.id, passId: p.passId, pm: p.mult || null, plv: p.levelLabel || null, name, team: (rc[0] && rc[0].team) || null, tid: null, pos: '', opp: ev.name, home: true, at: ev.start, exp: {},
+    rows.push({ id: p.id, passId: p.passId, pm: p.mult || null, plv: p.levelLabel || null, name, team: (rc[0] && rc[0].team) || null, tid: null, pos: '', opp: ev.name, home: true, at: ev.start, exp: gexp,
       avg: form == null ? null : Math.round(form * 10) / 10, games: rc.length, avgLast: hn ? Math.round(ha * 10) / 10 : null, course: hn ? { n: hn, avg: Math.round(ha * 10) / 10, best } : null,
       proj: proj == null ? null : Math.round(proj * 10) / 10, basis, flags, skip: false, fresh: false, noData: proj == null });
   }
