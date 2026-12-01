@@ -5247,6 +5247,9 @@ const statOf = (row, stat) => {
   // Football: the sport's own stat line.
   if ('stats' in row) {
     let o = row._s; if (o === undefined) { try { o = JSON.parse(row.stats || '{}'); } catch (e) { o = {}; } row._s = o; }
+    // NHL and FC (2026-12-01): goals, hits, blocks, takeaways, saves... from their own box score.
+    if (row.sport === 'nhl' || row.sport === 'soccer') { const k = { GOAL: 'goal', AST: 'ast', PTS: 'pts', HITS: 'hits', BLKS: 'blks', TKA: 'tka', SV: 'sv', SAVE: 'saves', DUEL: 'duels' }[stat];
+      if (!k) return null; if (k === 'sv' && o && o['sv/s'] != null) return parseInt(String(o['sv/s']), 10) || 0; const v = Number((o || {})[k]); return Number.isFinite(v) ? v : 0; }
     return footStat(o || {}, stat, row.position);
   }
   return null;
