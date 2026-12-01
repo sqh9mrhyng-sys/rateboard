@@ -7054,7 +7054,7 @@ async function handle({ request, env, waitUntil }) {
     const ETF = ET_DAY_FMT, etd = d => ETF.format(d);
     const days0 = [...Array(7)].map((_, i) => etd(new Date(Date.now() + i * 86400000)));
     const today = days0.includes(url.searchParams.get('day')) ? url.searchParams.get('day') : days0[0];
-    const K = 'boosttop_v11_' + today;   // v10-11: FC included   // v4: no one who sat out his team's last game
+    const K = 'boosttop_v12_' + today;   // v12: attributes for the copy button   // v10-11: FC included   // v4: no one who sat out his team's last game
     try { const c = JSON.parse((await env.RATEBOARD_KV.get(K)) || 'null'); if (c && Date.now() - c.at < 10 * 60000) return json(c); } catch (e) {}
     const out = { at: Date.now(), day: today, sports: {} };
     for (const sp of ['nfl', 'ncaaf', 'nba', 'ncaam', 'nhl', 'soccer']) {
@@ -7143,9 +7143,30 @@ async function handle({ request, env, waitUntil }) {
           for (const x of top) { const a = acc.get(Number(x.id)); if (a && a.n) { x.st = {}; for (const [k, v] of Object.entries(a.t)) x.st[k] = Math.round(v / a.n * 100) / 100; x.gp = a.n; } }
         } catch (e) {}
       }
+      /* Basketball: each player's average a game of every booster stat too (2026-12-01, the copy-a-list button picks
+         the attribute that adds the most for him). */
+      if ((sp === 'nba' || sp === 'ncaam') && top.length) {
+        try { const ids = top.map(x => x.id).filter(Boolean);
+          const rs = (await db.prepare(`SELECT playerId, pts, reb, ast, stl, blk, fg3, rax FROM gamelog WHERE sport=? AND season=? AND playerId IN (${ids.map(() => '?').join(',')}) AND COALESCE(seasonType, 'regularseason') <> 'preseason'`).bind(sp, (PROJ_SEASON[sp] || [])[0], ...ids).all()).results || [];
+          const acc = new Map();
+          for (const g of rs) { if (g.pts == null && !(Number(g.rax) > 0)) continue;
+            const a = acc.get(Number(g.playerId)) || acc.set(Number(g.playerId), { n: 0, t: {} }).get(Number(g.playerId)); a.n++;
+            for (const st of ['PTS', 'REB', 'AST', 'STL', 'BLK', '3PM']) { const v = statOf(g, st); if (v != null) a.t[st] = (a.t[st] || 0) + v; } }
+          for (const x of top) { const a = acc.get(Number(x.id)); if (a && a.n) { x.st = {}; for (const [k, v] of Object.entries(a.t)) x.st[k] = Math.round(v / a.n * 100) / 100; } }
+        } catch (e) {}
+      }
       for (const x of top) delete x.id;
       if (top.length) out.sports[sp] = top;
     }
+    /* Booster attributes and what each adds, per sport and rarity (Real's standard boosters, read off the owner's own
+       booster list - names and values only), for the copy-a-list button. */
+    try { const dh = await db.prepare("SELECT hashId FROM swap_users WHERE key='dennis'").first();
+      const inv = dh && dh.hashId ? JSON.parse((await env.RATEBOARD_KV.get(`boostinv_v8_${dh.hashId}`)) || 'null') : null;
+      out.attrs = {};
+      for (const [sp, l] of Object.entries((inv && inv.sports) || {})) { const by = {};
+        for (const b of (l || [])) for (const a of (b.attrs || [])) { const r = by[b.rarity] = by[b.rarity] || []; if (!r.some(x => x.stat === a.stat)) r.push({ stat: a.stat, boost: a.boost, pair: (b.attrs || []).length > 1 ? b.stat : undefined }); }
+        if (Object.keys(by).length) out.attrs[sp] = by; }
+    } catch (e) {}
     out.all = Object.entries(out.sports).flatMap(([sp, l]) => l.map(x => ({ ...x, sp }))).sort((a, b) => b.v - a.v).slice(0, 100);
     try { await env.RATEBOARD_KV.put(K, JSON.stringify(out), { expirationTtl: 3600 }); } catch (e) {}
     return json(out);
