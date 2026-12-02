@@ -5882,6 +5882,12 @@ async function fcRows(env, db, cards, day, inv) {
   const clubLast = new Map();
   try { for (const x of ((await db.prepare("SELECT team, season, MAX(day) AS d FROM gamelog WHERE sport='soccer' AND season IN (?, ?) AND day < ? AND rax IS NOT NULL AND (min > 0 OR rax <> 0) GROUP BY team, season").bind(FC_SEASON[0], FC_MLS_SEASON, day).all()).results || []))
     clubLast.set(`${x.season}|${x.team}`, x.d); } catch (e) {}
+  /* Each player's last game with minutes, rax read yet or not (2026-12-02, Dennis: Rodri played Nov 29 but showed
+     "No game since 2026-11-03" - that game's rax wasn't in yet, so it didn't count as played). */
+  const anyLast = new Map();
+  try { const ids0 = [...new Set(cards.players.map(p => Number(p.id)).filter(Boolean))];
+    for (let i = 0; i < ids0.length; i += 90) { const part = ids0.slice(i, i + 90);
+      for (const x of (((await db.prepare(`SELECT playerId AS i, MAX(day) AS d FROM gamelog WHERE sport='soccer' AND season IN (?, ?) AND day < ? AND min > 0 AND playerId IN (${part.map(() => '?').join(',')}) GROUP BY playerId`).bind(FC_SEASON[0], FC_MLS_SEASON, day, ...part).all()).results) || [])) anyLast.set(Number(x.i), x.d); } } catch (e) {}
   // Lineups for every game on the slate that has one (read again if it could still change).
   const lineups = new Map();
   lap('lastgame');
@@ -5968,8 +5974,9 @@ async function fcRows(env, db, cards, day, inv) {
     // Hasn't played in three weeks while his club has: injured or dropped (a starting lineup overrides it).
     // Only when his club has played since without him; a club with nothing newer in the log is a gap in the log.
     const clubSince = lastG ? clubLast.get(`${M ? FC_MLS_SEASON : FC_SEASON[0]}|${lastG.team}`) : null;
-    if (lu !== 'start' && lastG && cg.length && dayMs - Date.parse(lastG.day + 'T12:00:00Z') > 21 * 86400000 && clubSince && clubSince > lastG.day) { skip = true; flags.push(`No game since ${lastG.day}`); }
-    else if (lu !== 'start' && lastG && dayMs - Date.parse(lastG.day + 'T12:00:00Z') > 21 * 86400000) flags.push(`Last logged game ${lastG.day} (his club's too - playoffs or a break)`);
+    const played = [lastG && lastG.day, anyLast.get(Number(p.id))].filter(Boolean).sort().pop() || null;
+    if (lu !== 'start' && played && cg.length && dayMs - Date.parse(played + 'T12:00:00Z') > 21 * 86400000 && clubSince && clubSince > played) { skip = true; flags.push(`No game since ${played}`); }
+    else if (lu !== 'start' && played && dayMs - Date.parse(played + 'T12:00:00Z') > 21 * 86400000) flags.push(`Last logged game ${played} (his club's too - playoffs or a break)`);
     if (!cg.length && og.length && lu !== 'start') { k *= 0.7; flags.push('No games this season yet'); }
     const oppKeys = fcKeysOf(g.oppId).filter(x => x.nat === side.nat && !!x.mls === !!side.mls && !(side.mls && FC_CLUBS[x.key]));
     const ok1 = oppKeys.length === 1 ? oppKeys[0].key : null;
