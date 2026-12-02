@@ -71,6 +71,46 @@ const TAKEDOWN_UNTIL = 0;   // joke over (2026-11-17 21:36 AK): off
 const TAKEDOWN_HTML = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Site unavailable</title>'
   + '<style>html,body{height:100%;margin:0}body{display:grid;place-items:center;background:#0f1218;color:#e8ecf3;font:16px/1.5 system-ui,-apple-system,sans-serif;text-align:center;padding:24px}h1{font-size:26px;margin:0 0 8px}p{color:#8b93a6;margin:0}</style>'
   + '</head><body><div><h1>This website has been taken down.</h1><p>raxacademy.app</p></div></body></html>';
+/* Data written into the public pages (2026-12-02, AdSense "low value content"): the sports pages and Leaders
+   filled their lists with JavaScript after loading, so a crawler saw only "Loading…". Each web process keeps the
+   season's top players per sport (read from the game log every 30 minutes) and writes them into the page it
+   serves. The page's own script still loads the live list on top. Public game stats only. */
+const PRE = { at: 0, rows: {} };
+const preEsc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const PRE_SPORTS = {};
+try { for (const f of fs.readdirSync(path.join(ROOT, 'sports'))) { if (!f.endsWith('.html')) continue;
+  const m = /gamelog=query&mode=players&sport=([a-z]+)&season=(\d+)/.exec(fs.readFileSync(path.join(ROOT, 'sports', f), 'utf8'));
+  if (m) PRE_SPORTS[f.slice(0, -5)] = { sport: m[1], season: m[2] }; } } catch (e) {}
+async function preRefresh() {
+  const port = ROLE === 'web' ? HEAVY_PORT : PORT;
+  for (const [k, { sport, season }] of Object.entries(PRE_SPORTS)) {
+    try { const r = await fetch(`http://127.0.0.1:${port}/api/rax?gamelog=query&mode=players&sport=${sport}&season=${season}&seasons=${sport}:${season}&limit=400&sort=rax&dir=desc`, { signal: AbortSignal.timeout(60000) });
+      if (r.ok) { const d = await r.json(); if (Array.isArray(d.rows) && d.rows.length) PRE.rows[k] = d.rows; } } catch (e) {}
+    await new Promise(r => setTimeout(r, 3000));
+  }
+  PRE.at = Date.now();
+}
+if (ROLE === 'web' || ROLE === 'all') { setTimeout(() => preRefresh().catch(() => {}), 20000 + Math.random() * 20000); setInterval(() => preRefresh().catch(() => {}), 30 * 60000); }
+const preLi = (n, t, v) => `<li><b>${preEsc(n)}</b> <span>${preEsc(t || '')}</span> - ${v}</li>`;
+function prerender(pathname, html) {
+  try {
+    let m = /^\/sports\/([a-z]+)$/.exec(pathname);
+    if (m && PRE.rows[m[1]]) {
+      const r = PRE.rows[m[1]];
+      const tot = r.slice(0, 10).map(x => preLi(x.player, x.team, Math.round(x.rax).toLocaleString('en-US') + ' rax in ' + x.games)).join('');
+      const pg = r.filter(x => x.games >= 5).sort((a, b) => b.raxPerGame - a.raxPerGame).slice(0, 10).map(x => preLi(x.player, x.team, x.raxPerGame.toFixed(1) + ' a game')).join('');
+      if (tot) html = html.replace('<ol id="tot"><li class="note">Loading…</li></ol>', `<ol id="tot">${tot}</ol>`);
+      if (pg) html = html.replace('<ol id="pg"><li class="note">Loading…</li></ol>', `<ol id="pg">${pg}</ol>`);
+      return html;
+    }
+    if (pathname === '/leaders' && PRE.rows.nfl) {
+      const r = PRE.rows.nfl.slice(0, 50);
+      html = html.replace('<p class="note" id="head">Loading…</p>', `<p class="note" id="head">NFL 2026-27 · top ${r.length} players</p>`);
+      html = html.replace('<tbody id="rows"></tbody>', '<tbody id="rows">' + r.map((x, i) => `<tr><td class="r">${i + 1}</td><td><b>${preEsc(x.player)}</b><span class="tm">${preEsc(x.team || '')}</span></td><td class="n">${x.games}</td><td class="n">${Math.round(x.rax).toLocaleString('en-US')}</td><td class="n">${(x.raxPerGame || 0).toFixed(1)}</td><td class="n">${Math.round(x.bestRax || 0)}</td></tr>`).join('') + '</tbody>');
+    }
+  } catch (e) {}
+  return html;
+}
 function serveStatic(req) {
   const u = new URL(req.url);
   if (u.pathname.endsWith('.html') && !/^\/google[0-9a-f]+\.html$/.test(u.pathname)) {   // Cloudflare Pages drops .html from addresses (not Google's verification file)
@@ -88,7 +128,8 @@ function serveStatic(req) {
     if (u.searchParams.get('peek') === 'rax') return new Response(null, { status: 302, headers: { location: u.pathname, 'set-cookie': 'rb_peek=1; Path=/; Max-Age=43200; SameSite=Lax; Secure' } });
     if (!/(?:^|;\s*)rb_peek=1/.test(ck)) return new Response(req.method === 'HEAD' ? null : TAKEDOWN_HTML, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
   }
-  const body = fs.readFileSync(f);
+  let body = fs.readFileSync(f);
+  if (ext === '.html' && !notFound && PRE.at && (/^\/sports\/[a-z]+$/.test(u.pathname) || u.pathname === '/leaders')) body = prerender(u.pathname, body.toString('utf8'));
   return new Response(req.method === 'HEAD' ? null : body, { status: notFound ? 404 : 200, headers: {
     'content-type': TYPES[ext] || 'application/octet-stream',
     'cache-control': ext === '.html' || u.pathname === '/sw.js' || (ext === '.js' && /^\/[^/]+$/.test(u.pathname)) ? 'no-cache' : /^\/(img|data)\//.test(u.pathname) ? 'public, max-age=3600' : 'public, max-age=300' } });
