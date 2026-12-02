@@ -125,7 +125,13 @@ function filtered(){
   return ITEMS.filter(x => (F.st === 'all' || (F.st === 'open' ? x.status === 'open' : F.st === 'done' ? x.status !== 'open' : needsReply(x))) && (!F.src || x.src === F.src)
     && (!q || `${x.by} ${x.target || ''} ${x.title || ''} ${x.detail} ${x.kind} ${(x.lastMsg || {}).text || ''}`.toLowerCase().includes(q)));
 }
-function draw(){
+/* Never rebuild the cards while a reply box has focus - that dropped the keyboard on phones (2026-12-02, Dennis:
+   "the keyboard randomly collapses"). A refresh that comes in meanwhile waits until the box loses focus. */
+let PENDING = false;
+const typingNow = () => { const a = document.activeElement; return !!(a && a.matches && a.matches('[data-ta]')); };
+document.addEventListener('focusout', e => { if (e.target.matches && e.target.matches('[data-ta]')) setTimeout(() => { if (PENDING && !typingNow()) { PENDING = false; draw(true); } }, 250); });
+function draw(force){
+  if (!force && typingNow()) { PENDING = true; return; }
   // Keep whatever is being typed.
   document.querySelectorAll('[data-ta]').forEach(t => { DRAFT[t.dataset.ta] = t.value; });
   const l = filtered();
@@ -149,7 +155,7 @@ async function loadList(){
   $('#gate').hidden = true; $('#main').hidden = false; if (!BUSY) draw();
 }
 async function openThread(ref){
-  OPEN = ref; draw();
+  OPEN = ref; draw(true);
   const j = await api('rpthread', null, '&ref=' + encodeURIComponent(ref));
   if (!j.error) { THR[ref] = j; const it = ITEMS.find(x => x.ref === ref); if (it && j.item) Object.assign(it, { status: j.item.status }); }
   if (OPEN === ref && !BUSY) draw();
@@ -159,7 +165,7 @@ async function openThread(ref){
 async function act(ref, a){
   const x = ITEMS.find(y => y.ref === ref); if (!x) return;
   const card = document.querySelector(`.card[data-ref="${CSS.escape(ref)}"]`), cm = card && card.querySelector('[data-cm]');
-  if (a === 'thread') { if (OPEN === ref) { OPEN = null; draw(); } else openThread(ref); return; }
+  if (a === 'thread') { if (OPEN === ref) { OPEN = null; draw(true); } else openThread(ref); return; }
   const ta = card && card.querySelector('[data-ta]'), text = ta ? ta.value.trim() : '';
   const outcome = a === 'done' || a === 'sendres' ? 'done' : a === 'declined' || a === 'sendden' ? 'declined' : null;
   if ((a === 'send' || a === 'sendres' || a === 'sendden') && !text && a === 'send') { if (cm) cm.textContent = 'Write a message first.'; return; }
@@ -178,7 +184,7 @@ async function act(ref, a){
       x.status = outcome === 'done' ? 'resolved' : 'denied'; if (text) { DRAFT[ref] = ''; if (ta) ta.value = ''; x.lastMsg = { who: 'system', text: (outcome === 'done' ? 'Resolved - ' : 'Denied - ') + text, ts: Date.now() }; }
       const t = await api('rpthread', null, '&ref=' + encodeURIComponent(ref)); if (!t.error) THR[ref] = t;
     }
-  } finally { BUSY = false; draw(); const c2 = document.querySelector(`.card[data-ref="${CSS.escape(ref)}"] [data-cm]`); if (c2) c2.textContent = outcome ? `${x.status === 'resolved' ? 'Resolved' : 'Denied'} - @${x.by} was notified.` : text ? (ADMIN ? 'Sent - they got a notification.' : 'Sent - Dennis got a notification.') : ''; }
+  } finally { BUSY = false; if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); draw(true); const c2 = document.querySelector(`.card[data-ref="${CSS.escape(ref)}"] [data-cm]`); if (c2) c2.textContent = outcome ? `${x.status === 'resolved' ? 'Resolved' : 'Denied'} - @${x.by} was notified.` : text ? (ADMIN ? 'Sent - they got a notification.' : 'Sent - Dennis got a notification.') : ''; }
 }
 $('#list').addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (!b) return; const c = b.closest('.card'); if (c) act(c.dataset.ref, b.dataset.a); });
 $('#fst').addEventListener('click', e => { const b = e.target.closest('[data-f]'); if (!b) return; F.st = b.dataset.f; SHOW = 40; paintFilters(); draw(); });
@@ -190,7 +196,7 @@ $('#q').addEventListener('input', e => { F.q = e.target.value.trim(); draw(); })
   if (h && ITEMS.some(x => x.ref === h)) { const it = ITEMS.find(x => x.ref === h); if (it.status !== 'open') { F.st = 'all'; paintFilters(); } await openThread(h);
     const c = document.querySelector(`.card[data-ref="${CSS.escape(h)}"]`); if (c) c.scrollIntoView({ block: 'start' }); }
   // Live, while on screen: the open conversation every 20 s, the list every minute - never while typing a reply.
-  const typing = () => { const a = document.activeElement; return a && a.matches && a.matches('[data-ta]') && a.value; };
+  const typing = typingNow;
   setInterval(async () => { if (document.hidden || !OPEN || BUSY || typing()) return; const j = await api('rpthread', null, '&ref=' + encodeURIComponent(OPEN)); if (!j.error && OPEN && !BUSY && !typing()) { THR[OPEN] = j; draw(); } }, 20000);
   setInterval(() => { if (!document.hidden && !BUSY && !typing()) loadList(); }, 60000);
 })();
