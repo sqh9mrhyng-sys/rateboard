@@ -7932,10 +7932,12 @@ async function handleGet({ request, env, waitUntil }) {
       // all-time grouping happen on the page, because the names are a hand
       // written list there rather than anything stored here.
       if (which === 'allevents') {
-        const body = await savedList(env, waitUntil, 'list_golfevents_v1_' + sp, 12 * 3600000, async () => {
+        // With the stored tournament names (2026-12-02, Dennis: "all time - 544 tournaments aren't named, but each season they are").
+        const body = await savedList(env, waitUntil, 'list_golfevents_v2_' + sp, 12 * 3600000, async () => {
           const r = await db.prepare(
-            `SELECT g.season, g.gameId, MIN(g.day) AS day, ${EVENT_COLS}
-               FROM gamelog g
+            `SELECT g.season, g.gameId, MIN(g.day) AS day, MAX(t.name) AS name, MAX(t.course) AS course, ${EVENT_COLS}
+               FROM gamelog g LEFT JOIN tournament t
+                 ON t.sport = g.sport AND t.season = g.season AND t.gameId = g.gameId
               WHERE g.sport = ? AND g.gameId IS NOT NULL
               GROUP BY g.season, g.gameId ORDER BY day ASC`).bind(sp).all();
           return { sport: sp, rows: (r && r.results) || [] };
