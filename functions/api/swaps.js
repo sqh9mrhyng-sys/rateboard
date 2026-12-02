@@ -1786,13 +1786,13 @@ export async function boostTopBuild(env, today, waitUntil = () => {}) {
   const db = env.RATEBOARD_DB, ETF = ET_DAY_FMT, etd = d => ETF.format(d), K = BOOSTTOP_KEY + today;
   /* NHL and FC: each player's average a game of every booster stat, from the box score Real keeps (2026-12-01,
      Dennis: "only goals on balanced, why" - with no per-stat numbers every player got the attribute worth the most). */
-  const STK = { nhl: { GOAL: 'goal', AST: 'ast', PTS: 'pts', HITS: 'hits', BLKS: 'blks', TKA: 'tka', SV: 'sv' }, soccer: { GOAL: 'goal', AST: 'ast', SAVE: 'saves', DUEL: 'duels' } };
+  const STK = { nhl: { GOAL: 'goal', AST: 'ast', PTS: 'pts', HITS: 'hits', BLKS: 'blks', TKA: 'tka', SV: 'sv' }, soccer: { GOAL: 'goal', AST: 'ast', SAVE: 'save', DUEL: 'duel' } };
   const addStats = async (sp, l, se) => { const M = STK[sp]; if (!M) return; try { const ids = l.map(x => Number(x.id)).filter(Boolean); if (!ids.length) return;
     const rs = (await db.prepare(`SELECT playerId AS i, stats FROM gamelog WHERE sport=? AND season=? AND stats IS NOT NULL AND playerId IN (${ids.map(() => '?').join(',')}) AND COALESCE(seasonType, 'regularseason') <> 'preseason'`).bind(sp, se, ...ids).all()).results || [];
     const acc = new Map();
     for (const r of rs) { let o; try { o = JSON.parse(r.stats || '{}') || {}; } catch (e) { continue; } const a = acc.get(Number(r.i)) || acc.set(Number(r.i), { n: 0, t: {} }).get(Number(r.i)); a.n++;
       if (o['sv/s'] != null && o.sv == null) o.sv = parseInt(String(o['sv/s']), 10);   // goalies: saves are "37/37"
-      for (const [st, k] of Object.entries(M)) { const v = Number(o[k] ?? o[k.toUpperCase()]); if (Number.isFinite(v)) a.t[st] = (a.t[st] || 0) + v; } }
+      for (const [st, k] of Object.entries(M)) { const v = parseFloat(o[k] ?? o[k.toUpperCase()]); if (Number.isFinite(v)) a.t[st] = (a.t[st] || 0) + v; } }   // duels are "won/tried"
     for (const x of l) { const a = acc.get(Number(x.id)); if (a && a.n) { x.st = {}; for (const st of Object.keys(M)) x.st[st] = Math.round(((a.t[st] || 0) / a.n) * 100) / 100; } } } catch (e) {} };
   // How many own each player on Real (latest daily snapshot), for the "at least N owners" filter (2026-12-01).
   const addOwners = async (sp, l, se) => { try { const ids = l.map(x => Number(x.id)).filter(Boolean); if (!ids.length) return;
@@ -1941,7 +1941,7 @@ export async function boostTopBuild(env, today, waitUntil = () => {}) {
   return out;
 }
 // v4: no one who sat out his team's last game; v10-11: FC; v12: attributes for the copy button; v13: CFB postseason 2x.
-const BOOSTTOP_KEY = 'boosttop_v18_';   // v16: owners   // v14: golf
+const BOOSTTOP_KEY = 'boosttop_v19_';   // v16: owners   // v14: golf
 export async function realWait(env, name, maxMs = 15 * 60000) {
   const k = 'real_last_go_' + name; let last = 0; try { last = Number(await env.RATEBOARD_KV.get(k)) || 0; } catch (e) {}
   if (Date.now() - last < maxMs && await realBusy(env)) return true;
@@ -5248,8 +5248,8 @@ const statOf = (row, stat) => {
   if ('stats' in row) {
     let o = row._s; if (o === undefined) { try { o = JSON.parse(row.stats || '{}'); } catch (e) { o = {}; } row._s = o; }
     // NHL and FC (2026-12-01): goals, hits, blocks, takeaways, saves... from their own box score.
-    if (row.sport === 'nhl' || row.sport === 'soccer') { const k = { GOAL: 'goal', AST: 'ast', PTS: 'pts', HITS: 'hits', BLKS: 'blks', TKA: 'tka', SV: 'sv', SAVE: 'saves', DUEL: 'duels' }[stat];
-      if (!k) return null; if (k === 'sv' && o && o['sv/s'] != null) return parseInt(String(o['sv/s']), 10) || 0; const v = Number((o || {})[k]); return Number.isFinite(v) ? v : 0; }
+    if (row.sport === 'nhl' || row.sport === 'soccer') { const k = { GOAL: 'goal', AST: 'ast', PTS: 'pts', HITS: 'hits', BLKS: 'blks', TKA: 'tka', SV: 'sv', SAVE: 'save', DUEL: 'duel' }[stat];
+      if (!k) return null; if (k === 'sv' && o && o['sv/s'] != null) return parseInt(String(o['sv/s']), 10) || 0; const v = parseFloat((o || {})[k]); return Number.isFinite(v) ? v : 0; }
     return footStat(o || {}, stat, row.position);
   }
   return null;
@@ -5991,7 +5991,8 @@ async function fcRows(env, db, cards, day, inv) {
     for (const st of want) {
       /* National-team games: Real doesn't count duels there (Dennis, 2026-11-15), so a duels
          booster earns nothing - no duels number, and the booster's other side or another booster is used. */
-      if (side.nat && /duel/i.test(String(st))) continue;
+      // Same in the English Championship (2026-12-02, mathew_t: "Real doesn't get duel data for Championship League").
+      if ((side.nat || g.lg === 'eng.2') && /duel/i.test(String(st))) continue;
       const e = blend(mean(starts.slice(-5), x => fcStat(x, st)), mean(starts, x => fcStat(x, st)), mean(ostarts, x => fcStat(x, st))) ?? mean(useC, x => fcStat(x, st));
       const att = /^(goals?|g|gls|assists?|a|ast)$/i.test(String(st).replace(/[^a-z]/gi, ''));
       if (e != null) exp[st] = Math.round(e * k * (att ? gfac : 1) * (lu === 'tbd' && rate < 0.8 && last5.length >= 3 ? rate : 1) * 100) / 100;
