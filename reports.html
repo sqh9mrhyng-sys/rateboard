@@ -7,95 +7,52 @@
 <!-- Reports (Dennis, 2026-11-29): every report and feature request in one place. Dennis resolves or denies them
      (the sender is told) and can have a full conversation with whoever sent it. Members see their own here. -->
 <style>
-  :root{--bg:#141925;--panel:#1b2231;--panel2:#232c3f;--line:#2c3549;--ink:#e9e7e1;--mute:#9aa3b5;--accent:#E8A33D;--good:#3fbf7f;--bad:#e5534b;--blue:#5b8def}
+  :root{--bg:#141925;--panel:#1b2231;--panel2:#232c3f;--line:#2c3549;--ink:#e9e7e1;--mute:#9aa3b5;--accent:#E8A33D;--good:#3fbf7f;--bad:#e5534b}
   *{box-sizing:border-box}
-  html,body{height:100%}
   body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-  a{color:var(--accent)}
-  [hidden]{display:none!important}
-  .wrap{max-width:1100px;margin:0 auto;padding:16px 16px 0}
-  .top{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:4px 0 14px}
-  h1{font-size:26px;margin:0;letter-spacing:-.01em}
-  .sub{color:var(--mute);font-size:13.5px;margin:2px 0 0}
-  .stats{display:flex;gap:8px}
-  .stat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px 12px;min-width:84px}
-  .stat b{display:block;font-size:20px;line-height:1.1} .stat span{color:var(--mute);font-size:12px}
-  .stat.o b{color:var(--accent)}
-  .grid{display:grid;grid-template-columns:360px 1fr;gap:14px;height:calc(100vh - 150px);min-height:520px}
-  .pane{background:var(--panel);border:1px solid var(--line);border-radius:16px;display:flex;flex-direction:column;min-height:0;overflow:hidden}
-  .filters{padding:12px;border-bottom:1px solid var(--line);display:grid;gap:8px}
-  .seg{display:flex;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:3px;gap:3px}
+  a{color:var(--accent)} [hidden]{display:none!important}
+  .wrap{max-width:860px;margin:0 auto;padding:16px 16px 60px}
+  h1{font-size:26px;margin:4px 0 2px;letter-spacing:-.01em} .sub{color:var(--mute);font-size:13.5px;margin:0 0 12px}
+  .bar{position:sticky;top:58px;z-index:20;background:var(--bg);padding:8px 0 10px;display:grid;gap:8px;border-bottom:1px solid var(--line);margin-bottom:12px}
+  .seg{display:flex;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:3px;gap:3px}
   .seg button{flex:1;border:0;background:none;color:var(--mute);font:inherit;font-size:13px;font-weight:700;padding:7px 6px;border-radius:8px;cursor:pointer}
-  .seg button[aria-pressed="true"]{background:var(--panel2);color:var(--ink)}
+  .seg button[aria-pressed="true"]{background:var(--panel2);color:var(--ink)} .seg button i{font-style:normal;opacity:.7;font-weight:600}
+  .row2{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
   .chips{display:flex;gap:6px;flex-wrap:wrap}
   .chips button{border:1px solid var(--line);background:none;color:var(--mute);font:inherit;font-size:12.5px;font-weight:700;padding:5px 10px;border-radius:999px;cursor:pointer}
-  .chips button[aria-pressed="true"]{border-color:var(--accent);color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,transparent)}
-  .q{width:100%;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:9px 12px;font:inherit;font-size:14px}
+  .chips button[aria-pressed="true"]{border-color:var(--accent);color:var(--accent)}
+  .q{flex:1;min-width:160px;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:8px 12px;font:inherit;font-size:14px}
   .q:focus,textarea:focus{outline:none;border-color:var(--accent)}
-  .list{overflow-y:auto;flex:1;min-height:0}
-  .it{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);background:none;color:inherit;font:inherit;padding:12px 14px;cursor:pointer;position:relative}
-  .it:hover{background:color-mix(in srgb,var(--panel2) 60%,transparent)}
-  .it.on{background:var(--panel2);box-shadow:inset 3px 0 0 var(--accent)}
-  .it .r1{display:flex;align-items:center;gap:8px}
-  .it .who{font-weight:800;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .it .when{margin-left:auto;color:var(--mute);font-size:12px;white-space:nowrap}
-  .it .k{color:var(--mute);font-size:12px;margin-top:1px}
-  .it .d{font-size:13.5px;color:#cfd3db;margin-top:4px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-  .it .dot{width:8px;height:8px;border-radius:50%;background:var(--accent);flex:none}
-  .it .cnt{font-size:11.5px;color:var(--mute);margin-left:6px}
-  .badge{display:inline-block;font-size:11px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;padding:2px 8px;border-radius:999px;border:1px solid currentColor}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin:0 0 10px}
+  .card.unread{border-color:color-mix(in srgb,var(--accent) 60%,var(--line))}
+  .hd{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+  .hd .who{font-weight:800} .hd .who a{color:var(--ink);text-decoration:none} .hd .who a:hover{text-decoration:underline}
+  .hd .k{color:var(--mute);font-size:12.5px} .hd .when{margin-left:auto;color:var(--mute);font-size:12.5px;white-space:nowrap}
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--accent);display:inline-block;align-self:center}
+  .badge{font-size:10.5px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;padding:1px 7px;border-radius:999px;border:1px solid currentColor}
   .badge.open{color:var(--accent)} .badge.resolved{color:var(--good)} .badge.denied{color:var(--bad)}
+  .tt{font-weight:800;font-size:15.5px;margin:6px 0 2px}
+  .tx{white-space:pre-wrap;word-break:break-word;color:#d7dbe3}
+  .last{margin-top:8px;padding:8px 10px;border-left:3px solid var(--line);color:var(--mute);font-size:13.5px;white-space:pre-wrap;word-break:break-word}
+  .last b{color:var(--ink)} .last.them{border-left-color:var(--accent)}
+  .acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+  .btn{border:1px solid var(--line);background:var(--panel2);color:var(--ink);font:inherit;font-size:13.5px;font-weight:800;padding:7px 12px;border-radius:10px;cursor:pointer;white-space:nowrap}
+  .btn.good{border-color:var(--good);color:#bff0d3;background:color-mix(in srgb,var(--good) 14%,var(--panel2))}
+  .btn.bad{border-color:var(--bad);color:#ffd0cd;background:color-mix(in srgb,var(--bad) 12%,var(--panel2))}
+  .btn.pri{background:var(--accent);border-color:var(--accent);color:#1a1205} .btn:disabled{opacity:.55;cursor:default}
+  .thr{margin-top:12px;border-top:1px solid var(--line);padding-top:12px;display:flex;flex-direction:column;gap:8px}
+  .b{max-width:85%;padding:8px 12px;border-radius:14px;white-space:pre-wrap;word-break:break-word;font-size:14.5px;line-height:1.45}
+  .b small{display:block;font-size:11px;opacity:.7;margin-top:2px}
+  .b.me{align-self:flex-end;background:var(--accent);color:#1a1205;border-bottom-right-radius:4px}
+  .b.them{align-self:flex-start;background:var(--panel2);border-bottom-left-radius:4px}
+  .sys{align-self:center;font-size:12.5px;font-weight:700;color:var(--mute);border:1px solid var(--line);border-radius:999px;padding:3px 12px}
+  .sys.good{color:var(--good)} .sys.bad{color:var(--bad)}
+  .comp{display:flex;gap:8px;align-items:flex-end;margin-top:4px}
+  .comp textarea{flex:1;resize:none;min-height:44px;max-height:200px;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:10px 12px;font:inherit;font-size:16px;line-height:1.35}
+  .cm{color:var(--mute);font-size:12.5px;min-height:1em}
   .empty{color:var(--mute);text-align:center;padding:40px 20px}
-  .th{display:flex;flex-direction:column;min-height:0;height:100%}
-  .thh{padding:14px 16px;border-bottom:1px solid var(--line);display:flex;gap:12px;align-items:flex-start}
-  .thh .back{display:none;border:1px solid var(--line);background:none;color:var(--ink);border-radius:10px;padding:6px 10px;font:inherit;font-weight:700;cursor:pointer}
-  .thh h2{font-size:17px;margin:0;line-height:1.3}
-  .thh .meta{color:var(--mute);font-size:13px;margin-top:2px}
-  .thh .meta a{color:var(--ink);font-weight:700;text-decoration:none;border-bottom:1px dotted var(--mute)}
-  .thh .acts{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
-  .btn{border:1px solid var(--line);background:var(--panel2);color:var(--ink);font:inherit;font-size:13.5px;font-weight:800;padding:8px 12px;border-radius:10px;cursor:pointer;white-space:nowrap}
-  .btn.good{background:color-mix(in srgb,var(--good) 18%,var(--panel2));border-color:var(--good);color:#bff0d3}
-  .btn.bad{background:color-mix(in srgb,var(--bad) 16%,var(--panel2));border-color:var(--bad);color:#ffd0cd}
-  .btn.pri{background:var(--accent);border-color:var(--accent);color:#1a1205}
-  .btn:disabled{opacity:.55;cursor:default}
-  .msgs{flex:1;overflow-y:auto;padding:18px 16px;display:flex;flex-direction:column;gap:10px;min-height:0}
-  .orig{background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
-  .orig .lbl{font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--mute);margin-bottom:4px}
-  .orig .t{font-weight:800;margin-bottom:2px}
-  .orig .x{white-space:pre-wrap;word-break:break-word}
-  .b{max-width:78%;padding:9px 13px;border-radius:16px;white-space:pre-wrap;word-break:break-word;font-size:14.5px;line-height:1.45}
-  .b small{display:block;font-size:11px;opacity:.7;margin-top:3px}
-  .b.me{align-self:flex-end;background:var(--accent);color:#1a1205;border-bottom-right-radius:5px}
-  .b.them{align-self:flex-start;background:var(--panel2);border-bottom-left-radius:5px}
-  .sys{align-self:center;font-size:12.5px;font-weight:700;color:var(--mute);background:var(--bg);border:1px solid var(--line);border-radius:999px;padding:4px 12px}
-  .sys.good{color:var(--good);border-color:color-mix(in srgb,var(--good) 50%,var(--line))} .sys.bad{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 50%,var(--line))}
-  .comp{border-top:1px solid var(--line);padding:10px 12px calc(10px + env(safe-area-inset-bottom));display:flex;gap:8px;align-items:flex-end}
-  .comp textarea{flex:1;resize:none;min-height:44px;max-height:160px;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:11px 13px;font:inherit;font-size:16px;line-height:1.35}
-  .comp .btn{height:44px}
-  .cmsg{color:var(--mute);font-size:12.5px;padding:0 14px 8px}
-  .pick{display:flex;align-items:center;justify-content:center;height:100%;color:var(--mute);text-align:center;padding:30px}
-  .pick b{display:block;color:var(--ink);font-size:16px;margin-bottom:4px}
-  .modal{position:fixed;inset:0;background:rgba(5,8,14,.7);display:flex;align-items:center;justify-content:center;padding:16px;z-index:50}
-  .modal .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px;width:100%;max-width:420px}
-  .modal h3{margin:0 0 6px;font-size:18px}
-  .modal textarea{width:100%;min-height:90px;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:12px;padding:10px 12px;font:inherit;font-size:15px;margin:10px 0}
-  .modal .row{display:flex;gap:8px;justify-content:flex-end}
-  .gate{max-width:440px;margin:60px auto;text-align:center;color:var(--mute)}
-  /* The app bar (2026-11-30) took ~60px, which pushed the message box below the screen: fit the panes to what's left,
-     and on phones let the page scroll with the message box pinned to the bottom. */
-  .grid{height:calc(100dvh - 215px)}
-  @media (max-width:820px){
-    .grid{height:auto;min-height:0} .grid.open .rp{overflow:visible;min-height:calc(100dvh - 200px)} .grid.open .th{height:auto}
-    .grid.open .msgs{overflow:visible;flex:1}
-    .comp{position:sticky;bottom:0;background:var(--panel);border-radius:0 0 16px 16px;z-index:5}
-    .lp .list{max-height:none}
-    .wrap{padding:12px 12px 0}
-    .stats{display:none}
-    .grid{grid-template-columns:1fr;height:calc(100vh - 110px)}
-    .grid.open .lp{display:none} .grid:not(.open) .rp{display:none}
-    .thh{flex-wrap:wrap} .thh .back{display:inline-block} .thh .acts{margin-left:0;width:100%;justify-content:flex-start}
-    .b{max-width:88%}
-  }
+  .more{display:block;margin:6px auto 0}
+  @media (max-width:600px){.wrap{padding:12px 12px 60px}.card{padding:12px 13px}.hd .when{margin-left:0;width:100%}}
 </style>
 <script src="/theme.js?v=2"></script>
 <script src="/nav.js?v=11"></script>
@@ -110,132 +67,132 @@
 </head>
 <body>
 <div class="wrap">
-  <div class="top">
-    <div><h1 id="ttl">Reports</h1><p class="sub" id="sub">Loading…</p></div>
-    <div class="stats" id="stats" hidden><div class="stat o"><b id="sOpen">0</b><span>Open</span></div><div class="stat"><b id="sUnread">0</b><span>New replies</span></div><div class="stat"><b id="sWeek">0</b><span>Last 7 days</span></div></div>
-  </div>
+  <h1 id="ttl">Reports</h1><p class="sub" id="sub">Loading…</p>
   <div class="gate" id="gate" hidden></div>
-  <div class="grid" id="grid" hidden>
-    <div class="pane lp">
-      <div class="filters">
-        <div class="seg" id="fst"><button data-f="open" aria-pressed="true">Open</button><button data-f="resolved">Resolved</button><button data-f="denied">Denied</button><button data-f="all">All</button></div>
-        <div class="chips" id="fsrc"><button data-s="" aria-pressed="true">Everything</button><button data-s="swap">Swaps</button><button data-s="board">Board</button><button data-s="feature">Requests</button></div>
-        <input class="q" id="q" placeholder="Search name or text" autocomplete="off">
-      </div>
-      <div class="list" id="list"></div>
+  <div id="main" hidden>
+    <div class="bar">
+      <div class="seg" id="fst"><button data-f="open" aria-pressed="true">Open <i id="cOpen"></i></button><button data-f="reply">Needs reply <i id="cReply"></i></button><button data-f="done">Done</button><button data-f="all">All</button></div>
+      <div class="row2"><div class="chips" id="fsrc"><button data-s="" aria-pressed="true">Everything</button><button data-s="swap">Swaps</button><button data-s="board">Board</button><button data-s="feature">Requests</button></div>
+        <input class="q" id="q" placeholder="Search name or text" autocomplete="off"></div>
     </div>
-    <div class="pane rp" id="rp"><div class="pick"><div><b>Pick a report</b>The conversation shows here.</div></div></div>
+    <div id="list"></div>
   </div>
 </div>
-<div class="modal" id="modal" hidden><div class="card"><h3 id="mh"></h3><p class="sub" id="mp"></p><textarea id="mnote" placeholder="Optional note to them (sent with the outcome)"></textarea><div class="row"><button class="btn" id="mno">Cancel</button><button class="btn" id="myes"></button></div></div></div>
 <script>
+/* Reports inbox (rebuilt 2026-12-02, Dennis: "horrible to field - I have to click each one to see what it says, and once I
+   respond it shows the chat twice"). One column: every report shows in full with its latest message, and can be
+   answered, resolved or denied right there; "Conversation" opens the whole thread under it. */
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const tok = () => { try { return localStorage.getItem('ratebrd_token_v1') || ''; } catch (e) { return ''; } };
 const api = async (op, body, qs = '') => { try { const r = await fetch('/api/swaps?op=' + op + qs, body ? { method: 'POST', headers: { 'content-type': 'application/json', 'x-rb-token': tok() }, body: JSON.stringify(body) } : { headers: { 'x-rb-token': tok() } });
   const j = await r.json().catch(() => ({})); if (!r.ok && !j.error) j.error = 'Error ' + r.status; return j; } catch (e) { return { error: 'Could not reach the site.' }; } };
-const ago = t => { const s = (Date.now() - t) / 1000; if (s < 60) return 'now'; if (s < 3600) return Math.floor(s / 60) + 'm'; if (s < 86400) return Math.floor(s / 3600) + 'h'; if (s < 7 * 86400) return Math.floor(s / 86400) + 'd';
+const ago = t => { const s = (Date.now() - t) / 1000; if (s < 60) return 'now'; if (s < 3600) return Math.floor(s / 60) + 'm ago'; if (s < 86400) return Math.floor(s / 3600) + 'h ago'; if (s < 7 * 86400) return Math.floor(s / 86400) + 'd ago';
   return new Date(t).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }); };
-const full = t => new Date(t).toLocaleString('en-US', { timeZone: 'America/Anchorage', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + ' AK';
+const full = t => new Date(t).toLocaleString('en-US', { timeZone: 'America/Anchorage', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 const realLink = u => u ? `<a href="https://www.realapp.com/u/${encodeURIComponent(String(u).replace(/^@/, ''))}" target="_blank" rel="noopener">@${esc(String(u).replace(/^@/, ''))}</a>` : '';
-let ADMIN = false, ITEMS = [], F = { st: 'open', src: '', q: '' }, CUR = null, POLL = 0;
+let ADMIN = false, ITEMS = [], F = { st: 'open', src: '', q: '' }, OPEN = null, THR = {}, SHOW = 40, BUSY = false;
+const DRAFT = {};   // ref -> unsent text, kept across redraws
+const needsReply = x => x.status === 'open' && (ADMIN ? (!x.lastMsg || x.lastMsg.who !== 'dennis') : (x.lastMsg && x.lastMsg.who === 'dennis'));
+const mine = w => ADMIN ? w === 'dennis' : w !== 'dennis' && w !== 'system';
+const whoName = w => mine(w) ? 'You' : w === 'dennis' ? 'Dennis' : w === 'system' ? '' : '@' + w;
 
-function drawList() {
-  const q = F.q.toLowerCase();
-  const l = ITEMS.filter(x => (F.st === 'all' || x.status === F.st) && (!F.src || x.src === F.src)
-    && (!q || `${x.by} ${x.target || ''} ${x.title || ''} ${x.detail} ${x.kind}`.toLowerCase().includes(q)));
-  $('#list').innerHTML = l.length ? l.map(x => `<button class="it${CUR === x.ref ? ' on' : ''}" data-ref="${esc(x.ref)}">
-      <div class="r1">${x.unread ? '<span class="dot"></span>' : ''}<span class="who">${ADMIN ? '@' + esc(x.by) : esc(x.title || x.kind)}</span>${x.msgs ? `<span class="cnt">💬 ${x.msgs}</span>` : ''}<span class="when">${ago(x.last || x.ts)}</span></div>
-      <div class="k">${esc(x.kind)}${x.target ? ' · about @' + esc(x.target) : ''} · <span class="badge ${x.status}">${x.status}</span></div>
-      <div class="d">${esc(x.title ? x.title + (x.detail ? ' - ' + x.detail : '') : x.detail || '(no details)')}</div></button>`).join('')
-    : `<div class="empty">${F.st === 'open' ? 'Nothing open. 🎉' : 'Nothing here.'}</div>`;
-  if (ADMIN) { $('#stats').hidden = false; $('#sOpen').textContent = ITEMS.filter(x => x.status === 'open').length; $('#sUnread').textContent = ITEMS.filter(x => x.unread).length;
-    $('#sWeek').textContent = ITEMS.filter(x => x.ts > Date.now() - 7 * 86400000).length; }
+function bubbles(msgs){
+  const seen = new Set();   // never the same message twice
+  return (msgs || []).filter(m => { const k = m.id != null ? 'i' + m.id : m.who + '|' + m.ts + '|' + m.text; if (seen.has(k)) return false; seen.add(k); return true; })
+    .map(m => m.who === 'system' ? `<div class="sys ${/^Resolved/.test(m.text) ? 'good' : /^Denied/.test(m.text) ? 'bad' : ''}">${esc(m.text)} · ${esc(full(m.ts))}</div>`
+      : `<div class="b ${mine(m.who) ? 'me' : 'them'}">${esc(m.text)}<small>${esc(whoName(m.who))} · ${esc(full(m.ts))}</small></div>`).join('');
 }
-async function loadList() {
+function card(x){
+  const open = OPEN === x.ref, lm = x.lastMsg, t = THR[x.ref];
+  const lastHtml = !open && lm ? `<div class="last ${mine(lm.who) ? '' : 'them'}"><b>${esc(whoName(lm.who) || 'Update')}:</b> ${esc(lm.text)}</div>` : '';
+  const acts = `<div class="acts">
+      <button class="btn" data-a="thread">${open ? 'Hide conversation' : x.msgs ? `Conversation (${x.msgs})` : ADMIN ? 'Reply' : 'Reply'}</button>
+      ${ADMIN && x.status === 'open' ? `<button class="btn good" data-a="done">Resolve</button><button class="btn bad" data-a="declined">Deny</button>` : ''}</div>`;
+  const thread = open ? `<div class="thr">${t ? (bubbles(t.msgs) || `<div class="sys">${ADMIN ? 'No messages yet.' : 'No replies yet - you\'ll get a notification.'}</div>`) : '<div class="sys">Loading…</div>'}
+      <div class="comp"><textarea data-ta="${esc(x.ref)}" rows="1" maxlength="2000" placeholder="${ADMIN ? 'Message @' + esc(x.by) + '…' : 'Reply to Dennis…'}">${esc(DRAFT[x.ref] || '')}</textarea><button class="btn pri" data-a="send">Send</button></div>
+      ${ADMIN && x.status === 'open' ? `<div class="acts" style="margin-top:0"><button class="btn good" data-a="sendres">Send &amp; resolve</button><button class="btn bad" data-a="sendden">Send &amp; deny</button></div>` : ''}
+      <div class="cm" data-cm></div></div>` : '';
+  return `<div class="card${x.unread ? ' unread' : ''}" data-ref="${esc(x.ref)}">
+    <div class="hd">${x.unread ? '<span class="dot"></span>' : ''}<span class="who">${ADMIN ? realLink(x.by) : esc(x.kind)}</span>
+      <span class="k">${ADMIN ? esc(x.kind) + ' · ' : ''}${x.target ? 'about ' + realLink(x.target) + ' · ' : ''}<span class="badge ${x.status}">${x.status}</span></span>
+      <span class="when" title="${esc(full(x.ts))}">${ago(x.last || x.ts)}</span></div>
+    ${x.title ? `<div class="tt">${esc(x.title)}</div>` : ''}<div class="tx">${esc(x.detail || '(no details)')}</div>
+    ${lastHtml}${acts}${thread}</div>`;
+}
+function filtered(){
+  const q = F.q.toLowerCase();
+  return ITEMS.filter(x => (F.st === 'all' || (F.st === 'open' ? x.status === 'open' : F.st === 'done' ? x.status !== 'open' : needsReply(x))) && (!F.src || x.src === F.src)
+    && (!q || `${x.by} ${x.target || ''} ${x.title || ''} ${x.detail} ${x.kind} ${(x.lastMsg || {}).text || ''}`.toLowerCase().includes(q)));
+}
+function draw(){
+  // Keep whatever is being typed.
+  document.querySelectorAll('[data-ta]').forEach(t => { DRAFT[t.dataset.ta] = t.value; });
+  const l = filtered();
+  $('#cOpen').textContent = ITEMS.filter(x => x.status === 'open').length || ''; $('#cReply').textContent = ITEMS.filter(needsReply).length || '';
+  $('#list').innerHTML = l.length ? l.slice(0, SHOW).map(card).join('') + (l.length > SHOW ? `<button class="btn more" id="more">Show ${Math.min(40, l.length - SHOW)} more</button>` : '')
+    : `<div class="empty">${F.st === 'open' || F.st === 'reply' ? 'All caught up. 🎉' : 'Nothing here.'}</div>`;
+  const ta = OPEN && document.querySelector(`[data-ta="${CSS.escape(OPEN)}"]`);
+  if (ta) { const fit = () => { ta.style.height = 'auto'; ta.style.height = Math.min(200, ta.scrollHeight) + 'px'; }; ta.addEventListener('input', () => { DRAFT[OPEN] = ta.value; fit(); }); fit();
+    ta.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); act(OPEN, 'send'); } }); }
+  if ($('#more')) $('#more').onclick = () => { SHOW += 40; draw(); };
+}
+function paintFilters(){ document.querySelectorAll('#fst [data-f]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.f === F.st)));
+  document.querySelectorAll('#fsrc [data-s]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.s === F.src))); }
+async function loadList(){
   const j = await api('rplist');
-  if (j.error) { $('#gate').hidden = false; $('#grid').hidden = true; $('#gate').innerHTML = /sign in/i.test(j.error) ? 'Sign in to see your reports. <p><a class="btn pri" href="/?next=/reports" style="text-decoration:none">Sign in</a></p>' : esc(j.error); $('#sub').textContent = ''; return; }
+  if (j.error) { $('#gate').hidden = false; $('#main').hidden = true; $('#gate').innerHTML = /sign in/i.test(j.error) ? 'Sign in to see your reports. <p><a class="btn pri" href="/?next=/reports" style="text-decoration:none">Sign in</a></p>' : esc(j.error); $('#sub').textContent = ''; return; }
   ADMIN = !!j.admin; ITEMS = j.items || [];
   $('#ttl').textContent = ADMIN ? 'Reports' : 'Your reports';
-  $('#sub').innerHTML = ADMIN ? 'Resolve, deny, or talk it through - they\'re notified either way.' : 'Reports and requests you\'ve sent. Dennis\'s replies show here - you can answer them. New reports are made from the <a href="/swaps">Swaps</a> or <a href="/board">Board</a> page.';
+  $('#sub').innerHTML = ADMIN ? 'Everything in full. Reply, resolve or deny right on the card - they\'re notified.' : 'Reports and requests you\'ve sent, with Dennis\'s replies. New reports are made from the <a href="/swaps">Swaps</a> or <a href="/board">Board</a> page.';
   if (!ADMIN && F.st === 'open' && !ITEMS.some(x => x.status === 'open') && ITEMS.length) { F.st = 'all'; paintFilters(); }
-  $('#gate').hidden = true; $('#grid').hidden = false; drawList();
+  $('#gate').hidden = true; $('#main').hidden = false; if (!BUSY) draw();
 }
-function paintFilters() { document.querySelectorAll('#fst [data-f]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.f === F.st)));
-  document.querySelectorAll('#fsrc [data-s]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.s === F.src))); }
-
-async function openRef(ref, quiet) {
-  CUR = ref; $('#grid').classList.add('open'); drawList();
-  if (!quiet) { $('#rp').innerHTML = '<div class="pick">Loading…</div>'; if (location.hash.slice(1) !== encodeURIComponent(ref)) history.replaceState(null, '', '#' + encodeURIComponent(ref)); }
+async function openThread(ref){
+  OPEN = ref; draw();
   const j = await api('rpthread', null, '&ref=' + encodeURIComponent(ref));
-  if (CUR !== ref) return;
-  if (j.error) { $('#rp').innerHTML = `<div class="pick">${esc(j.error)}</div>`; return; }
-  drawThread(j, quiet);
-  api('rpseen', { ref }); const it = ITEMS.find(x => x.ref === ref); if (it && it.unread) { it.unread = false; drawList(); }
+  if (!j.error) { THR[ref] = j; const it = ITEMS.find(x => x.ref === ref); if (it && j.item) Object.assign(it, { status: j.item.status }); }
+  if (OPEN === ref && !BUSY) draw();
+  api('rpseen', { ref }); const it = ITEMS.find(x => x.ref === ref); if (it && it.unread) { it.unread = false; if (!BUSY) draw(); }
+  const ta = document.querySelector(`[data-ta="${CSS.escape(ref)}"]`); if (ta && !DRAFT[ref]) { /* leave focus to the tap */ }
 }
-function drawThread(j, quiet) {
-  const x = j.item, keep = quiet ? $('#rp textarea') : null, draft = keep ? keep.value : '', atEnd = quiet && $('#msgs') ? $('#msgs').scrollHeight - $('#msgs').scrollTop - $('#msgs').clientHeight < 40 : true;
-  const mine = w => ADMIN ? w === 'dennis' : w !== 'dennis' && w !== 'system';
-  const bubbles = (j.msgs || []).map(m => m.who === 'system'
-    ? `<div class="sys ${/^Resolved/.test(m.text) ? 'good' : /^Denied/.test(m.text) ? 'bad' : ''}">${esc(m.text)} · ${esc(full(m.ts))}</div>`
-    : `<div class="b ${mine(m.who) ? 'me' : 'them'}">${esc(m.text)}<small>${mine(m.who) ? 'You' : m.who === 'dennis' ? 'Dennis' : '@' + esc(m.who)} · ${esc(full(m.ts))}</small></div>`).join('');
-  const open = x.status === 'open';
-  $('#rp').innerHTML = `<div class="th">
-    <div class="thh"><button class="back" id="bk">←</button>
-      <div style="min-width:0"><h2>${esc(x.title || x.kind)}</h2>
-        <div class="meta">${ADMIN ? 'From ' + realLink(x.by) + ' · ' : ''}${x.target ? 'About ' + realLink(x.target) + ' · ' : ''}${esc(full(x.ts))} · <span class="badge ${x.status}">${x.status}</span></div></div>
-      ${ADMIN ? `<div class="acts">${open ? `<button class="btn good" data-act="done">Resolve</button><button class="btn bad" data-act="declined">Deny</button>` : ''}</div>` : ''}
-    </div>
-    <div class="msgs" id="msgs">
-      <div class="orig"><div class="lbl">${x.src === 'feature' ? 'Request' : 'Report'}${ADMIN ? '' : ' you sent'}</div>${x.title ? `<div class="t">${esc(x.title)}</div>` : ''}<div class="x">${esc(x.detail || '(no details)')}</div></div>
-      ${bubbles || `<div class="sys">${ADMIN ? 'No messages yet - ask for more detail below, they\'ll get a notification.' : 'No replies yet. You\'ll get a notification when Dennis replies.'}</div>`}
-    </div>
-    <div class="comp"><textarea id="ta" rows="1" placeholder="${ADMIN ? 'Message @' + esc(x.by) + '…' : 'Reply to Dennis…'}" maxlength="2000"></textarea><button class="btn pri" id="send">Send</button></div>
-    <div class="cmsg" id="cmsg"></div></div>`;
-  const ta = $('#ta'); if (draft) ta.value = draft;
-  const fit = () => { ta.style.height = 'auto'; ta.style.height = Math.min(160, ta.scrollHeight) + 'px'; }; ta.addEventListener('input', fit); fit();
-  ta.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); send(); } });
-  if (atEnd) { const m = $('#msgs'); m.scrollTop = m.scrollHeight; }
-  $('#send').onclick = send;
-  $('#bk').onclick = () => { CUR = null; $('#grid').classList.remove('open'); history.replaceState(null, '', location.pathname); drawList(); };
-  document.querySelectorAll('[data-act]').forEach(b => b.onclick = () => ask(b.dataset.act, x));
+async function act(ref, a){
+  const x = ITEMS.find(y => y.ref === ref); if (!x) return;
+  const card = document.querySelector(`.card[data-ref="${CSS.escape(ref)}"]`), cm = card && card.querySelector('[data-cm]');
+  if (a === 'thread') { if (OPEN === ref) { OPEN = null; draw(); } else openThread(ref); return; }
+  const ta = card && card.querySelector('[data-ta]'), text = ta ? ta.value.trim() : '';
+  const outcome = a === 'done' || a === 'sendres' ? 'done' : a === 'declined' || a === 'sendden' ? 'declined' : null;
+  if ((a === 'send' || a === 'sendres' || a === 'sendden') && !text && a === 'send') { if (cm) cm.textContent = 'Write a message first.'; return; }
+  if (outcome && !(a === 'sendres' || a === 'sendden') && !confirm(`${outcome === 'done' ? 'Resolve' : 'Deny'} @${x.by}'s ${x.src === 'feature' ? 'request' : 'report'}? They get a notification.`)) return;
+  if (BUSY) return; BUSY = true; card && card.querySelectorAll('button').forEach(b => b.disabled = true); if (cm) cm.textContent = 'Sending…';
+  try {
+    // Send & resolve / deny: the message goes with the outcome as one notification (and shows in the thread with it).
+    if (text && a === 'send') {
+      const j = await api('rpsend', { ref, text });
+      if (j.error) { if (cm) cm.textContent = j.error; return; }
+      THR[ref] = j; DRAFT[ref] = ''; if (ta) ta.value = ''; x.msgs = (j.msgs || []).length; x.last = Date.now(); x.lastMsg = { who: ADMIN ? 'dennis' : 'me', text, ts: Date.now() };
+    }
+    if (outcome) {
+      const j = await api('inboxact', { action: outcome, src: x.src, id: x.id, note: (a === 'sendres' || a === 'sendden') && text ? text : undefined });
+      if (j.error) { if (cm) cm.textContent = j.error; return; }
+      x.status = outcome === 'done' ? 'resolved' : 'denied'; if (text) { DRAFT[ref] = ''; if (ta) ta.value = ''; x.lastMsg = { who: 'system', text: (outcome === 'done' ? 'Resolved - ' : 'Denied - ') + text, ts: Date.now() }; }
+      const t = await api('rpthread', null, '&ref=' + encodeURIComponent(ref)); if (!t.error) THR[ref] = t;
+    }
+  } finally { BUSY = false; draw(); const c2 = document.querySelector(`.card[data-ref="${CSS.escape(ref)}"] [data-cm]`); if (c2) c2.textContent = outcome ? `${x.status === 'resolved' ? 'Resolved' : 'Denied'} - @${x.by} was notified.` : text ? (ADMIN ? 'Sent - they got a notification.' : 'Sent - Dennis got a notification.') : ''; }
 }
-async function send() {
-  const ta = $('#ta'), t = ta.value.trim(); if (!t || !CUR) return;
-  $('#send').disabled = true; $('#cmsg').textContent = 'Sending…';
-  const j = await api('rpsend', { ref: CUR, text: t });
-  $('#send').disabled = false;
-  if (j.error) { $('#cmsg').textContent = j.error; return; }
-  ta.value = ''; $('#cmsg').textContent = ADMIN ? 'Sent - they got a notification.' : 'Sent - Dennis got a notification.';
-  drawThread(j); const it = ITEMS.find(x => x.ref === CUR); if (it) { it.msgs = (j.msgs || []).length; it.last = Date.now(); drawList(); }
-}
-function ask(act, x) {
-  $('#mh').textContent = act === 'done' ? 'Resolve this?' : 'Deny this?';
-  $('#mp').textContent = `@${x.by} gets a notification that their ${x.src === 'feature' ? 'request' : 'report'} ${act === 'done' ? 'has been completed' : 'has been denied'}.`;
-  $('#mnote').value = ''; $('#myes').textContent = act === 'done' ? 'Resolve' : 'Deny'; $('#myes').className = 'btn ' + (act === 'done' ? 'good' : 'bad');
-  $('#modal').hidden = false;
-  $('#myes').onclick = async () => {
-    $('#myes').disabled = true;
-    const j = await api('inboxact', { action: act, src: x.src, id: x.id, note: $('#mnote').value.trim() || undefined });
-    $('#myes').disabled = false; $('#modal').hidden = true;
-    if (j.error) { alertBar(j.error); return; }
-    const it = ITEMS.find(y => y.ref === x.ref); if (it) it.status = act === 'done' ? 'resolved' : 'denied';
-    drawList(); openRef(x.ref, true);
-  };
-}
-function alertBar(t) { const c = $('#cmsg'); if (c) c.textContent = t; }
-$('#mno').onclick = () => { $('#modal').hidden = true; };
-$('#list').addEventListener('click', e => { const b = e.target.closest('[data-ref]'); if (b) openRef(b.dataset.ref); });
-$('#fst').addEventListener('click', e => { const b = e.target.closest('[data-f]'); if (!b) return; F.st = b.dataset.f; paintFilters(); drawList(); });
-$('#fsrc').addEventListener('click', e => { const b = e.target.closest('[data-s]'); if (!b) return; F.src = b.dataset.s; paintFilters(); drawList(); });
-$('#q').addEventListener('input', e => { F.q = e.target.value.trim(); drawList(); });
+$('#list').addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (!b) return; const c = b.closest('.card'); if (c) act(c.dataset.ref, b.dataset.a); });
+$('#fst').addEventListener('click', e => { const b = e.target.closest('[data-f]'); if (!b) return; F.st = b.dataset.f; SHOW = 40; paintFilters(); draw(); });
+$('#fsrc').addEventListener('click', e => { const b = e.target.closest('[data-s]'); if (!b) return; F.src = b.dataset.s; SHOW = 40; paintFilters(); draw(); });
+$('#q').addEventListener('input', e => { F.q = e.target.value.trim(); draw(); });
 (async () => {
   await loadList();
-  const h = decodeURIComponent(location.hash.slice(1)); if (h && ITEMS.some(x => x.ref === h)) { const it = ITEMS.find(x => x.ref === h); if (F.st !== 'all' && it.status !== F.st) { F.st = 'all'; paintFilters(); drawList(); } openRef(h); }
-  // Live: the open conversation every 15 s, the list every minute, while the page is on screen.
-  setInterval(() => { if (!document.hidden && CUR) openRef(CUR, true); }, 15000);
-  setInterval(() => { if (!document.hidden) loadList(); }, 60000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) { loadList(); if (CUR) openRef(CUR, true); } });
+  const h = decodeURIComponent(location.hash.slice(1));
+  if (h && ITEMS.some(x => x.ref === h)) { const it = ITEMS.find(x => x.ref === h); if (it.status !== 'open') { F.st = 'all'; paintFilters(); } await openThread(h);
+    const c = document.querySelector(`.card[data-ref="${CSS.escape(h)}"]`); if (c) c.scrollIntoView({ block: 'start' }); }
+  // Live, while on screen: the open conversation every 20 s, the list every minute - never while typing a reply.
+  const typing = () => { const a = document.activeElement; return a && a.matches && a.matches('[data-ta]') && a.value; };
+  setInterval(async () => { if (document.hidden || !OPEN || BUSY || typing()) return; const j = await api('rpthread', null, '&ref=' + encodeURIComponent(OPEN)); if (!j.error && OPEN && !BUSY && !typing()) { THR[OPEN] = j; draw(); } }, 20000);
+  setInterval(() => { if (!document.hidden && !BUSY && !typing()) loadList(); }, 60000);
 })();
 </script>
 </body>

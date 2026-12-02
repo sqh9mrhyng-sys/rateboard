@@ -7943,9 +7943,14 @@ async function handle({ request, env, waitUntil }) {
       const refs = list.map(x => x.ref), cnt = new Map();
       if (refs.length) for (let i = 0; i < refs.length; i += 80) { const c = refs.slice(i, i + 80);
         for (const r of (((await db.prepare(`SELECT ref, COUNT(*) AS n, MAX(ts) AS last, MAX(CASE WHEN who='dennis' THEN ts END) AS lastD, MAX(CASE WHEN who<>'dennis' THEN ts END) AS lastM FROM report_msgs WHERE ref IN (${c.map(() => '?').join(',')}) GROUP BY ref`).bind(...c).all()).results) || [])) cnt.set(r.ref, r); }
+      // The latest message on each, so the inbox shows it without opening the thread (2026-12-02).
+      const lastM = new Map();
+      if (refs.length) for (let i = 0; i < refs.length; i += 80) { const c = refs.slice(i, i + 80);
+        for (const r of (((await db.prepare(`SELECT ref, who, text, ts FROM report_msgs WHERE id IN (SELECT MAX(id) FROM report_msgs WHERE ref IN (${c.map(() => '?').join(',')}) GROUP BY ref)`).bind(...c).all()).results) || [])) lastM.set(r.ref, r); }
       let seen = {}; try { seen = JSON.parse((await env.RATEBOARD_KV.get('rp_seen_' + who)) || '{}') || {}; } catch (e) {}
       for (const x of list) { const c = cnt.get(x.ref) || {}; x.msgs = Number(c.n) || 0; x.last = Math.max(x.ts, Number(c.last) || 0);
-        const theirs = acc.admin ? Number(c.lastM) || 0 : Number(c.lastD) || 0; x.unread = theirs > (Number(seen[x.ref]) || 0); }
+        const theirs = acc.admin ? Number(c.lastM) || 0 : Number(c.lastD) || 0; x.unread = theirs > (Number(seen[x.ref]) || 0);
+        const lm = lastM.get(x.ref); if (lm) x.lastMsg = { who: lm.who, text: String(lm.text || '').slice(0, 400), ts: lm.ts }; }
       list.sort((a, b) => (a.status === 'open' ? 0 : 1) - (b.status === 'open' ? 0 : 1) || b.last - a.last);
       return json({ admin: !!acc.admin, items: list.slice(0, 400) });
     }
