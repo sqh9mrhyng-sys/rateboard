@@ -6994,7 +6994,7 @@ async function cbbPanel(){
   // majors are left out on purpose - that year's fields were not comparable.
   async function gfAllTime(){
     let d;
-    try { d = await (await fetch('/api/rax?golf=allevents&sport=golf')).json(); }
+    try { d = await (await fetch('/api/rax?golf=allevents&sport=golf&v=2')).json(); }
     catch(e){ $b('#gf-note').textContent = 'Could not reach the server.'; return; }
     if(d.error){ $b('#gf-note').textContent = d.error; return; }
 
@@ -7077,7 +7077,7 @@ async function cbbPanel(){
       const nm = gfKey(b.event || {});
       if(nm){
         if(!window.__gfAll){
-          const a = await (await fetch('/api/rax?golf=allevents&sport=golf')).json();
+          const a = await (await fetch('/api/rax?golf=allevents&sport=golf&v=2')).json();
           window.__gfAll = a.rows || [];
         }
         hist = { rows: window.__gfAll.filter(r => gfKey(r) === nm &&
