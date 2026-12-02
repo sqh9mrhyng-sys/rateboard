@@ -1123,7 +1123,7 @@ async function predReal(env) {
     try { await predMemberAlerts(env, out); } catch (e) {}
     try { await planDiag(env); } catch (e) {}
     try { await recDiag(env); } catch (e) {}
-    try { await nbaRareAgg(env); } catch (e) {}
+    try { await env.RATEBOARD_KV.delete('diag_nbarare_1202'); } catch (e) {}   // NBA rare read done
     try { await diskTidy(env); } catch (e) {}
     try { await env.RATEBOARD_KV.delete('diag_jt_1130'); } catch (e) {}   // jt read done
     try { await env.RATEBOARD_KV.delete('diag_bioprobe_1129'); await env.RATEBOARD_KV.delete('diag_bioprobe_1129b'); await env.RATEBOARD_KV.delete('diag_bioprobe_1129c'); } catch (e) {}   // bio probe done (2026-11-29)
@@ -1372,35 +1372,6 @@ async function diskTidy(env) {
 
 
 
-/* One-off (Dennis, 2026-12-02: "what nba players are worth going to rare and reselling bulk if each pack is 300"):
-   NBA 2026-27 Bulk sale prices by player and rarity, summarized and encrypted to a key only Claude's session holds,
-   so health shows nothing readable. Removed after use. */
-const NBA_RARE_PUB = 'MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAoMicUTLjarQ3BQV6mI/BMLNx6fv+8fAjKdtztCQdUVq7R/J5weNhku7muRjmYiDUpECS1v5Ozr3rvoyWuCFPLJ6DODjYKn0YOX7yM1rGWCUoUG1zPWwZqM0HT7dVCOHFKEg3ItK2sp783A/+oJsR3y7lBV5g7w9bJG7rgEwSmGwb7fRdjcFelEwvX2ryvf4bDcJurSxvV6RD1V1KV69RLkBcrQBFw3fnj7Jf5NObtPX+I7ACUW7skLlfm06x47BEDFZoPtSffxD+WMPiFhZo/7g7xOBaiT0rUYNmLXVT2E9STaUZogpmEnTNXQLNgguucOaEq/gm5elCdcFcadii5QIDAQAB';
-async function nbaRareAgg(env) {
-  const K = 'diag_nbarare_1202'; try { if (await env.RATEBOARD_KV.get(K)) return; } catch (e) { return; }
-  await env.RATEBOARD_KV.put(K, JSON.stringify({ running: Date.now() }), { expirationTtl: 3600 });
-  const db = env.RATEBOARD_DB, out = { at: Date.now() };
-  try {
-    const since = Date.now() - 30 * 86400000;
-    const R = (await db.prepare("SELECT playerId, name, rarity, rating, mult, buyNow, price, how, endsAt FROM bulk_results WHERE sport='nba' AND season=2027 AND endsAt > ?").bind(since).all()).results;
-    const L = (await db.prepare("SELECT playerId, name, rarity, rating, buyNow, minBid, curBid FROM bulk_listings WHERE sport='nba' AND season=2027").all()).results;
-    out.nSold = R.length; out.nList = L.length; out.rar = {}; for (const r of R) out.rar[r.rarity] = (out.rar[r.rarity] || 0) + 1;
-    const med = a => { a = a.filter(x => x != null && isFinite(x)).sort((x, y) => x - y); return a.length ? a[Math.floor(a.length / 2)] : null; };
-    const by = new Map(); const key = r => r.playerId + '|' + r.rarity;
-    for (const r of R) { const k = key(r); if (!by.has(k)) by.set(k, { id: r.playerId, name: r.name, rarity: r.rarity, s: [], u: 0, l: [] });
-      const o = by.get(k); if (r.price > 0) o.s.push([r.price, r.rating, r.endsAt]); else o.u++; }
-    for (const r of L) { const k = key(r); if (!by.has(k)) by.set(k, { id: r.playerId, name: r.name, rarity: r.rarity, s: [], u: 0, l: [] }); by.get(k).l.push([r.buyNow, r.rating, Math.max(r.minBid || 0, r.curBid || 0)]); }
-    out.rows = [...by.values()].map(o => ({ id: o.id, name: o.name, rarity: o.rarity, sold: o.s.length, unsold: o.u, medPrice: med(o.s.map(x => x[0])), medRating: med(o.s.map(x => x[1])),
-      prices: o.s.sort((a, b) => b[2] - a[2]).slice(0, 8).map(x => [Math.round(x[0]), Math.round(x[1] * 10) / 10]), listed: o.l.length, minBuyNow: Math.min(...o.l.map(x => x[0] || Infinity)) })).map(x => ({ ...x, minBuyNow: isFinite(x.minBuyNow) ? x.minBuyNow : null }));
-  } catch (e) { out.err = String(e.message || e).slice(0, 200); }
-  try {
-    const b64 = x => Buffer.from(x).toString('base64'), pk = await crypto.subtle.importKey('spki', Buffer.from(NBA_RARE_PUB, 'base64'), { name: 'RSA-OAEP', hash: 'SHA-256' }, false, ['encrypt']);
-    const ak = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, true, ['encrypt']), raw = await crypto.subtle.exportKey('raw', ak), iv = crypto.getRandomValues(new Uint8Array(12));
-    const zl = await import('node:zlib'), body = zl.gzipSync(Buffer.from(JSON.stringify(out)));
-    const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, ak, body), ek = await crypto.subtle.encrypt({ name: 'RSA-OAEP' }, pk, raw);
-    await env.RATEBOARD_KV.put(K, JSON.stringify({ k: b64(ek), iv: b64(iv), ct: b64(ct) }), { expirationTtl: 86400 });
-  } catch (e) { await env.RATEBOARD_KV.put(K, JSON.stringify({ err: 'encrypt: ' + String(e.message || e).slice(0, 120) }), { expirationTtl: 3600 }); }
-}
 /* Thanksgiving catch-up (2026-11-25): the NFL game log pass was set aside (Real throttling) with most players' games
    missing, so their projections read those games as sat out (Caleb Williams, Barkley, Burden, Emmett Johnson far too
    low). This pulls the six Thanksgiving teams' players first, a few a minute on the collector's account, with rax.
@@ -10153,7 +10124,7 @@ async function collectorHealth(env, url) {
         const by = {}; const q = (a, p) => a.length ? Math.round(a.sort((x, y) => x - y)[Math.min(a.length - 1, Math.floor(a.length * p))] / 60000 * 10) / 10 : null;
         for (const r of rows) { const h = new Date(Number(r.dueAt)).toISOString().slice(5, 13), o = by[h] || (by[h] = { done: [], warn: [], none: 0 });
           for (const s of ['A', 'B']) { if (r['done' + s]) o.done.push(Number(r['done' + s]) - Number(r.dueAt)); else o.none++; if (r['warn' + s]) o.warn.push(Number(r['warn' + s]) - Number(r.dueAt)); } }
-        return Object.fromEntries(Object.entries(by).map(([h, o]) => [h, { sides: o.done.length + o.none, noDm: o.none, dmMedianMin: q(o.done, .5), dm90Min: q(o.done, .9), dmMaxMin: q(o.done, 1), warnMedianMin: q(o.warn, .5), warnMaxMin: q(o.warn, 1), noWarn: o.done.length + o.none - o.warn.length }])); } catch (e) { return String(e.message); } })(), modSummary: await kvj('mod_summary_v1'), modReopen: await kvj('mod_reopen_1130_n'), nbaRare: await kvj('diag_nbarare_1202'), modBannedNow: await env.RATEBOARD_DB.prepare('SELECT COUNT(*) AS n FROM mod_state WHERE banned=1').first().then(r => r.n).catch(e => String(e.message)), modError: await kvj('mod_error_v1'), rateRecheck: await kvj('rate_recheck_v1'), modLast: await env.RATEBOARD_KV.get('mod_last_v1'), boostProbe: await kvj('diag_boostprobe_1110d'), wilt: null, multProbe: await kvj('diag_multprobe_1111'), nicheCounts: await (async () => { const x = await kvj('swap_ownercounts_v4'); if (!x) return null; const v = Object.values(x.n || {}); return { at: new Date(x.at).toISOString().slice(11, 19), active: x.active, read: x.read, players: v.length, under20: v.filter(c => c < 20).length, max: Math.max(0, ...v) }; })(), dhFix: await (async () => { const x = await kvj('dhfix_v1'); return x ? { season: (DH_SEASONS[x.i] || ['done']).join(':'), pos: x.pos, of: x.ids ? x.ids.length : null, fixed: x.fixed, done: x.log, at: x.at } : null; })(), marketAccount: { busyWithMarket: await marketBusy(env), lastGapHelp: await kvj('gap_push_last') }, budget: await jobOverBudget(env) ? 'over' : 'ok' }, null, 1);
+        return Object.fromEntries(Object.entries(by).map(([h, o]) => [h, { sides: o.done.length + o.none, noDm: o.none, dmMedianMin: q(o.done, .5), dm90Min: q(o.done, .9), dmMaxMin: q(o.done, 1), warnMedianMin: q(o.warn, .5), warnMaxMin: q(o.warn, 1), noWarn: o.done.length + o.none - o.warn.length }])); } catch (e) { return String(e.message); } })(), modSummary: await kvj('mod_summary_v1'), modReopen: await kvj('mod_reopen_1130_n'), modBannedNow: await env.RATEBOARD_DB.prepare('SELECT COUNT(*) AS n FROM mod_state WHERE banned=1').first().then(r => r.n).catch(e => String(e.message)), modError: await kvj('mod_error_v1'), rateRecheck: await kvj('rate_recheck_v1'), modLast: await env.RATEBOARD_KV.get('mod_last_v1'), boostProbe: await kvj('diag_boostprobe_1110d'), wilt: null, multProbe: await kvj('diag_multprobe_1111'), nicheCounts: await (async () => { const x = await kvj('swap_ownercounts_v4'); if (!x) return null; const v = Object.values(x.n || {}); return { at: new Date(x.at).toISOString().slice(11, 19), active: x.active, read: x.read, players: v.length, under20: v.filter(c => c < 20).length, max: Math.max(0, ...v) }; })(), dhFix: await (async () => { const x = await kvj('dhfix_v1'); return x ? { season: (DH_SEASONS[x.i] || ['done']).join(':'), pos: x.pos, of: x.ids ? x.ids.length : null, fixed: x.fixed, done: x.log, at: x.at } : null; })(), marketAccount: { busyWithMarket: await marketBusy(env), lastGapHelp: await kvj('gap_push_last') }, budget: await jobOverBudget(env) ? 'over' : 'ok' }, null, 1);
   const res = new Response(body, { headers: { 'content-type': 'application/json', 'cache-control': 'max-age=60' } });
   try { await caches.default.put(ck, res.clone()); } catch (e) {}
   return res;
