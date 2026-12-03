@@ -5646,7 +5646,7 @@ export async function fcSchedule(env, day, force) {
     catch (e) { return { lg, err: 'net' }; }
   }));
   const failed = new Set(got.filter(x => x.err).map(x => x.lg));
-  if (failed.size > FC_LEAGUES.length / 2) { if (old && !(force && old.src === 'odds')) return old; const alt = await fcScheduleOdds(env, day).catch(() => null); return alt || old || { error: 'Could not load the FC schedule from ESPN - try again in a minute.' }; }
+  if (failed.size > FC_LEAGUES.length / 2) { if (old && !((force || Date.now() - old.at > 2 * 3600000) && old.src === 'odds')) return old; const alt = await fcScheduleOdds(env, day).catch(() => null); return alt || old || { error: 'Could not load the FC schedule from ESPN - try again in a minute.' }; }
   const events = [];
   for (const { lg, d } of got) if (d) for (const ev of (d.events || [])) {
     if (etDayOf(ev.date) !== day) continue;
