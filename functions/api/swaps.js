@@ -5579,18 +5579,61 @@ export function fcKeysOf(espnId) {
 /* The day's FC games (Eastern date). ESPN lists a date's games by US time, so
    one call per competition. Kept 5 days; refreshed by the boost refresh and,
    for today, every 2 hours by the lineup tick (kickoff moves, postponements). */
+/* FC schedule stand-in (2026-12-03, a member: Saturday missing from FC boosts). ESPN has refused the server since
+   Dec 2, and a day with no saved copy had no schedule at all. The Odds API (the paid odds feed already in use; its
+   events list costs no credits) gives each competition's fixtures with team names. Names are matched to ESPN team
+   ids from the saved ESPN copies of nearby days, within the same competition. Kept 6 hours; ESPN is tried again
+   every 2 hours and its copy replaces this one. */
+const FC_ODDS_KEY = { 'eng.1': 'soccer_epl', 'eng.2': 'soccer_efl_champ', 'esp.1': 'soccer_spain_la_liga', 'ita.1': 'soccer_italy_serie_a', 'ger.1': 'soccer_germany_bundesliga',
+  'fra.1': 'soccer_france_ligue_one', 'mex.1': 'soccer_mexico_ligamx', 'uefa.champions': 'soccer_uefa_champs_league', 'uefa.europa': 'soccer_uefa_europa_league',
+  'uefa.nations': 'soccer_uefa_nations_league', 'fifa.worldq.uefa': 'soccer_fifa_world_cup_qualifiers_europe', 'fifa.world': 'soccer_fifa_world_cup', 'usa.1': 'soccer_usa_mls' };
+const FC_ALIAS = { wolves: 'wolverhampton', spurs: 'tottenham', 'man utd': 'manchester united', 'man united': 'manchester united', 'man city': 'manchester city', inter: 'internazionale',
+  psg: 'paris saint germain', gladbach: 'monchengladbach', 'nottm forest': 'nottingham forest', 'atletico': 'atletico madrid', 'atl madrid': 'atletico madrid' };
+const fcNorm = n => { let x = String(n || '').normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (FC_ALIAS[x]) x = FC_ALIAS[x];
+  return x.split(' ').filter(w => !['fc', 'cf', 'afc', 'ac', 'sc', 'ssc', 'as', 'club', 'de', 'and', 'the', 'calcio', 'football', 'hove', 'albion', '1', '1899', '1901', '1904', '1909', 'cd', 'rcd', 'ud', 'sd', 'ca', 'vfl', 'vfb', 'tsg', 'sv', 'bsc', 'rb', 'og', 'stade', 'losc'].includes(w)).join(' '); };
+const fcSim = (a, b) => { if (!a || !b) return 0; if (a === b) return 1; if (a.includes(b) || b.includes(a)) return 0.9;
+  const bg = s => { const o = new Map(); for (let i = 0; i < s.length - 1; i++) { const g = s.slice(i, i + 2); o.set(g, (o.get(g) || 0) + 1); } return o; };
+  const A = bg(a), B = bg(b); let n = 0; for (const [g, c] of A) n += Math.min(c, B.get(g) || 0);
+  const ta = a.split(' '), tb = b.split(' '), tok = ta.some(w => w.length > 3 && tb.includes(w)) ? 0.25 : 0;
+  return Math.min(0.89, 2 * n / Math.max(1, a.length - 1 + b.length - 1) + tok); };
+async function fcScheduleOdds(env, day) {
+  if (!env.ODDS_API_KEY) return null;
+  // ESPN teams seen in saved copies of the 10 days around this one, by competition.
+  const byLg = {}, t0 = Date.parse(day + 'T12:00:00Z');
+  for (let i = -7; i <= 3; i++) { const d = new Date(t0 + i * 86400000).toISOString().slice(0, 10); if (d === day) continue;
+    let c = null; try { c = JSON.parse((await env.RATEBOARD_KV.get(`boostsched_v2_soccer_${d}`)) || 'null'); } catch (e) {}
+    if (!c || c.src === 'odds') continue;
+    for (const e of (c.events || [])) for (const t of [e.h, e.a]) { const L = byLg[e.lg] = byLg[e.lg] || {}; L[t.id] = t; } }
+  const from = new Date(t0 - 12 * 3600000).toISOString().replace(/\.\d+Z$/, 'Z'), to = new Date(t0 + 24 * 3600000).toISOString().replace(/\.\d+Z$/, 'Z');
+  const events = [], miss = [];
+  for (const lg of FC_LEAGUES) { const sk = FC_ODDS_KEY[lg], cand = Object.values(byLg[lg] || {}); if (!sk || !cand.length) continue;
+    let evs = []; try { const r = await fetch(`https://api.the-odds-api.com/v4/sports/${sk}/events?apiKey=${encodeURIComponent(env.ODDS_API_KEY)}&commenceTimeFrom=${from}&commenceTimeTo=${to}`); if (r.ok) evs = await r.json(); } catch (e) {}
+    const find = name => { const n = fcNorm(name); let best = null, bs = 0; for (const t of cand) { const sc = Math.max(fcSim(n, fcNorm(t.nm)), n === String(t.ab || '').toLowerCase() ? 1 : 0); if (sc > bs) { bs = sc; best = t; } } return bs >= 0.45 ? best : null; };
+    for (const ev of (Array.isArray(evs) ? evs : [])) { if (etDayOf(ev.commence_time) !== day) continue;
+      const h = find(ev.home_team), a = find(ev.away_team);
+      if (!h || !a || h.id === a.id) { miss.push(`${lg}: ${ev.home_team} v ${ev.away_team}`); continue; }
+      events.push({ id: 'oa_' + ev.id, lg, at: ev.commence_time, state: '', h, a }); } }
+  if (!events.length) return null;
+  const teams = {};
+  for (const e of events) for (const [me, op, home] of [[e.h, e.a, true], [e.a, e.h, false]])
+    teams[me.id] = { id: me.id, ab: me.ab, nm: me.nm, opp: op.nm, oppAb: op.ab, oppId: op.id, home, at: e.at, ev: e.id, lg: e.lg };
+  const out = { at: Date.now(), games: events.length, events, teams, lgs: FC_LEAGUES, src: 'odds', miss: miss.slice(0, 20) };
+  try { await env.RATEBOARD_KV.put(`boostsched_v2_soccer_${day}`, JSON.stringify(out), { expirationTtl: 6 * 3600 }); } catch (e) {}
+  return out;
+}
 export async function fcSchedule(env, day, force) {
   const key = `boostsched_v2_soccer_${day}`;
   let old = null;
   try { old = JSON.parse((await env.RATEBOARD_KV.get(key)) || 'null'); } catch (e) {}
-  if (old && !force && (old.lgs || []).length === FC_LEAGUES.length) return old;   // a copy from before a competition was added is read again
+  if (old && !force && (old.lgs || []).length === FC_LEAGUES.length && !(old.src === 'odds' && Date.now() - old.at > 2 * 3600000)) return old;   // a copy from before a competition was added is read again; an Odds API stand-in is retried on ESPN every 2 hours
   const ymd = day.replace(/-/g, '');
   const got = await Promise.all(FC_LEAGUES.map(async lg => {
     try { const r = await efetch(`https://site.api.espn.com/apis/site/v2/sports/soccer/${lg}/scoreboard?dates=${ymd}`); return r.ok ? { lg, d: await r.json() } : { lg, err: r.status }; }
     catch (e) { return { lg, err: 'net' }; }
   }));
   const failed = new Set(got.filter(x => x.err).map(x => x.lg));
-  if (failed.size > FC_LEAGUES.length / 2) return old || { error: 'Could not load the FC schedule from ESPN - try again in a minute.' };
+  if (failed.size > FC_LEAGUES.length / 2) { if (old) return old; const alt = await fcScheduleOdds(env, day).catch(() => null); return alt || { error: 'Could not load the FC schedule from ESPN - try again in a minute.' }; }
   const events = [];
   for (const { lg, d } of got) if (d) for (const ev of (d.events || [])) {
     if (etDayOf(ev.date) !== day) continue;
