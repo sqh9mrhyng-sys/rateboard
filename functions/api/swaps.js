@@ -5588,7 +5588,7 @@ const FC_ODDS_KEY = { 'eng.1': 'soccer_epl', 'eng.2': 'soccer_efl_champ', 'esp.1
   'fra.1': 'soccer_france_ligue_one', 'mex.1': 'soccer_mexico_ligamx', 'uefa.champions': 'soccer_uefa_champs_league', 'uefa.europa': 'soccer_uefa_europa_league',
   'uefa.nations': 'soccer_uefa_nations_league', 'fifa.worldq.uefa': 'soccer_fifa_world_cup_qualifiers_europe', 'fifa.world': 'soccer_fifa_world_cup', 'usa.1': 'soccer_usa_mls' };
 const FC_ALIAS = { wolves: 'wolverhampton', spurs: 'tottenham', 'man utd': 'manchester united', 'man united': 'manchester united', 'man city': 'manchester city', inter: 'internazionale',
-  psg: 'paris saint germain', gladbach: 'monchengladbach', 'nottm forest': 'nottingham forest', 'atletico': 'atletico madrid', 'atl madrid': 'atletico madrid' };
+  psg: 'paris saint germain', gladbach: 'monchengladbach', 'nottm forest': 'nottingham forest', 'atletico': 'atletico madrid', 'atl madrid': 'atletico madrid', 'cologne': 'koln', 'bayern': 'bayern munich', 'bayern munchen': 'bayern munich', 'qpr': 'queens park rangers', 'west brom': 'west bromwich', 'inter milan': 'internazionale', 'milan': 'ac milan', 'paris sg': 'paris saint germain', 'lafc': 'los angeles' };
 const fcNorm = n => { let x = String(n || '').normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
   if (FC_ALIAS[x]) x = FC_ALIAS[x];
   return x.split(' ').filter(w => !['fc', 'cf', 'afc', 'ac', 'sc', 'ssc', 'as', 'club', 'de', 'and', 'the', 'calcio', 'football', 'hove', 'albion', '1', '1899', '1901', '1904', '1909', 'cd', 'rcd', 'ud', 'sd', 'ca', 'vfl', 'vfb', 'tsg', 'sv', 'bsc', 'rb', 'og', 'stade', 'losc'].includes(w)).join(' '); };
@@ -5597,6 +5597,19 @@ const fcSim = (a, b) => { if (!a || !b) return 0; if (a === b) return 1; if (a.i
   const A = bg(a), B = bg(b); let n = 0; for (const [g, c] of A) n += Math.min(c, B.get(g) || 0);
   const ta = a.split(' '), tb = b.split(' '), tok = ta.some(w => w.length > 3 && tb.includes(w)) ? 0.25 : 0;
   return Math.min(0.89, 2 * n / Math.max(1, a.length - 1 + b.length - 1) + tok); };
+/* Club names for the stand-in, from Real's code -> ESPN id table above (FC_CLUBS / FC_MLS). */
+const FC_NAMED = {
+  'eng.1': 'ARS 359 Arsenal|AVL 362 Aston Villa|BOU 349 Bournemouth|BRE 337 Brentford|BHA 331 Brighton|BUR 379 Burnley|CHE 363 Chelsea|CRY 384 Crystal Palace|EVE 368 Everton|FUL 370 Fulham|LEE 357 Leeds United|LIV 364 Liverpool|MCI 382 Manchester City|MUN 360 Manchester United|NEW 361 Newcastle United|NFO 393 Nottingham Forest|SUN 366 Sunderland|TOT 367 Tottenham Hotspur|WHU 371 West Ham United|WOL 380 Wolverhampton Wanderers',
+  'eng.2': 'BIR 392 Birmingham City|BLA 365 Blackburn Rovers|BRC 333 Bristol City|CHA 372 Charlton Athletic|COV 388 Coventry City|DER 374 Derby County|HUL 306 Hull City|IPS 373 Ipswich Town|MID 369 Middlesbrough|MIL 391 Millwall|NOR 381 Norwich City|POR 385 Portsmouth|PNE 394 Preston North End|QPR 334 Queens Park Rangers|SHU 398 Sheffield United|SOU 376 Southampton|STO 336 Stoke City|SWA 318 Swansea City|WAT 395 Watford|WBA 383 West Bromwich Albion|WRE 352 Wrexham|WOL 380 Wolverhampton Wanderers|BUR 379 Burnley|LEE 357 Leeds United|SUN 366 Sunderland',
+  'esp.1': 'ALA 96 Alaves|ATH 93 Athletic Bilbao|ATM 1068 Atletico Madrid|BAR 83 Barcelona|BET 244 Real Betis|CEL 85 Celta Vigo|ELC 3751 Elche|ESP 88 Espanyol|GET 2922 Getafe|LEV 1538 Levante|MAL 99 Mallorca|OSA 97 Osasuna|RAY 101 Rayo Vallecano|RMA 86 Real Madrid|RSO 89 Real Sociedad|SEV 243 Sevilla|VAL 94 Valencia|VIL 102 Villarreal',
+  'ger.1': 'FCA 3841 Augsburg|LEV 131 Bayer Leverkusen|FCB 132 Bayern Munich|BVB 124 Borussia Dortmund|BMG 268 Borussia Monchengladbach|SGE 125 Eintracht Frankfurt|SCF 126 SC Freiburg|HSV 127 Hamburger SV|TSG 7911 Hoffenheim|KOE 122 FC Koln|M05 2950 Mainz|RBL 11420 RB Leipzig|VFB 134 VfB Stuttgart|FCU 598 Union Berlin|SVW 137 Werder Bremen',
+  'ita.1': 'ATA 105 Atalanta|BOL 107 Bologna|CAG 2925 Cagliari|COM 2572 Como|FIO 109 Fiorentina|GEN 3263 Genoa|INT 110 Inter Milan|JUV 111 Juventus|LAZ 112 Lazio|LEC 113 Lecce|MIL 103 AC Milan|NAP 114 Napoli|PAR 115 Parma|ROM 104 Roma|SAS 3997 Sassuolo|TOR 239 Torino|UDI 118 Udinese',
+  'fra.1': 'AJA 172 Auxerre|ASM 174 Monaco|BRE 6997 Brest|HAC 3236 Le Havre|RCL 175 Lens|LIL 166 Lille|OL 167 Lyon|OM 176 Marseille|NIC 2502 Nice|PSG 160 Paris Saint Germain|REN 169 Rennes|STR 180 Strasbourg|TFC 179 Toulouse',
+  'usa.1': 'ATL 18418 Atlanta United|ATX 20906 Austin|CHI 182 Chicago Fire|CIN 18267 Cincinnati|CLB 183 Columbus Crew|CLT 21300 Charlotte|COL 184 Colorado Rapids|DAL 185 Dallas|DC 193 DC United|HOU 6077 Houston Dynamo|LAF 18966 Los Angeles|LAG 187 LA Galaxy|MIA 20232 Inter Miami|MIN 17362 Minnesota United|MTL 9720 Montreal|NE 189 New England Revolution|NSH 18986 Nashville|NYC 17606 New York City|NYR 190 New York Red Bulls|ORL 12011 Orlando City|PHI 10739 Philadelphia Union|POR 9723 Portland Timbers|RSL 4771 Real Salt Lake|SDG 22529 San Diego|SEA 9726 Seattle Sounders|SJ 191 San Jose Earthquakes|SKC 186 Sporting Kansas City|STL 21812 St Louis City|TOR 7318 Toronto|VAN 9727 Vancouver Whitecaps',
+  'uefa': 'PSV 148 PSV Eindhoven|FEY 142 Feyenoord|SLB 1929 Benfica|POR 437 Porto|SCP 2250 Sporting Lisbon|GS 432 Galatasaray|FB 436 Fenerbahce|OLY 435 Olympiacos|CLU 570 Club Brugge|SLA 494 Slavia Prague|SHK 493 Shakhtar Donetsk|BOD 2980 Bodo Glimt|AJA 172 Auxerre|FCL 273 FC Copenhagen|DIN 597 Dinamo Zagreb|FTC 622 Ferencvaros|PLZ 11706 Viktoria Plzen|STG 5807 Sturm Graz|RBS 2790 Red Bull Salzburg|AEK 887 AEK Athens|BES 1895 Besiktas|CEL 256 Celtic|RSC 441 Anderlecht|SCO 7868 Rangers|VIK 510 Viking'
+};
+const fcNamed = lg => { const pick = s => String(s || '').split('|').filter(Boolean).map(x => { const m = /^(\S+) (\d+) (.+)$/.exec(x); return { id: m[2], ab: m[1], nm: m[3] }; });
+  return /^(uefa|fifa)/.test(lg) ? Object.values(FC_NAMED).flatMap(pick) : pick(FC_NAMED[lg]); };
 async function fcScheduleOdds(env, day) {
   if (!env.ODDS_API_KEY) return null;
   // ESPN teams seen in saved copies of the 10 days around this one, by competition.
@@ -5607,7 +5620,7 @@ async function fcScheduleOdds(env, day) {
     for (const e of (c.events || [])) for (const t of [e.h, e.a]) { const L = byLg[e.lg] = byLg[e.lg] || {}; L[t.id] = t; } }
   const from = new Date(t0 - 12 * 3600000).toISOString().replace(/\.\d+Z$/, 'Z'), to = new Date(t0 + 24 * 3600000).toISOString().replace(/\.\d+Z$/, 'Z');
   const events = [], miss = [];
-  for (const lg of FC_LEAGUES) { const sk = FC_ODDS_KEY[lg], cand = Object.values(byLg[lg] || {}); if (!sk || !cand.length) continue;
+  for (const lg of FC_LEAGUES) { const sk = FC_ODDS_KEY[lg], seen = byLg[lg] || {}, cand = [...Object.values(seen), ...fcNamed(lg).filter(t => !seen[t.id])]; if (!sk || !cand.length) continue;
     let evs = []; try { const r = await fetch(`https://api.the-odds-api.com/v4/sports/${sk}/events?apiKey=${encodeURIComponent(env.ODDS_API_KEY)}&commenceTimeFrom=${from}&commenceTimeTo=${to}`); if (r.ok) evs = await r.json(); } catch (e) {}
     const find = name => { const n = fcNorm(name); let best = null, bs = 0; for (const t of cand) { const sc = Math.max(fcSim(n, fcNorm(t.nm)), n === String(t.ab || '').toLowerCase() ? 1 : 0); if (sc > bs) { bs = sc; best = t; } } return bs >= 0.45 ? best : null; };
     for (const ev of (Array.isArray(evs) ? evs : [])) { if (etDayOf(ev.commence_time) !== day) continue;
@@ -5633,7 +5646,7 @@ export async function fcSchedule(env, day, force) {
     catch (e) { return { lg, err: 'net' }; }
   }));
   const failed = new Set(got.filter(x => x.err).map(x => x.lg));
-  if (failed.size > FC_LEAGUES.length / 2) { if (old) return old; const alt = await fcScheduleOdds(env, day).catch(() => null); return alt || { error: 'Could not load the FC schedule from ESPN - try again in a minute.' }; }
+  if (failed.size > FC_LEAGUES.length / 2) { if (old && !(force && old.src === 'odds')) return old; const alt = await fcScheduleOdds(env, day).catch(() => null); return alt || old || { error: 'Could not load the FC schedule from ESPN - try again in a minute.' }; }
   const events = [];
   for (const { lg, d } of got) if (d) for (const ev of (d.events || [])) {
     if (etDayOf(ev.date) !== day) continue;
