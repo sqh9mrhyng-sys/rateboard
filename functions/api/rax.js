@@ -668,11 +668,13 @@ async function bulkTick(env) {
          goes before it ends and the watch only reads ending ones). The top 8 by profit are read
          one by one; one that's gone is moved to the results as sold at buy now. */
       if (!stop) { try {
-        const hist = ((await db.prepare("SELECT sport, season, playerId, price, rating FROM bulk_results WHERE price IS NOT NULL AND rating > 0 AND endsAt > ?").bind(Date.now() - 7 * 86400000).all()).results) || [];
-        const by = new Map(); for (const h of hist) { const k = `${h.sport}:${h.season}:${h.playerId}`; (by.get(k) || by.set(k, []).get(k)).push(h.price / h.rating); }
+        // Per rarity (2026-12-03, same as the page: a rating point is worth far more at higher rarities).
+        const tierOf = x => String(x.rarity || '').trim().split(/\s+/)[0].toLowerCase();
+        const hist = ((await db.prepare("SELECT sport, season, playerId, rarity, price, rating FROM bulk_results WHERE price IS NOT NULL AND rating > 0 AND endsAt > ?").bind(Date.now() - 7 * 86400000).all()).results) || [];
+        const by = new Map(); for (const h of hist) { const k = `${h.sport}:${h.season}:${h.playerId}:${tierOf(h)}`; (by.get(k) || by.set(k, []).get(k)).push(h.price / h.rating); }
         const med = a => { const x = a.slice().sort((p, q) => p - q), m = x.length >> 1; return x.length % 2 ? x[m] : (x[m - 1] + x[m]) / 2; };
         const live = ((await db.prepare("SELECT * FROM bulk_listings WHERE endsAt > ? AND rating > 0 AND missAt IS NULL").bind(Date.now()).all()).results) || [];
-        const cand = live.filter(x => !/mystic|iconic/i.test(x.rarity || '')).map(x => { const a = by.get(`${x.sport}:${x.season}:${x.playerId}`), p = x.buyNow ?? x.curBid ?? x.minBid;
+        const cand = live.filter(x => !/mystic|iconic/i.test(x.rarity || '')).map(x => { const a = by.get(`${x.sport}:${x.season}:${x.playerId}:${tierOf(x)}`), p = x.buyNow ?? x.curBid ?? x.minBid;
           return a && a.length >= 5 && p != null ? { x, gain: med(a) * x.rating * 0.9 - p } : null; }).filter(c => c && c.gain >= 100)
           /* Oldest-checked first (2026-11-17: a Messi bought 7 hours earlier still showed - the same top 8 by
              profit were re-read every time, so deals further down were never checked). A bought listing drops
