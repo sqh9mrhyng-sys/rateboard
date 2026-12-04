@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>2016 golf</title>
 <style>
-  :root{--bg:#141925;--panel:#1d2433;--panel2:#232b3d;--line:#2c3549;--ink:#e9e7e1;--mute:#9aa3b5;--accent:#E8A33D;--r1:#9aa3b5;--r2:#5fbf7a;--r3:#4ea1ff;--r4:#b06bff;--r5:#f0a83c;--r6:#f2c94c;--r7:#ff5fb3}
+  :root{--bg:#141925;--panel:#1d2433;--panel2:#232b3d;--line:#2c3549;--ink:#e9e7e1;--mute:#9aa3b5;--accent:#E8A33D;--r0:#8b93a3;--r1:#4ea1ff;--r2:#4fc26f;--r3:#f08a24;--r4:#e5484d;--r5:#a56bff;--r6:#f2c94c;--r7:#ff5fb3}
   *{box-sizing:border-box}
   body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
   .wrap{max-width:980px;margin:0 auto;padding:16px}
@@ -28,7 +28,13 @@
   th{color:var(--mute);font-weight:600;font-size:12px}
   .tw{overflow-x:auto}
   .rb{display:inline-block;font-size:10.5px;font-weight:900;letter-spacing:.06em;text-transform:uppercase;padding:2px 7px;border-radius:6px;color:#141925}
-  .r1{background:var(--r1)}.r2{background:var(--r2)}.r3{background:var(--r3)}.r4{background:var(--r4);color:#fff}.r5{background:var(--r5)}.r6{background:var(--r6)}.r7{background:var(--r7)}
+  .r0{background:var(--r0)}.r1{background:var(--r1)}.r2{background:var(--r2)}.r3{background:var(--r3)}.r4{background:var(--r4);color:#fff}.r5{background:var(--r5);color:#fff}.r6{background:var(--r6)}.r7{background:var(--r7)}
+  tr.pk{cursor:pointer}tr.pk:hover td{background:var(--panel2)}tr.open td{background:var(--panel2)}
+  .pkd td{background:var(--bg);padding:10px}
+  .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px}
+  .cd{border:1px solid var(--line);border-left:4px solid var(--rc,var(--line));border-radius:10px;padding:8px 10px;background:var(--panel);text-align:left;white-space:normal}
+  .cd b{display:block}.cd .m{color:var(--mute);font-size:12.5px}.cd .v{float:right;font-weight:800;font-variant-numeric:tabular-nums}
+  .sub{color:var(--mute);margin:-6px 0 14px}
   td.l{text-align:left;white-space:normal}
   .err{color:#e5484d}
 </style>
@@ -46,14 +52,15 @@
 <body>
 <div class="wrap">
   <h1>2016 golf</h1>
-  <div class="seg" id="tabs"><button data-t="buy" aria-pressed="true">Buyer</button><button data-t="sell" aria-pressed="false">Seller</button><button data-t="packs" aria-pressed="false">Packs</button></div>
+  <p class="sub">Buying, selling and what the 2016 packs are giving out - all in one place.</p>
+  <div class="seg" id="tabs"><button data-t="buy" aria-pressed="true">Buy</button><button data-t="sell" aria-pressed="false">Sell</button><button data-t="packs" aria-pressed="false">Pack pulls</button></div>
   <div id="pane-board"><iframe id="bf" title="2016 golf board"></iframe></div>
   <div id="pane-packs" hidden>
-    <section><h2>Packs read</h2><div class="kpis" id="kpis"></div><p class="note" id="lane"></p></section>
-    <section><h2>Cards by rarity</h2><p class="note">Every card in the packs read so far. Plays and performance cards separately; % is the share of that kind of card.</p><div class="tw" id="rar"></div></section>
-    <section><h2>Best card in the pack</h2><div class="tw" id="best"></div></section>
-    <section><h2>Legendary and up</h2><div class="tw" id="top"></div></section>
-    <section><h2>Latest packs</h2><div class="tw" id="recent"></div></section>
+    <section><h2>The pull log</h2><div class="kpis" id="kpis"></div><p class="note" id="lane"></p></section>
+    <section><h2>What comes out</h2><p class="note">Every card pulled so far, by rarity. Plays and performance cards apart; % is the share of that kind of card.</p><div class="tw" id="rar"></div></section>
+    <section><h2>Each pack's best pull</h2><div class="tw" id="best"></div></section>
+    <section><h2>Big pulls - Legendary and up</h2><p class="note">Tap one to open its pack.</p><div class="tw" id="top"></div></section>
+    <section><h2>Latest packs</h2><p class="note">Tap a pack to see what was in it.</p><div class="tw" id="recent"></div></section>
   </div>
 </div>
 <script>
@@ -62,7 +69,7 @@
     if(t && typeof u === 'string' && u.startsWith('/api/')) o = Object.assign({}, o, { headers: Object.assign({}, o.headers || {}, { 'x-rb-token': t }) }); return real(u, o); }; })();
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const RN = { 1: 'Common', 2: 'Uncommon', 3: 'Rare', 4: 'Epic', 5: 'Legendary', 6: 'Mystic', 7: 'Iconic' };
+const RN = { 0: 'General', 1: 'Common', 2: 'Uncommon', 3: 'Rare', 4: 'Epic', 5: 'Legendary', 6: 'Mystic', 7: 'Iconic' };
 const rb = r => `<span class="rb r${r}">${esc(RN[r] || ('R' + r))}</span>`;
 const n0 = v => v == null ? '-' : Number(v).toLocaleString('en-US');
 const n1 = v => v == null ? '-' : (Math.round(Number(v) * 10) / 10).toLocaleString('en-US');
@@ -78,7 +85,7 @@ async function loadPacks(){
   let d; try{ d = await (await fetch('/api/swaps?op=g16')).json(); }catch(e){ d = { error: 'Could not load.' }; }
   if(!d || d.error){ $('#kpis').innerHTML = `<p class="err">${esc((d && d.error) || 'Could not load.')}</p>`; return; }
   const c = d.cnt || {}, cards = (d.rar || []).reduce((t, x) => t + x.n, 0);
-  $('#kpis').innerHTML = [[n0(c.packs), 'packs found'], [n0(c.read), 'packs opened up'], [n0(cards), 'cards stored'],
+  $('#kpis').innerHTML = [[n0(c.packs), 'packs logged'], [n0(c.read), 'packs cracked'], [n0(cards), 'cards pulled'],
     ...(d.kinds || []).map(k => [n1(k.avgTotal), `avg pack value (${esc(k.kind)}, ${n0(k.packs)} packs)`])].map(([b, s]) => `<div class="kpi"><b>${b}</b><span>${s}</span></div>`).join('');
   const l = d.lane || {}; $('#lane').textContent = `Opened ${ak(c.first)} to ${ak(c.last)} (Alaska time).` + (l.listed ? '' : ' Still reading older packs.') + (l.hold > Date.now() ? ' Paused - Real asked us to slow down.' : '');
   // Rarity table: rows rarity, columns per kind x entity.
@@ -86,14 +93,29 @@ async function loadPacks(){
   const tot = {}; for(const x of d.rar || []) tot[x.kind + '|' + x.et] = (tot[x.kind + '|' + x.et] || 0) + x.n;
   const cell = (r, k) => { const x = (d.rar || []).find(y => y.r === r && y.kind + '|' + y.et === k); return x ? `${n0(x.n)} <span class="note">${pct(x.n, tot[k])}</span>` : '-'; };
   const lbl = k => { const [kind, et] = k.split('|'); return `${esc(kind)}<br><span class="note">${et === 'play' ? 'plays' : et === 'playerboxscore' ? 'performances' : esc(et)}</span>`; };
-  $('#rar').innerHTML = `<table><tr><th>Rarity</th>${cols.map(k => `<th>${lbl(k)}</th>`).join('')}</tr>${[7, 6, 5, 4, 3, 2, 1].map(r => `<tr><td>${rb(r)}</td>${cols.map(k => `<td>${cell(r, k)}</td>`).join('')}</tr>`).join('')}</table>`;
+  $('#rar').innerHTML = `<table><tr><th>Rarity</th>${cols.map(k => `<th>${lbl(k)}</th>`).join('')}</tr>${[7, 6, 5, 4, 3, 2, 1, 0].map(r => `<tr><td>${rb(r)}</td>${cols.map(k => `<td>${cell(r, k)}</td>`).join('')}</tr>`).join('')}</table>`;
   const bk = [...new Set((d.best || []).map(x => x.kind))].sort(), bt = {}; for(const x of d.best || []) bt[x.kind] = (bt[x.kind] || 0) + x.n;
-  $('#best').innerHTML = `<table><tr><th>Best card</th>${bk.map(k => `<th>${esc(k)}</th>`).join('')}</tr>${[7, 6, 5, 4, 3, 2, 1].map(r => `<tr><td>${rb(r)}</td>${bk.map(k => { const x = (d.best || []).find(y => y.kind === k && y.r === r); return `<td>${x ? `${n0(x.n)} <span class="note">${pct(x.n, bt[k])}</span>` : '-'}</td>`; }).join('')}</tr>`).join('')}</table>`;
+  $('#best').innerHTML = `<table><tr><th>Best card</th>${bk.map(k => `<th>${esc(k)}</th>`).join('')}</tr>${[7, 6, 5, 4, 3, 2, 1, 0].map(r => `<tr><td>${rb(r)}</td>${bk.map(k => { const x = (d.best || []).find(y => y.kind === k && y.r === r); return `<td>${x ? `${n0(x.n)} <span class="note">${pct(x.n, bt[k])}</span>` : '-'}</td>`; }).join('')}</tr>`).join('')}</table>`;
   const top = d.top || [];
-  $('#top').innerHTML = top.length ? `<table><tr><th>Card</th><th>Player</th><th>Play</th><th>Value</th><th>Mint</th><th>Pack</th></tr>${top.map(x => `<tr><td>${rb(x.r)}</td><td class="l">${esc(x.name || ('#' + x.pid))}</td>
+  $('#top').innerHTML = top.length ? `<table><tr><th>Card</th><th>Player</th><th>Play</th><th>Value</th><th>Mint</th><th>Pack</th></tr>${top.map(x => `<tr class="pk" data-pk="${x.packId}" data-cols="6"><td>${rb(x.r)}</td><td class="l">${esc(x.name || ('#' + x.pid))}</td>
     <td class="l">${x.et === 'play' ? esc([x.label, x.tour, x.round ? 'R' + x.round : '', x.hole ? 'H' + x.hole : ''].filter(Boolean).join(' · ')) : 'Performance · ' + esc(x.tour || x.day || '')}</td><td>${n1(x.v)}</td><td>${n0(x.mint)}</td><td>${esc(x.kind)} · ${ak(x.openedAt)}</td></tr>`).join('')}</table>` : '<p class="note">None yet.</p>';
-  $('#recent').innerHTML = `<table><tr><th>Opened</th><th>Pack</th><th>Cards</th><th>Best</th><th>Value</th></tr>${(d.recent || []).map(p => `<tr><td>${ak(p.openedAt)}</td><td>${esc(p.label || p.kind)}${p.cost ? ' · ' + n0(p.cost) : ''}</td><td>${n0(p.cards)}</td><td>${p.best ? rb(p.best) : '-'}</td><td>${n1(p.total)}</td></tr>`).join('')}</table>`;
+  $('#recent').innerHTML = `<table><tr><th>Opened</th><th>Pack</th><th>Cards</th><th>Best</th><th>Value</th></tr>${(d.recent || []).map(p => `<tr class="pk" data-pk="${p.packId}" data-cols="5"><td>${ak(p.openedAt)}</td><td>${esc(p.label || p.kind)}${p.cost ? ' · ' + n0(p.cost) : ''}</td><td>${n0(p.cards)}</td><td>${p.best != null ? rb(p.best) : '-'}</td><td>${n1(p.total)}</td></tr>`).join('')}</table>`;
 }
+// A pack's contents under its row (Dennis, 2026-12-04).
+document.addEventListener('click', async e => {
+  const tr = e.target.closest('tr.pk'); if(!tr) return;
+  const nx = tr.nextElementSibling; if(nx && nx.classList.contains('pkd')){ nx.remove(); tr.classList.remove('open'); return; }
+  tr.classList.add('open');
+  const row = document.createElement('tr'); row.className = 'pkd'; row.innerHTML = `<td colspan="${tr.dataset.cols}" class="l">Opening…</td>`; tr.after(row);
+  let d; try{ d = await (await fetch('/api/swaps?op=g16&pack=' + tr.dataset.pk)).json(); }catch(err){ d = { error: 'Could not load.' }; }
+  const td = row.firstElementChild;
+  if(!d || d.error || !d.cards){ td.innerHTML = `<span class="err">${esc((d && d.error) || 'Could not load.')}</span>`; return; }
+  const p = d.pack || {};
+  td.innerHTML = `<div class="note" style="margin:0 0 8px">${esc(p.label || p.kind || 'Pack')}${p.cost ? ' · ' + n0(p.cost) : ''} · opened ${ak(p.openedAt)} · ${n0(d.cards.length)} cards · value ${n1(p.total)}</div><div class="cards">${d.cards.map(c => `<div class="cd" style="--rc:var(--r${c.r})">
+    <span class="v">${n1(c.v)}</span>${rb(c.r)}<b>${esc(c.name || ('Player #' + (c.pid || '?')))}</b>
+    <div class="m">${c.et === 'play' ? esc([c.label, c.tour, c.round ? 'Round ' + c.round : '', c.hole ? 'Hole ' + c.hole : ''].filter(Boolean).join(' · ')) : 'Performance' + (c.tour ? ' · ' + esc(c.tour) : c.day ? ' · ' + esc(c.day) : '')}</div>
+    ${c.tagNames && c.tagNames.length ? `<div class="m">#${c.tagNames.map(esc).join(' #')}</div>` : ''}${c.mint ? `<div class="m">Mint #${n0(c.mint)}</div>` : ''}</div>`).join('')}</div>`;
+});
 show(tab);
 </script>
 </body>

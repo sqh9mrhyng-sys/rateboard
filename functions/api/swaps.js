@@ -8170,6 +8170,16 @@ async function handle({ request, env, waitUntil }) {
   if (op === 'g16') {
     if (acc.who !== 'dennis') return json({ error: 'Not available.' }, 403);
     const q = async (sql, ...b) => { try { return ((await db.prepare(sql).bind(...b).all()).results) || []; } catch (e) { return []; } };
+    // One pack's cards (Dennis: "if I click a pack it shows the contents").
+    const pk = Number(url.searchParams.get('pack'));
+    if (pk) { const cards = await q('SELECT id, entityType AS et, rarity AS r, value AS v, playerId AS pid, label, tour, round, hole, day, mint, line, tags FROM g16_cards WHERE packId=? ORDER BY rarity DESC, value DESC', pk);
+      const [pack] = await q('SELECT packId, kind, label, cost, openedAt, cards, best, total FROM g16_packs WHERE packId=?', pk);
+      const ids = [...new Set(cards.map(x => x.pid).filter(Boolean))], nm = {};
+      if (ids.length) for (const r of await q(`SELECT playerId AS i, MAX(player) AS n FROM gamelog WHERE sport='golf' AND playerId IN (${ids.map(() => '?').join(',')}) GROUP BY playerId`, ...ids)) nm[r.i] = r.n;
+      const tg = {}; try { for (const r of await q("SELECT id, label FROM tags WHERE sport='golf'")) tg[r.id] = r.label; } catch (e) {}
+      for (const c of cards) { c.name = nm[c.pid] || null; c.tagNames = String(c.tags || '').split(',').map(Number).filter(Boolean).map(i => tg[i]).filter(Boolean); delete c.tags; }
+      return json({ pack: pack || null, cards }); }
+    const q0 = async (sql, ...b) => { try { return ((await db.prepare(sql).bind(...b).all()).results) || []; } catch (e) { return []; } };
     const [cnt] = await q('SELECT COUNT(*) AS packs, SUM(CASE WHEN readAt IS NOT NULL THEN 1 ELSE 0 END) AS read, MIN(openedAt) AS first, MAX(openedAt) AS last FROM g16_packs');
     const kinds = await q(`SELECT COALESCE(p.kind, '?') AS kind, COUNT(DISTINCT p.packId) AS packs, AVG(p.total) AS avgTotal, AVG(p.cost) AS cost FROM g16_packs p WHERE p.readAt IS NOT NULL GROUP BY p.kind`);
     const rar = await q(`SELECT COALESCE(p.kind, '?') AS kind, c.entityType AS et, c.rarity AS r, COUNT(*) AS n, AVG(c.value) AS v FROM g16_cards c JOIN g16_packs p ON p.packId = c.packId GROUP BY p.kind, c.entityType, c.rarity`);

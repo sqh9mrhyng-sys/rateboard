@@ -3537,7 +3537,7 @@ function playBind(stmt, r, sport, season) {
     // Baseball scores a strikeout negative from the batter's side; the card
     // is worth the size of it, so -7.8 is a 7.8.
     r.value == null ? null
-      : (sport === 'mlb' && r.collectingCategoryId != null
+      : ((sport === 'mlb' && r.collectingCategoryId != null) || sport === 'golf'   // golf: a bogey's -1.8 is a 1.8 card (Dennis, 2026-12-04)
           ? Math.abs(Number(r.value)) : Number(r.value)),
     r.primaryPlayerId == null ? null : Number(r.primaryPlayerId), playName(r.primaryPlayer),
     r.secondaryPlayerId == null ? null : Number(r.secondaryPlayerId), playName(r.secondaryPlayer),
@@ -9853,11 +9853,11 @@ async function g16Lane(ctx) {
         const line = Array.isArray(ai.statValues) ? ai.statValues.map(v => `${v.label}:${v.value}`).join(' ').slice(0, 300) : null;
         b.push(db.prepare(`INSERT OR REPLACE INTO g16_cards (id, packId, sport, season, entityType, entityId, rarity, value, playerId, teamId, tags, mint, gameId, label, day, tour, round, hole, cat, line, createdAt)
           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(Number(c.id), Number(t.packId), c.sport || 'golf', Number(c.season) || 2016, c.entityType || null, c.entityId == null ? null : Number(c.entityId),
-          c.rarity == null ? null : Number(c.rarity), c.value == null ? null : Number(c.value), Number(c.playerId || ai.primaryPlayerId || ai.playerId) || null, Number(c.teamId || ai.teamId) || null,
+          c.rarity == null ? null : Number(c.rarity), c.value == null ? null : Math.abs(Number(c.value)), Number(c.playerId || ai.primaryPlayerId || ai.playerId) || null, Number(c.teamId || ai.teamId) || null,
           Array.isArray(c.tagIds) ? c.tagIds.join(',') : null, c.mintNumber == null ? null : Number(c.mintNumber), ai.gameId == null ? null : Number(ai.gameId),
           ai.label || ai.metricLabel || null, ai.day ? String(ai.day).slice(0, 10) : null, ai.tournamentName || null, rd ? Number(rd[1]) : (ai.period == null ? null : Number(ai.period)), ho ? Number(ho[1]) : null,
           c.collectingCategoryId == null ? null : Number(c.collectingCategoryId), line, c.createdAt || null)); }
-      const best = cards.reduce((m, c) => Math.max(m, Number(c.rarity) || 0), 0), tot = cards.reduce((m, c) => m + (Number(c.value) || 0), 0);
+      const best = cards.reduce((m, c) => Math.max(m, Number(c.rarity) || 0), 0), tot = cards.reduce((m, c) => m + Math.abs(Number(c.value) || 0), 0);
       b.push(db.prepare('UPDATE g16_packs SET cards=?, best=?, total=?, readAt=? WHERE packId=?').bind(cards.length, best, Math.round(tot * 100) / 100, Date.now(), t.packId));
       try { await db.batch(b); read++; } catch (e) { fails++; }
       await sleep(300);
@@ -9879,6 +9879,12 @@ async function golfHoleLane(ctx) {
   const env = new Proxy(env0, { get: (t, k) => k === 'RS_AUTH_TOKEN' ? alt : t[k] }), o = new URL(ctx.request.url).origin;
   const call = async q => { const r = await handleGet({ request: new Request(`${o}/api/rax?${q}`), env, waitUntil: ctx.waitUntil }); const t = await r.text(); try { return JSON.parse(t); } catch (e) { return null; } };
   const out = {};
+  // One-off (2026-12-04): golf play values stored negative (bogeys and worse) made positive, like the cards.
+  try { if (!(await env0.RATEBOARD_KV.get('golf_abs_1204'))) { const db = env0.RATEBOARD_DB;
+      const r = await db.prepare("UPDATE plays SET value = ABS(value) WHERE sport='golf' AND value < 0").run();
+      try { await db.prepare('UPDATE g16_cards SET value = ABS(value) WHERE value < 0').run(); await db.prepare('UPDATE g16_packs SET total = (SELECT ROUND(SUM(ABS(value)), 2) FROM g16_cards c WHERE c.packId = g16_packs.packId) WHERE readAt IS NOT NULL').run(); } catch (e) {}
+      await db.prepare("UPDATE pack_snap SET at = 0 WHERE sport='golf'").run();
+      out.abs = (r.meta && r.meta.changes) || 0; await env0.RATEBOARD_KV.put('golf_abs_1204', '1', { expirationTtl: 30 * 86400 }); } } catch (e) { out.absErr = String(e.message || e).slice(0, 200); }
   // One-off (2026-12-04): plays already read from a tournament still being played are taken out.
   try { if (!(await env0.RATEBOARD_KV.get('golflive_clean_1204'))) { const db = env0.RATEBOARD_DB;
       const rs = (await db.prepare("SELECT gameId AS g, MIN(day) AS d FROM gamelog WHERE sport='golf' AND season=2026 GROUP BY gameId").all()).results || [];

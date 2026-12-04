@@ -3549,12 +3549,19 @@ function applyBoardVisibility(){
   const on = boardOpen();
   $('#board-panel').classList.toggle('hide', !on);
   const b = $('#bd-open'); if(b){ b.setAttribute('aria-expanded', String(on)); }
-  const tt = $('#bd-open-t'); if(tt) tt.textContent = `${on ? 'Hide' : 'See'} all offers${spSel.size ? ' · ' + [...spSel].join(', ') : ''}`;
+  const tt = $('#bd-open-t'); if(tt) tt.textContent = G16 ? `${on ? 'Hide' : 'Show'} who's buying` : `${on ? 'Hide' : 'See'} all offers${spSel.size ? ' · ' + [...spSel].join(', ') : ''}`;
 }
 $('#bd-open').addEventListener('click', () => { try{ localStorage.setItem(BOARD_OPEN, boardOpen() ? '0' : '1'); }catch(e){} applyBoardVisibility(); });
 setMode(G16 && new URLSearchParams(location.search).get('g16') === 'sell' ? 'sell' : 'buy');   // draws the Buyer sides (Create a buy offer | Your buys)
 // 2016 golf view: its page has the Buyer / Seller / Packs tabs, so the board's own mode switch and sport chips go.
-if(G16){ const st = document.createElement('style'); st.textContent = '#spf{display:none!important}.seg[aria-label="Mode"]{display:none!important}'; document.head.appendChild(st); }
+if(G16){ const st = document.createElement('style'); st.textContent = '#spf{display:none!important}.seg[aria-label="Mode"]{display:none!important}header.topbar,.bdbar,#packcall{display:none!important}'; document.head.appendChild(st);
+  // Its own words (Dennis, 2026-12-04: "make the 2016 screen feel like its own thing").
+  const tx = (sel, t) => { const e = document.querySelector(sel); if(e) e.textContent = t; };
+  tx('#pane-buy .panel-hd h2', 'Make a 2016 golf offer'); tx('#buysub [data-bsub="new"]', 'Make an offer'); tx('#buysub [data-bsub="mine"]', 'My offers');
+  tx('#pane-mine .panel-hd h2', 'My 2016 golf offers'); tx('#pane-sell .panel-hd h2', 'Check your 2016 golfers'); tx('#b-post', 'Put it up');
+  const sh = document.querySelector('#pane-sell .sellhd label'); if(sh) sh.textContent = 'Golfers you sell';
+  const bp = document.querySelector('#b-player'); if(bp) bp.placeholder = 'Search a 2016 golfer';
+  document.title = '2016 golf'; }
 $('#s-hide-board').addEventListener('click', () => {
   try{ localStorage.setItem(BOARD_HIDDEN, boardHidden() ? '0' : '1'); }catch(e){}
   applyBoardVisibility();
@@ -3576,7 +3583,7 @@ async function render(){
     // Same rate: Vet, then Trusted swappers sit higher.
     .sort((a,b) => b.rate - a.rate || (LV_RANK[lvOf(b.user)]||0) - (LV_RANK[lvOf(a.user)]||0) || a.ts - b.ts);
 
-  $('#board-title').textContent = spSel.size ? `Buy offers · ${[...spSel].join(', ')}` : 'Buy offers · every sport';
+  $('#board-title').textContent = G16 ? 'Who\'s buying 2016 golf' : spSel.size ? `Buy offers · ${[...spSel].join(', ')}` : 'Buy offers · every sport';
   $('#board-count').textContent = live.length ? `${live.length} standing` : '';
   { const n = $('#bd-open-n'); if(n) n.textContent = live.length ? `${live.length} up` : 'none yet'; applyBoardVisibility(); }
   $('#board').innerHTML = live.length ? live.map(o => `
