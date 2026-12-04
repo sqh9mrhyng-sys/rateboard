@@ -1853,7 +1853,6 @@ export async function boostTopBuild(env, today, waitUntil = () => {}) {
     /* Plus the day's schedule Boosts uses (2026-12-04, Dennis: "Cfb top players isn't working"): the season schedule
        was saved before the conference title games had opponents, and can't be read again while ESPN refuses us. */
     for (const [ab, t] of Object.entries((SCT && !SCT.error && SCT.teams) || {})) if (!todayG.has(ab) && t && t.at && etd(new Date(t.at)) === today) todayG.set(ab, [t.at, t.oppAb || '', 0, t.home ? 'home' : 'away']);
-    (out.dbg = out.dbg || {})[sp] = { sc: Object.keys(sc.teams).length, sct: SCT ? (SCT.error ? 'err' : Object.keys(SCT.teams || {}).length) : null, tg: [...todayG.keys()].slice(0, 12), rows: (pj.rows || []).length };
     if (!todayG.size) continue;
     /* Today's injury report, not the one from when the projections were built
        (2026-11-15: Kenneth Walker was ruled out and still showed Questionable). */
@@ -1879,7 +1878,6 @@ export async function boostTopBuild(env, today, waitUntil = () => {}) {
       list.push({ id: r.i, n: r.n, u: r.i ? playerUrl(`${sp}:${(PROJ_SEASON[sp] || [])[0]}:${r.i}`) : null, t: r.t, p: r.p, opp: g[1], h: g[3], at: g[0], v: Math.round(v * 10) / 10, a: r.a, gp: r.gp, inj: injNow });
     }
     list.sort((a, b) => b.v - a.v);
-    if (out.dbg && out.dbg[sp]) { out.dbg[sp].list = list.length; out.dbg[sp].abs = [...new Set((pj.rows || []).filter(r => r.x && todayG.has(r.x.ab)).map(r => r.x.ab + (r.x.ml ? '!ml' : '') + (r.x.sk ? '!sk' : '') + (r.x.sn ? '!sn' : '')))].slice(0, 20); }
     const top = list.slice(0, 100);
     /* Football: each player's average a game of every booster stat (Dennis, 2026-11-15),
        so the best attribute can be picked from the day's booster values. */
