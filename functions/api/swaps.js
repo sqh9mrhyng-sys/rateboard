@@ -4842,6 +4842,47 @@ const boostAlias = (sp, t) => (BOOST_ALIAS_BY[sp] || BOOST_ALIAS)[t] || t;
    refresh (boostRefresh, on the collector tick) and saved; a member's request
    only reads the saved copies. Only if a copy is missing altogether is it
    fetched once, and saved for everyone. */
+/* Schedule stand-in for the US sports (2026-12-04, Dennis: "Cfb top players isn't working"). ESPN has refused the
+   server since Dec 2; a day with no saved copy had no games. The Odds API's events list (free, no credits) gives the
+   fixtures with full team names; they're matched to ESPN team codes using the names Predictions keeps from ESPN's
+   scoreboards (pred_odds_v2 .abbr: code -> display name, short name, place) and from saved schedule copies. No
+   betting line on these (the events list has none). */
+const ODDS_KEY_US = { ncaaf: 'americanfootball_ncaaf', nfl: 'americanfootball_nfl', nba: 'basketball_nba', ncaam: 'basketball_ncaab', nhl: 'icehockey_nhl' };
+const usNorm = n => String(n || '').normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/&/g, ' and ').replace(/\bst\b\.?/g, 'state').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+async function boostScheduleOdds(env, sp, day) {
+  const sk = ODDS_KEY_US[sp]; if (!env.ODDS_API_KEY || !sk) return null;
+  const names = {};   // ESPN code -> [names]
+  try { const o = JSON.parse((await env.RATEBOARD_KV.get('pred_odds_v2')) || '{}') || {};
+    for (const [k, v] of Object.entries(o.abbr || {})) if (k.startsWith(sp + ':')) names[k.slice(sp.length + 1)] = (v || []).slice(); } catch (e) {}
+  const t0 = Date.parse(day + 'T12:00:00Z');
+  for (let i = -5; i <= 5; i++) { const d = new Date(t0 + i * 86400000).toISOString().slice(0, 10); if (d === day) continue;
+    let c = null; try { c = JSON.parse((await env.RATEBOARD_KV.get(`boostsched_v2_${sp}_${d}`)) || 'null'); } catch (e) {}
+    if (!c || c.src === 'odds') continue;
+    for (const [ab, t] of Object.entries(c.teams || {})) if (t.oppAb && t.opp) (names[t.oppAb] = names[t.oppAb] || []).push(t.opp); }
+  const cand = Object.entries(names).map(([ab, l]) => ({ ab, n: [...new Set(l.map(usNorm).filter(Boolean))] }));
+  if (!cand.length) return null;
+  const full = new Map(); for (const c of cand) if (c.n[0]) full.set(c.n[0], c);   // display name first
+  const find = name => { const n = usNorm(name); if (full.has(n)) return full.get(n);
+    for (const c of cand) if (c.n.includes(n)) return c;
+    // "Georgia Bulldogs" vs a short "Georgia": the longest saved name that starts the book's name.
+    let best = null, bl = 0; for (const c of cand) for (const x of c.n) if (x.length > bl && (n.startsWith(x + ' ') || x.startsWith(n + ' '))) { best = c; bl = x.length; }
+    return best; };
+  const from = new Date(t0 - 12 * 3600000).toISOString().replace(/\.\d+Z$/, 'Z'), to = new Date(t0 + 24 * 3600000).toISOString().replace(/\.\d+Z$/, 'Z');
+  let evs = []; try { const r = await fetch(`https://api.the-odds-api.com/v4/sports/${sk}/events?apiKey=${encodeURIComponent(env.ODDS_API_KEY)}&commenceTimeFrom=${from}&commenceTimeTo=${to}`); if (r.ok) evs = await r.json(); } catch (e) {}
+  const teams = {}, miss = []; let games = 0;
+  const dayOf = t => new Date(t).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+  for (const ev of (Array.isArray(evs) ? evs : [])) { if (dayOf(ev.commence_time) !== day) continue;
+    const h = find(ev.home_team), a = find(ev.away_team);
+    if (!h || !a || h.ab === a.ab) { miss.push(`${ev.away_team} at ${ev.home_team}`); continue; }
+    games++;
+    const short = (c, raw) => (names[c.ab] || [])[1] || raw;
+    teams[h.ab] = { id: null, opp: short(a, ev.away_team), oppAb: a.ab, home: true, at: ev.commence_time };
+    teams[a.ab] = { id: null, opp: short(h, ev.home_team), oppAb: h.ab, home: false, at: ev.commence_time }; }
+  if (!games) return null;
+  const out = { at: Date.now(), games, teams, src: 'odds', miss: miss.slice(0, 30) };
+  try { await env.RATEBOARD_KV.put(`boostsched_v2_${sp}_${day}`, JSON.stringify(out), { expirationTtl: 6 * 3600 }); } catch (e) {}
+  return out;
+}
 async function boostSchedule(env, sp, day, force) {
   const key = `boostsched_v2_${sp}_${day}`;
   /* Kept an hour, not for good (2026-11-25: CBB holiday tournaments fill in their later rounds once the first ones
@@ -4853,9 +4894,14 @@ async function boostSchedule(env, sp, day, force) {
   let d;
   try {
     const r = await efetch(`https://site.api.espn.com/apis/site/v2/sports/${ESPN_PATH[sp]}/scoreboard?dates=${day.replace(/-/g, '')}&limit=500${ESPN_GROUP[sp]}`);
-    if (!r.ok) return c0 ? boostSchedAlias(sp, c0) : { error: 'Could not load the schedule (' + r.status + ').' };
+    if (!r.ok) throw new Error('espn ' + r.status);
     d = await r.json();
-  } catch (e) { return c0 ? boostSchedAlias(sp, c0) : { error: 'Could not load the schedule.' }; }
+  } catch (e) {
+    // ESPN refused (2026-12-04: no CFB on Top players) - the Odds API's fixture list stands in, rebuilt every 2 hours.
+    if (c0 && !(c0.src === 'odds' && Date.now() - (Number(c0.at) || 0) > 2 * 3600000)) return boostSchedAlias(sp, c0);
+    const alt = await boostScheduleOdds(env, sp, day).catch(() => null);
+    return alt ? boostSchedAlias(sp, alt) : c0 ? boostSchedAlias(sp, c0) : { error: 'Could not load the schedule.' };
+  }
   const teams = {};
   let games = 0;
   for (const ev of (d.events || [])) {
