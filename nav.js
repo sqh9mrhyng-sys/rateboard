@@ -22,6 +22,7 @@
     ['/notifications', 'Notifications'],
     ['/reports', 'Reports'],   // 2026-11-29: Dennis's report desk; members see their own reports and his replies
     ['/admin', 'Admin', 'admin'],
+    ['/golf2016', '2016 golf', 'owner'],   // Dennis only (2026-12-04): 2016 golf's own board and pack pulls
     ['/testers', 'Testers', 'owner']   // Dennis only (2026-11-25): who can test pages still being built
   ];
   // Default menu order (Dennis, 2026-11-17); a member's own order from the UI panel replaces it.

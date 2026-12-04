@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>2016 golf</title>
+<style>
+  :root{--bg:#141925;--panel:#1d2433;--panel2:#232b3d;--line:#2c3549;--ink:#e9e7e1;--mute:#9aa3b5;--accent:#E8A33D;--r1:#9aa3b5;--r2:#5fbf7a;--r3:#4ea1ff;--r4:#b06bff;--r5:#f0a83c;--r6:#f2c94c;--r7:#ff5fb3}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+  .wrap{max-width:980px;margin:0 auto;padding:16px}
+  h1{font-size:20px;margin:0 0 12px;font-weight:800}
+  h2{font-size:16px;margin:0 0 8px}
+  .note{color:var(--mute);font-size:13px;margin:6px 0}
+  section{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:14px}
+  button{font:inherit;cursor:pointer}
+  .seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;margin-bottom:14px}
+  .seg button{flex:1 1 0;min-width:0;border:0;background:var(--panel2);color:var(--ink);padding:10px 6px}
+  .seg button[aria-pressed="true"]{background:var(--accent);color:#141925;font-weight:800}
+  iframe{width:100%;border:0;min-height:80vh;background:var(--bg);border-radius:12px}
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
+  .kpi{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px}
+  .kpi b{display:block;font-size:20px;font-variant-numeric:tabular-nums}
+  .kpi span{color:var(--mute);font-size:12.5px}
+  table{width:100%;border-collapse:collapse;font-size:13.5px;font-variant-numeric:tabular-nums}
+  th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+  th:first-child,td:first-child{text-align:left}
+  th{color:var(--mute);font-weight:600;font-size:12px}
+  .tw{overflow-x:auto}
+  .rb{display:inline-block;font-size:10.5px;font-weight:900;letter-spacing:.06em;text-transform:uppercase;padding:2px 7px;border-radius:6px;color:#141925}
+  .r1{background:var(--r1)}.r2{background:var(--r2)}.r3{background:var(--r3)}.r4{background:var(--r4);color:#fff}.r5{background:var(--r5)}.r6{background:var(--r6)}.r7{background:var(--r7)}
+  td.l{text-align:left;white-space:normal}
+  .err{color:#e5484d}
+</style>
+<script src="/theme.js?v=2"></script>
+<script src="/nav.js?v=12"></script>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/img/favicon-48.png">
+<link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Rax Academy">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="theme-color" content="#141925">
+</head>
+<body>
+<div class="wrap">
+  <h1>2016 golf</h1>
+  <div class="seg" id="tabs"><button data-t="buy" aria-pressed="true">Buyer</button><button data-t="sell" aria-pressed="false">Seller</button><button data-t="packs" aria-pressed="false">Packs</button></div>
+  <div id="pane-board"><iframe id="bf" title="2016 golf board"></iframe></div>
+  <div id="pane-packs" hidden>
+    <section><h2>Packs read</h2><div class="kpis" id="kpis"></div><p class="note" id="lane"></p></section>
+    <section><h2>Cards by rarity</h2><p class="note">Every card in the packs read so far. Plays and performance cards separately; % is the share of that kind of card.</p><div class="tw" id="rar"></div></section>
+    <section><h2>Best card in the pack</h2><div class="tw" id="best"></div></section>
+    <section><h2>Legendary and up</h2><div class="tw" id="top"></div></section>
+    <section><h2>Latest packs</h2><div class="tw" id="recent"></div></section>
+  </div>
+</div>
+<script>
+(() => { const real = window.fetch.bind(window);
+  window.fetch = (u, o = {}) => { let t = ''; try{ t = localStorage.getItem('ratebrd_token_v1') || ''; }catch(e){}
+    if(t && typeof u === 'string' && u.startsWith('/api/')) o = Object.assign({}, o, { headers: Object.assign({}, o.headers || {}, { 'x-rb-token': t }) }); return real(u, o); }; })();
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const RN = { 1: 'Common', 2: 'Uncommon', 3: 'Rare', 4: 'Epic', 5: 'Legendary', 6: 'Mystic', 7: 'Iconic' };
+const rb = r => `<span class="rb r${r}">${esc(RN[r] || ('R' + r))}</span>`;
+const n0 = v => v == null ? '-' : Number(v).toLocaleString('en-US');
+const n1 = v => v == null ? '-' : (Math.round(Number(v) * 10) / 10).toLocaleString('en-US');
+const pct = (a, b) => b ? (a / b * 100).toFixed(a / b < 0.01 ? 2 : 1) + '%' : '-';
+const ak = iso => iso ? new Date(iso).toLocaleString('en-US', { timeZone: 'America/Anchorage', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
+let tab = 'buy'; try{ const v = localStorage.getItem('rb_g16_tab'); if(['buy', 'sell', 'packs'].includes(v)) tab = v; }catch(e){}
+function show(t){ tab = t; try{ localStorage.setItem('rb_g16_tab', t); }catch(e){}
+  document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.t === t)));
+  $('#pane-board').hidden = t === 'packs'; $('#pane-packs').hidden = t !== 'packs';
+  if(t === 'packs') loadPacks(); else { const src = '/board?g16=' + t; if($('#bf').getAttribute('src') !== src) $('#bf').setAttribute('src', src); } }
+$('#tabs').addEventListener('click', e => { const b = e.target.closest('button[data-t]'); if(b) show(b.dataset.t); });
+async function loadPacks(){
+  let d; try{ d = await (await fetch('/api/swaps?op=g16')).json(); }catch(e){ d = { error: 'Could not load.' }; }
+  if(!d || d.error){ $('#kpis').innerHTML = `<p class="err">${esc((d && d.error) || 'Could not load.')}</p>`; return; }
+  const c = d.cnt || {}, cards = (d.rar || []).reduce((t, x) => t + x.n, 0);
+  $('#kpis').innerHTML = [[n0(c.packs), 'packs found'], [n0(c.read), 'packs opened up'], [n0(cards), 'cards stored'],
+    ...(d.kinds || []).map(k => [n1(k.avgTotal), `avg pack value (${esc(k.kind)}, ${n0(k.packs)} packs)`])].map(([b, s]) => `<div class="kpi"><b>${b}</b><span>${s}</span></div>`).join('');
+  const l = d.lane || {}; $('#lane').textContent = `Opened ${ak(c.first)} to ${ak(c.last)} (Alaska time).` + (l.listed ? '' : ' Still reading older packs.') + (l.hold > Date.now() ? ' Paused - Real asked us to slow down.' : '');
+  // Rarity table: rows rarity, columns per kind x entity.
+  const cols = [...new Set((d.rar || []).map(x => x.kind + '|' + x.et))].sort();
+  const tot = {}; for(const x of d.rar || []) tot[x.kind + '|' + x.et] = (tot[x.kind + '|' + x.et] || 0) + x.n;
+  const cell = (r, k) => { const x = (d.rar || []).find(y => y.r === r && y.kind + '|' + y.et === k); return x ? `${n0(x.n)} <span class="note">${pct(x.n, tot[k])}</span>` : '-'; };
+  const lbl = k => { const [kind, et] = k.split('|'); return `${esc(kind)}<br><span class="note">${et === 'play' ? 'plays' : et === 'playerboxscore' ? 'performances' : esc(et)}</span>`; };
+  $('#rar').innerHTML = `<table><tr><th>Rarity</th>${cols.map(k => `<th>${lbl(k)}</th>`).join('')}</tr>${[7, 6, 5, 4, 3, 2, 1].map(r => `<tr><td>${rb(r)}</td>${cols.map(k => `<td>${cell(r, k)}</td>`).join('')}</tr>`).join('')}</table>`;
+  const bk = [...new Set((d.best || []).map(x => x.kind))].sort(), bt = {}; for(const x of d.best || []) bt[x.kind] = (bt[x.kind] || 0) + x.n;
+  $('#best').innerHTML = `<table><tr><th>Best card</th>${bk.map(k => `<th>${esc(k)}</th>`).join('')}</tr>${[7, 6, 5, 4, 3, 2, 1].map(r => `<tr><td>${rb(r)}</td>${bk.map(k => { const x = (d.best || []).find(y => y.kind === k && y.r === r); return `<td>${x ? `${n0(x.n)} <span class="note">${pct(x.n, bt[k])}</span>` : '-'}</td>`; }).join('')}</tr>`).join('')}</table>`;
+  const top = d.top || [];
+  $('#top').innerHTML = top.length ? `<table><tr><th>Card</th><th>Player</th><th>Play</th><th>Value</th><th>Mint</th><th>Pack</th></tr>${top.map(x => `<tr><td>${rb(x.r)}</td><td class="l">${esc(x.name || ('#' + x.pid))}</td>
+    <td class="l">${x.et === 'play' ? esc([x.label, x.tour, x.round ? 'R' + x.round : '', x.hole ? 'H' + x.hole : ''].filter(Boolean).join(' · ')) : 'Performance · ' + esc(x.tour || x.day || '')}</td><td>${n1(x.v)}</td><td>${n0(x.mint)}</td><td>${esc(x.kind)} · ${ak(x.openedAt)}</td></tr>`).join('')}</table>` : '<p class="note">None yet.</p>';
+  $('#recent').innerHTML = `<table><tr><th>Opened</th><th>Pack</th><th>Cards</th><th>Best</th><th>Value</th></tr>${(d.recent || []).map(p => `<tr><td>${ak(p.openedAt)}</td><td>${esc(p.label || p.kind)}${p.cost ? ' · ' + n0(p.cost) : ''}</td><td>${n0(p.cards)}</td><td>${p.best ? rb(p.best) : '-'}</td><td>${n1(p.total)}</td></tr>`).join('')}</table>`;
+}
+show(tab);
+</script>
+</body>
+</html>

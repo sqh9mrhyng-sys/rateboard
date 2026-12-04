@@ -771,7 +771,7 @@
 })();
 </script>
 <script src="/theme.js?v=2"></script>
-<script src="/nav.js?v=11"></script>
+<script src="/nav.js?v=12"></script>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/img/favicon-48.png">
 <link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
@@ -2566,9 +2566,11 @@ function clearDevice(){
   try{ localStorage.removeItem(SESSION); }catch(e){}
 }
 
+const G16 = new URLSearchParams(location.search).has('g16');
+const boardShows = o => { const g = o && o.sport === 'GOLF' && String(o.season || '') === '2016'; return G16 ? g : !g; };
 const blank = () => ({ users:{}, offers:[], reports:[], minimums:[], keeplist:[], gamedata:[], packdata:[] });
 let market = blank();
-let me = null, sport = 'CFB', mode = 'buy';
+let me = null, sport = (new URLSearchParams(location.search).has('g16') ? 'GOLF' : 'CFB'), mode = 'buy';
 
 async function pull(){
   const r = await S.get(KEY);
@@ -2576,6 +2578,8 @@ async function pull(){
   market.users ||= {}; market.offers ||= []; market.reports ||= []; market.minimums ||= []; market.keeplist ||= [];
   market.gamedata ||= [];
   market.packdata ||= [];
+  // Offers this view doesn't show (2016 golf here, everything else on its page) are held aside and put back on save.
+  market._hidden = market.offers.filter(o => !boardShows(o)); market.offers = market.offers.filter(boardShows);
   return market;
 }
 
@@ -2591,7 +2595,8 @@ async function push(mutate){
     return false;
   }
   mutate(market);
-  const ok = await S.set(KEY, JSON.stringify(market));
+  const save = Object.assign({}, market, { offers: market.offers.concat(market._hidden || []) }); delete save._hidden;
+  const ok = await S.set(KEY, JSON.stringify(save));
   if(!ok) toast('Could not save. Try again.');
   return ok;
 }
@@ -3360,11 +3365,13 @@ $('#b-guide-toggle').addEventListener('click', () => {
    ========================================================= */
 /* One board for every sport and season (Dennis, 2026-11-27). Season labels as members see them; the first is the
    one being played. An offer without a season is for the current one (FC always has one). */
-const SP_ORDER = ['CFB', 'NFL', 'NBA', 'CBB', 'NHL', 'FC', 'MLB', 'WNBA', 'GOLF', 'UFC'];
+/* 2016 golf has its own page (Dennis, 2026-12-04): its offers are off this board, and board.html?g16=buy|sell is
+   the board for 2016 golf alone (the 2016 golf page shows it in a frame). */
+const SP_ORDER = G16 ? ['GOLF'] : ['CFB', 'NFL', 'NBA', 'CBB', 'NHL', 'FC', 'MLB', 'WNBA', 'GOLF', 'UFC'];
 const spLbl = s => s === 'GOLF' ? 'Golf' : s;
 const BSEAS = { CFB: ['2026', '2025', '2024', '2023'], NFL: ['2026', '2025', '2024', '2023'], NBA: ['2026-27', '2025-26', '2024-25', '2023-24', '2022-23'],
   CBB: ['2026-27', '2025-26', '2024-25', '2023-24'], NHL: ['2026-27', '2025-26', '2024-25', '2023-24'], FC: ['2026-27', '2025-26'], UFC: [],
-  MLB: ['2026', '2025', '2024', '2023', '2022'], WNBA: ['2026', '2025', '2024'], GOLF: ['2026', '2025', '2024', '2023', '2022', '2021', '2020', '2019', '2018', '2017', '2016', '2015', '2014'] };
+  MLB: ['2026', '2025', '2024', '2023', '2022'], WNBA: ['2026', '2025', '2024'], GOLF: G16 ? ['2016'] : ['2026', '2025', '2024', '2023', '2022', '2021', '2020', '2019', '2018', '2017', '2015', '2014'] };
 const BOARD_OF = { ncaaf: 'CFB', nfl: 'NFL', nhl: 'NHL', nba: 'NBA', ncaam: 'CBB', soccer: 'FC', ufc: 'UFC', mlb: 'MLB', wnba: 'WNBA', golf: 'GOLF' };
 const curSeason = sp => (BSEAS[sp] || [])[0] || '';
 const offSeason = o => o.season || curSeason(o.sport);
@@ -3545,7 +3552,9 @@ function applyBoardVisibility(){
   const tt = $('#bd-open-t'); if(tt) tt.textContent = `${on ? 'Hide' : 'See'} all offers${spSel.size ? ' · ' + [...spSel].join(', ') : ''}`;
 }
 $('#bd-open').addEventListener('click', () => { try{ localStorage.setItem(BOARD_OPEN, boardOpen() ? '0' : '1'); }catch(e){} applyBoardVisibility(); });
-setMode('buy');   // draws the Buyer sides (Create a buy offer | Your buys)
+setMode(G16 && new URLSearchParams(location.search).get('g16') === 'sell' ? 'sell' : 'buy');   // draws the Buyer sides (Create a buy offer | Your buys)
+// 2016 golf view: its page has the Buyer / Seller / Packs tabs, so the board's own mode switch and sport chips go.
+if(G16){ const st = document.createElement('style'); st.textContent = '#spf{display:none!important}.seg[aria-label="Mode"]{display:none!important}'; document.head.appendChild(st); }
 $('#s-hide-board').addEventListener('click', () => {
   try{ localStorage.setItem(BOARD_HIDDEN, boardHidden() ? '0' : '1'); }catch(e){}
   applyBoardVisibility();
@@ -8892,7 +8901,7 @@ function buyerMap(){ const m = new Map();
   return m; }
 const hasBuyer = (B, s, se) => (B.get(s + '|' + se) || new Set()).size;
 /* Seller page (Dennis, 2026-11-28): FC first; up to 3 seasons in one pull. */
-const SELL_ORDER = ['FC', ...SP_ORDER.filter(s => s !== 'FC')], SELL_MAX = 3;
+const SELL_ORDER = G16 ? ['GOLF'] : ['FC', ...SP_ORDER.filter(s => s !== 'FC')], SELL_MAX = 3;
 const sellCount = c => { const B = buyerMap(); return SELL_ORDER.reduce((n, s) => n + (c[s] ? ((BSEAS[s] || []).length ? c[s].filter(se => hasBuyer(B, s, se)).length : (hasBuyer(B, s, '') ? 1 : 0)) : 0), 0); };
 function drawSellCfg(){ const box = $('#sellcfg'); if(!box) return; const c = sellCfg(), B = buyerMap(), ready = !!(market && market.offers && market.offers.length);
   if(!ready){ box.innerHTML = '<div class="nob">Loading who\'s buying…</div>'; drawCscan(); return; }

@@ -22,7 +22,7 @@ const PORT = ROLE === 'jobs' ? JOBS_PORT : ROLE === 'heavy' ? HEAVY_PORT : Numbe
    plans) go to a 'heavy' process (2026-11-13): each runs for seconds and holds
    its process, so on the web processes they froze every page behind them. */
 const HEAVY_RAX = /[?&](gamelog|plays|tags|tagview|golf|market)=/;
-const HEAVY_OPS = new Set(['otdpool', 'games', 'boosttop', 'boostplan', 'boostdays', 'projections', 'tagview', 'packstoday', 'legboosts', 'search', 'passcounts', 'wantcounts']);
+const HEAVY_OPS = new Set(['g16', 'otdpool', 'games', 'boosttop', 'boostplan', 'boostdays', 'projections', 'tagview', 'packstoday', 'legboosts', 'search', 'passcounts', 'wantcounts']);
 const isHeavy = u => { if (u.startsWith('/api/rax')) return HEAVY_RAX.test(u) && !/[?&]market=(me|post|offer)/.test(u);
   if (u.startsWith('/api/swaps')) { const m = /[?&]op=([a-z0-9]+)/.exec(u); return !!(m && HEAVY_OPS.has(m[1])); } return false; };
 const DATA = process.env.DATA_DIR || '/opt/rax/data';
