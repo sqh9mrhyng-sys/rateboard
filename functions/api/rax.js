@@ -3759,6 +3759,9 @@ async function handleGet({ request, env, waitUntil }) {
      whole pool a pack draws from. One tournament (18 calls) a call, seasons newest first from 2026 back to 2014; once
      all are done the two newest 2026 tournaments are read again every 6 hours. Runs on the bot account (golfHoleLane). */
   if (url.searchParams.get('plays') === 'golfholes') {
+  // A tournament is over 5 days after its first day (Thursday start, Sunday finish, a day for a Monday playoff).
+  const golfDone = d => !!d && Date.parse(String(d).slice(0, 10) + 'T00:00:00Z') + 5 * 86400000 < Date.now();
+
     const db = env.RATEBOARD_DB; if (!db) return json({ error: 'no database binding' }, 503);
     await playsReady(db);
     const SEAS = [2026, 2025, 2024, 2023, 2022, 2021, 2020, 2019, 2018, 2017, 2016, 2015, 2014], K = 'golfholes_v1';
@@ -3771,12 +3774,14 @@ async function handleGet({ request, env, waitUntil }) {
       if (!r) { try { await db.prepare('UPDATE pack_snap SET at = 0 WHERE sport=? AND season=? AND body IS NOT NULL').bind('golf', season).run(); } catch (e) {}
         st.si++; st.after = 0; await env.RATEBOARD_KV.put(K, JSON.stringify(st)); return json({ season, seasonDone: true }); }
       gameId = Number(r.g); day = r.d;
+      // No live tournaments (Dennis, 2026-12-04): one still being played is passed over and read once it's finished.
+      if (!golfDone(day)) { st.after = gameId; await env.RATEBOARD_KV.put(K, JSON.stringify(st)); return json({ season, gameId, skipped: 'still being played' }); }
     } else {
-      // All done: the two newest 2026 tournaments again every 6 hours (one in play keeps adding rounds).
+      // All done: every 6 hours, any finished tournament with no plays yet (the week's event once it's over).
       if (Date.now() - (st.re || 0) < 6 * 3600000 && !(st.reQ || []).length) return json({ idle: true });
       if (!(st.reQ || []).length) { st.re = Date.now();
-        const rs = (await db.prepare("SELECT gameId AS g FROM gamelog WHERE sport='golf' AND season=2026 GROUP BY gameId ORDER BY gameId DESC LIMIT 2").all().catch(() => ({ results: [] }))).results || [];
-        st.reQ = rs.map(x => Number(x.g)); }
+        const rs = (await db.prepare("SELECT g.gameId AS g, MIN(g.day) AS d FROM gamelog g WHERE g.sport='golf' AND g.season=2026 AND NOT EXISTS (SELECT 1 FROM plays p WHERE p.sport='golf' AND p.season=2026 AND p.gameId=g.gameId) GROUP BY g.gameId").all().catch(() => ({ results: [] }))).results || [];
+        st.reQ = rs.filter(x => golfDone(x.d)).map(x => Number(x.g)); }
       gameId = st.reQ.shift(); season = 2026;
       if (!gameId) { await env.RATEBOARD_KV.put(K, JSON.stringify(st)); return json({ idle: true }); }
       const r = await db.prepare("SELECT MIN(day) AS d FROM gamelog WHERE sport='golf' AND gameId=?").bind(gameId).first().catch(() => null); day = r && r.d;
@@ -9807,6 +9812,13 @@ async function golfHoleLane(ctx) {
   const env = new Proxy(env0, { get: (t, k) => k === 'RS_AUTH_TOKEN' ? alt : t[k] }), o = new URL(ctx.request.url).origin;
   const call = async q => { const r = await handleGet({ request: new Request(`${o}/api/rax?${q}`), env, waitUntil: ctx.waitUntil }); const t = await r.text(); try { return JSON.parse(t); } catch (e) { return null; } };
   const out = {};
+  // One-off (2026-12-04): plays already read from a tournament still being played are taken out.
+  try { if (!(await env0.RATEBOARD_KV.get('golflive_clean_1204'))) { const db = env0.RATEBOARD_DB;
+      const rs = (await db.prepare("SELECT gameId AS g, MIN(day) AS d FROM gamelog WHERE sport='golf' AND season=2026 GROUP BY gameId").all()).results || [];
+      const live = rs.filter(x => x.d && Date.parse(String(x.d).slice(0, 10) + 'T00:00:00Z') + 5 * 86400000 >= Date.now()).map(x => Number(x.g));
+      let del = 0; for (const g of live) { const r = await db.prepare("DELETE FROM plays WHERE sport='golf' AND gameId=?").bind(g).run(); del += (r.meta && r.meta.changes) || 0; }
+      if (del) await db.prepare("UPDATE pack_snap SET at = 0 WHERE sport='golf' AND season=2026").run();
+      out.clean = { live, del }; await env0.RATEBOARD_KV.put('golflive_clean_1204', '1', { expirationTtl: 30 * 86400 }); } } catch (e) { out.cleanErr = String(e.message || e).slice(0, 200); }
   try { if (!(await env0.RATEBOARD_KV.get('golflane_seed'))) { out.seed = await call('plays=tagseed&sport=golf'); await env0.RATEBOARD_KV.put('golflane_seed', '1', { expirationTtl: 86400 }); } } catch (e) {}
   const n = (Number(await env0.RATEBOARD_KV.get('golflane_n').catch(() => 0)) || 0) + 1;
   try { await env0.RATEBOARD_KV.put('golflane_n', String(n)); } catch (e) {}

@@ -5509,7 +5509,12 @@ async function boostDepth(env, sched, force, only) {
    Upcoming PGA Tour events from ESPN's calendar, each with its field once
    ESPN has it (usually the Tuesday before). A tournament is the "game". */
 const GOLF_SEASON = [2026, 2025];
-async function golfEvents(env, force) {
+/* A tournament leaves Boosts once play starts (Dennis, 2026-12-04: "stop putting them on the page after players tee
+   off") - boosters go on before a golfer's first round. First tees are from about 7am local, so an event counts as
+   started from 7am Eastern on its first day (or its listed start, if later). */
+const golfStarted = e => Date.now() >= Math.max(Date.parse(e.start) || 0, Date.parse(e.day + 'T12:00:00Z'));
+async function golfEvents(env, force) { const l = await golfEvents0(env, force); return (l || []).filter(e => !golfStarted(e)); }
+async function golfEvents0(env, force) {
   const key = 'boostgolf_v1';
   if (!force) { try { const c = JSON.parse((await env.RATEBOARD_KV.get(key)) || 'null'); if (c && Date.now() - c.at < 2 * 3600000) return c.events; } catch (e) {} }
   const etDate = iso => ET_DAY_FMT.format(new Date(iso));
