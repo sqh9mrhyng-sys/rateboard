@@ -1844,11 +1844,16 @@ export async function boostTopBuild(env, today, waitUntil = () => {}) {
       if (topS.length) out.sports[sp] = topS;
       continue;
     }
-    if (!pj || !sc || !sc.teams) continue;
+    if (!sc || !sc.teams) { try { sc = JSON.parse((await env.RATEBOARD_KV.get(`projsched_last_${sp}`)) || 'null'); } catch (e) {} }
+    if (!pj) continue; if (!sc || !sc.teams) sc = { teams: {} };
     const of = pj.of || {}, hf = pj.hf || {}, list = [], todayG = new Map();
-    const FMT = await footMatchLoad(env, sp); let SCT = null; if (FMT) { try { SCT = await boostSchedule(env, sp, today); } catch (e) {} }
+    const FMT = await footMatchLoad(env, sp); let SCT = null; try { SCT = await boostSchedule(env, sp, today); } catch (e) {}
     // Each team's game that day, worked out once per team.
     for (const [ab, gs] of Object.entries(sc.teams)) { const g = (gs || []).find(t => !t[2] && t[0] && etd(new Date(t[0])) === today); if (g) todayG.set(ab, g); }
+    /* Plus the day's schedule Boosts uses (2026-12-04, Dennis: "Cfb top players isn't working"): the season schedule
+       was saved before the conference title games had opponents, and can't be read again while ESPN refuses us. */
+    for (const [ab, t] of Object.entries((SCT && !SCT.error && SCT.teams) || {})) if (!todayG.has(ab) && t && t.at && etd(new Date(t.at)) === today) todayG.set(ab, [t.at, t.oppAb || '', 0, t.home ? 'home' : 'away']);
+    if (!todayG.size) continue;
     /* Today's injury report, not the one from when the projections were built
        (2026-11-15: Kenneth Walker was ruled out and still showed Questionable). */
     let inj = {};
@@ -6163,8 +6168,10 @@ async function projSchedule(env, sp) {
   }
   for (const k of Object.keys(teams)) teams[k].sort((a, b) => Date.parse(a[0]) - Date.parse(b[0]));
   const out = { at: Date.now(), teams, ids, pages: ok, of: urls.length };
-  if (ok >= urls.length * 0.8) { try { await env.RATEBOARD_KV.put(key, JSON.stringify(out), { expirationTtl: 3 * 86400 }); } catch (e) {} }
-  else { try { const c = JSON.parse((await env.RATEBOARD_KV.get(key)) || 'null'); if (c) return c; } catch (e) {} }
+  // A last good copy is kept with no expiry (2026-12-04: ESPN refused the server for days, the 3-day copy ran out and
+  // Top players had no games for whole sports).
+  if (ok >= urls.length * 0.8) { try { await env.RATEBOARD_KV.put(key, JSON.stringify(out), { expirationTtl: 3 * 86400 }); await env.RATEBOARD_KV.put(`projsched_last_${sp}`, JSON.stringify(out)); } catch (e) {} }
+  else { try { const c = JSON.parse((await env.RATEBOARD_KV.get(key)) || 'null') || JSON.parse((await env.RATEBOARD_KV.get(`projsched_last_${sp}`)) || 'null'); if (c) return c; } catch (e) {} }
   return out;
 }
 /* The projection model (2026-11-05, v2), tuned by replaying last season: the
