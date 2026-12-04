@@ -57,8 +57,8 @@
   <div id="pane-packs" hidden>
     <section><h2>The pull log</h2><div class="kpis" id="kpis"></div><p class="note" id="lane"></p></section>
     <section><h2>What comes out</h2><p class="note">Every card pulled so far, by rarity.</p><div class="tw" id="rar"></div></section>
-    <section><h2>Each pack's best pull</h2><div class="tw" id="best"></div></section>
-    <section><h2>Big pulls - Legendary and up</h2><p class="note">Tap one to open its pack.</p><div class="tw" id="top"></div></section>
+    <section><h2>Top pull rates</h2><p class="note">For each pack, the rarest card in it.</p><div class="tw" id="best"></div></section>
+    <section><h2>Big pulls - Legendary and up</h2><p class="note">Tap a name for the card on Real.</p><div class="tw" id="top"></div></section>
     <section><h2>Latest packs</h2><p class="note">Tap a pack to see what was in it.</p><div class="tw" id="recent"></div></section>
   </div>
 </div>
@@ -140,8 +140,8 @@ function hashidsEncode(salt, minLength, numbers){
   }
   return ret.join('');
 }
-// Real links: plays [6, golf, 0, id], performances [14, golf, 0, id] (as on Pack data and Tag finder).
-const cardUrl = c => c.eid ? 'https://www.realapp.com/' + hashidsEncode('routing', 11, [c.et === 'play' ? 6 : 14, 15, 0, Number(c.eid)]) : null;
+// A card's own link on Real: [20, 0, 0, card id] (decoded from Dennis's John Huh #48 link, 2026-12-04).
+const cardUrl = c => c.id ? 'https://www.realapp.com/' + hashidsEncode('routing', 11, [20, 0, 0, Number(c.id)]) : null;
 const RN = { 0: 'General', 1: 'Common', 2: 'Uncommon', 3: 'Rare', 4: 'Epic', 5: 'Legendary', 6: 'Mystic', 7: 'Iconic' };
 const rb = r => `<span class="rb r${r}">${esc(RN[r] || ('R' + r))}</span>`;
 const n0 = v => v == null ? '-' : Number(v).toLocaleString('en-US');
@@ -164,11 +164,12 @@ async function loadPacks(){
   // One column for every card (Dennis, 2026-12-04); the split by pack kind and card type is still stored.
   const by = {}; let all = 0; for(const x of d.rar || []){ by[x.r] = (by[x.r] || 0) + x.n; all += x.n; }
   $('#rar').innerHTML = `<table><tr><th>Rarity</th><th>Cards</th><th>Share</th></tr>${[7, 6, 5, 4, 3, 2, 1, 0].filter(r => by[r]).map(r => `<tr><td>${rb(r)}</td><td>${n0(by[r])}</td><td>${pct(by[r], all)}</td></tr>`).join('')}</table>`;
-  const bk = [...new Set((d.best || []).map(x => x.kind))].sort(), bt = {}; for(const x of d.best || []) bt[x.kind] = (bt[x.kind] || 0) + x.n;
-  $('#best').innerHTML = `<table><tr><th>Best card</th>${bk.map(k => `<th>${esc(k)}</th>`).join('')}</tr>${[7, 6, 5, 4, 3, 2, 1, 0].map(r => `<tr><td>${rb(r)}</td>${bk.map(k => { const x = (d.best || []).find(y => y.kind === k && y.r === r); return `<td>${x ? `${n0(x.n)} <span class="note">${pct(x.n, bt[k])}</span>` : '-'}</td>`; }).join('')}</tr>`).join('')}</table>`;
+  // How often a pack's best card is each rarity (Dennis, 2026-12-04), every pack kind together.
+  const bb = {}; let bn = 0; for(const x of d.best || []){ bb[x.r] = (bb[x.r] || 0) + x.n; bn += x.n; }
+  $('#best').innerHTML = `<table><tr><th>Best card in the pack</th><th>Packs</th><th>Rate</th><th>About 1 in</th></tr>${[7, 6, 5, 4, 3, 2, 1, 0].filter(r => bb[r]).map(r => `<tr><td>${rb(r)}</td><td>${n0(bb[r])}</td><td>${pct(bb[r], bn)}</td><td>${n0(Math.round(bn / bb[r]))}</td></tr>`).join('')}</table><p class="note">Out of ${n0(bn)} packs read.</p>`;
   const top = d.top || [];
-  $('#top').innerHTML = top.length ? `<table><tr><th>Card</th><th>Player</th><th>Play</th><th>Value</th><th>Mint</th><th>Pack</th></tr>${top.map(x => `<tr class="pk" data-pk="${x.packId}" data-cols="6"><td>${rb(x.r)}</td><td class="l">${cardUrl(x) ? `<a href="${cardUrl(x)}" target="_blank" rel="noopener">${esc(x.name || ('#' + x.pid))}</a>` : esc(x.name || ('#' + x.pid))}</td>
-    <td class="l">${x.et === 'play' ? esc([x.label, x.tour, x.round ? 'R' + x.round : '', x.hole ? 'H' + x.hole : ''].filter(Boolean).join(' · ')) : 'Performance · ' + esc(x.tour || x.day || '')}</td><td>${n1(x.v)}</td><td>${n0(x.mint)}</td><td>${esc(x.kind)} · ${ak(x.openedAt)}</td></tr>`).join('')}</table>` : '<p class="note">None yet.</p>';
+  $('#top').innerHTML = top.length ? `<table><tr><th>Card</th><th>Player</th><th>Play</th><th>Value</th><th>Mint</th><th>Pulled</th></tr>${top.map(x => `<tr><td>${rb(x.r)}</td><td class="l">${cardUrl(x) ? `<a href="${cardUrl(x)}" target="_blank" rel="noopener">${esc(x.name || ('#' + x.pid))}</a>` : esc(x.name || ('#' + x.pid))}</td>
+    <td class="l">${x.et === 'play' ? esc([x.label, x.tour, x.round ? 'R' + x.round : '', x.hole ? 'H' + x.hole : ''].filter(Boolean).join(' · ')) : 'Performance · ' + esc(x.tour || x.day || '')}</td><td>${n1(x.v)}</td><td>${n0(x.mint)}</td><td>${ak(x.openedAt)}</td></tr>`).join('')}</table>` : '<p class="note">None yet.</p>';
   $('#recent').innerHTML = `<table><tr><th>Opened</th><th>Pack</th><th>Cards</th><th>Best</th><th>Value</th></tr>${(d.recent || []).map(p => `<tr class="pk" data-pk="${p.packId}" data-cols="5"><td>${ak(p.openedAt)}</td><td>${esc(p.label || p.kind)}${p.cost ? ' · ' + n0(p.cost) : ''}</td><td>${n0(p.cards)}</td><td>${p.best != null ? rb(p.best) : '-'}</td><td>${n1(p.total)}</td></tr>`).join('')}</table>`;
 }
 // A pack's contents under its row (Dennis, 2026-12-04).
