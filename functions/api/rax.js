@@ -9816,7 +9816,12 @@ async function golfHoleLane(ctx) {
     if (g && g.fails >= 6) { try { await env0.RATEBOARD_KV.put('golflane_hold', String(Date.now() + 20 * 60000), { expirationTtl: 3600 }); } catch (e) {} }
     if (g && g.season && (g.stored || g.seasonDone)) out.score = await call(`plays=score&sport=golf&season=${g.season}`);
   }
-  try { await env0.RATEBOARD_KV.put('golflane_last', JSON.stringify({ at: Date.now(), ...Object.fromEntries(Object.entries(out).map(([k, v]) => [k, JSON.stringify(v).slice(0, 300)])) }), { expirationTtl: 86400 }); } catch (e) {}
+  try { if (!(await env0.RATEBOARD_KV.get('golfdiag_1204b'))) { const db = env0.RATEBOARD_DB;   // one-off check, removed after
+      const a = await db.prepare("SELECT COUNT(*) AS n, SUM(CASE WHEN player IS NULL THEN 1 ELSE 0 END) AS nn, SUM(CASE WHEN cat IS NULL THEN 1 ELSE 0 END) AS nc, COUNT(DISTINCT playerId) AS p FROM plays WHERE sport='golf' AND season=2026").first();
+      const b = await db.prepare("SELECT length(body) AS L, at, building FROM pack_snap WHERE sport='golf' AND season=2026").first().catch(e => ({ err: String(e.message) }));
+      let c = null; try { c = (await buildPackSeason(db, 'golf', 2026)).length; } catch (e) { c = 'err ' + String(e.message || e).slice(0, 200); }
+      out.diag = { a, b, c }; await env0.RATEBOARD_KV.put('golfdiag_1204b', '1', { expirationTtl: 3600 }); } } catch (e) { out.diagErr = String(e.message || e).slice(0, 200); }
+  try { await env0.RATEBOARD_KV.put('golflane_last', JSON.stringify({ at: Date.now(), ...Object.fromEntries(Object.entries(out).map(([k, v]) => [k, JSON.stringify(v).slice(0, 600)])) }), { expirationTtl: 86400 }); } catch (e) {}
 }
 async function botMainLane(ctx) {
   const env0 = ctx.env, alt = env0.RS_SWAP_TOKEN; if (!alt || alt.length < 20) return;
