@@ -10136,7 +10136,8 @@ async function handle({ request, env, waitUntil }) {
          heavy     Legendary 18+ (all of them can go), Epic 12+
          saver     Legendary 27.5+ (at most 20%), Epic 20+
        and no Rare under 10 projected on any of them. */
-    const CFB_RULES = { balanced: { leg: 22, epic: 15, cap: 0.7 }, heavy: { leg: 18, epic: 12, cap: 1 }, saver: { leg: 27.5, epic: 20, cap: 0.2 } };
+    // Dennis (2026-12-04, postseason - projections are at 2x): Balanced Legendary 32+, Epic 22+, Rare 15+.
+    const CFB_RULES = { balanced: { leg: 32, epic: 22, cap: 0.7 }, heavy: { leg: 18, epic: 12, cap: 1 }, saver: { leg: 27.5, epic: 20, cap: 0.2 } };
     /* Golf (2026-11-04): a whole tournament's rax, 0 to about 36 a player; the
        top 3% of finishes make 26+, the top 10% 22+, the median about 11. As
        projections (form and course averages): Legendary 19+, Epic 15+, Rare 10+. */
@@ -10163,7 +10164,7 @@ async function handle({ request, env, waitUntil }) {
     const cfb = sp === 'ncaaf' ? CFB_RULES[mode] || CFB_RULES.balanced : sp === 'golf' ? GOLF_RULES[mode] || GOLF_RULES.balanced : sp === 'soccer' ? FC_RULES[mode] || FC_RULES.balanced : sp === 'nfl' ? NFL_RULES[mode] || NFL_RULES.balanced
       : sp === 'nba' ? NBA_RULES[mode] || NBA_RULES.balanced : sp === 'nhl' ? NHL_RULES[mode] || NHL_RULES.balanced : null;
     if (cfb) R.cap = cfb.cap;
-    let legBar = cfb ? cfb.leg : R.leg * scale, epicBar = cfb ? cfb.epic : R.epic * scale, rareFloor = sp === 'ncaaf' || sp === 'golf' ? 10 : sp === 'soccer' ? 6 : sp === 'nfl' && mode === 'balanced' ? 7 : sp === 'nba' || sp === 'nhl' ? 4 : 5;
+    let legBar = cfb ? cfb.leg : R.leg * scale, epicBar = cfb ? cfb.epic : R.epic * scale, rareFloor = sp === 'ncaaf' && mode === 'balanced' ? 15 : sp === 'ncaaf' || sp === 'golf' ? 10 : sp === 'soccer' ? 6 : sp === 'nfl' && mode === 'balanced' ? 7 : sp === 'nba' || sp === 'nhl' ? 4 : 5;
     const cutAt = null;
     if (CUS) { legBar = CUS.leg ?? Infinity; epicBar = CUS.epic ?? Infinity; rareFloor = CUS.rare ?? Infinity; }
     bars.splice(0, 3, Math.round(legBar * 10) / 10, Math.round(epicBar * 10) / 10, rareFloor);

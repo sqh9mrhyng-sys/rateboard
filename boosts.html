@@ -623,7 +623,7 @@ $('#c-reset').addEventListener('click', () => { const d = CUS_DEF[setSp()]; $('#
 const drawMode = () => { const m = $('#mode').value;
   $('#custom').hidden = m !== 'custom';
   if(m === 'custom'){ $('#modenote').textContent = cusNote(); return; }
-  const CFB_NOTE = { balanced: 'Legendary 22+ proj rax (max 70% a week) · Epic 15+ · Rare 10+',
+  const CFB_NOTE = { balanced: 'Legendary 32+ proj rax (max 70% a week) · Epic 22+ · Rare 15+',
     heavy: 'Legendary 18+ proj rax (no cap) · Epic 12+ · Rare 10+',
     saver: 'Legendary 27.5+ proj rax (max 20% a week) · Epic 20+ · Rare 10+' };
   const GOLF_NOTE = { balanced: 'Legendary 19+ proj rax · Epic 15+ · Rare 10+ (a whole tournament)', heavy: 'Legendary 17+ proj rax · Epic 13.5+ · Rare 10+', saver: 'Legendary 22+ proj rax · Epic 18+ · Rare 10+' };
@@ -685,7 +685,7 @@ function tcLoad(){ try{ const o = JSON.parse(localStorage.getItem(TC_KEY) || '{}
 function tcSave(){ try{ const o = JSON.parse(localStorage.getItem(TC_KEY) || '{}') || {}; Object.assign(o, { n: $('#tc-n').value, mix: $('#tc-mix').value, 5: $('#tc-5').value, 4: $('#tc-4').value, join: $('#tc-join').checked, val: $('#tc-val').checked, proj: $('#tc-proj').checked, avg: $('#tc-avg').checked }); if(!tcAll) o['at_' + tcSp] = $('#tc-at').value; localStorage.setItem(TC_KEY, JSON.stringify(o)); }catch(e){} }
 /* Bars on projected rax, the same ones Boosts uses for each setting ([Legendary, Epic, Rare]; NBA/NHL never a
    Legendary). CFB from December is projected at 2x already, like its bars are compared on Boosts. */
-const TC_BARS = { ncaam: { balanced: [14.5, 10, 5], heavy: [11.5, 9, 5], saver: [18, 14.5, 5] }, ncaaf: { balanced: [22, 15, 10], heavy: [18, 12, 10], saver: [27.5, 20, 10] },
+const TC_BARS = { ncaam: { balanced: [14.5, 10, 5], heavy: [11.5, 9, 5], saver: [18, 14.5, 5] }, ncaaf: { balanced: [32, 22, 15], heavy: [18, 12, 10], saver: [27.5, 20, 10] },
   nfl: { balanced: [22.5, 17, 7], heavy: [19, 14.9, 5], saver: [29.7, 23.9, 5] }, nba: { balanced: [Infinity, 7.5, 4] }, nhl: { balanced: [Infinity, 7.5, 4] },
   golf: { balanced: [19, 15, 10], heavy: [17, 13.5, 10], saver: [22, 18, 10] }, soccer: { balanced: [11.2, 9, 6], heavy: [9.8, 7.8, 6], saver: [13, 10.5, 6] } };
 const tcBar = (sp, m) => { const b = TC_BARS[sp] || TC_BARS.ncaam; return b[m] || b.balanced; };
