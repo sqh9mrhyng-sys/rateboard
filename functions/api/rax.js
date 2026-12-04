@@ -3754,6 +3754,53 @@ async function handleGet({ request, env, waitUntil }) {
   // next tick carries on. Same shape as the game log collector.
   // Collect plays. Two sources, same table, deduped on the play id: each
   // player's top plays for the season, and the tail of each game.
+  /* Golf plays from the hole view (Dennis, 2026-12-04: "add golf pack data and tags"). A golf game's feed only has
+     about 45 highlights, but /playgroup?playGroupId=1xx gives every player's play on hole xx in every round - the
+     whole pool a pack draws from. One tournament (18 calls) a call, seasons newest first from 2026 back to 2014; once
+     all are done the two newest 2026 tournaments are read again every 6 hours. Runs on the bot account (golfHoleLane). */
+  if (url.searchParams.get('plays') === 'golfholes') {
+    const db = env.RATEBOARD_DB; if (!db) return json({ error: 'no database binding' }, 503);
+    await playsReady(db);
+    const SEAS = [2026, 2025, 2024, 2023, 2022, 2021, 2020, 2019, 2018, 2017, 2016, 2015, 2014], K = 'golfholes_v1';
+    let st = {}; try { st = JSON.parse((await env.RATEBOARD_KV.get(K)) || '{}') || {}; } catch (e) {}
+    st.si = st.si || 0; st.after = st.after || 0;
+    let season, gameId = null, day = null;
+    if (st.si < SEAS.length) {
+      season = SEAS[st.si];
+      const r = await db.prepare("SELECT gameId AS g, MIN(day) AS d FROM gamelog WHERE sport='golf' AND season=? AND gameId > ? GROUP BY gameId ORDER BY gameId LIMIT 1").bind(season, st.after).first().catch(() => null);
+      if (!r) { try { await db.prepare('UPDATE pack_snap SET at = 0 WHERE sport=? AND season=? AND body IS NOT NULL').bind('golf', season).run(); } catch (e) {}
+        st.si++; st.after = 0; await env.RATEBOARD_KV.put(K, JSON.stringify(st)); return json({ season, seasonDone: true }); }
+      gameId = Number(r.g); day = r.d;
+    } else {
+      // All done: the two newest 2026 tournaments again every 6 hours (one in play keeps adding rounds).
+      if (Date.now() - (st.re || 0) < 6 * 3600000 && !(st.reQ || []).length) return json({ idle: true });
+      if (!(st.reQ || []).length) { st.re = Date.now();
+        const rs = (await db.prepare("SELECT gameId AS g FROM gamelog WHERE sport='golf' AND season=2026 GROUP BY gameId ORDER BY gameId DESC LIMIT 2").all().catch(() => ({ results: [] }))).results || [];
+        st.reQ = rs.map(x => Number(x.g)); }
+      gameId = st.reQ.shift(); season = 2026;
+      if (!gameId) { await env.RATEBOARD_KV.put(K, JSON.stringify(st)); return json({ idle: true }); }
+      const r = await db.prepare("SELECT MIN(day) AS d FROM gamelog WHERE sport='golf' AND gameId=?").bind(gameId).first().catch(() => null); day = r && r.d;
+    }
+    const names = new Map(((await db.prepare("SELECT playerId AS i, MAX(player) AS n FROM gamelog WHERE sport='golf' AND gameId=? GROUP BY playerId").bind(gameId).all().catch(() => ({ results: [] }))).results || []).map(x => [Number(x.i), x.n]));
+    const stmt = playStmt(db); let stored = 0, got = 0, fails = 0;
+    for (let h = 1; h <= 18; h += 3) {
+      const res = await Promise.all([h, h + 1, h + 2].map(hole => rsGet(`https://web.realapp.com/playgroup?gameId=${gameId}&playGroupId=${100 + hole}&sortBy=sequence&sport=golf`, auth).then(d => d, e => { fails++; return null; })));
+      const batch = [];
+      for (const d of res) for (const r of ((d && d.plays) || [])) {
+        if (!r || !r.id) continue; got++;
+        const nm = names.get(Number(r.primaryPlayerId));
+        batch.push(playBind(stmt, { ...r, season, day: r.day || (day ? String(day).slice(0, 10) : null), seasonType: r.seasonType || 'regularseason', label: r.type, primaryPlayer: r.primaryPlayer || (nm ? { firstName: nm } : null) }, 'golf', season));
+      }
+      for (let i = 0; i < batch.length; i += 250) { try { await db.batch(batch.slice(i, i + 250)); stored += Math.min(250, batch.length - i); } catch (e) {} }
+      await sleep(400);
+    }
+    if (fails >= 6) return json({ season, gameId, fails, note: 'Real refused - this game is tried again next time' });
+    if (st.si < SEAS.length) st.after = gameId;
+    st.last = { at: Date.now(), season, gameId, got, stored }; st.n = (st.n || 0) + 1;
+    await env.RATEBOARD_KV.put(K, JSON.stringify(st));
+    return json({ season, gameId, got, stored });
+  }
+
   if (url.searchParams.get('plays') === 'collect') {
     const db = env.RATEBOARD_DB;
     if (!db) return json({ error: 'no database binding' }, 503);
@@ -9748,6 +9795,27 @@ async function perfMarketTick(ctx) {
    on a 429; one bounded slice a minute, current seasons only, and it rests on its own 429 (botlane_hold) without
    touching the main account's pacing. */
 const BOT_MAIN_JOBS = 'nba:2027,ncaam:2027,nhl:2026,nfl:2026,ncaaf:2026,golf:2026,soccer:2026,ufc:2023';
+/* Golf plays lane (2026-12-04): the bot account reads one golf tournament's holes a minute (plays=golfholes), keeps
+   the golf tag names and rarities (tagseed once a day, a tag sweep every 30th run) and rates the new plays. */
+async function golfHoleLane(ctx) {
+  const env0 = ctx.env, alt = env0.RS_SWAP_TOKEN; if (!alt || alt.length < 20) return;
+  try { const last = Number(await env0.RATEBOARD_KV.get('golflane_at')) || 0; if (Date.now() - last < 55000) return;
+    if (Number(await env0.RATEBOARD_KV.get('golflane_hold')) > Date.now()) return;
+    await env0.RATEBOARD_KV.put('golflane_at', String(Date.now()), { expirationTtl: 3600 }); } catch (e) { return; }
+  const env = new Proxy(env0, { get: (t, k) => k === 'RS_AUTH_TOKEN' ? alt : t[k] }), o = new URL(ctx.request.url).origin;
+  const call = async q => { const r = await handleGet({ request: new Request(`${o}/api/rax?${q}`), env, waitUntil: ctx.waitUntil }); const t = await r.text(); try { return JSON.parse(t); } catch (e) { return null; } };
+  const out = {};
+  try { if (!(await env0.RATEBOARD_KV.get('golflane_seed'))) { out.seed = await call('plays=tagseed&sport=golf'); await env0.RATEBOARD_KV.put('golflane_seed', '1', { expirationTtl: 86400 }); } } catch (e) {}
+  const n = (Number(await env0.RATEBOARD_KV.get('golflane_n').catch(() => 0)) || 0) + 1;
+  try { await env0.RATEBOARD_KV.put('golflane_n', String(n)); } catch (e) {}
+  if (n % 30 === 0 || n <= 5) { const tiers = ['all', '7', '6', '5', '4']; out.tags = await call(`plays=tags&sport=golf&season=2026&rarity=${tiers[(n <= 5 ? n - 1 : Math.floor(n / 30)) % tiers.length]}`); }
+  else {
+    const g = out.holes = await call('plays=golfholes');
+    if (g && g.fails >= 6) { try { await env0.RATEBOARD_KV.put('golflane_hold', String(Date.now() + 20 * 60000), { expirationTtl: 3600 }); } catch (e) {} }
+    if (g && g.season && (g.stored || g.seasonDone)) out.score = await call(`plays=score&sport=golf&season=${g.season}`);
+  }
+  try { await env0.RATEBOARD_KV.put('golflane_last', JSON.stringify({ at: Date.now(), ...Object.fromEntries(Object.entries(out).map(([k, v]) => [k, JSON.stringify(v).slice(0, 300)])) }), { expirationTtl: 86400 }); } catch (e) {}
+}
 async function botMainLane(ctx) {
   const env0 = ctx.env, alt = env0.RS_SWAP_TOKEN; if (!alt || alt.length < 20) return;
   try { const pc = JSON.parse((await env0.RATEBOARD_KV.get('queue_pace_v1')) || '{}') || {};
@@ -10126,7 +10194,7 @@ async function collectorHealth(env, url) {
         const by = {}; const q = (a, p) => a.length ? Math.round(a.sort((x, y) => x - y)[Math.min(a.length - 1, Math.floor(a.length * p))] / 60000 * 10) / 10 : null;
         for (const r of rows) { const h = new Date(Number(r.dueAt)).toISOString().slice(5, 13), o = by[h] || (by[h] = { done: [], warn: [], none: 0 });
           for (const s of ['A', 'B']) { if (r['done' + s]) o.done.push(Number(r['done' + s]) - Number(r.dueAt)); else o.none++; if (r['warn' + s]) o.warn.push(Number(r['warn' + s]) - Number(r.dueAt)); } }
-        return Object.fromEntries(Object.entries(by).map(([h, o]) => [h, { sides: o.done.length + o.none, noDm: o.none, dmMedianMin: q(o.done, .5), dm90Min: q(o.done, .9), dmMaxMin: q(o.done, 1), warnMedianMin: q(o.warn, .5), warnMaxMin: q(o.warn, 1), noWarn: o.done.length + o.none - o.warn.length }])); } catch (e) { return String(e.message); } })(), modSummary: await kvj('mod_summary_v1'), modReopen: await kvj('mod_reopen_1130_n'), topNow: await (async () => { const d = new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' }); const c = await kvj('boosttop_v19_' + d); return c ? { at: Math.round((Date.now() - c.at) / 60000), n: Object.fromEntries(Object.entries(c.sports || {}).map(([k, v]) => [k, (v || []).length])) } : null; })().catch(() => null), usSched: await (async () => { const o = {}; for (const sp of ['ncaaf', 'nfl', 'nba', 'ncaam', 'nhl']) for (let i = 0; i < 3; i++) { const d = new Date(Date.now() + i * 86400000).toLocaleDateString('en-CA', { timeZone: 'America/New_York' }); const c = await kvj(`boostsched_v2_${sp}_${d}`); o[sp + ' ' + d] = c ? [c.src || 'espn', c.games, c.miss || [], Math.round((Date.now() - c.at) / 60000)] : null; } return o; })().catch(() => null), fcSched: await (async () => { const o = {}; for (let i = 0; i < 5; i++) { const d = new Date(Date.now() + i * 86400000).toLocaleDateString('en-CA', { timeZone: 'America/New_York' }); const c = await kvj('boostsched_v2_soccer_' + d); o[d] = c ? [c.src || 'espn', c.games, c.miss || [], Math.round((Date.now() - c.at) / 60000)] : null; } return o; })().catch(() => null), modBannedNow: await env.RATEBOARD_DB.prepare('SELECT COUNT(*) AS n FROM mod_state WHERE banned=1').first().then(r => r.n).catch(e => String(e.message)), modError: await kvj('mod_error_v1'), rateRecheck: await kvj('rate_recheck_v1'), modLast: await env.RATEBOARD_KV.get('mod_last_v1'), boostProbe: await kvj('diag_boostprobe_1110d'), wilt: null, multProbe: await kvj('diag_multprobe_1111'), nicheCounts: await (async () => { const x = await kvj('swap_ownercounts_v4'); if (!x) return null; const v = Object.values(x.n || {}); return { at: new Date(x.at).toISOString().slice(11, 19), active: x.active, read: x.read, players: v.length, under20: v.filter(c => c < 20).length, max: Math.max(0, ...v) }; })(), dhFix: await (async () => { const x = await kvj('dhfix_v1'); return x ? { season: (DH_SEASONS[x.i] || ['done']).join(':'), pos: x.pos, of: x.ids ? x.ids.length : null, fixed: x.fixed, done: x.log, at: x.at } : null; })(), marketAccount: { busyWithMarket: await marketBusy(env), lastGapHelp: await kvj('gap_push_last') }, budget: await jobOverBudget(env) ? 'over' : 'ok' }, null, 1);
+        return Object.fromEntries(Object.entries(by).map(([h, o]) => [h, { sides: o.done.length + o.none, noDm: o.none, dmMedianMin: q(o.done, .5), dm90Min: q(o.done, .9), dmMaxMin: q(o.done, 1), warnMedianMin: q(o.warn, .5), warnMaxMin: q(o.warn, 1), noWarn: o.done.length + o.none - o.warn.length }])); } catch (e) { return String(e.message); } })(), modSummary: await kvj('mod_summary_v1'), modReopen: await kvj('mod_reopen_1130_n'), golfLane: await kvj('golflane_last'), golfHoles: await kvj('golfholes_v1'), topNow: await (async () => { const d = new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' }); const c = await kvj('boosttop_v19_' + d); return c ? { at: Math.round((Date.now() - c.at) / 60000), n: Object.fromEntries(Object.entries(c.sports || {}).map(([k, v]) => [k, (v || []).length])) } : null; })().catch(() => null), usSched: await (async () => { const o = {}; for (const sp of ['ncaaf', 'nfl', 'nba', 'ncaam', 'nhl']) for (let i = 0; i < 3; i++) { const d = new Date(Date.now() + i * 86400000).toLocaleDateString('en-CA', { timeZone: 'America/New_York' }); const c = await kvj(`boostsched_v2_${sp}_${d}`); o[sp + ' ' + d] = c ? [c.src || 'espn', c.games, c.miss || [], Math.round((Date.now() - c.at) / 60000)] : null; } return o; })().catch(() => null), fcSched: await (async () => { const o = {}; for (let i = 0; i < 5; i++) { const d = new Date(Date.now() + i * 86400000).toLocaleDateString('en-CA', { timeZone: 'America/New_York' }); const c = await kvj('boostsched_v2_soccer_' + d); o[d] = c ? [c.src || 'espn', c.games, c.miss || [], Math.round((Date.now() - c.at) / 60000)] : null; } return o; })().catch(() => null), modBannedNow: await env.RATEBOARD_DB.prepare('SELECT COUNT(*) AS n FROM mod_state WHERE banned=1').first().then(r => r.n).catch(e => String(e.message)), modError: await kvj('mod_error_v1'), rateRecheck: await kvj('rate_recheck_v1'), modLast: await env.RATEBOARD_KV.get('mod_last_v1'), boostProbe: await kvj('diag_boostprobe_1110d'), wilt: null, multProbe: await kvj('diag_multprobe_1111'), nicheCounts: await (async () => { const x = await kvj('swap_ownercounts_v4'); if (!x) return null; const v = Object.values(x.n || {}); return { at: new Date(x.at).toISOString().slice(11, 19), active: x.active, read: x.read, players: v.length, under20: v.filter(c => c < 20).length, max: Math.max(0, ...v) }; })(), dhFix: await (async () => { const x = await kvj('dhfix_v1'); return x ? { season: (DH_SEASONS[x.i] || ['done']).join(':'), pos: x.pos, of: x.ids ? x.ids.length : null, fixed: x.fixed, done: x.log, at: x.at } : null; })(), marketAccount: { busyWithMarket: await marketBusy(env), lastGapHelp: await kvj('gap_push_last') }, budget: await jobOverBudget(env) ? 'over' : 'ok' }, null, 1);
   const res = new Response(body, { headers: { 'content-type': 'application/json', 'cache-control': 'max-age=60' } });
   try { await caches.default.put(ck, res.clone()); } catch (e) {}
   return res;
@@ -10182,6 +10250,7 @@ export async function onRequestGet(ctx) {
     ctx.waitUntil(fcGameRefresh(env).catch(() => {}));
     ctx.waitUntil(gapPush(ctx).catch(() => {}));
     ctx.waitUntil(botMainLane(ctx).catch(() => {}));
+    ctx.waitUntil(golfHoleLane(ctx).catch(() => {}));
     ctx.waitUntil(bulkTick(env).catch(() => {}));
     // Top players on Boosts kept built for today and tomorrow (2026-12-01: a build on the tap took ~10s).
     ctx.waitUntil((async () => { const k = 'boosttop_warm_at'; const last = Number(await env.RATEBOARD_KV.get(k)) || 0; if (Date.now() - last < 20 * 60000) return;   // every 20 min (2026-12-02: ESPN started refusing the server - fewer calls)
