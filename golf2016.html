@@ -52,12 +52,11 @@
 <body>
 <div class="wrap">
   <h1>2016 golf</h1>
-  <p class="sub">Buying, selling and what the 2016 packs are giving out - all in one place.</p>
   <div class="seg" id="tabs"><button data-t="buy" aria-pressed="true">Buy</button><button data-t="sell" aria-pressed="false">Sell</button><button data-t="packs" aria-pressed="false">Pack pulls</button></div>
   <div id="pane-board"><iframe id="bf" title="2016 golf board"></iframe></div>
   <div id="pane-packs" hidden>
     <section><h2>The pull log</h2><div class="kpis" id="kpis"></div><p class="note" id="lane"></p></section>
-    <section><h2>What comes out</h2><p class="note">Every card pulled so far, by rarity. Plays and performance cards apart; % is the share of that kind of card.</p><div class="tw" id="rar"></div></section>
+    <section><h2>What comes out</h2><p class="note">Every card pulled so far, by rarity.</p><div class="tw" id="rar"></div></section>
     <section><h2>Each pack's best pull</h2><div class="tw" id="best"></div></section>
     <section><h2>Big pulls - Legendary and up</h2><p class="note">Tap one to open its pack.</p><div class="tw" id="top"></div></section>
     <section><h2>Latest packs</h2><p class="note">Tap a pack to see what was in it.</p><div class="tw" id="recent"></div></section>
@@ -69,6 +68,80 @@
     if(t && typeof u === 'string' && u.startsWith('/api/')) o = Object.assign({}, o, { headers: Object.assign({}, o.headers || {}, { 'x-rb-token': t }) }); return real(u, o); }; })();
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function hashidsEncode(salt, minLength, numbers){
+  const ALPHA0 = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890';
+  const SEPS0  = 'cfhistuCFHISTU';
+  const RATIO = 3.5, GUARD_DIV = 12;
+  const shuffle = (alpha, s) => {
+    if(!s.length) return alpha;
+    const t = alpha.slice();
+    for(let i = t.length - 1, v = 0, p = 0; i > 0; i--, v++){
+      v %= s.length;
+      const int = s[v].codePointAt(0);
+      p += int;
+      const j = (int + v + p) % i;
+      [t[i], t[j]] = [t[j], t[i]];
+    }
+    return t;
+  };
+  const toAlpha = (n, alpha) => {
+    const id = []; let v = n;
+    do { id.unshift(alpha[v % alpha.length]); v = Math.floor(v / alpha.length); } while(v > 0);
+    return id;
+  };
+  const saltC = Array.from(salt);
+  let alpha = [...new Set(Array.from(ALPHA0))];
+  let seps = Array.from(SEPS0).filter(c => alpha.includes(c));
+  alpha = alpha.filter(c => !seps.includes(c));
+  seps = shuffle(seps, saltC);
+  if(!seps.length || alpha.length / seps.length > RATIO){
+    let sl = Math.ceil(alpha.length / RATIO);
+    if(sl === 1) sl = 2;
+    if(sl > seps.length){
+      const diff = sl - seps.length;
+      seps = seps.concat(alpha.slice(0, diff));
+      alpha = alpha.slice(diff);
+    } else { seps = seps.slice(0, sl); }
+  }
+  alpha = shuffle(alpha, saltC);
+  const gc = Math.ceil(alpha.length / GUARD_DIV);
+  let guards;
+  if(alpha.length < 3){ guards = seps.slice(0, gc); seps = seps.slice(gc); }
+  else { guards = alpha.slice(0, gc); alpha = alpha.slice(gc); }
+  let hashInt = 0;
+  for(let i = 0; i < numbers.length; i++) hashInt += numbers[i] % (i + 100);
+  const lottery = alpha[hashInt % alpha.length];
+  let ret = [lottery];
+  for(let i = 0; i < numbers.length; i++){
+    let num = numbers[i];
+    const buf = [lottery].concat(saltC, alpha);
+    alpha = shuffle(alpha, buf.slice(0, alpha.length));
+    const last = toAlpha(num, alpha);
+    ret = ret.concat(last);
+    if(i + 1 < numbers.length){
+      num %= (last[0].codePointAt(0) + i);
+      ret.push(seps[num % seps.length]);
+    }
+  }
+  if(ret.length < minLength){
+    let gi = (hashInt + ret[0].codePointAt(0)) % guards.length;
+    ret.unshift(guards[gi]);
+    if(ret.length < minLength){
+      gi = (hashInt + ret[2].codePointAt(0)) % guards.length;
+      ret.push(guards[gi]);
+    }
+  }
+  const half = Math.floor(alpha.length / 2);
+  while(ret.length < minLength){
+    alpha = shuffle(alpha, alpha);
+    ret = alpha.slice(half).concat(ret, alpha.slice(0, half));
+    const ex = ret.length - minLength;
+    if(ex > 0) ret = ret.slice(ex / 2, ex / 2 + minLength);
+  }
+  return ret.join('');
+}
+// Real links: plays [6, golf, 0, id], performances [14, golf, 0, id] (as on Pack data and Tag finder).
+const cardUrl = c => c.eid ? 'https://www.realapp.com/' + hashidsEncode('routing', 11, [c.et === 'play' ? 6 : 14, 15, 0, Number(c.eid)]) : null;
 const RN = { 0: 'General', 1: 'Common', 2: 'Uncommon', 3: 'Rare', 4: 'Epic', 5: 'Legendary', 6: 'Mystic', 7: 'Iconic' };
 const rb = r => `<span class="rb r${r}">${esc(RN[r] || ('R' + r))}</span>`;
 const n0 = v => v == null ? '-' : Number(v).toLocaleString('en-US');
@@ -88,21 +161,19 @@ async function loadPacks(){
   $('#kpis').innerHTML = [[n0(c.packs), 'packs logged'], [n0(c.read), 'packs cracked'], [n0(cards), 'cards pulled'],
     ...(d.kinds || []).map(k => [n1(k.avgTotal), `avg pack value (${esc(k.kind)}, ${n0(k.packs)} packs)`])].map(([b, s]) => `<div class="kpi"><b>${b}</b><span>${s}</span></div>`).join('');
   const l = d.lane || {}; $('#lane').textContent = `Opened ${ak(c.first)} to ${ak(c.last)} (Alaska time).` + (l.listed ? '' : ' Still reading older packs.') + (l.hold > Date.now() ? ' Paused - Real asked us to slow down.' : '');
-  // Rarity table: rows rarity, columns per kind x entity.
-  const cols = [...new Set((d.rar || []).map(x => x.kind + '|' + x.et))].sort();
-  const tot = {}; for(const x of d.rar || []) tot[x.kind + '|' + x.et] = (tot[x.kind + '|' + x.et] || 0) + x.n;
-  const cell = (r, k) => { const x = (d.rar || []).find(y => y.r === r && y.kind + '|' + y.et === k); return x ? `${n0(x.n)} <span class="note">${pct(x.n, tot[k])}</span>` : '-'; };
-  const lbl = k => { const [kind, et] = k.split('|'); return `${esc(kind)}<br><span class="note">${et === 'play' ? 'plays' : et === 'playerboxscore' ? 'performances' : esc(et)}</span>`; };
-  $('#rar').innerHTML = `<table><tr><th>Rarity</th>${cols.map(k => `<th>${lbl(k)}</th>`).join('')}</tr>${[7, 6, 5, 4, 3, 2, 1, 0].map(r => `<tr><td>${rb(r)}</td>${cols.map(k => `<td>${cell(r, k)}</td>`).join('')}</tr>`).join('')}</table>`;
+  // One column for every card (Dennis, 2026-12-04); the split by pack kind and card type is still stored.
+  const by = {}; let all = 0; for(const x of d.rar || []){ by[x.r] = (by[x.r] || 0) + x.n; all += x.n; }
+  $('#rar').innerHTML = `<table><tr><th>Rarity</th><th>Cards</th><th>Share</th></tr>${[7, 6, 5, 4, 3, 2, 1, 0].filter(r => by[r]).map(r => `<tr><td>${rb(r)}</td><td>${n0(by[r])}</td><td>${pct(by[r], all)}</td></tr>`).join('')}</table>`;
   const bk = [...new Set((d.best || []).map(x => x.kind))].sort(), bt = {}; for(const x of d.best || []) bt[x.kind] = (bt[x.kind] || 0) + x.n;
   $('#best').innerHTML = `<table><tr><th>Best card</th>${bk.map(k => `<th>${esc(k)}</th>`).join('')}</tr>${[7, 6, 5, 4, 3, 2, 1, 0].map(r => `<tr><td>${rb(r)}</td>${bk.map(k => { const x = (d.best || []).find(y => y.kind === k && y.r === r); return `<td>${x ? `${n0(x.n)} <span class="note">${pct(x.n, bt[k])}</span>` : '-'}</td>`; }).join('')}</tr>`).join('')}</table>`;
   const top = d.top || [];
-  $('#top').innerHTML = top.length ? `<table><tr><th>Card</th><th>Player</th><th>Play</th><th>Value</th><th>Mint</th><th>Pack</th></tr>${top.map(x => `<tr class="pk" data-pk="${x.packId}" data-cols="6"><td>${rb(x.r)}</td><td class="l">${esc(x.name || ('#' + x.pid))}</td>
+  $('#top').innerHTML = top.length ? `<table><tr><th>Card</th><th>Player</th><th>Play</th><th>Value</th><th>Mint</th><th>Pack</th></tr>${top.map(x => `<tr class="pk" data-pk="${x.packId}" data-cols="6"><td>${rb(x.r)}</td><td class="l">${cardUrl(x) ? `<a href="${cardUrl(x)}" target="_blank" rel="noopener">${esc(x.name || ('#' + x.pid))}</a>` : esc(x.name || ('#' + x.pid))}</td>
     <td class="l">${x.et === 'play' ? esc([x.label, x.tour, x.round ? 'R' + x.round : '', x.hole ? 'H' + x.hole : ''].filter(Boolean).join(' · ')) : 'Performance · ' + esc(x.tour || x.day || '')}</td><td>${n1(x.v)}</td><td>${n0(x.mint)}</td><td>${esc(x.kind)} · ${ak(x.openedAt)}</td></tr>`).join('')}</table>` : '<p class="note">None yet.</p>';
   $('#recent').innerHTML = `<table><tr><th>Opened</th><th>Pack</th><th>Cards</th><th>Best</th><th>Value</th></tr>${(d.recent || []).map(p => `<tr class="pk" data-pk="${p.packId}" data-cols="5"><td>${ak(p.openedAt)}</td><td>${esc(p.label || p.kind)}${p.cost ? ' · ' + n0(p.cost) : ''}</td><td>${n0(p.cards)}</td><td>${p.best != null ? rb(p.best) : '-'}</td><td>${n1(p.total)}</td></tr>`).join('')}</table>`;
 }
 // A pack's contents under its row (Dennis, 2026-12-04).
 document.addEventListener('click', async e => {
+  if(e.target.closest('a')) return;   // a card's own link opens Real
   const tr = e.target.closest('tr.pk'); if(!tr) return;
   const nx = tr.nextElementSibling; if(nx && nx.classList.contains('pkd')){ nx.remove(); tr.classList.remove('open'); return; }
   tr.classList.add('open');
@@ -112,7 +183,7 @@ document.addEventListener('click', async e => {
   if(!d || d.error || !d.cards){ td.innerHTML = `<span class="err">${esc((d && d.error) || 'Could not load.')}</span>`; return; }
   const p = d.pack || {};
   td.innerHTML = `<div class="note" style="margin:0 0 8px">${esc(p.label || p.kind || 'Pack')}${p.cost ? ' · ' + n0(p.cost) : ''} · opened ${ak(p.openedAt)} · ${n0(d.cards.length)} cards · value ${n1(p.total)}</div><div class="cards">${d.cards.map(c => `<div class="cd" style="--rc:var(--r${c.r})">
-    <span class="v">${n1(c.v)}</span>${rb(c.r)}<b>${esc(c.name || ('Player #' + (c.pid || '?')))}</b>
+    <span class="v">${n1(c.v)}</span>${rb(c.r)}<b>${cardUrl(c) ? `<a href="${cardUrl(c)}" target="_blank" rel="noopener">${esc(c.name || ('Player #' + (c.pid || '?')))}</a>` : esc(c.name || ('Player #' + (c.pid || '?')))}</b>
     <div class="m">${c.et === 'play' ? esc([c.label, c.tour, c.round ? 'Round ' + c.round : '', c.hole ? 'Hole ' + c.hole : ''].filter(Boolean).join(' · ')) : 'Performance' + (c.tour ? ' · ' + esc(c.tour) : c.day ? ' · ' + esc(c.day) : '')}</div>
     ${c.tagNames && c.tagNames.length ? `<div class="m">#${c.tagNames.map(esc).join(' #')}</div>` : ''}${c.mint ? `<div class="m">Mint #${n0(c.mint)}</div>` : ''}</div>`).join('')}</div>`;
 });

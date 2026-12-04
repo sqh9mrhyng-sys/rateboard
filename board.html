@@ -1314,14 +1314,15 @@ const SPORTS = { CFB:'College football', FC:'FC', NFL:'NFL', UFC:'UFC', NHL:'NHL
 
 // The post buyers must comment under before they can post a buy offer —
 // this is the link shown to them and where "this post" points.
-const TARGET_LINK = 'https://www.realapp.com/NeH4tgFKo9k';
+// 2016 golf (Dennis, 2026-12-04): offers there are a comment in the 2016 golf group instead.
+const TARGET_LINK = new URLSearchParams(location.search).has('g16') ? 'https://www.realapp.com/XbWc8FMFo1L' : 'https://www.realapp.com/NeH4tgFKo9k';
 // realapp's own comment permalinks use a different (longer) internal post ID
 // than the post's share link above — this is that ID. A buyer's submitted
 // comment link is checked against THIS, since that's what actually shows up
 // in a real comment URL under this post (e.g. .../JaHBFYjOBj8igvOr/<comment id>).
 // The full price board runs under its own Real post, so its comment links are
 // checked against that one rather than the buy board's.
-const VERIFY_POST_ID = 'JaHBFYjOBj8igvOr';
+const VERIFY_POST_ID = new URLSearchParams(location.search).has('g16') ? 'J4cBFxrbuYWE' : 'JaHBFYjOBj8igvOr';
 const TARGET_POST_PREFIX = 'https://www.realapp.com/' + VERIFY_POST_ID + '/';
 // 8 is the bottom tier, shown as "minimum". It's offered on any player who
 // doesn't have a floor set — where a floor exists it's filtered out, so a
@@ -3178,7 +3179,7 @@ function readRate(sel, input, floor){
   if(floor && v < floor) return NaN;
   return v;
 }
-$('#b-rate').innerHTML = rateOptions(20);
+$('#b-rate').innerHTML = rateOptions(new URLSearchParams(location.search).has('g16') ? 8 : 20);   // 2016 golf starts at the minimum (Dennis, 2026-12-04)
 $('#b-rate').addEventListener('change', () => {
   if(syncCustomRate($('#b-rate'), $('#b-rate-custom'))) $('#b-rate-custom').focus();
 });
@@ -3314,7 +3315,7 @@ function applyMinimumToForm(){
       (wasCustom ? `, custom included.` : `.`);
     note.classList.remove('hide');
   } else {
-    sel.innerHTML = rateOptions(wasCustom ? 'custom' : (+sel.value || 20));
+    sel.innerHTML = rateOptions(wasCustom ? 'custom' : (+sel.value || (G16 ? 8 : 20)));
     note.classList.add('hide');
   }
   syncCustomRate(sel, cust);
@@ -3337,8 +3338,9 @@ const GOAL_LEVELS = [['Common', 10], ['Uncommon', 30], ['Rare', 80], ['Epic', 18
   .concat([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20].map((n, i) => ['Iconic ' + n, [3380, 3820, 4320, 4920, 5620, 6420, 7320, 8320, 9420, 10620, 12000, 13600, 15400, 17500, 19900, 22700, 26000, 29000, 34500, 40000][i]]));
 $('#b-goal').innerHTML = '<option value="">Pick the rarity you\'re grinding to…</option>' + GOAL_LEVELS.map((g, i) => `<option value="${i}">${g[0]} · ${g[1].toLocaleString()}</option>`).join('');
 function renderBuyInstructions(){
-  $('#b-instructions').innerHTML =
-    `<li><span>Comment under <a href="${esc(TARGET_LINK)}" target="_blank" rel="noopener">this post</a> with card/gallery.</span></li>` +
+  $('#b-instructions').innerHTML = G16
+    ? `<li><span>Make any comment in <a href="${esc(TARGET_LINK)}" target="_blank" rel="noopener">this group</a>.</span></li><li><span>Copy your comment's link.</span></li><li><span>Paste it below.</span></li>`
+    : `<li><span>Comment under <a href="${esc(TARGET_LINK)}" target="_blank" rel="noopener">this post</a> with card/gallery.</span></li>` +
     `<li><span>Copy your comment's link.</span></li>` +
     `<li><span>Paste it below and post - it's checked automatically.</span></li>`;
 }
@@ -3554,13 +3556,15 @@ function applyBoardVisibility(){
 $('#bd-open').addEventListener('click', () => { try{ localStorage.setItem(BOARD_OPEN, boardOpen() ? '0' : '1'); }catch(e){} applyBoardVisibility(); });
 setMode(G16 && new URLSearchParams(location.search).get('g16') === 'sell' ? 'sell' : 'buy');   // draws the Buyer sides (Create a buy offer | Your buys)
 // 2016 golf view: its page has the Buyer / Seller / Packs tabs, so the board's own mode switch and sport chips go.
-if(G16){ const st = document.createElement('style'); st.textContent = '#spf{display:none!important}.seg[aria-label="Mode"]{display:none!important}header.topbar,.bdbar,#packcall{display:none!important}'; document.head.appendChild(st);
+if(G16){ const st = document.createElement('style'); st.textContent = '#spf{display:none!important}.seg[aria-label="Mode"]{display:none!important}header.topbar,.bdbar,#packcall{display:none!important}'
+    + '#b-guide-toggle,#b-guide,#b-top,#sellcfg,.sellhd,.cscan,#rs-fresh,#s-exowned-note,#s-hide-board{display:none!important}label:has(#s-exowned){display:none!important}#page-board{max-width:640px;margin:0 auto}'; document.head.appendChild(st);
   // Its own words (Dennis, 2026-12-04: "make the 2016 screen feel like its own thing").
   const tx = (sel, t) => { const e = document.querySelector(sel); if(e) e.textContent = t; };
   tx('#pane-buy .panel-hd h2', 'Make a 2016 golf offer'); tx('#buysub [data-bsub="new"]', 'Make an offer'); tx('#buysub [data-bsub="mine"]', 'My offers');
   tx('#pane-mine .panel-hd h2', 'My 2016 golf offers'); tx('#pane-sell .panel-hd h2', 'Check your 2016 golfers'); tx('#b-post', 'Put it up');
   const sh = document.querySelector('#pane-sell .sellhd label'); if(sh) sh.textContent = 'Golfers you sell';
   const bp = document.querySelector('#b-player'); if(bp) bp.placeholder = 'Search a 2016 golfer';
+  tx('#rs-go', 'Pull my 2016 golf cards'); tx('#s-exclude', 'Leave out golfers');
   document.title = '2016 golf'; }
 $('#s-hide-board').addEventListener('click', () => {
   try{ localStorage.setItem(BOARD_HIDDEN, boardHidden() ? '0' : '1'); }catch(e){}
@@ -3651,7 +3655,7 @@ $('#b-post').addEventListener('click', async () => {
   if(!picked || norm(picked.name) !== norm(player)) return toast('Pick the player from the list - it sets the sport and season.');
   sport = picked.sport;
   const pSeason = (BSEAS[sport] || []).length ? $('#b-season').value : '';
-  if(!validCommentLink(link)) return toast('Paste the link to your comment under the pinned post first.');
+  if(!validCommentLink(link)) return toast(G16 ? 'Paste the link to a comment you made in the 2016 golf group.' : 'Paste the link to your comment under the pinned post first.');
 
   const hs = houseFor(sport, player);
   if(hs && hs.exact) return toast(`${hs.player} is on ${HOUSE.buyer}'s list at ${hs.rate}/1 — you can't post him.`);
@@ -4130,7 +4134,7 @@ function editRate(id){
       return toast('Pick the rate you\'ll pay.');
     }
     if(min && r < min.rate) return toast(`${min.player} has a ${min.rate}/1 minimum.`);
-    if(!validCommentLink(link)) return toast('That doesn\'t look like a comment link on the pinned post.');
+    if(!validCommentLink(link)) return toast(G16 ? 'That isn\'t a comment link from the 2016 golf group.' : 'That doesn\'t look like a comment link on the pinned post.');
     const saved = await patch('updateOffer', { id, user: me.toLowerCase(), rate: r, link });
     if(!saved) return;
     box.remove(); toast(`${o.player} now ${r}/1`); render();
@@ -8895,11 +8899,12 @@ function rsMsg(text, isError){
 
 /* What you sell (Dennis, 2026-11-27): sports and seasons, all pulled and shown on one page. */
 const SELL_KEY = 'ratebrd_sell_v1';
-function sellCfg(){ let c = null; try{ c = JSON.parse(localStorage.getItem(SELL_KEY) || 'null'); }catch(e){}
+function sellCfg(){ if(G16) return { GOLF: ['2016'] };   // the 2016 golf page sells 2016 golf only
+  let c = null; try{ c = JSON.parse(localStorage.getItem(SELL_KEY) || 'null'); }catch(e){}
   if(!c || typeof c !== 'object'){ c = { FC: [curSeason('FC')] }; }
   for(const s of Object.keys(c)) if(!SP_ORDER.includes(s) || !Array.isArray(c[s])) delete c[s];
   return c; }
-function saveSellCfg(c){ try{ localStorage.setItem(SELL_KEY, JSON.stringify(c)); }catch(e){} }
+function saveSellCfg(c){ if(G16) return; try{ localStorage.setItem(SELL_KEY, JSON.stringify(c)); }catch(e){} }
 /* Only what someone is buying (Dennis, 2026-11-28): a sport or season with no live buy offer can't be picked and is
    never pulled - no point asking Real for cards nobody wants. Counts are buyers (people) per season. */
 function buyerMap(){ const m = new Map();
@@ -8941,7 +8946,7 @@ $('#sellcfg').addEventListener('click', e => { const b = e.target.closest('[data
 const CSCAN_KEY = 'ratebrd_cscan_v1', CSCAN_SEL = 'ratebrd_cscan_sel_v1';
 const cscans = () => { try{ const l = JSON.parse(localStorage.getItem(CSCAN_KEY) || '[]'); return Array.isArray(l) ? l.filter(x => x && x.name && x.cfg) : []; }catch(e){ return []; } };
 const saveCscans = l => { try{ localStorage.setItem(CSCAN_KEY, JSON.stringify(l.slice(0, 30))); }catch(e){} };
-const cscanSel = () => { try{ return localStorage.getItem(CSCAN_SEL) || ''; }catch(e){ return ''; } };
+const cscanSel = () => { if(G16) return ''; try{ return localStorage.getItem(CSCAN_SEL) || ''; }catch(e){ return ''; } };
 const setCscanSel = v => { try{ localStorage.setItem(CSCAN_SEL, v); }catch(e){} };
 /* Only sports and seasons someone is buying count (Dennis, 2026-11-28). Names are short: "FC + UFC", with the
    number of seasons only when it's more than the current one. */

@@ -8172,7 +8172,7 @@ async function handle({ request, env, waitUntil }) {
     const q = async (sql, ...b) => { try { return ((await db.prepare(sql).bind(...b).all()).results) || []; } catch (e) { return []; } };
     // One pack's cards (Dennis: "if I click a pack it shows the contents").
     const pk = Number(url.searchParams.get('pack'));
-    if (pk) { const cards = await q('SELECT id, entityType AS et, rarity AS r, value AS v, playerId AS pid, label, tour, round, hole, day, mint, line, tags FROM g16_cards WHERE packId=? ORDER BY rarity DESC, value DESC', pk);
+    if (pk) { const cards = await q('SELECT id, entityType AS et, entityId AS eid, rarity AS r, value AS v, playerId AS pid, label, tour, round, hole, day, mint, line, tags FROM g16_cards WHERE packId=? ORDER BY rarity DESC, value DESC', pk);
       const [pack] = await q('SELECT packId, kind, label, cost, openedAt, cards, best, total FROM g16_packs WHERE packId=?', pk);
       const ids = [...new Set(cards.map(x => x.pid).filter(Boolean))], nm = {};
       if (ids.length) for (const r of await q(`SELECT playerId AS i, MAX(player) AS n FROM gamelog WHERE sport='golf' AND playerId IN (${ids.map(() => '?').join(',')}) GROUP BY playerId`, ...ids)) nm[r.i] = r.n;
@@ -8184,7 +8184,7 @@ async function handle({ request, env, waitUntil }) {
     const kinds = await q(`SELECT COALESCE(p.kind, '?') AS kind, COUNT(DISTINCT p.packId) AS packs, AVG(p.total) AS avgTotal, AVG(p.cost) AS cost FROM g16_packs p WHERE p.readAt IS NOT NULL GROUP BY p.kind`);
     const rar = await q(`SELECT COALESCE(p.kind, '?') AS kind, c.entityType AS et, c.rarity AS r, COUNT(*) AS n, AVG(c.value) AS v FROM g16_cards c JOIN g16_packs p ON p.packId = c.packId GROUP BY p.kind, c.entityType, c.rarity`);
     const best = await q(`SELECT COALESCE(kind, '?') AS kind, best AS r, COUNT(*) AS n FROM g16_packs WHERE readAt IS NOT NULL GROUP BY kind, best`);
-    const top = await q(`SELECT c.id, c.packId, c.entityType AS et, c.rarity AS r, c.value AS v, c.playerId AS pid, c.label, c.tour, c.round, c.hole, c.day, c.mint, c.line, p.openedAt, p.kind
+    const top = await q(`SELECT c.id, c.packId, c.entityType AS et, c.entityId AS eid, c.rarity AS r, c.value AS v, c.playerId AS pid, c.label, c.tour, c.round, c.hole, c.day, c.mint, c.line, p.openedAt, p.kind
       FROM g16_cards c JOIN g16_packs p ON p.packId = c.packId WHERE c.rarity >= 5 ORDER BY c.rarity DESC, c.value DESC LIMIT 300`);
     const recent = await q(`SELECT packId, kind, label, cost, openedAt, cards, best, total FROM g16_packs WHERE readAt IS NOT NULL ORDER BY packId DESC LIMIT 40`);
     const ids = [...new Set(top.map(x => x.pid).filter(Boolean))];
