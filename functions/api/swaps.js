@@ -1861,6 +1861,8 @@ export async function boostTopBuild(env, today, waitUntil = () => {}) {
       try { inj = { ...(await boostInjuries(env, sp)) }; } catch (e) {}
       if (sp === 'nfl' && sc.ids) { try { Object.assign(inj, await boostTeamInj(env, sp, [...todayG.keys()].map(ab => sc.ids[ab]))); } catch (e) {} }
     }
+    { const cand = (pj.rows || []).filter(r => r.x && r.x.av > 0 && todayG.has(r.x.ab)).sort((a, b) => (b.x.rate * b.x.av) - (a.x.rate * a.x.av)).slice(0, 160).map(r => ({ id: r.i, name: r.n }));
+      try { await injWithReal(env, sp, inj, cand); } catch (e) {} }
     try { Object.assign(inj, await boostManualOut(env, sp, today)); } catch (e) {}
     /* "Sat out his team's last game" only where that game is in the log (2026-11-25: NFL Week 12 wasn't logged for
        most players yet, so Gibbs, Lamb, Allen and whole teams were left off Thanksgiving). A team where most regulars
@@ -4888,7 +4890,43 @@ async function boostScheduleOdds(env, sp, day) {
   try { await env.RATEBOARD_KV.put(`boostsched_v2_${sp}_${day}`, JSON.stringify(out), { expirationTtl: 6 * 3600 }); } catch (e) {}
   return out;
 }
-async function boostSchedule(env, sp, day, force) {
+/* Betting lines from The Odds API (2026-12-04): ESPN's scoreboard carried each game's spread and total, and the
+   football matchup model reads them; with ESPN refusing us, schedules came without lines. Football only (that's
+   what uses them). One read per sport every 3 hours (spreads + totals = 2 credits), matched to ESPN team codes
+   by the names Predictions keeps from ESPN. A line already on the schedule is left alone. */
+async function oddsLines(env, sp) {
+  const sk = { nfl: 'americanfootball_nfl', ncaaf: 'americanfootball_ncaaf' }[sp]; if (!sk || !env.ODDS_API_KEY) return null;
+  const K = 'oddslines_v1_' + sp;
+  try { const c = JSON.parse((await env.RATEBOARD_KV.get(K)) || 'null'); if (c && Date.now() - c.at < 3 * 3600000) return c; } catch (e) {}
+  let evs = null;
+  try { const r = await fetch(`https://api.the-odds-api.com/v4/sports/${sk}/odds?apiKey=${encodeURIComponent(env.ODDS_API_KEY)}&regions=us&markets=spreads,totals&oddsFormat=american`); if (r.ok) evs = await r.json(); } catch (e) {}
+  if (!Array.isArray(evs)) return null;
+  const med = a => { a = a.filter(Number.isFinite).sort((x, y) => x - y); return a.length ? a[Math.floor(a.length / 2)] : null; };
+  const games = evs.map(ev => { const sp0 = [], to = [];
+    for (const b of (ev.bookmakers || [])) for (const m of (b.markets || [])) {
+      if (m.key === 'spreads') { const o = (m.outcomes || []).find(x => x.name === ev.home_team); if (o && Number.isFinite(Number(o.point))) sp0.push(Number(o.point)); }
+      if (m.key === 'totals') { const o = (m.outcomes || []).find(x => /over/i.test(x.name)); if (o && Number.isFinite(Number(o.point))) to.push(Number(o.point)); } }
+    return { h: ev.home_team, a: ev.away_team, at: ev.commence_time, hs: med(sp0), tot: med(to) }; }).filter(g => g.hs != null && g.tot != null);
+  const out = { at: Date.now(), games };
+  try { await env.RATEBOARD_KV.put(K, JSON.stringify(out), { expirationTtl: 86400 }); } catch (e) {}
+  return out;
+}
+async function addLines(env, sp, sched) {
+  if (!sched || sched.error || !sched.teams || !['nfl', 'ncaaf'].includes(sp)) return sched;
+  const need = Object.entries(sched.teams).filter(([, t]) => t && !Number.isFinite(Number(t.pts)) && t.oppAb);
+  if (!need.length) return sched;
+  const L = await oddsLines(env, sp).catch(() => null); if (!L || !L.games.length) return sched;
+  let names = {}; try { const o = JSON.parse((await env.RATEBOARD_KV.get('pred_odds_v2')) || '{}') || {};
+    for (const [k, v] of Object.entries(o.abbr || {})) if (k.startsWith(sp + ':')) names[k.slice(sp.length + 1)] = (v || []).map(usNorm); } catch (e) {}
+  for (const t of Object.values(sched.teams)) if (t && t.oppAb && t.opp) (names[t.oppAb] = names[t.oppAb] || []).push(usNorm(t.opp));
+  const is = (ab, nm) => { const n = usNorm(nm), l = names[ab] || []; return l.includes(n) || l.some(x => x.length > 3 && (n.startsWith(x + ' ') || x.startsWith(n + ' '))); };
+  for (const [ab, t] of need) { const home = !!t.home, hAb = home ? ab : t.oppAb, aAb = home ? t.oppAb : ab;
+    const g = L.games.find(g => Math.abs(Date.parse(g.at) - Date.parse(t.at || g.at)) < 36 * 3600000 && is(hAb, g.h) && is(aAb, g.a)); if (!g) continue;
+    t.tot = g.tot; t.spr = home ? g.hs : -g.hs; t.pts = Math.round((home ? (g.tot - g.hs) : (g.tot + g.hs)) / 2 * 10) / 10; t.lineSrc = 'odds'; }
+  return sched;
+}
+async function boostSchedule(env, sp, day, force) { return addLines(env, sp, await boostSchedule0(env, sp, day, force)); }
+async function boostSchedule0(env, sp, day, force) {
   const key = `boostsched_v2_${sp}_${day}`;
   /* Kept an hour, not for good (2026-11-25: CBB holiday tournaments fill in their later rounds once the first ones
      finish - a copy saved days earlier had those games as TBD, so those teams' players showed no game). Days already
@@ -5949,6 +5987,19 @@ async function fcTeamOn(env, sched, sides, name, jersey, lineups) {
    League). Each player's Real record carries injuryStatus ("Out", "Doubtful", "Questionable"...) and a note such as
    "Expected return: 2026-11-29", in every league. Kept 2 hours per player, shared by everyone; at most 80 new reads
    a call, 5 at a time. */
+/* Real's injury list when ESPN's is stale (2026-12-04: ESPN has refused the server since Dec 2, so its injury report
+   stopped updating). Each player's own status on Real (realInjuries, kept 2 hours) is added by name; the hand list
+   still wins. */
+async function injWithReal(env, sp, inj, players) {
+  let at = 0; try { at = Number((JSON.parse((await env.RATEBOARD_KV.get(`boostinj_v3_${sp}`)) || 'null') || {}).at) || 0; } catch (e) {}
+  if (Date.now() - at < 3 * 3600000) return inj;
+  const list = players.filter(p => p && Number.isFinite(Number(p.id))).slice(0, 160);
+  let r = {}; try { r = await realInjuries(env, sp, list.map(p => Number(p.id))); } catch (e) {}
+  for (const p of list) { const c = r[Number(p.id)]; if (!c || !c.s) continue; const k = boostName(p.name || '');
+    if (!k || (inj[k] && inj[k].manual)) continue;
+    inj[k] = { status: String(c.s), note: [c.b, c.n].filter(Boolean).join(' - ').slice(0, 140), real: 1 }; }
+  return inj;
+}
 async function realInjuries(env, sp, ids) {
   const out = {}, need = [];
   await Promise.all([...new Set(ids.map(Number).filter(Number.isFinite))].map(async id => {
@@ -9914,6 +9965,7 @@ async function handle({ request, env, waitUntil }) {
       sched = await boostSchedule(env, sp, day);
       if (sched.error) return json({ error: sched.error }, 502);
       const inj = await boostInjuries(env, sp);
+      try { await injWithReal(env, sp, inj, cards.players.map(p => ({ id: p.id, name: p.name }))); } catch (e) {}
       // The hand list wins over ESPN's (college lists are nearly empty).
       try { Object.assign(inj, await boostManualOut(env, sp, day)); } catch (e) {}
       // Game-by-game for this season and averages for last, from the game log.
