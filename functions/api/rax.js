@@ -3796,6 +3796,8 @@ async function handleGet({ request, env, waitUntil }) {
     }
     if (fails >= 6) return json({ season, gameId, fails, note: 'Real refused - this game is tried again next time' });
     if (st.si < SEAS.length) st.after = gameId;
+    // Pack data's saved copy of the season is rebuilt on its next view.
+    if (stored) { try { await db.prepare('UPDATE pack_snap SET at = 0 WHERE sport=? AND season=?').bind('golf', season).run(); } catch (e) {} }
     st.last = { at: Date.now(), season, gameId, got, stored }; st.n = (st.n || 0) + 1;
     await env.RATEBOARD_KV.put(K, JSON.stringify(st));
     return json({ season, gameId, got, stored });
