@@ -623,7 +623,7 @@ $('#c-reset').addEventListener('click', () => { const d = CUS_DEF[setSp()]; $('#
 const drawMode = () => { const m = $('#mode').value;
   $('#custom').hidden = m !== 'custom';
   if(m === 'custom'){ $('#modenote').textContent = cusNote(); return; }
-  const CFB_NOTE = { balanced: 'Legendary 32+ proj rax (max 70% a week) · Epic 22+ · Rare 15+',
+  const CFB_NOTE = { balanced: 'Legendary 32+ proj rax (no cap) · Epic 22+ · Rare 15+',
     heavy: 'Legendary 18+ proj rax (no cap) · Epic 12+ · Rare 10+',
     saver: 'Legendary 27.5+ proj rax (max 20% a week) · Epic 20+ · Rare 10+' };
   const GOLF_NOTE = { balanced: 'Legendary 19+ proj rax · Epic 15+ · Rare 10+ (a whole tournament)', heavy: 'Legendary 17+ proj rax · Epic 13.5+ · Rare 10+', saver: 'Legendary 22+ proj rax · Epic 18+ · Rare 10+' };

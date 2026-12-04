@@ -10137,7 +10137,8 @@ async function handle({ request, env, waitUntil }) {
          saver     Legendary 27.5+ (at most 20%), Epic 20+
        and no Rare under 10 projected on any of them. */
     // Dennis (2026-12-04, postseason - projections are at 2x): Balanced Legendary 32+, Epic 22+, Rare 15+.
-    const CFB_RULES = { balanced: { leg: 32, epic: 22, cap: 0.7 }, heavy: { leg: 18, epic: 12, cap: 1 }, saver: { leg: 27.5, epic: 20, cap: 0.2 } };
+    const CFB_RULES = { balanced: { leg: 32, epic: 22, cap: 1 },   // no weekly limit (Dennis, 2026-12-04)
+      heavy: { leg: 18, epic: 12, cap: 1 }, saver: { leg: 27.5, epic: 20, cap: 0.2 } };
     /* Golf (2026-11-04): a whole tournament's rax, 0 to about 36 a player; the
        top 3% of finishes make 26+, the top 10% 22+, the median about 11. As
        projections (form and course averages): Legendary 19+, Epic 15+, Rare 10+. */
