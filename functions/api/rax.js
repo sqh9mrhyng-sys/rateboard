@@ -9802,6 +9802,73 @@ async function perfMarketTick(ctx) {
    on a 429; one bounded slice a minute, current seasons only, and it rests on its own 429 (botlane_hold) without
    touching the main account's pacing. */
 const BOT_MAIN_JOBS = 'nba:2027,ncaam:2027,nhl:2026,nfl:2026,ncaaf:2026,golf:2026,soccer:2026,ufc:2023';
+/* 2016 golf packs (Dennis, 2026-12-04: "pull the data of the last 2-3k 2016 packs and store the contents for all
+   the cards and their rarities ... keep the iconic and mystic ones"). Real's pack feed for golf 2016 (newest first,
+   25 a page, paged by offset) gives each opened pack; /collectingpacks/{id}/cards gives its cards. Stored: the
+   pack (id, kind, price, when) and every card (rarity, value, play or performance, player, tags, mint, tournament,
+   round, hole). Nothing about who opened it. Bot account, every minute: 2 feed pages until 3,000 packs are listed,
+   then the newest 2 pages every 30 minutes; and the cards of up to 12 packs. */
+const G16_DDL = [
+  `CREATE TABLE IF NOT EXISTS g16_packs (packId INTEGER PRIMARY KEY, sport TEXT, season INTEGER, kind TEXT, label TEXT, cost INTEGER, openedAt TEXT, cards INTEGER, best INTEGER, total REAL, readAt INTEGER, fails INTEGER DEFAULT 0)`,
+  `CREATE TABLE IF NOT EXISTS g16_cards (id INTEGER PRIMARY KEY, packId INTEGER, sport TEXT, season INTEGER, entityType TEXT, entityId INTEGER, rarity INTEGER, value REAL, playerId INTEGER, teamId INTEGER,
+     tags TEXT, mint INTEGER, gameId INTEGER, label TEXT, day TEXT, tour TEXT, round INTEGER, hole INTEGER, cat INTEGER, line TEXT, createdAt TEXT)`,
+  'CREATE INDEX IF NOT EXISTS g16_cards_pack ON g16_cards (packId)',
+  'CREATE INDEX IF NOT EXISTS g16_cards_rar ON g16_cards (rarity)'];
+async function g16Lane(ctx) {
+  const env = ctx.env, tok = env.RS_SWAP_TOKEN, db = env.RATEBOARD_DB; if (!tok || tok.length < 20 || !db) return;
+  const K = 'g16_v1';
+  let st = {}; try { st = JSON.parse((await env.RATEBOARD_KV.get(K)) || '{}') || {}; } catch (e) {}
+  if (Date.now() - (st.at || 0) < 55000 || (st.hold || 0) > Date.now()) return;
+  st.at = Date.now(); await env.RATEBOARD_KV.put(K, JSON.stringify(st));
+  for (const d of G16_DDL) { try { await db.prepare(d).run(); } catch (e) {} }
+  const TARGET = 3000, out = {};
+  try {
+    // 1. The feed.
+    const have = Number(((await db.prepare('SELECT COUNT(*) AS n FROM g16_packs').first()) || {}).n) || 0;
+    let pages = [];
+    if (!st.listed && have < TARGET) pages = [st.off || 0, (st.off || 0) + 25];
+    else if (Date.now() - (st.newAt || 0) > 30 * 60000) { pages = [0, 25]; st.newAt = Date.now(); }
+    let added = 0;
+    for (const off of pages) {
+      const d = await rsGet(`https://web.realapp.com/collectingpacks/golf/season/2016/shopfeed?before=${off}&type=all`, tok);
+      const l = (d && d.feedItems) || [];
+      for (const it of l) { if (!it || !it.packId) continue;
+        const r = await db.prepare('INSERT OR IGNORE INTO g16_packs (packId, sport, season, kind, label, cost, openedAt) VALUES (?, ?, ?, ?, ?, ?, ?)')
+          .bind(Number(it.packId), 'golf', 2016, it.packIdentifer || it.type || null, it.packLabel || null, it.cost == null ? null : Number(it.cost), it.createdAt || null).run();
+        added += (r.meta && r.meta.changes) || 0; }
+      if (!st.listed && pages[0] === (st.off || 0)) { /* paging the backlog */ }
+      if (!d || !d.hasMore || !l.length) { if (!st.listed) st.listed = true; break; }
+    }
+    if (!st.listed && pages.length && pages[0] === (st.off || 0)) { st.off = (st.off || 0) + 50; if (have + added >= TARGET) st.listed = true; }
+    out.added = added;
+    // 2. Cards for packs not read yet, newest first.
+    const todo = ((await db.prepare('SELECT packId FROM g16_packs WHERE readAt IS NULL AND COALESCE(fails, 0) < 3 ORDER BY packId DESC LIMIT 12').all()).results) || [];
+    let read = 0, fails = 0;
+    for (const t of todo) {
+      let d = null; try { d = await rsGet(`https://web.realapp.com/collectingpacks/${t.packId}/cards`, tok); } catch (e) { fails++; if (/429/.test(String(e && e.message))) { st.hold = Date.now() + 20 * 60000; break; }
+        await db.prepare('UPDATE g16_packs SET fails = COALESCE(fails, 0) + 1 WHERE packId=?').bind(t.packId).run(); continue; }
+      const cards = (d && d.cards) || [], b = [];
+      for (const c of cards) { const ai = c.attributionInfo || {}, lab = String(ai.collectingDisplayLabelOverride || '');
+        const rd = /Round (\d+)/.exec(lab), ho = /Hole (\d+)/.exec(lab);
+        const line = Array.isArray(ai.statValues) ? ai.statValues.map(v => `${v.label}:${v.value}`).join(' ').slice(0, 300) : null;
+        b.push(db.prepare(`INSERT OR REPLACE INTO g16_cards (id, packId, sport, season, entityType, entityId, rarity, value, playerId, teamId, tags, mint, gameId, label, day, tour, round, hole, cat, line, createdAt)
+          VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(Number(c.id), Number(t.packId), c.sport || 'golf', Number(c.season) || 2016, c.entityType || null, c.entityId == null ? null : Number(c.entityId),
+          c.rarity == null ? null : Number(c.rarity), c.value == null ? null : Number(c.value), Number(c.playerId || ai.primaryPlayerId || ai.playerId) || null, Number(c.teamId || ai.teamId) || null,
+          Array.isArray(c.tagIds) ? c.tagIds.join(',') : null, c.mintNumber == null ? null : Number(c.mintNumber), ai.gameId == null ? null : Number(ai.gameId),
+          ai.label || ai.metricLabel || null, ai.day ? String(ai.day).slice(0, 10) : null, ai.tournamentName || null, rd ? Number(rd[1]) : (ai.period == null ? null : Number(ai.period)), ho ? Number(ho[1]) : null,
+          c.collectingCategoryId == null ? null : Number(c.collectingCategoryId), line, c.createdAt || null)); }
+      const best = cards.reduce((m, c) => Math.max(m, Number(c.rarity) || 0), 0), tot = cards.reduce((m, c) => m + (Number(c.value) || 0), 0);
+      b.push(db.prepare('UPDATE g16_packs SET cards=?, best=?, total=?, readAt=? WHERE packId=?').bind(cards.length, best, Math.round(tot * 100) / 100, Date.now(), t.packId));
+      try { await db.batch(b); read++; } catch (e) { fails++; }
+      await sleep(300);
+    }
+    out.read = read; out.fails = fails;
+    const c = (await db.prepare('SELECT COUNT(*) AS n, SUM(CASE WHEN readAt IS NOT NULL THEN 1 ELSE 0 END) AS r FROM g16_packs').first()) || {};
+    out.packs = Number(c.n) || 0; out.readPacks = Number(c.r) || 0;
+  } catch (e) { out.err = String(e.message || e).slice(0, 200); if (/429/.test(out.err)) st.hold = Date.now() + 20 * 60000; }
+  st.last = { at: Date.now(), ...out };
+  try { await env.RATEBOARD_KV.put(K, JSON.stringify(st)); } catch (e) {}
+}
 /* Golf plays lane (2026-12-04): the bot account reads one golf tournament's holes a minute (plays=golfholes), keeps
    the golf tag names and rarities (tagseed once a day, a tag sweep every 30th run) and rates the new plays. */
 async function golfHoleLane(ctx) {
@@ -10208,7 +10275,7 @@ async function collectorHealth(env, url) {
         const by = {}; const q = (a, p) => a.length ? Math.round(a.sort((x, y) => x - y)[Math.min(a.length - 1, Math.floor(a.length * p))] / 60000 * 10) / 10 : null;
         for (const r of rows) { const h = new Date(Number(r.dueAt)).toISOString().slice(5, 13), o = by[h] || (by[h] = { done: [], warn: [], none: 0 });
           for (const s of ['A', 'B']) { if (r['done' + s]) o.done.push(Number(r['done' + s]) - Number(r.dueAt)); else o.none++; if (r['warn' + s]) o.warn.push(Number(r['warn' + s]) - Number(r.dueAt)); } }
-        return Object.fromEntries(Object.entries(by).map(([h, o]) => [h, { sides: o.done.length + o.none, noDm: o.none, dmMedianMin: q(o.done, .5), dm90Min: q(o.done, .9), dmMaxMin: q(o.done, 1), warnMedianMin: q(o.warn, .5), warnMaxMin: q(o.warn, 1), noWarn: o.done.length + o.none - o.warn.length }])); } catch (e) { return String(e.message); } })(), modSummary: await kvj('mod_summary_v1'), modReopen: await kvj('mod_reopen_1130_n'), golfLane: await kvj('golflane_last'), golfHoles: await kvj('golfholes_v1'), espnGate: await (async () => { const o = { hold: await kvj('espn_gate_v1'), procs: [] }; try { const l = await env.RATEBOARD_KV.list({ prefix: 'espn_stats_' }); for (const k of (l.keys || [])) o.procs.push([k.name.slice(11), await kvj(k.name)]); } catch (e) {} return o; })().catch(() => null), shopProbe: await kvj('diag_shopfeed_1204'), topNow: await (async () => { const d = new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' }); const c = await kvj('boosttop_v19_' + d); return c ? { at: Math.round((Date.now() - c.at) / 60000), n: Object.fromEntries(Object.entries(c.sports || {}).map(([k, v]) => [k, (v || []).length])) } : null; })().catch(() => null), usSched: await (async () => { const o = {}; for (const sp of ['ncaaf', 'nfl', 'nba', 'ncaam', 'nhl']) for (let i = 0; i < 3; i++) { const d = new Date(Date.now() + i * 86400000).toLocaleDateString('en-CA', { timeZone: 'America/New_York' }); const c = await kvj(`boostsched_v2_${sp}_${d}`); o[sp + ' ' + d] = c ? [c.src || 'espn', c.games, c.miss || [], Math.round((Date.now() - c.at) / 60000)] : null; } return o; })().catch(() => null), fcSched: await (async () => { const o = {}; for (let i = 0; i < 5; i++) { const d = new Date(Date.now() + i * 86400000).toLocaleDateString('en-CA', { timeZone: 'America/New_York' }); const c = await kvj('boostsched_v2_soccer_' + d); o[d] = c ? [c.src || 'espn', c.games, c.miss || [], Math.round((Date.now() - c.at) / 60000)] : null; } return o; })().catch(() => null), modBannedNow: await env.RATEBOARD_DB.prepare('SELECT COUNT(*) AS n FROM mod_state WHERE banned=1').first().then(r => r.n).catch(e => String(e.message)), modError: await kvj('mod_error_v1'), rateRecheck: await kvj('rate_recheck_v1'), modLast: await env.RATEBOARD_KV.get('mod_last_v1'), boostProbe: await kvj('diag_boostprobe_1110d'), wilt: null, multProbe: await kvj('diag_multprobe_1111'), nicheCounts: await (async () => { const x = await kvj('swap_ownercounts_v4'); if (!x) return null; const v = Object.values(x.n || {}); return { at: new Date(x.at).toISOString().slice(11, 19), active: x.active, read: x.read, players: v.length, under20: v.filter(c => c < 20).length, max: Math.max(0, ...v) }; })(), dhFix: await (async () => { const x = await kvj('dhfix_v1'); return x ? { season: (DH_SEASONS[x.i] || ['done']).join(':'), pos: x.pos, of: x.ids ? x.ids.length : null, fixed: x.fixed, done: x.log, at: x.at } : null; })(), marketAccount: { busyWithMarket: await marketBusy(env), lastGapHelp: await kvj('gap_push_last') }, budget: await jobOverBudget(env) ? 'over' : 'ok' }, null, 1);
+        return Object.fromEntries(Object.entries(by).map(([h, o]) => [h, { sides: o.done.length + o.none, noDm: o.none, dmMedianMin: q(o.done, .5), dm90Min: q(o.done, .9), dmMaxMin: q(o.done, 1), warnMedianMin: q(o.warn, .5), warnMaxMin: q(o.warn, 1), noWarn: o.done.length + o.none - o.warn.length }])); } catch (e) { return String(e.message); } })(), modSummary: await kvj('mod_summary_v1'), modReopen: await kvj('mod_reopen_1130_n'), golfLane: await kvj('golflane_last'), g16: await (async () => { const v = await kvj('g16_v1'); return v ? { listed: v.listed, off: v.off, hold: v.hold, last: v.last } : null; })(), golfHoles: await kvj('golfholes_v1'), espnGate: await (async () => { const o = { hold: await kvj('espn_gate_v1'), procs: [] }; try { const l = await env.RATEBOARD_KV.list({ prefix: 'espn_stats_' }); for (const k of (l.keys || [])) o.procs.push([k.name.slice(11), await kvj(k.name)]); } catch (e) {} return o; })().catch(() => null), topNow: await (async () => { const d = new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' }); const c = await kvj('boosttop_v19_' + d); return c ? { at: Math.round((Date.now() - c.at) / 60000), n: Object.fromEntries(Object.entries(c.sports || {}).map(([k, v]) => [k, (v || []).length])) } : null; })().catch(() => null), usSched: await (async () => { const o = {}; for (const sp of ['ncaaf', 'nfl', 'nba', 'ncaam', 'nhl']) for (let i = 0; i < 3; i++) { const d = new Date(Date.now() + i * 86400000).toLocaleDateString('en-CA', { timeZone: 'America/New_York' }); const c = await kvj(`boostsched_v2_${sp}_${d}`); o[sp + ' ' + d] = c ? [c.src || 'espn', c.games, c.miss || [], Math.round((Date.now() - c.at) / 60000)] : null; } return o; })().catch(() => null), fcSched: await (async () => { const o = {}; for (let i = 0; i < 5; i++) { const d = new Date(Date.now() + i * 86400000).toLocaleDateString('en-CA', { timeZone: 'America/New_York' }); const c = await kvj('boostsched_v2_soccer_' + d); o[d] = c ? [c.src || 'espn', c.games, c.miss || [], Math.round((Date.now() - c.at) / 60000)] : null; } return o; })().catch(() => null), modBannedNow: await env.RATEBOARD_DB.prepare('SELECT COUNT(*) AS n FROM mod_state WHERE banned=1').first().then(r => r.n).catch(e => String(e.message)), modError: await kvj('mod_error_v1'), rateRecheck: await kvj('rate_recheck_v1'), modLast: await env.RATEBOARD_KV.get('mod_last_v1'), boostProbe: await kvj('diag_boostprobe_1110d'), wilt: null, multProbe: await kvj('diag_multprobe_1111'), nicheCounts: await (async () => { const x = await kvj('swap_ownercounts_v4'); if (!x) return null; const v = Object.values(x.n || {}); return { at: new Date(x.at).toISOString().slice(11, 19), active: x.active, read: x.read, players: v.length, under20: v.filter(c => c < 20).length, max: Math.max(0, ...v) }; })(), dhFix: await (async () => { const x = await kvj('dhfix_v1'); return x ? { season: (DH_SEASONS[x.i] || ['done']).join(':'), pos: x.pos, of: x.ids ? x.ids.length : null, fixed: x.fixed, done: x.log, at: x.at } : null; })(), marketAccount: { busyWithMarket: await marketBusy(env), lastGapHelp: await kvj('gap_push_last') }, budget: await jobOverBudget(env) ? 'over' : 'ok' }, null, 1);
   const res = new Response(body, { headers: { 'content-type': 'application/json', 'cache-control': 'max-age=60' } });
   try { await caches.default.put(ck, res.clone()); } catch (e) {}
   return res;
@@ -10261,15 +10328,11 @@ export async function onRequestGet(ctx) {
     ctx.waitUntil(perfMarketTick(ctx).catch(() => {}));
     // FC Boosts: lineups near kickoff, and the game log after each game.
     ctx.waitUntil(fcLineupTick(env).catch(() => {}));
-    // One-off (2026-12-04): how the golf 2016 pack feed pages. Removed after.
-    ctx.waitUntil((async () => { const K = 'diag_shopfeed_1204'; if (await env.RATEBOARD_KV.get(K)) return; await env.RATEBOARD_KV.put(K, '{"running":1}', { expirationTtl: 600 });
-      const get = async b => { const d = await rsGet('https://web.realapp.com/collectingpacks/golf/season/2016/shopfeed?before=' + b + '&type=all', env.RS_SWAP_TOKEN); const l = d.feedItems || []; return { n: l.length, more: d.hasMore, first: l[0] && [l[0].packId, l[0].createdAt], last: l[l.length - 1] && [l[l.length - 1].packId, l[l.length - 1].createdAt, l[l.length - 1].id], types: [...new Set(l.map(x => x.type + ':' + x.packIdentifer))] }; };
-      const o = {}; try { o.p0 = await get(0); o.p25 = await get(25); o.p1 = await get(1); if (o.p0.last) { o.pT = await get(Date.parse(o.p0.last[1])); o.pId = await get(o.p0.last[0]); } } catch (e) { o.err = String(e.message || e).slice(0, 300); }
-      await env.RATEBOARD_KV.put(K, JSON.stringify(o), { expirationTtl: 86400 }); })().catch(() => {}));
     ctx.waitUntil(fcGameRefresh(env).catch(() => {}));
     ctx.waitUntil(gapPush(ctx).catch(() => {}));
     ctx.waitUntil(botMainLane(ctx).catch(() => {}));
     ctx.waitUntil(golfHoleLane(ctx).catch(() => {}));
+    ctx.waitUntil(g16Lane(ctx).catch(() => {}));
     ctx.waitUntil(bulkTick(env).catch(() => {}));
     // Top players on Boosts kept built for today and tomorrow (2026-12-01: a build on the tap took ~10s).
     ctx.waitUntil((async () => { const k = 'boosttop_warm_at'; const last = Number(await env.RATEBOARD_KV.get(k)) || 0; if (Date.now() - last < 20 * 60000) return;   // every 20 min (2026-12-02: ESPN started refusing the server - fewer calls)
