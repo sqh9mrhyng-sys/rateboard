@@ -45,6 +45,49 @@ const env = {
      RS_AUTH_TOKEN_<SITEUSERNAME>=... into /opt/rax/.env. Read-only use (open positions, their trades). */
   RS_USER_TOKENS: Object.fromEntries(Object.entries(process.env).filter(([k, v]) => /^RS_AUTH_TOKEN_./.test(k) && v).map(([k, v]) => [k.slice(14).toLowerCase(), v])),   // The Odds API (Dennis, 2026-11-16) - typed into /opt/rax/.env, never in the code
 };
+/* ESPN gate (2026-12-04). ESPN has refused this server (403) since Dec 2 - most likely for how often we were asking:
+   schedules for several days per sport, team pages, scoreboards, a dozen pages at a time on every prewarm. Every
+   ESPN call from any process goes through here:
+   - a 403 or 429 pauses all ESPN calls from every process (30 minutes, doubling up to 6 hours while it keeps
+     refusing); paused calls get a 503 back at once and the callers fall back to their saved copies
+   - each process may make at most 40 ESPN calls per 10 minutes; past that it's a 503 too
+   - after a pause, one call goes through to see whether we're let back in
+   Counts and the pause are on health (espnGate). */
+const ESPN_RE = /^https?:\/\/[^/]*espn\.com\//i, ESPN_MAX = 40, ESPN_WIN = 10 * 60000;
+const espnLog = [], espnSt = { ok: 0, refused: 0, held: 0, capped: 0, err: 0, last: null };
+let espnHold = { until: 0, step: 0 }, espnHoldRead = 0, espnProbe = false;
+const espnKV = () => env.RATEBOARD_KV;
+async function espnHoldNow() {
+  if (Date.now() - espnHoldRead > 15000) { espnHoldRead = Date.now(); try { const v = JSON.parse((await espnKV().get('espn_gate_v1')) || 'null'); if (v) espnHold = v; } catch (e) {} }
+  return espnHold;
+}
+const fetch0 = globalThis.fetch;
+globalThis.fetch = async function (input, init) {
+  const u = typeof input === 'string' ? input : (input && input.url) || String(input);
+  if (!ESPN_RE.test(u)) return fetch0(input, init);
+  const h = await espnHoldNow(), now = Date.now();
+  if (h.until > now) { espnSt.held++; return new Response('ESPN paused', { status: 503 }); }
+  if (h.until && h.until <= now) { if (espnProbe) { espnSt.held++; return new Response('ESPN paused', { status: 503 }); } espnProbe = true; }
+  while (espnLog.length && espnLog[0] < now - ESPN_WIN) espnLog.shift();
+  if (espnLog.length >= ESPN_MAX) { espnSt.capped++; return new Response('ESPN cap', { status: 503 }); }
+  espnLog.push(now);
+  let r;
+  try { r = await fetch0(input, init); } catch (e) { espnSt.err++; espnProbe = false; throw e; }
+  espnSt.last = { at: now, st: r.status };
+  if (r.status === 403 || r.status === 429) {
+    espnSt.refused++;
+    const step = Math.min((h.step || 0) + 1, 4), mins = 30 * Math.pow(2, step - 1);   // 30, 60, 120, 240 (then 240)
+    espnHold = { until: now + Math.min(mins, 360) * 60000, step, at: now, st: r.status }; espnHoldRead = now;
+    try { await espnKV().put('espn_gate_v1', JSON.stringify(espnHold)); } catch (e) {}
+  } else if (r.ok) {
+    espnSt.ok++;
+    if (h.until) { espnHold = { until: 0, step: 0, backAt: now }; espnHoldRead = now; try { await espnKV().put('espn_gate_v1', JSON.stringify(espnHold)); } catch (e) {} }
+  }
+  espnProbe = false;
+  return r;
+};
+setInterval(() => { try { espnKV().put('espn_stats_' + ROLE + '_' + process.pid, JSON.stringify({ at: Date.now(), inWin: espnLog.length, ...espnSt }), { expirationTtl: 3600 }); } catch (e) {} }, 60000).unref();
+
 
 const mod = async f => import(pathToFileURL(path.join(ROOT, 'functions', f)).href);
 const ROUTES = {};
