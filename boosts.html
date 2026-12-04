@@ -589,7 +589,7 @@ $('#invx').addEventListener('click', () => { rdOpen($('#invx'), $('#invbody'), '
 try{ if(localStorage.getItem('boosts_passopen_v1') === '1') rdOpen($('#passx'), $('#passbody'), 'boosts_passopen_v1', true);
   if(localStorage.getItem('boosts_invopen_v2') === '1') rdOpen($('#invx'), $('#invbody'), 'boosts_invopen_v2', true); }catch(e){}
 /* Custom: your own bars and maxes, per sport, kept in this browser. */
-const CUS_DEF = { ncaam: { l: 14.5, e: 10, r: 5 }, ncaaf: { l: 22, e: 15, r: 10 }, nfl: { l: 22.5, e: 17, r: 7 }, nba: { l: 99, e: 7.5, r: 4 }, nhl: { l: 99, e: 7.5, r: 4 }, golf: { l: 19, e: 15, r: 10 }, soccer: { l: 11.2, e: 9, r: 6 } };
+const CUS_DEF = { ncaam: { l: 14.5, e: 10, r: 5 }, ncaaf: { l: 32, e: 22, r: 15 }, nfl: { l: 22.5, e: 17, r: 7 }, nba: { l: 99, e: 7.5, r: 4 }, nhl: { l: 99, e: 7.5, r: 4 }, golf: { l: 19, e: 15, r: 10 }, soccer: { l: 11.2, e: 9, r: 6 } };
 const CUS_IDS = { l: 'c-l', e: 'c-e', r: 'c-r', ml: 'm-l', me: 'm-e', mr: 'm-r' };
 /* Settings are per sport (2026-11-09: All sports runs every sport on its own
    setting). The sport being set: the tab's, or on All sports the "Settings
