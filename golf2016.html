@@ -219,7 +219,8 @@ async function loadTop(){
    on average (its multiplier x a top-150 golfer's rax an event). New snapshot: 3 a day. */
 let MYB = null, mybOpen = false;
 async function loadMyBoost(scan){
-  try{ MYB = await (await fetch('/api/swaps?op=g16boost' + (scan ? '&scan=1' : ''))).json(); }catch(e){ MYB = { error: 'Could not load.' }; }
+  let r; try{ r = await (await fetch('/api/swaps?op=g16boost' + (scan ? '&scan=1' : ''))).json(); }catch(e){ r = { error: 'Could not load.' }; }
+  MYB = r && r.error && MYB && MYB.rarities ? Object.assign({}, MYB, { error: r.error, left: r.left == null ? MYB.left : r.left }) : r;   // a refused scan keeps the counts shown
   drawMyBoost();
 }
 function drawMyBoost(){
