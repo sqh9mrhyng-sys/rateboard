@@ -164,7 +164,7 @@ async function loadPacks(){
   if(!d || d.error){ $('#kpis').innerHTML = `<p class="err">${esc((d && d.error) || 'Could not load.')}</p>`; return; }
   const c = d.cnt || {}, cards = (d.rar || []).reduce((t, x) => t + x.n, 0);
   const gen = (d.kinds || []).find(k => k.kind === 'general');
-  $('#kpis').innerHTML = [[n0(c.packs), 'packs logged'], [n0(cards), 'cards pulled'], ...(gen ? [[n1(gen.avgTotal), 'avg pack value']] : [])].map(([b, s]) => `<div class="kpi"><b>${b}</b><span>${s}</span></div>`).join('');
+  $('#kpis').innerHTML = [[n0(c.packs), 'packs logged'], ...(gen ? [[n1(gen.avgTotal), 'avg pack value']] : [])].map(([b, s]) => `<div class="kpi"><b>${b}</b><span>${s}</span></div>`).join('');
   const l = d.lane || {}; $('#lane').textContent = `Opened ${ak(c.first)} to ${ak(c.last)} (Alaska time).` + (l.listed ? '' : ' Still reading older packs.') + (l.hold > Date.now() ? ' Paused - Real asked us to slow down.' : '');
   // One column for every card (Dennis, 2026-12-04); the split by pack kind and card type is still stored.
   const by = {}; let all = 0; for(const x of d.rar || []){ by[x.r] = (by[x.r] || 0) + x.n; all += x.n; }
