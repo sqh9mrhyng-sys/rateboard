@@ -8192,7 +8192,18 @@ async function handle({ request, env, waitUntil }) {
       for (const r of await q(`SELECT playerId AS i, MAX(player) AS n FROM gamelog WHERE sport='golf' AND playerId IN (${part.map(() => '?').join(',')}) GROUP BY playerId`, ...part)) names[r.i] = r.n; }
     for (const x of top) x.name = names[x.pid] || null;
     let lane = null; try { const v = JSON.parse((await env.RATEBOARD_KV.get('g16_v1')) || 'null'); if (v) lane = { listed: !!v.listed, hold: v.hold || 0, last: v.last || null }; } catch (e) {}
-    return json({ at: Date.now(), cnt: cnt || {}, kinds, rar, best, top, recent, lane });
+    /* Booster value (Dennis, 2026-12-04): each golf season's top 150 by rax (a stand-in for the world ranking), their
+       rax per event with missed cuts counted (they earn 0), and how many events the top 100 played - kept a day. */
+    let hist = null; try { hist = JSON.parse((await env.RATEBOARD_KV.get('g16_hist_v1')) || 'null'); } catch (e) {}
+    if (!hist || Date.now() - hist.at > 86400000) {
+      const rows = await q(`WITH t AS (SELECT season, playerId, SUM(rax) AS r, COUNT(*) AS g, SUM(CASE WHEN position = 'CUT' THEN 1 ELSE 0 END) AS c,
+          ROW_NUMBER() OVER (PARTITION BY season ORDER BY SUM(rax) DESC) AS rk FROM gamelog WHERE sport='golf' GROUP BY season, playerId)
+        SELECT season, SUM(CASE WHEN rk <= 150 THEN r ELSE 0 END) AS r150, SUM(CASE WHEN rk <= 150 THEN g ELSE 0 END) AS g150, SUM(CASE WHEN rk <= 150 THEN c ELSE 0 END) AS c150,
+          SUM(CASE WHEN rk <= 100 THEN g ELSE 0 END) AS g100, SUM(CASE WHEN rk <= 100 THEN 1 ELSE 0 END) AS n100 FROM t GROUP BY season ORDER BY season`);
+      hist = { at: Date.now(), seasons: rows };
+      try { await env.RATEBOARD_KV.put('g16_hist_v1', JSON.stringify(hist), { expirationTtl: 2 * 86400 }); } catch (e) {}
+    }
+    return json({ at: Date.now(), cnt: cnt || {}, kinds, rar, best, top, recent, lane, hist });
   }
   if (op === 'tagview') return tagViewOp(env, db, url, acc, waitUntil);
   await ready(db);

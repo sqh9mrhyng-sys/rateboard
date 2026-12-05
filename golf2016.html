@@ -52,7 +52,7 @@
 <body>
 <div class="wrap">
   <h1>2016 golf</h1>
-  <div class="seg" id="tabs"><button data-t="buy" aria-pressed="true">Buy</button><button data-t="sell" aria-pressed="false">Sell</button><button data-t="packs" aria-pressed="false">Pack pulls</button><button data-t="top" aria-pressed="false">Top players</button></div>
+  <div class="seg" id="tabs"><button data-t="buy" aria-pressed="true">Buy</button><button data-t="sell" aria-pressed="false">Sell</button><button data-t="packs" aria-pressed="false">Packs</button><button data-t="top" aria-pressed="false">Top players</button></div>
   <div id="pane-board"><iframe id="bf" title="2016 golf board"></iframe></div>
   <div id="pane-top" hidden>
     <section><h2>2016 top players</h2><p class="note">The 2016 season by rax (as on OTD), with how many people on the site are buying each one.</p><div class="tw" id="toplist">Loading…</div></section>
@@ -60,6 +60,8 @@
   <div id="pane-packs" hidden>
     <section><h2>The pull log</h2><div class="kpis" id="kpis"></div><p class="note" id="lane"></p></section>
     <section><h2>What comes out</h2><p class="note">Every card pulled so far, by rarity.</p><div class="tw" id="rar"></div></section>
+    <section><h2>Boosters</h2><p class="note">Each pack's best card sets its booster: Rare or lower 10x, Epic 15x, Legendary 25x, Mystic 50x, Iconic 100x.</p><div class="tw" id="boost"></div></section>
+    <section><h2>What a booster is worth</h2><div class="tw" id="bval"></div></section>
     <section><h2>Top pull rates</h2><p class="note">For each pack, the rarest card in it.</p><div class="tw" id="best"></div></section>
     <section><h2>Big pulls - Legendary and up</h2><p class="note">Tap a name for the card on Real.</p><div class="tw" id="top"></div></section>
     <section><h2>Latest packs</h2><p class="note">Tap a pack to see what was in it.</p><div class="tw" id="recent"></div></section>
@@ -161,8 +163,8 @@ async function loadPacks(){
   let d; try{ d = await (await fetch('/api/swaps?op=g16')).json(); }catch(e){ d = { error: 'Could not load.' }; }
   if(!d || d.error){ $('#kpis').innerHTML = `<p class="err">${esc((d && d.error) || 'Could not load.')}</p>`; return; }
   const c = d.cnt || {}, cards = (d.rar || []).reduce((t, x) => t + x.n, 0);
-  $('#kpis').innerHTML = [[n0(c.packs), 'packs logged'], [n0(c.read), 'packs cracked'], [n0(cards), 'cards pulled'],
-    ...(d.kinds || []).map(k => [n1(k.avgTotal), `avg pack value (${esc(k.kind)}, ${n0(k.packs)} packs)`])].map(([b, s]) => `<div class="kpi"><b>${b}</b><span>${s}</span></div>`).join('');
+  const gen = (d.kinds || []).find(k => k.kind === 'general');
+  $('#kpis').innerHTML = [[n0(c.packs), 'packs logged'], [n0(cards), 'cards pulled'], ...(gen ? [[n1(gen.avgTotal), 'avg pack value']] : [])].map(([b, s]) => `<div class="kpi"><b>${b}</b><span>${s}</span></div>`).join('');
   const l = d.lane || {}; $('#lane').textContent = `Opened ${ak(c.first)} to ${ak(c.last)} (Alaska time).` + (l.listed ? '' : ' Still reading older packs.') + (l.hold > Date.now() ? ' Paused - Real asked us to slow down.' : '');
   // One column for every card (Dennis, 2026-12-04); the split by pack kind and card type is still stored.
   const by = {}; let all = 0; for(const x of d.rar || []){ by[x.r] = (by[x.r] || 0) + x.n; all += x.n; }
@@ -170,6 +172,23 @@ async function loadPacks(){
   // How often a pack's best card is each rarity (Dennis, 2026-12-04), every pack kind together.
   const bb = {}; let bn = 0; for(const x of d.best || []){ bb[x.r] = (bb[x.r] || 0) + x.n; bn += x.n; }
   $('#best').innerHTML = `<table><tr><th>Best card in the pack</th><th>Packs</th><th>Rate</th><th>About 1 in</th></tr>${[7, 6, 5, 4, 3, 2, 1, 0].filter(r => bb[r]).map(r => `<tr><td>${rb(r)}</td><td>${n0(bb[r])}</td><td>${pct(bb[r], bn)}</td><td>${n0(Math.round(bn / bb[r]))}</td></tr>`).join('')}</table><p class="note">Out of ${n0(bn)} packs read.</p>`;
+  // Boosters (Dennis, 2026-12-04).
+  const BM = r => r >= 7 ? 100 : r === 6 ? 50 : r === 5 ? 25 : r === 4 ? 15 : 10;
+  const bm = {}; let bpk = 0, bsum = 0; for(const x of d.best || []){ const m = BM(x.r); bm[m] = (bm[m] || 0) + x.n; bpk += x.n; bsum += m * x.n; }
+  const avgB = bpk ? bsum / bpk : 0;
+  $('#boost').innerHTML = `<div class="kpis" style="margin-bottom:10px"><div class="kpi"><b>${n1(avgB)}x</b><span>average booster a pack</span></div></div>
+    <table><tr><th>Booster</th><th>Packs</th><th>Rate</th><th>About 1 in</th></tr>${[100, 50, 25, 15, 10].filter(m => bm[m]).map(m => `<tr><td>${m}x <span class="note">${m === 10 ? 'Rare or lower' : m === 15 ? 'Epic' : m === 25 ? 'Legendary' : m === 50 ? 'Mystic' : 'Iconic'}</span></td><td>${n0(bm[m])}</td><td>${pct(bm[m], bpk)}</td><td>${n0(Math.round(bpk / bm[m]))}</td></tr>`).join('')}</table>`;
+  // What a booster is worth: rax an event of a top-150 golfer (missed cuts count as 0) times the booster.
+  const hs = ((d.hist && d.hist.seasons) || []).filter(x => x.g150 > 0);
+  if(hs.length){
+    const R = hs.reduce((t, x) => t + x.r150, 0), G = hs.reduce((t, x) => t + x.g150, 0), C = hs.reduce((t, x) => t + x.c150, 0), rpg = G ? R / G : 0;
+    const starts = hs.reduce((t, x) => t + x.g100, 0) / hs.length, per = hs.reduce((t, x) => t + (x.n100 ? x.g100 / x.n100 : 0), 0) / hs.length;
+    $('#bval').innerHTML = `<p class="note">Each season's top 150 golfers by rax (standing in for the world ranking), ${hs[0].season}-${hs[hs.length - 1].season}: <b>${n1(rpg)} rax an event</b>, missed cuts counted as 0 (${pct(C, G)} of their events).</p>
+      <table><tr><th>Booster</th><th>Extra rax an event</th></tr>${[10, 15, 25, 50, 100].map(m => `<tr><td>${m}x</td><td>${n0(Math.round(rpg * m))}</td></tr>`).join('')}<tr><td>Average pack (${n1(avgB)}x)</td><td>${n0(Math.round(rpg * avgB))}</td></tr></table>
+      <h2 style="margin-top:14px">Boosting the top 100 in 2027</h2>
+      <p class="note">The top 100 played about <b>${n1(per)} events each</b> a season, so boosting every one of them every week they play takes about <b>${n0(Math.round(starts))} boosters</b> - that many packs at one booster a pack. At the average booster that's about ${n0(Math.round(starts * rpg * avgB))} extra rax over the season.</p>
+      <div class="tw"><table><tr><th>Season</th><th>Rax an event (top 150)</th><th>Cut</th><th>Starts (top 100)</th></tr>${hs.slice().reverse().map(x => `<tr><td>${x.season}</td><td>${n1(x.r150 / x.g150)}</td><td>${pct(x.c150, x.g150)}</td><td>${n0(x.g100)}</td></tr>`).join('')}</table></div>`;
+  } else $('#bval').innerHTML = '<p class="note">Loading…</p>';
   const top = d.top || [];
   $('#top').innerHTML = top.length ? `<table><tr><th>Card</th><th>Player</th><th>Play</th><th>Value</th><th>Mint</th><th>Pulled</th></tr>${top.map(x => `<tr><td>${rb(x.r)}</td><td class="l">${cardUrl(x) ? `<a href="${cardUrl(x)}" target="_blank" rel="noopener">${esc(x.name || ('#' + x.pid))}</a>` : esc(x.name || ('#' + x.pid))}</td>
     <td class="l">${x.et === 'play' ? esc([x.label, x.tour, x.round ? 'R' + x.round : '', x.hole ? 'H' + x.hole : ''].filter(Boolean).join(' · ')) : 'Performance · ' + esc(x.tour || x.day || '')}</td><td>${n1(x.v)}</td><td>${n0(x.mint)}</td><td>${ak(x.openedAt)}</td></tr>`).join('')}</table>` : '<p class="note">None yet.</p>';
@@ -177,7 +196,7 @@ async function loadPacks(){
 }
 /* Top players (Dennis, 2026-12-04): OTD's 2016 golf list (season rax) with the number of buyers on the board. */
 const nn = s => String(s || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
-const playerUrl = id => 'https://www.realapp.com/' + hashidsEncode('routing', 11, [3, 15, 0, Number(id)]) + '/2016';
+const playerUrl = id => 'https://www.realapp.com/' + hashidsEncode('routing', 11, [2, 15, 0, Number(id)]) + '/2016';   // players are [2, sport, 0, id] (3 is a team)
 async function loadTop(){
   const box = $('#toplist');
   let g, m;
