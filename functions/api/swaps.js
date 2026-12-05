@@ -8184,7 +8184,7 @@ async function handle({ request, env, waitUntil }) {
   const me = acc.who;
   /* 2016 golf packs (Dennis only, 2026-12-04): what came out of the packs read so far (rax.js g16Lane). */
   if (op === 'g16') {
-    if (acc.who !== 'dennis') return json({ error: 'Not available.' }, 403);
+    // Open to every signed-in member (Dennis, 2026-12-05).
     const q = async (sql, ...b) => { try { return ((await db.prepare(sql).bind(...b).all()).results) || []; } catch (e) { return []; } };
     // One pack's cards (Dennis: "if I click a pack it shows the contents").
     const pk = Number(url.searchParams.get('pack'));
