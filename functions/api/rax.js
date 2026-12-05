@@ -9879,6 +9879,8 @@ async function golfHoleLane(ctx) {
   const env = new Proxy(env0, { get: (t, k) => k === 'RS_AUTH_TOKEN' ? alt : t[k] }), o = new URL(ctx.request.url).origin;
   const call = async q => { const r = await handleGet({ request: new Request(`${o}/api/rax?${q}`), env, waitUntil: ctx.waitUntil }); const t = await r.text(); try { return JSON.parse(t); } catch (e) { return null; } };
   const out = {};
+  // One-off (2026-12-05): projections built again now that a missing season schedule is pieced together from the game log.
+  try { if (!(await env0.RATEBOARD_KV.get('projforce_1205'))) { for (const sp of ['nba', 'nhl', 'ncaam', 'nfl', 'ncaaf']) await env0.RATEBOARD_KV.put(`proj_force_v1_${sp}`, String(Date.now())); await env0.RATEBOARD_KV.put('projforce_1205', '1', { expirationTtl: 7 * 86400 }); } } catch (e) {}
   // One-off (2026-12-04): golf play values stored negative (bogeys and worse) made positive, like the cards.
   try { if (!(await env0.RATEBOARD_KV.get('golf_abs_1204'))) { const db = env0.RATEBOARD_DB;
       const r = await db.prepare("UPDATE plays SET value = ABS(value) WHERE sport='golf' AND value < 0").run();

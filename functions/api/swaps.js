@@ -6196,6 +6196,17 @@ const FC_END = { EPL: ['2027-05-23', 0, 38], LIGA: ['2027-05-23', 14, 38], SERA:
 const FC_LEAGUE = FC_END;
 /* The whole regular season's schedule from ESPN: football a week at a time,
    CBB, NBA and NHL a day at a time. */
+const PROJ_LEN = { nba: 82, nhl: 82, nfl: 17, ncaam: 31, ncaaf: 12 };
+const PROJ_END = { nba: '2027-04-11', nhl: '2027-04-15', nfl: '2027-01-03', ncaam: '2027-03-07', ncaaf: '2026-12-06' };
+function projSchedFromLog(sp, all) {
+  const teams = {}, seen = new Set();
+  for (const x of all) { if (!x.team || !x.day) continue; const k = x.team + '|' + x.day; if (seen.has(k)) continue; seen.add(k);
+    (teams[x.team] = teams[x.team] || []).push([String(x.day).slice(0, 10) + 'T23:00:00Z', x.opponent || '', 1, x.homeAway === 'home' ? 'home' : 'away']); }
+  const now = Date.now(), end = Date.parse((PROJ_END[sp] || '2027-04-15') + 'T23:00:00Z'), len = PROJ_LEN[sp] || 0;
+  for (const k of Object.keys(teams)) { const g = teams[k].sort((a, b) => Date.parse(a[0]) - Date.parse(b[0])); const left = Math.max(0, len - g.length);
+    for (let i = 1; i <= left && end > now; i++) g.push([new Date(now + (end - now) * i / (left + 1)).toISOString(), '', 0, null]); }
+  return { at: Date.now(), teams, ids: {}, estimated: true };
+}
 async function projSchedule(env, sp) {
   const key = `projsched_v2_${sp}`;   // v2: home/away kept
   try { const c = JSON.parse((await env.RATEBOARD_KV.get(key)) || 'null'); if (c && Date.now() - c.at < 6 * 3600000) return c; } catch (e) {}
@@ -6547,7 +6558,7 @@ async function projSig(env, db, sp) {
 async function projBuild(env, db, sp) {
   const [se, prev] = PROJ_SEASON[sp], P = PROJ_P[sp];
   const fc = sp === 'soccer', useMin = PROJ_MIN.has(sp);
-  const sched = fc ? { teams: {}, ids: {} } : await projSchedule(env, sp);
+  let sched = fc ? { teams: {}, ids: {} } : await projSchedule(env, sp);
   const inj = {};
   if (!fc) {
     try { const r = await efetch(`https://site.api.espn.com/apis/site/v2/sports/${PROJ_PATH[sp]}/injuries`); const d = r.ok ? await r.json() : {};
@@ -6581,7 +6592,12 @@ async function projBuild(env, db, sp) {
   const foot = sp === 'ncaaf' || sp === 'nfl';
   // FC goalkeepers (2026-11-27: none in FC projections): Real leaves their minutes at 0, so FC counts a game played the way fcMin does.
   const played = x => (fc ? fcPlayed(x) : (!useMin || x.min == null || Number(x.min) > 0)) && !(foot && Number(x.ns) === 1 && !(Number(x.rax) > 0));
-  const alias = fc ? (c => c) : projLearnAlias(sp, cur, sched);
+  /* No season schedule (2026-12-05, a member: "Team schedule not found" on every player): ESPN refuses us and the
+     saved copy ran out. Each team's schedule is pieced together instead: the games it has played from the game log,
+     and the rest of a normal season spread evenly to the season's end. */
+  let estSched = false;
+  if (!fc && (Object.keys((sched && sched.teams) || {}).length < 5 || (sched.of && sched.pages < sched.of * 0.8))) { sched = projSchedFromLog(sp, all); estSched = true; }
+  const alias = fc || estSched ? (c => c) : projLearnAlias(sp, cur, sched);
   /* Per team, not one day for everyone (2026-11-25: NFL Week 12 was logged for a few players only, so the latest day in
      the log was Week 12 and everyone else's Week 12 read as a missed game - Emmett Johnson, Burden, Barkley and Caleb
      Williams projected far too low). A team's game counts as logged once at least half as many of its players are in
