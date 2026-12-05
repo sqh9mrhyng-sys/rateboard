@@ -3386,7 +3386,7 @@ const seasonTag = o => { const l = offSeason(o); return ` <span class="seas">${e
 // Which sports are shown (none picked = all). Narrows the player search and the offers list.
 const SPF_KEY = 'ratebrd_spf_v1';
 let spSel = new Set(); try{ spSel = new Set((JSON.parse(localStorage.getItem(SPF_KEY) || '[]') || []).filter(s => SP_ORDER.includes(s))); }catch(e){}
-const spOn = sp => !spSel.size || spSel.has(sp);
+const spOn = sp => G16 ? sp === 'GOLF' : (!spSel.size || spSel.has(sp));   // the 2016 golf view: golf only, whatever's picked on the main board
 function drawSpf(){ const b = $('#spf'); if(!b) return;
   b.innerHTML = `<button type="button" data-spf="" aria-pressed="${!spSel.size}">All sports</button>` + SP_ORDER.map(s => `<button type="button" data-spf="${s}" aria-pressed="${spSel.has(s)}">${spLbl(s)}</button>`).join(''); }
 $('#spf').addEventListener('click', e => { const b = e.target.closest('[data-spf]'); if(!b) return; const s = b.dataset.spf;
@@ -3434,7 +3434,7 @@ let myAll = null, myAllAsk = null, picked = null;
 function loadMyPasses(){ if(!myAllAsk) myAllAsk = fetch('/api/swaps?op=myboardall').then(r => r.json())
   .then(j => { myAll = (j && j.passes) || []; }).catch(() => { myAllAsk = null; }); return myAllAsk; }
 const ownedFor = q => { const nq = norm(q || '');
-  return (myAll || []).filter(p => spOn(p.sp) && (!nq || norm(p.n).includes(nq))).slice(0, nq ? 8 : 12).map(p => ({ name: p.n, sport: p.sp, season: p.se, own: p, team: '' })); };
+  return (myAll || []).filter(p => spOn(p.sp) && (!G16 || String(p.se) === '2016') && (!nq || norm(p.n).includes(nq))).slice(0, nq ? 8 : 12).map(p => ({ name: p.n, sport: p.sp, season: p.se, own: p, team: '' })); };
 const pkey = it => norm(it.name) + '|' + it.sport + '|' + (it.season || '');
 function renderSuggest(items, note){
   const box = $('#b-suggest');
