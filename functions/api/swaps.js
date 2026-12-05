@@ -8069,6 +8069,8 @@ async function handle({ request, env, waitUntil }) {
   const boostCall = BOOSTS_OPEN && url.searchParams.get('page') === 'boosts' && BOOST_OPS.has(op) && !!acc.who;
   // Pack data's rating calculator (open to everyone signed in): their passes and the site's one scan.
   const packCall = url.searchParams.get('page') === 'packs' && ['me', 'scan', 'scanstatus'].includes(op) && !!acc.who;
+  // The 2016 golf page is open to every signed-in member (Dennis, 2026-12-05; a member was told his account didn't have it).
+  const g16Call = ['g16', 'g16boost'].includes(op) && !!acc.who;
   /* Testers (2026-11-25): members Dennis added on the Testers page get what the OTD page needs, whatever else they
      have. Only looked up for those calls. */
   // OTD breakdown is public (2026-11-25): everything its page needs is open to every signed-in member.
@@ -8077,7 +8079,7 @@ async function handle({ request, env, waitUntil }) {
      AdSense, which only sees what a visitor sees). Read-only, the same for everyone, limited per address. */
   const publicCall = !acc.who && PUBLIC_OPS.has(op);
   if (publicCall && !(await allow(url.origin, 'pub:' + op + ':' + (request.headers.get('cf-connecting-ip') || ''), 120, 60))) return json({ error: 'Too many loads - wait a minute.' }, 429);
-  if (testCall || publicCall) { /* allowed */ }
+  if (testCall || publicCall || g16Call) { /* allowed */ }
   else if (acc.busy && !boostCall && !packCall) return json({ error: 'The site is busy for a moment - trying again…', busy: true }, 503);
   else if (!acc.ok && !boostCall && !packCall && !publicCall) {
     /* Which calls members get turned away on, counted by call and page only (no names) for the health page
@@ -8086,7 +8088,7 @@ async function handle({ request, env, waitUntil }) {
       o[t] = (o[t] || 0) + 1; o._last = Date.now(); await env.RATEBOARD_KV.put(k, JSON.stringify(o), { expirationTtl: 7 * 86400 }); } catch (e) {} }
     return forbidden(acc.who ? 'Your account does not have this page yet.' : 'Sign in first (raxacademy.app).');
   }
-  if (!testCall && !publicCall && !acc.admin && !boostCall && !packCall && !((acc.swaps && MEMBER_OPS.has(op)) || (acc.otd && OTD_OPS.has(op)))) return forbidden('Your account does not have this.');
+  if (!testCall && !publicCall && !g16Call && !acc.admin && !boostCall && !packCall && !((acc.swaps && MEMBER_OPS.has(op)) || (acc.otd && OTD_OPS.has(op)))) return forbidden('Your account does not have this.');
   /* Swaps-down wall (Dennis, 2026-11-29): his message (editable from the wall), who wants a notification when
      Swaps is back, and his send - only the count is ever shown, never who. */
   if (op === 'swapwall' || op === 'swapback' || op === 'swapwallset' || op === 'swapbacksend') {
