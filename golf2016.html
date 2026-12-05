@@ -52,8 +52,11 @@
 <body>
 <div class="wrap">
   <h1>2016 golf</h1>
-  <div class="seg" id="tabs"><button data-t="buy" aria-pressed="true">Buy</button><button data-t="sell" aria-pressed="false">Sell</button><button data-t="packs" aria-pressed="false">Pack pulls</button></div>
+  <div class="seg" id="tabs"><button data-t="buy" aria-pressed="true">Buy</button><button data-t="sell" aria-pressed="false">Sell</button><button data-t="packs" aria-pressed="false">Pack pulls</button><button data-t="top" aria-pressed="false">Top players</button></div>
   <div id="pane-board"><iframe id="bf" title="2016 golf board"></iframe></div>
+  <div id="pane-top" hidden>
+    <section><h2>2016 top players</h2><p class="note">The 2016 season by rax (as on OTD), with how many people on the site are buying each one.</p><div class="tw" id="toplist">Loading…</div></section>
+  </div>
   <div id="pane-packs" hidden>
     <section><h2>The pull log</h2><div class="kpis" id="kpis"></div><p class="note" id="lane"></p></section>
     <section><h2>What comes out</h2><p class="note">Every card pulled so far, by rarity.</p><div class="tw" id="rar"></div></section>
@@ -148,11 +151,11 @@ const n0 = v => v == null ? '-' : Number(v).toLocaleString('en-US');
 const n1 = v => v == null ? '-' : (Math.round(Number(v) * 10) / 10).toLocaleString('en-US');
 const pct = (a, b) => b ? (a / b * 100).toFixed(a / b < 0.01 ? 2 : 1) + '%' : '-';
 const ak = iso => iso ? new Date(iso).toLocaleString('en-US', { timeZone: 'America/Anchorage', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
-let tab = 'buy'; try{ const v = localStorage.getItem('rb_g16_tab'); if(['buy', 'sell', 'packs'].includes(v)) tab = v; }catch(e){}
+let tab = 'buy'; try{ const v = localStorage.getItem('rb_g16_tab'); if(['buy', 'sell', 'packs', 'top'].includes(v)) tab = v; }catch(e){}
 function show(t){ tab = t; try{ localStorage.setItem('rb_g16_tab', t); }catch(e){}
   document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.t === t)));
-  $('#pane-board').hidden = t === 'packs'; $('#pane-packs').hidden = t !== 'packs';
-  if(t === 'packs') loadPacks(); else { const src = '/board?g16=' + t; if($('#bf').getAttribute('src') !== src) $('#bf').setAttribute('src', src); } }
+  $('#pane-board').hidden = t === 'packs' || t === 'top'; $('#pane-packs').hidden = t !== 'packs'; $('#pane-top').hidden = t !== 'top';
+  if(t === 'packs') loadPacks(); else if(t === 'top') loadTop(); else { const src = '/board?g16=' + t; if($('#bf').getAttribute('src') !== src) $('#bf').setAttribute('src', src); } }
 $('#tabs').addEventListener('click', e => { const b = e.target.closest('button[data-t]'); if(b) show(b.dataset.t); });
 async function loadPacks(){
   let d; try{ d = await (await fetch('/api/swaps?op=g16')).json(); }catch(e){ d = { error: 'Could not load.' }; }
@@ -172,6 +175,25 @@ async function loadPacks(){
     <td class="l">${x.et === 'play' ? esc([x.label, x.tour, x.round ? 'R' + x.round : '', x.hole ? 'H' + x.hole : ''].filter(Boolean).join(' · ')) : 'Performance · ' + esc(x.tour || x.day || '')}</td><td>${n1(x.v)}</td><td>${n0(x.mint)}</td><td>${ak(x.openedAt)}</td></tr>`).join('')}</table>` : '<p class="note">None yet.</p>';
   $('#recent').innerHTML = `<table><tr><th>Opened</th><th>Pack</th><th>Cards</th><th>Best</th><th>Value</th></tr>${(d.recent || []).map(p => `<tr class="pk" data-pk="${p.packId}" data-cols="5"><td>${ak(p.openedAt)}</td><td>${esc(p.label || p.kind)}${p.cost ? ' · ' + n0(p.cost) : ''}</td><td>${n0(p.cards)}</td><td>${p.best != null ? rb(p.best) : '-'}</td><td>${n1(p.total)}</td></tr>`).join('')}</table>`;
 }
+/* Top players (Dennis, 2026-12-04): OTD's 2016 golf list (season rax) with the number of buyers on the board. */
+const nn = s => String(s || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+const playerUrl = id => 'https://www.realapp.com/' + hashidsEncode('routing', 11, [3, 15, 0, Number(id)]) + '/2016';
+async function loadTop(){
+  const box = $('#toplist');
+  let g, m;
+  try{ [g, m] = await Promise.all([fetch('/api/rax?gamelog=query&mode=players&sport=golf&season=2016&seasons=golf:2016&limit=150&sort=rax&dir=desc').then(r => r.json()),
+    fetch('/api/kv?key=ratebrd_market_v1').then(r => r.json())]); }catch(e){ box.innerHTML = '<p class="err">Could not load.</p>'; return; }
+  const v = m && (typeof m.value === 'string' ? JSON.parse(m.value) : (m.value || m)) || {}, users = v.users || {};
+  const buy = new Map();
+  for(const o of v.offers || []){ if(String(o.sport).toUpperCase() !== 'GOLF' || String(o.season || '') !== '2016') continue; if(users[o.user] && users[o.user].banned) continue;
+    const k = nn(o.player), b = buy.get(k) || buy.set(k, { u: new Set(), top: 0 }).get(k); b.u.add(o.user); b.top = Math.max(b.top, Number(o.rate) || 0); }
+  const rows = (g && g.rows) || [];
+  if(!rows.length){ box.innerHTML = '<p class="note">No 2016 golf data.</p>'; return; }
+  box.innerHTML = `<table><tr><th>#</th><th>Player</th><th>Rax</th><th>Events</th><th>Buyers</th></tr>${rows.map((r, i) => { const b = buy.get(nn(r.player));
+    return `<tr><td>${i + 1}</td><td class="l"><a href="${playerUrl(r.playerId)}" target="_blank" rel="noopener">${esc(r.player)}</a></td><td>${n0(Math.round(r.rax))}</td><td>${n0(r.games)}</td>
+      <td>${b ? `<b>${b.u.size}</b> <span class="note">top ${n0(b.top)}/1</span>` : '<span class="note">0</span>'}</td></tr>`; }).join('')}</table>`;
+}
+
 // A pack's contents under its row (Dennis, 2026-12-04).
 document.addEventListener('click', async e => {
   if(e.target.closest('a')) return;   // a card's own link opens Real
