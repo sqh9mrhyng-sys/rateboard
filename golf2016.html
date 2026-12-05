@@ -186,8 +186,10 @@ async function loadPacks(){
     $('#bval').innerHTML = `<p class="note">Each season's top 150 golfers by rax (standing in for the world ranking), ${hs[0].season}-${hs[hs.length - 1].season}: <b>${n1(rpg)} rax an event</b>, missed cuts counted as 0 (${pct(C, G)} of their events).</p>
       <table><tr><th>Booster</th><th>Extra rax an event</th></tr>${[10, 15, 25, 50, 100].map(m => `<tr><td>${m}x</td><td>${n0(Math.round(rpg * m))}</td></tr>`).join('')}<tr><td>Average pack (${n1(avgB)}x)</td><td>${n0(Math.round(rpg * avgB))}</td></tr></table>
       <h2 style="margin-top:14px">Boosting the top 100 in 2027</h2>
-      <p class="note">The top 100 played about <b>${n1(per)} events each</b> a season, so boosting every one of them every week they play takes about <b>${n0(Math.round(starts))} boosters</b> - that many packs at one booster a pack. At the average booster that's about ${n0(Math.round(starts * rpg * avgB))} extra rax over the season.</p>
+      <p class="note">The top 100 played about <b>${n1(per)} events each</b> a season, so boosting every one of them every week they play takes about <b>${n0(Math.round(starts))} boosters</b>.</p>
+      <div id="myb" class="kpi" style="margin:10px 0 14px"></div>
       <div class="tw"><table><tr><th>Season</th><th>Rax an event (top 150)</th><th>Cut</th><th>Starts (top 100)</th></tr>${hs.slice().reverse().map(x => `<tr><td>${x.season}</td><td>${n1(x.r150 / x.g150)}</td><td>${pct(x.c150, x.g150)}</td><td>${n0(x.g100)}</td></tr>`).join('')}</table></div>`;
+    window.G16_RPG = rpg; drawMyBoost();
   } else $('#bval').innerHTML = '<p class="note">Loading…</p>';
   const top = d.top || [];
   $('#top').innerHTML = top.length ? `<table><tr><th>Card</th><th>Player</th><th>Play</th><th>Value</th><th>Mint</th><th>Pulled</th></tr>${top.map(x => `<tr><td>${rb(x.r)}</td><td class="l">${cardUrl(x) ? `<a href="${cardUrl(x)}" target="_blank" rel="noopener">${esc(x.name || ('#' + x.pid))}</a>` : esc(x.name || ('#' + x.pid))}</td>
@@ -212,6 +214,30 @@ async function loadTop(){
     return `<tr><td>${i + 1}</td><td class="l"><a href="${playerUrl(r.playerId)}" target="_blank" rel="noopener">${esc(r.player)}</a></td><td>${n0(Math.round(r.rax))}</td><td>${n0(r.games)}</td>
       <td>${b ? `<b>${b.u.size}</b> <span class="note">top ${n0(b.top)}/1</span>` : '<span class="note">0</span>'}</td></tr>`; }).join('')}</table>`;
 }
+
+/* Your golf boosters (Dennis, 2026-12-04): the count from your last snapshot; tap for each rarity and what it's worth
+   on average (its multiplier x a top-150 golfer's rax an event). New snapshot: 3 a day. */
+let MYB = null, mybOpen = false;
+async function loadMyBoost(scan){
+  try{ MYB = await (await fetch('/api/swaps?op=g16boost' + (scan ? '&scan=1' : ''))).json(); }catch(e){ MYB = { error: 'Could not load.' }; }
+  drawMyBoost();
+}
+function drawMyBoost(){
+  const box = $('#myb'); if(!box) return;
+  if(!MYB){ box.innerHTML = '<span>Your golf boosters…</span>'; loadMyBoost(false); return; }
+  const rpg = window.G16_RPG || 0, left = MYB.left == null ? 3 : MYB.left;
+  const btn = `<button type="button" id="myb-scan" class="lk" style="margin-top:8px;padding:8px 12px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink)"${left ? '' : ' disabled'}>Scan new snapshot (${left} left today)</button>`;
+  if(MYB.error && !MYB.rarities){ box.innerHTML = `<span class="err">${esc(MYB.error)}</span><br>${btn}`; return; }
+  const tot = MYB.total || 0, rs = MYB.rarities || [];
+  const val = rs.reduce((t, r) => t + (Number(r.mult) || 0) * rpg * r.count, 0);
+  box.innerHTML = `<button type="button" id="myb-t" style="all:unset;cursor:pointer;display:block"><b>${n0(tot)}</b><span>your golf boosters${MYB.at ? ' · snapshot ' + ak(new Date(MYB.at).toISOString()) : ''} · worth about ${n0(Math.round(val))} rax an event if all used · tap for rarities</span></button>`
+    + (mybOpen ? `<table style="margin-top:8px"><tr><th>Booster</th><th>Count</th><th>Each, on average</th><th>All of them</th></tr>${rs.map(r => `<tr><td>${esc(r.label || ('R' + r.rarity))} <span class="note">${r.mult ? r.mult + 'x' : ''}</span></td><td>${n0(r.count)}</td><td>${n0(Math.round((Number(r.mult) || 0) * rpg))}</td><td>${n0(Math.round((Number(r.mult) || 0) * rpg * r.count))}</td></tr>`).join('')}</table>` : '')
+    + (MYB.error ? `<p class="err">${esc(MYB.error)}</p>` : '') + btn;
+}
+document.addEventListener('click', e => {
+  if(e.target.closest('#myb-t')){ mybOpen = !mybOpen; drawMyBoost(); }
+  const b = e.target.closest('#myb-scan'); if(b && !b.disabled){ b.disabled = true; b.textContent = 'Scanning…'; loadMyBoost(true); }
+});
 
 // A pack's contents under its row (Dennis, 2026-12-04).
 document.addEventListener('click', async e => {

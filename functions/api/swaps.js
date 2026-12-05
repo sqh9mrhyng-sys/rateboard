@@ -9435,6 +9435,21 @@ async function handle({ request, env, waitUntil }) {
     return json({ ok: true, noSell: [...set] });
   }
 
+  /* Golf boosters on the 2016 golf page (Dennis, 2026-12-04): the member's golf booster count from the last
+     snapshot, and a new snapshot from Real on request - 3 a day per member (Eastern day), any time. */
+  if (op === 'g16boost') {
+    const u = await db.prepare('SELECT hashId FROM swap_users WHERE key=?').bind(me).first().catch(() => null);
+    if (!u || !u.hashId) return json({ error: 'Pull your cards once on Swaps first so the site knows your Real account.' }, 400);
+    const day = new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' }), CK = `g16scan_${me}_${day}`;
+    let used = 0; try { used = Number(await env.RATEBOARD_KV.get(CK)) || 0; } catch (e) {}
+    const scan = url.searchParams.get('scan') === '1';
+    if (scan && used >= 3) return json({ error: 'That\'s your 3 scans for today - more after midnight Eastern.', used, left: 0 }, 429);
+    const r = await boostInventorySport(env, env.RS_AUTH_TOKEN || auth, u.hashId, 'golf', url.origin, scan);
+    if (scan && !r.error) { used++; try { await env.RATEBOARD_KV.put(CK, String(used), { expirationTtl: 2 * 86400 }); } catch (e) {} }
+    if (r.error) return json({ error: r.error, used, left: Math.max(0, 3 - used) }, 502);
+    const by = {}; for (const b of r.list || []) { const k = b.rarity; const o = by[k] || (by[k] = { rarity: b.rarity, label: b.label, mult: b.mult, count: 0 }); o.count += b.count; }
+    return json({ at: r.at, stale: !!r.stale, used, left: Math.max(0, 3 - used), rarities: Object.values(by).sort((a, b) => b.rarity - a.rarity), total: (r.list || []).reduce((t, b) => t + b.count, 0) });
+  }
   if (op === 'boostinv') {
     const sp = BOOST_SEASON[url.searchParams.get('sport')] || ['golf', 'soccer'].includes(url.searchParams.get('sport')) ? url.searchParams.get('sport') : 'nfl';
     const u = await db.prepare('SELECT hashId FROM swap_users WHERE key=?').bind(me).first();
