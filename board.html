@@ -3565,7 +3565,10 @@ if(G16){ const st = document.createElement('style'); st.textContent = '#spf{disp
   const sh = document.querySelector('#pane-sell .sellhd label'); if(sh) sh.textContent = 'Golfers you sell';
   const bp = document.querySelector('#b-player'); if(bp) bp.placeholder = 'Search a 2016 golfer';
   tx('#rs-go', 'Pull my 2016 golf cards'); tx('#s-exclude', 'Leave out golfers');
-  document.title = '2016 golf'; }
+  document.title = '2016 golf';
+  // Inside the 2016 golf page's frame, Real links opened in the frame itself (Dennis, 2026-12-05): send them to the whole window, so Real (or its app) opens.
+  document.addEventListener('click', e => { const a = e.target.closest('a[href*="realapp.com"]'); if(!a) return; e.preventDefault();
+    try{ window.top.location.href = a.href; }catch(err){ window.open(a.href, '_blank', 'noopener'); } }, true); }
 $('#s-hide-board').addEventListener('click', () => {
   try{ localStorage.setItem(BOARD_HIDDEN, boardHidden() ? '0' : '1'); }catch(e){}
   applyBoardVisibility();
