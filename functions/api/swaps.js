@@ -9438,17 +9438,28 @@ async function handle({ request, env, waitUntil }) {
   /* Golf boosters on the 2016 golf page (Dennis, 2026-12-04): the member's golf booster count from the last
      snapshot, and a new snapshot from Real on request - 3 a day per member (Eastern day), any time. */
   if (op === 'g16boost') {
-    const u = await db.prepare('SELECT hashId FROM swap_users WHERE key=?').bind(me).first().catch(() => null);
-    if (!u || !u.hashId) return json({ error: 'Pull your cards once on Swaps first so the site knows your Real account.' }, 400);
-    const day = new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' }), CK = `g16scan_${me}_${day}`;
+    // The account you're signed in on (Dennis, 2026-12-04): its Real account from Swaps, else its linked Real name, else the board name.
+    const uk = String(me || '').toLowerCase();
+    let hid = (await db.prepare('SELECT hashId FROM swap_users WHERE LOWER(key)=?').bind(uk).first().catch(() => null) || {}).hashId;
+    const day = new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' }), CK = `g16scan_${uk}_${day}`, SK = `g16boost_v1_${uk}`;
     let used = 0; try { used = Number(await env.RATEBOARD_KV.get(CK)) || 0; } catch (e) {}
-    const scan = url.searchParams.get('scan') === '1';
-    if (scan && used >= 3) return json({ error: 'That\'s your 3 scans for today - more after midnight Eastern.', used, left: 0 }, 429);
-    const r = await boostInventorySport(env, env.RS_AUTH_TOKEN || auth, u.hashId, 'golf', url.origin, scan);
-    if (scan && !r.error) { used++; try { await env.RATEBOARD_KV.put(CK, String(used), { expirationTtl: 2 * 86400 }); } catch (e) {} }
-    if (r.error) return json({ error: r.error, used, left: Math.max(0, 3 - used) }, 502);
-    const by = {}; for (const b of r.list || []) { const k = b.rarity; const o = by[k] || (by[k] = { rarity: b.rarity, label: b.label, mult: b.mult, count: 0 }); o.count += b.count; }
-    return json({ at: r.at, stale: !!r.stale, used, left: Math.max(0, 3 - used), rarities: Object.values(by).sort((a, b) => b.rarity - a.rarity), total: (r.list || []).reduce((t, b) => t + b.count, 0) });
+    let snap = null; try { snap = JSON.parse((await env.RATEBOARD_KV.get(SK)) || 'null'); } catch (e) {}
+    const scan = url.searchParams.get('scan') === '1' || !snap;
+    const shape = (x, extra) => json({ ...x, used, left: Math.max(0, 3 - used), ...(extra || {}) });
+    if (!scan) return shape(snap);
+    if (url.searchParams.get('scan') === '1' && used >= 3) return shape(snap || {}, { error: 'That\'s your 3 scans for today - more after midnight Eastern (8pm Alaska).' });
+    const tok = env.RS_AUTH_TOKEN || auth;
+    try {
+      if (!hid) { const n = await db.prepare('SELECT rsName FROM users WHERE LOWER(key)=?').bind(uk).first().catch(() => null); hid = await resolveHashId((n && n.rsName) || me, tok); }
+      if (!hid) return shape(snap || {}, { error: 'Could not find your Real account.' });
+      const d = await rsGetJson(`https://web.realapp.com/userpassboostercards/undefined/entity/player?displayType=collectionstats&sport=golf&userId=${encodeURIComponent(hid)}&version=stat`, tok);
+      const by = {}; let total = 0;
+      for (const b of boostListOf(d)) { const o = by[b.rarity] || (by[b.rarity] = { rarity: b.rarity, label: b.label, mult: b.mult, count: 0 }); o.count += b.count; total += b.count; }
+      snap = { at: Date.now(), total, rarities: Object.values(by).sort((a, b) => b.rarity - a.rarity) };
+      try { await env.RATEBOARD_KV.put(SK, JSON.stringify(snap), { expirationTtl: 60 * 86400 }); } catch (e) {}
+      if (url.searchParams.get('scan') === '1') { used++; try { await env.RATEBOARD_KV.put(CK, String(used), { expirationTtl: 2 * 86400 }); } catch (e) {} }
+      return shape(snap, { fresh: true });
+    } catch (e) { return shape(snap || {}, { error: /429/.test(String(e && e.message)) ? 'Real is busy - try again in a few minutes (this scan wasn\'t counted).' : 'Could not read your boosters from Real.' }); }
   }
   if (op === 'boostinv') {
     const sp = BOOST_SEASON[url.searchParams.get('sport')] || ['golf', 'soccer'].includes(url.searchParams.get('sport')) ? url.searchParams.get('sport') : 'nfl';

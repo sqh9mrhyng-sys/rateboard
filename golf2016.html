@@ -220,7 +220,7 @@ async function loadTop(){
 let MYB = null, mybOpen = false;
 async function loadMyBoost(scan){
   let r; try{ r = await (await fetch('/api/swaps?op=g16boost' + (scan ? '&scan=1' : ''))).json(); }catch(e){ r = { error: 'Could not load.' }; }
-  MYB = r && r.error && MYB && MYB.rarities ? Object.assign({}, MYB, { error: r.error, left: r.left == null ? MYB.left : r.left }) : r;   // a refused scan keeps the counts shown
+  MYB = r && r.error && !r.rarities && MYB && MYB.rarities ? Object.assign({}, MYB, { error: r.error, left: r.left == null ? MYB.left : r.left }) : r;   // a refused scan keeps the counts shown
   drawMyBoost();
 }
 function drawMyBoost(){
@@ -233,7 +233,7 @@ function drawMyBoost(){
   const val = rs.reduce((t, r) => t + (Number(r.mult) || 0) * rpg * r.count, 0);
   box.innerHTML = `<button type="button" id="myb-t" style="all:unset;cursor:pointer;display:block"><b>${n0(tot)}</b><span>your golf boosters${MYB.at ? ' · snapshot ' + ak(new Date(MYB.at).toISOString()) : ''} · worth about ${n0(Math.round(val))} rax an event if all used · tap for rarities</span></button>`
     + (mybOpen ? `<table style="margin-top:8px"><tr><th>Booster</th><th>Count</th><th>Each, on average</th><th>All of them</th></tr>${rs.map(r => `<tr><td>${esc(r.label || ('R' + r.rarity))} <span class="note">${r.mult ? r.mult + 'x' : ''}</span></td><td>${n0(r.count)}</td><td>${n0(Math.round((Number(r.mult) || 0) * rpg))}</td><td>${n0(Math.round((Number(r.mult) || 0) * rpg * r.count))}</td></tr>`).join('')}</table>` : '')
-    + (MYB.error ? `<p class="err">${esc(MYB.error)}</p>` : '') + btn;
+    + (MYB.error ? `<p class="err">${esc(MYB.error)}</p>` : MYB.fresh ? '<p class="note" style="color:var(--r2)">Updated from Real just now.</p>' : '') + btn;
 }
 document.addEventListener('click', e => {
   if(e.target.closest('#myb-t')){ mybOpen = !mybOpen; drawMyBoost(); }
