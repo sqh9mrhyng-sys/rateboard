@@ -1796,7 +1796,7 @@ export async function boostTopBuild(env, today, waitUntil = () => {}) {
     for (const x of l) { const a = acc.get(Number(x.id)); if (a && a.n) { x.st = {}; for (const st of Object.keys(M)) x.st[st] = Math.round(((a.t[st] || 0) / a.n) * 100) / 100; } } } catch (e) {} };
   // How many own each player on Real (latest daily snapshot), for the "at least N owners" filter (2026-12-01).
   const addOwners = async (sp, l, se) => { try { const ids = l.map(x => Number(x.id)).filter(Boolean); if (!ids.length) return;
-    const rs = (await db.prepare(`SELECT playerId AS i, owners AS o FROM owners WHERE sport=? AND season=? AND day=(SELECT MAX(day) FROM owners WHERE sport=? AND season=?) AND playerId IN (${ids.map(() => '?').join(',')})`).bind(sp, se, sp, se, ...ids).all()).results || [];
+    const rs = (await db.prepare(`SELECT playerId AS i, owners AS o, MAX(day) AS d FROM owners WHERE sport=? AND season=? AND playerId IN (${ids.map(() => '?').join(',')}) GROUP BY playerId`).bind(sp, se, ...ids).all()).results || [];   // each player's own latest count (2026-12-04: the newest day's snapshot can be part-done, which left players with no count and past the Owners minimum)
     const om = new Map(rs.map(r => [Number(r.i), Number(r.o)])); for (const x of l) { const o = om.get(Number(x.id)); if (o != null) x.ow = o; } } catch (e) {} };
   const out = { at: Date.now(), day: today, sports: {} };
   for (const sp of ['nfl', 'ncaaf', 'nba', 'ncaam', 'nhl', 'soccer']) {
@@ -1948,7 +1948,7 @@ export async function boostTopBuild(env, today, waitUntil = () => {}) {
   return out;
 }
 // v4: no one who sat out his team's last game; v10-11: FC; v12: attributes for the copy button; v13: CFB postseason 2x.
-const BOOSTTOP_KEY = 'boosttop_v19_';   // v16: owners   // v14: golf
+const BOOSTTOP_KEY = 'boosttop_v20_';   // v20: owners per player's latest day   // v16: owners   // v14: golf
 export async function realWait(env, name, maxMs = 15 * 60000) {
   const k = 'real_last_go_' + name; let last = 0; try { last = Number(await env.RATEBOARD_KV.get(k)) || 0; } catch (e) {}
   if (Date.now() - last < maxMs && await realBusy(env)) return true;

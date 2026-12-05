@@ -669,8 +669,11 @@ async function drawTop(){
   if(!j || j.error){ $('#tophead').textContent = (j && j.error ? j.error : 'Could not load the list') + ' - try again in a moment.'; box.innerHTML = ''; return; }   // clear it: the last day's list stayed up under a failed one (2026-12-01)
   topCache[day] = { j, t: Date.now() };
   if(sel.value !== day || $('#sport').value !== sp) return;
-  // At least N owners on Real (2026-12-01, Dennis) - for the list and the copy. Players with no owner count stay in.
-  const mo = Number($('#topown').value) || 0, all = sp === 'all', list = (all ? (j.all || []) : ((j.sports || {})[sp] || [])).filter(x => !mo || x.ow == null || x.ow >= mo);
+  // At least N owners on Real (2026-12-01, Dennis) - for the list and the copy.
+  // A player with no owner count is left out once a minimum is set (Dennis, 2026-12-04: "ignoring owner minimums in some cases"),
+  // unless no one on the list has a count (that sport isn't tracked).
+  const mo = Number($('#topown').value) || 0, all = sp === 'all', l0 = all ? (j.all || []) : ((j.sports || {})[sp] || []), anyOw = l0.some(x => x.ow != null);
+  const list = l0.filter(x => !mo || (x.ow == null ? !anyOw : x.ow >= mo));
   if(sp === 'golf'){ $('#tophead').textContent = list.length && j.golf ? `Top ${list.length} golfers for ${j.golf.event} (starts ${new Date(j.golf.start + 'T12:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' })}) by projected rax for the whole tournament - recent form plus their history at this event and course.` : 'No PGA Tour field out for this week yet.'; }
   else $('#tophead').textContent = list.length ? `Top ${list.length} ${all ? 'across all sports' : TOP_SP[sp] || ''} by projected rax - from each player's games this season and the opponent. Estimates, not guarantees.` : `No ${all ? '' : (TOP_SP[sp] || '') + ' '}games that day.`;
   tcDraw(j, sp, list);
