@@ -8185,6 +8185,40 @@ async function handle({ request, env, waitUntil }) {
   }
   const me = acc.who;
   /* 2016 golf packs (Dennis only, 2026-12-04): what came out of the packs read so far (rax.js g16Lane). */
+  /* Custom notifications (Dennis only, 2026-12-06): pick members, write a title and message, send. Each one gets a
+     push on every browser they turned notifications on for (whatever their other settings), and the message is
+     kept on their Notifications page. q= searches members; POST body { to: [keys], title, body, url, page }. */
+  if (op === 'sendnote') {
+    if (acc.who !== 'dennis') return json({ error: 'Not available.' }, 403);
+    try { await pushTable(db); } catch (e) {}
+    const subs = async keys => { const m = {}; for (let i = 0; i < keys.length; i += 90) { const c = keys.slice(i, i + 90);
+      try { for (const r of ((await db.prepare(`SELECT LOWER(key) AS k, COUNT(*) AS n FROM push_subs WHERE LOWER(key) IN (${c.map(() => '?').join(',')}) AND COALESCE(fails, 0) < 3 GROUP BY LOWER(key)`).bind(...c).all()).results || [])) m[r.k] = r.n; } catch (e) {} } return m; };
+    if (request.method !== 'POST') {
+      const q = String(url.searchParams.get('q') || '').trim().toLowerCase().replace(/^@/, '');
+      if (!q) return json({ rows: [] });
+      const rows = ((await db.prepare("SELECT key, name, rsName FROM users WHERE (LOWER(key) LIKE ? OR LOWER(name) LIKE ? OR LOWER(COALESCE(rsName, '')) LIKE ?) AND COALESCE(banned, 0) = 0 ORDER BY LENGTH(key) LIMIT 20").bind(q + '%', q + '%', q + '%').all().catch(() => ({ results: [] }))).results) || [];
+      const sm = await subs(rows.map(r => String(r.key).toLowerCase()));
+      return json({ rows: rows.map(r => ({ key: r.key, name: r.rsName || r.name || r.key, push: sm[String(r.key).toLowerCase()] || 0 })) });
+    }
+    let b = {}; try { b = await request.json(); } catch (e) {}
+    const to = [...new Set((Array.isArray(b.to) ? b.to : []).map(k => String(k || '').trim().toLowerCase().replace(/^@/, '')).filter(Boolean))].slice(0, 200);
+    const title = String(b.title || '').trim().slice(0, 80), body = String(b.body || '').trim().slice(0, 400);
+    let link = String(b.url || '').trim(); if (link && !/^\/[^/]/.test(link) && !/^https:\/\//.test(link)) link = '';
+    if (!to.length) return json({ error: 'Pick at least one member.' }, 400);
+    if (!body) return json({ error: 'Write a message.' }, 400);
+    const found = new Set(); for (let i = 0; i < to.length; i += 90) { const c = to.slice(i, i + 90);
+      for (const r of ((await db.prepare(`SELECT LOWER(key) AS k FROM users WHERE LOWER(key) IN (${c.map(() => '?').join(',')})`).bind(...c).all().catch(() => ({ results: [] }))).results || [])) found.add(r.k); }
+    const out = { sent: 0, pushed: 0, noPush: [], missing: to.filter(k => !found.has(k)) };
+    const tag = 'dennis-' + Date.now().toString(36);
+    for (const k of to) { if (!found.has(k)) continue;
+      if (b.page !== false) { try { await db.prepare(NOTE_DDL).run(); await db.prepare('INSERT INTO user_notes (key, ts, kind, text) VALUES (?, ?, ?, ?)').bind(k, Date.now(), 'dennis', (title ? title + ' - ' : '') + body + (link ? ' ' + link : '')).run(); } catch (e) {} }
+      let n = 0; try { n = await pushTo(env, db, k, { title: title || 'Message from Dennis', body: body.slice(0, 180), url: link || '/notifications', tag }); } catch (e) {}
+      out.sent++; if (n) out.pushed++; else out.noPush.push(k); }
+    try { const L = JSON.parse((await env.RATEBOARD_KV.get('sendnote_log_v1')) || '[]') || []; L.unshift({ at: Date.now(), to, title, body, url: link, ...out }); await env.RATEBOARD_KV.put('sendnote_log_v1', JSON.stringify(L.slice(0, 50))); } catch (e) {}
+    return json(out);
+  }
+  if (op === 'sendnotelog') { if (acc.who !== 'dennis') return json({ error: 'Not available.' }, 403);
+    let L = []; try { L = JSON.parse((await env.RATEBOARD_KV.get('sendnote_log_v1')) || '[]') || []; } catch (e) {} return json({ log: L }); }
   if (op === 'g16') {
     // Open to every signed-in member (Dennis, 2026-12-05).
     const q = async (sql, ...b) => { try { return ((await db.prepare(sql).bind(...b).all()).results) || []; } catch (e) { return []; } };

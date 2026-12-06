@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Send a notification</title>
+<style>
+  :root{--bg:#141925;--panel:#1d2433;--panel2:#232b3d;--line:#2c3549;--ink:#e9e7e1;--mute:#9aa3b5;--accent:#E8A33D;--ok:#4fc26f;--bad:#e5484d}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+  .wrap{max-width:640px;margin:0 auto;padding:16px}
+  h1{font-size:20px;margin:0 0 12px;font-weight:800}
+  h2{font-size:16px;margin:0 0 8px}
+  section{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:14px}
+  label{display:block;color:var(--mute);font-size:13px;margin:10px 0 4px}
+  input,textarea{width:100%;font:inherit;color:var(--ink);background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+  textarea{min-height:110px;resize:vertical}
+  button{font:inherit;cursor:pointer;border-radius:10px;border:1px solid var(--line);background:var(--panel2);color:var(--ink);padding:10px 14px}
+  .go{background:var(--accent);color:#141925;border:0;font-weight:800;width:100%;margin-top:14px}
+  .go:disabled{opacity:.5}
+  .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+  .chip{display:inline-flex;align-items:center;gap:6px;background:var(--panel2);border:1px solid var(--line);border-radius:999px;padding:4px 6px 4px 10px;font-size:13.5px}
+  .chip button{padding:0 6px;border:0;background:none;color:var(--mute);font-size:16px;line-height:1}
+  .res{border:1px solid var(--line);border-radius:10px;margin-top:6px;overflow:hidden}
+  .res button{display:flex;justify-content:space-between;width:100%;border:0;border-radius:0;border-bottom:1px solid var(--line);background:var(--panel2);text-align:left}
+  .res button:last-child{border-bottom:0}
+  .note{color:var(--mute);font-size:13px;margin:6px 0}
+  .ok{color:var(--ok)}.bad{color:var(--bad)}
+  .log{font-size:13.5px;border-bottom:1px solid var(--line);padding:8px 0}
+  .log:last-child{border-bottom:0}
+</style>
+<script src="/theme.js?v=2"></script>
+<script src="/nav.js?v=14"></script>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/img/favicon-48.png">
+<link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Rax Academy">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="theme-color" content="#141925">
+</head>
+<body>
+<div class="wrap">
+  <h1>Send a notification</h1>
+  <section>
+    <label for="q">To</label>
+    <input id="q" placeholder="Search a member by name" autocomplete="off">
+    <div class="res" id="res" hidden></div>
+    <div class="chips" id="chips"></div>
+    <p class="note" id="tonote">Pick one or more members.</p>
+    <label for="title">Title</label>
+    <input id="title" maxlength="80" placeholder="Message from Dennis">
+    <label for="body">Message</label>
+    <textarea id="body" maxlength="400" placeholder="What you want them to see"></textarea>
+    <label for="link">Opens when tapped (optional)</label>
+    <input id="link" placeholder="/boosts or https://www.realapp.com/... - blank opens their Notifications">
+    <label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" id="keep" checked style="width:auto"> Also keep it on their Notifications page</label>
+    <button class="go" id="send">Send</button>
+    <p class="note" id="out"></p>
+  </section>
+  <section><h2>Sent</h2><div id="log"><p class="note">Loading…</p></div></section>
+</div>
+<script>
+(() => { const real = window.fetch.bind(window);
+  window.fetch = (u, o = {}) => { let t = ''; try{ t = localStorage.getItem('ratebrd_token_v1') || ''; }catch(e){}
+    if(t && typeof u === 'string' && u.startsWith('/api/')) o = Object.assign({}, o, { headers: Object.assign({}, o.headers || {}, { 'x-rb-token': t }) }); return real(u, o); }; })();
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ak = ts => new Date(ts).toLocaleString('en-US', { timeZone: 'America/Anchorage', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+const picked = new Map();
+function drawChips(){
+  $('#chips').innerHTML = [...picked.values()].map(p => `<span class="chip">${esc(p.name)}${p.push ? '' : ' <span class="note" style="margin:0">(no push)</span>'}<button data-rm="${esc(p.key)}" aria-label="Remove">×</button></span>`).join('');
+  const n = picked.size, np = [...picked.values()].filter(p => !p.push).length;
+  $('#tonote').textContent = n ? `${n} member${n === 1 ? '' : 's'}` + (np ? ` - ${np} without notifications on (they'll only see it on their Notifications page)` : '') : 'Pick one or more members.';
+}
+let qt = null;
+$('#q').addEventListener('input', () => { clearTimeout(qt); const q = $('#q').value.trim(); if(!q){ $('#res').hidden = true; return; }
+  qt = setTimeout(async () => { let j; try{ j = await (await fetch('/api/swaps?op=sendnote&q=' + encodeURIComponent(q))).json(); }catch(e){ j = { rows: [] }; }
+    const rows = (j.rows || []).filter(r => !picked.has(String(r.key).toLowerCase()));
+    $('#res').innerHTML = j.error ? `<p class="note bad" style="padding:8px">${esc(j.error)}</p>` : rows.length ? rows.map(r => `<button data-k="${esc(r.key)}" data-n="${esc(r.name)}" data-p="${r.push}"><span>${esc(r.name)}${String(r.name).toLowerCase() !== String(r.key).toLowerCase() ? ` <span class="note">@${esc(r.key)}</span>` : ''}</span><span class="note">${r.push ? 'notifications on' : 'no push'}</span></button>`).join('') : '<p class="note" style="padding:8px">No members found.</p>';
+    $('#res').hidden = false; }, 200); });
+$('#res').addEventListener('click', e => { const b = e.target.closest('button[data-k]'); if(!b) return;
+  picked.set(b.dataset.k.toLowerCase(), { key: b.dataset.k, name: b.dataset.n, push: Number(b.dataset.p) }); $('#q').value = ''; $('#res').hidden = true; drawChips(); $('#q').focus(); });
+$('#chips').addEventListener('click', e => { const b = e.target.closest('button[data-rm]'); if(b){ picked.delete(b.dataset.rm.toLowerCase()); drawChips(); } });
+$('#send').addEventListener('click', async () => {
+  const body = $('#body').value.trim(); if(!picked.size) return $('#out').textContent = 'Pick at least one member.'; if(!body) return $('#out').textContent = 'Write a message.';
+  if(!confirmSend()) return;
+  $('#send').disabled = true; $('#out').textContent = 'Sending…';
+  let j; try{ j = await (await fetch('/api/swaps?op=sendnote', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ to: [...picked.keys()], title: $('#title').value.trim(), body, url: $('#link').value.trim(), page: $('#keep').checked }) })).json(); }catch(e){ j = { error: 'Could not send.' }; }
+  $('#send').disabled = false;
+  if(j.error){ $('#out').innerHTML = `<span class="bad">${esc(j.error)}</span>`; return; }
+  $('#out').innerHTML = `<span class="ok">Sent to ${j.sent}.</span> ${j.pushed} got a push${j.noPush && j.noPush.length ? `; no push for ${j.noPush.map(esc).join(', ')} (notifications off, or held a few minutes around swap time)` : ''}.` + (j.missing && j.missing.length ? ` <span class="bad">Not found: ${j.missing.map(esc).join(', ')}</span>` : '');
+  picked.clear(); drawChips(); $('#body').value = ''; $('#title').value = ''; $('#link').value = ''; loadLog();
+});
+let armed = 0;
+function confirmSend(){ if(Date.now() - armed < 4000) { armed = 0; $('#send').textContent = 'Send'; return true; } armed = Date.now(); $('#send').textContent = `Tap again to send to ${picked.size}`; setTimeout(() => { if(armed && Date.now() - armed >= 4000){ armed = 0; $('#send').textContent = 'Send'; } }, 4100); return false; }
+async function loadLog(){ let j; try{ j = await (await fetch('/api/swaps?op=sendnotelog')).json(); }catch(e){ j = { log: [] }; }
+  if(j.error){ $('#log').innerHTML = `<p class="note bad">${esc(j.error)}</p>`; return; }
+  $('#log').innerHTML = (j.log || []).length ? j.log.map(x => `<div class="log"><b>${esc(x.title || 'Message from Dennis')}</b> <span class="note">${ak(x.at)}</span><div>${esc(x.body)}</div><div class="note">To ${x.to.map(esc).join(', ')} · ${x.pushed}/${x.sent} pushed</div></div>`).join('') : '<p class="note">Nothing sent yet.</p>'; }
+loadLog();
+</script>
+</body>
+</html>
