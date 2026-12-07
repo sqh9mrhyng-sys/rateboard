@@ -4856,11 +4856,18 @@ const boostAlias = (sp, t) => (BOOST_ALIAS_BY[sp] || BOOST_ALIAS)[t] || t;
    betting line on these (the events list has none). */
 const ODDS_KEY_US = { ncaaf: 'americanfootball_ncaaf', nfl: 'americanfootball_nfl', nba: 'basketball_nba', ncaam: 'basketball_ncaab', nhl: 'icehockey_nhl' };
 const usNorm = n => String(n || '').normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/&/g, ' and ').replace(/\bst\b\.?/g, 'state').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+/* Pro team names by ESPN code (2026-12-07: NFL Boosts showed no games for 12 days - Predictions had no NFL names to
+   match the Odds API's fixtures against, and the saved ESPN copies had run out). */
+const US_NAMES = {
+  nfl: 'ARI Arizona Cardinals|ATL Atlanta Falcons|BAL Baltimore Ravens|BUF Buffalo Bills|CAR Carolina Panthers|CHI Chicago Bears|CIN Cincinnati Bengals|CLE Cleveland Browns|DAL Dallas Cowboys|DEN Denver Broncos|DET Detroit Lions|GB Green Bay Packers|HOU Houston Texans|IND Indianapolis Colts|JAX Jacksonville Jaguars|KC Kansas City Chiefs|LV Las Vegas Raiders|LAC Los Angeles Chargers|LAR Los Angeles Rams|MIA Miami Dolphins|MIN Minnesota Vikings|NE New England Patriots|NO New Orleans Saints|NYG New York Giants|NYJ New York Jets|PHI Philadelphia Eagles|PIT Pittsburgh Steelers|SF San Francisco 49ers|SEA Seattle Seahawks|TB Tampa Bay Buccaneers|TEN Tennessee Titans|WSH Washington Commanders',
+  nba: 'ATL Atlanta Hawks|BOS Boston Celtics|BKN Brooklyn Nets|CHA Charlotte Hornets|CHI Chicago Bulls|CLE Cleveland Cavaliers|DAL Dallas Mavericks|DEN Denver Nuggets|DET Detroit Pistons|GS Golden State Warriors|HOU Houston Rockets|IND Indiana Pacers|LAC Los Angeles Clippers|LAL Los Angeles Lakers|MEM Memphis Grizzlies|MIA Miami Heat|MIL Milwaukee Bucks|MIN Minnesota Timberwolves|NO New Orleans Pelicans|NY New York Knicks|OKC Oklahoma City Thunder|ORL Orlando Magic|PHI Philadelphia 76ers|PHX Phoenix Suns|POR Portland Trail Blazers|SAC Sacramento Kings|SA San Antonio Spurs|TOR Toronto Raptors|UTAH Utah Jazz|WSH Washington Wizards',
+  nhl: 'ANA Anaheim Ducks|BOS Boston Bruins|BUF Buffalo Sabres|CGY Calgary Flames|CAR Carolina Hurricanes|CHI Chicago Blackhawks|COL Colorado Avalanche|CBJ Columbus Blue Jackets|DAL Dallas Stars|DET Detroit Red Wings|EDM Edmonton Oilers|FLA Florida Panthers|LA Los Angeles Kings|MIN Minnesota Wild|MTL Montreal Canadiens|NSH Nashville Predators|NJ New Jersey Devils|NYI New York Islanders|NYR New York Rangers|OTT Ottawa Senators|PHI Philadelphia Flyers|PIT Pittsburgh Penguins|SJ San Jose Sharks|SEA Seattle Kraken|STL St Louis Blues|TB Tampa Bay Lightning|TOR Toronto Maple Leafs|UTAH Utah Mammoth|VAN Vancouver Canucks|VGK Vegas Golden Knights|WSH Washington Capitals|WPG Winnipeg Jets' };
 async function boostScheduleOdds(env, sp, day) {
   const sk = ODDS_KEY_US[sp]; if (!env.ODDS_API_KEY || !sk) return null;
   const names = {};   // ESPN code -> [names]
   try { const o = JSON.parse((await env.RATEBOARD_KV.get('pred_odds_v2')) || '{}') || {};
     for (const [k, v] of Object.entries(o.abbr || {})) if (k.startsWith(sp + ':')) names[k.slice(sp.length + 1)] = (v || []).slice(); } catch (e) {}
+  for (const x of String(US_NAMES[sp] || '').split('|').filter(Boolean)) { const m = /^(\S+) (.+)$/.exec(x); const l = names[m[1]] = names[m[1]] || []; l.unshift(m[2]); if (m[2] === 'Utah Mammoth') l.push('Utah Hockey Club'); }
   const t0 = Date.parse(day + 'T12:00:00Z');
   for (let i = -5; i <= 5; i++) { const d = new Date(t0 + i * 86400000).toISOString().slice(0, 10); if (d === day) continue;
     let c = null; try { c = JSON.parse((await env.RATEBOARD_KV.get(`boostsched_v2_${sp}_${d}`)) || 'null'); } catch (e) {}
