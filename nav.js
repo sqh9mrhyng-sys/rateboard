@@ -1,8 +1,8 @@
 /* Glass look (2026-12-09): ?glass=1 turns it on for this device on every page, ?glass=0 off. */
 (function(){ try{ var q = new URLSearchParams(location.search).get('glass'); if(q === '1') localStorage.setItem('rb_glass', '1'); if(q === '0') localStorage.removeItem('rb_glass');
   if(localStorage.getItem('rb_glass') === '1' && !document.querySelector('link[href^="/glass.css"]')){ document.documentElement.classList.add('glass-on');
-    var l = document.createElement('link'); l.rel = 'stylesheet'; l.href = '/glass.css?v=4'; document.head.appendChild(l);
-    var sc = document.createElement('script'); sc.src = '/glass.js?v=4'; sc.defer = true; document.head.appendChild(sc); } }catch(e){} })();
+    var l = document.createElement('link'); l.rel = 'stylesheet'; l.href = '/glass.css?v=5'; document.head.appendChild(l);
+    var sc = document.createElement('script'); sc.src = '/glass.js?v=5'; sc.defer = true; document.head.appendChild(sc); } }catch(e){} })();
 /* Page menu (Dennis, 2026-11-17): the dropdown at the top of every page, in place of the old Home links.
    Shows the pages this account can open, in the same order as the Home boxes, minus any the member
    hid under "Show in menu" on Home's UI panel. Drawn into each <span data-nav></span>. */
