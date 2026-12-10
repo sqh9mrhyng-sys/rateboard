@@ -307,6 +307,12 @@
         <label class="note" id="setsplbl" hidden>Settings for <select id="setsp"></select></label>
         <label class="note">Setting <select id="mode"><option value="balanced" selected>Balanced</option></select></label>
       </div>
+      <details id="gman" hidden style="margin:10px 0 0"><summary class="note" style="cursor:pointer;font-weight:700">Add a golf event by hand</summary>
+        <p class="note" style="margin:8px 0">ESPN and PGA Tour's site both block the server right now, so golf events come from here. Paste the field from the event's Field page on pgatour.com, one golfer per line ("Bhatia, Akshay" works too).</p>
+        <div class="ctl" style="flex-wrap:wrap;gap:8px"><input id="gm-name" placeholder="Event name" style="flex:1 1 220px"><label class="note">First day <input id="gm-day" type="date"></label><label class="note">Last day <input id="gm-end" type="date"></label></div>
+        <textarea id="gm-field" rows="6" placeholder="Field, one golfer per line" style="width:100%;box-sizing:border-box;margin:8px 0;font:inherit;padding:10px;border-radius:10px;background:var(--panel2,#1c2230);color:inherit;border:1px solid var(--line,#2c3549)"></textarea>
+        <button type="button" id="gm-save" class="go">Save event</button> <span class="note" id="gm-msg"></span>
+        <div id="gm-list" style="margin:10px 0 0"></div></details>
       <div class="custom" id="custom" hidden>
         <div class="ch"></div><div class="ch">Min proj rax</div><div class="ch">Max to use</div>
         <span class="b legendary">Legendary</span><input id="c-l" type="number" inputmode="decimal" min="0" step="0.5" placeholder="off"><input id="m-l" type="number" inputmode="numeric" min="0" step="1" placeholder="no limit">
@@ -1384,6 +1390,22 @@ function drawEarned(){
   el.innerHTML = `<span>${sp === 'all' ? 'Rax earned this season' : `Rax earned from ${EARN_LBL[sp]}`}</span><b>${Math.round(n).toLocaleString()}</b>`;
 }
 $('#sport').addEventListener('change', drawEarned);
+/* Golf events typed in by hand (Dennis only, 2026-12-09). */
+let GM_OK = false;
+function drawGman(j){ if(!j || j.error){ GM_OK = false; $('#gman').hidden = true; return; } GM_OK = true; $('#gman').hidden = $('#sport').value !== 'golf';
+  $('#gm-list').innerHTML = (j.events || []).map(e => `<div class="note" style="display:flex;gap:8px;align-items:center;margin:4px 0"><b>${esc(e.name)}</b> ${esc(e.day)} to ${esc(e.endDay || e.end.slice(0,10))} · ${e.field.length} golfers <button type="button" data-gmrm="${esc(e.id)}" style="margin-left:auto">Remove</button></div>`).join('') || '<p class="note" style="margin:0">No events added.</p>'; }
+async function gmReload(){ drawGman(await api('/api/swaps?op=golfevent&page=boosts')); }
+document.addEventListener('click', async e => {
+  const rm = e.target.closest && e.target.closest('[data-gmrm]');
+  if(rm){ drawGman(await api('/api/swaps?op=golfevent&page=boosts', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ remove: rm.dataset.gmrm }) })); delete daysCache.golf; drawDays(); return; }
+  if(e.target.id === 'gm-save'){ $('#gm-msg').textContent = 'Saving…';
+    const j = await api('/api/swaps?op=golfevent&page=boosts', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: $('#gm-name').value, day: $('#gm-day').value, endDay: $('#gm-end').value, field: $('#gm-field').value }) });
+    if(j.error){ $('#gm-msg').textContent = j.error; return; }
+    $('#gm-msg').textContent = 'Saved.'; $('#gm-field').value = ''; drawGman(j); delete daysCache.golf; drawDays(); }
+});
+$('#sport').addEventListener('change', () => { if(GM_OK) $('#gman').hidden = $('#sport').value !== 'golf'; });
+gmReload();
+
 (async () => {
   let me = await api('/api/swaps?op=me&page=boosts');
   for(let i = 0; i < 4 && me.error && /sign in/i.test(me.error) && (()=>{try{return !!localStorage.getItem('ratebrd_token_v1')}catch(e){return false}})(); i++){

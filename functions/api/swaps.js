@@ -5572,39 +5572,9 @@ const GOLF_SEASON = [2026, 2025];
    off") - boosters go on before a golfer's first round. First tees are from about 7am local, so an event counts as
    started from 7am Eastern on its first day (or its listed start, if later). */
 const golfStarted = e => Date.now() >= Math.max(Date.parse(e.start) || 0, Date.parse(e.day + 'T12:00:00Z'));
-/* PGA Tour's public pages carry their data as Next.js page state (2026-12-09): the schedule page lists the
-   season's events with month and dates, each event's field page lists its players. */
-async function pgaNext(url) {
-  const r = await fetch(url, { headers: { 'user-agent': 'Mozilla/5.0 (compatible; RaxAcademy/1.0; +https://raxacademy.app)' }, signal: AbortSignal.timeout(15000) });
-  if (!r.ok) throw new Error('pgatour ' + r.status);
-  const m = (await r.text()).match(/<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/); if (!m) throw new Error('pgatour: no page data');
-  return ((((JSON.parse(m[1]).props || {}).pageProps || {}).dehydratedState || {}).queries) || [];
-}
-const PGA_MON = { January: 1, February: 2, March: 3, April: 4, May: 5, June: 6, July: 7, August: 8, September: 9, October: 10, November: 11, December: 12, Jan: 1, Feb: 2, Mar: 3, Apr: 4, Jun: 6, Jul: 7, Aug: 8, Sep: 9, Sept: 9, Oct: 10, Nov: 11, Dec: 12 };
-async function golfEventsPga() {
-  const now = Date.now(), out = [], seen = new Set();
-  const pad = n => String(n).padStart(2, '0');
-  const lists = [];
-  for (const u of ['https://www.pgatour.com/schedule', 'https://www.pgatour.com/schedule/' + (new Date().getUTCFullYear() + 1)]) {
-    try { const qs = await pgaNext(u); const q = qs.find(x => Array.isArray(x.queryKey) && x.queryKey[0] === 'schedule'); const t = q && q.state && q.state.data && q.state.data.tournaments; if (Array.isArray(t)) lists.push(...t); } catch (e) {}
-  }
-  for (const t of lists) {
-    if (!t || !t.tournamentId || seen.has(t.tournamentId) || t.status === 'COMPLETED' || /q-school/i.test(t.name || '')) continue; seen.add(t.tournamentId);
-    // "Dec 11 - 13" or "Dec 30 - Jan 2"
-    const m = String(t.displayDate || '').match(/([A-Za-z]+)\.?\s+(\d+)\s*-\s*(?:([A-Za-z]+)\.?\s+)?(\d+)/); if (!m) continue;
-    const y = Number(t.year), m1 = PGA_MON[m[1]] || PGA_MON[t.month]; if (!y || !m1) continue;
-    const m2 = m[3] ? PGA_MON[m[3]] : m1, y2 = m2 < m1 ? y + 1 : y;
-    const day = `${y}-${pad(m1)}-${pad(m[2])}`, endDay = `${y2}-${pad(m2)}-${pad(m[4])}`;
-    const start = Date.parse(day + 'T11:00:00Z'), end = Date.parse(endDay + 'T23:59:00Z');
-    if (!(end > now - 12 * 3600000 && start < now + 13 * 86400000)) continue;
-    let field = [];
-    try { const qs = await pgaNext(`https://www.pgatour.com/tournaments/${y}/x/${t.tournamentId}/field`); const q = qs.find(x => Array.isArray(x.queryKey) && x.queryKey[0] === 'field');
-      field = (((q && q.state && q.state.data && q.state.data.players) || []).filter(p => p && !p.withdrawn && !p.alternate).map(p => [p.firstName, p.lastName].filter(Boolean).join(' ')).filter(Boolean)); } catch (e) {}
-    out.push({ id: t.tournamentId, name: t.name, start: new Date(start).toISOString(), end: new Date(end).toISOString(), day, field, src: 'pgatour' });
-    if (out.length >= 3) break;
-  }
-  return out.sort((a, b) => a.day < b.day ? -1 : 1);
-}
+/* Golf events typed in by Dennis (2026-12-09): ESPN refuses the server and PGA Tour's site blocks it too, so when
+   ESPN can't be read these stand in. Each: { id, name, day, end, start, field: [names] }. */
+async function golfManual(env) { try { const l = JSON.parse((await env.RATEBOARD_KV.get('golf_manual_v1')) || '[]') || []; return l.filter(e => Date.parse(e.end) > Date.now() - 12 * 3600000); } catch (e) { return []; } }
 async function golfEvents(env, force) { const l = await golfEvents0(env, force); return (l || []).filter(e => !golfStarted(e)); }
 async function golfEvents0(env, force) {
   const key = 'boostgolf_v1';
@@ -5613,8 +5583,8 @@ async function golfEvents0(env, force) {
   let d;
   try { const r = await efetch('https://site.api.espn.com/apis/site/v2/sports/golf/pga/scoreboard'); if (!r.ok) throw new Error(String(r.status)); d = await r.json(); }
   catch (e) {
-    // ESPN refusing (2026-12-09): PGA Tour's own public schedule and field pages instead.
-    try { const ev = await golfEventsPga(); if (ev && ev.length) { try { await env.RATEBOARD_KV.put(key, JSON.stringify({ at: Date.now(), events: ev, src: 'pgatour' }), { expirationTtl: 14 * 86400 }); } catch (e3) {} return ev; } } catch (e2) {}
+    // ESPN refusing (2026-12-09): the events Dennis typed in.
+    const man = await golfManual(env); if (man.length) return man;
     try { const c = JSON.parse((await env.RATEBOARD_KV.get(key)) || 'null'); if (c) return c.events; } catch (e2) {} return []; }
   const now = Date.now();
   const cal = (((d.leagues || [])[0] || {}).calendar || []).filter(c => c && c.startDate && Date.parse(c.endDate || c.startDate) > now - 12 * 3600000 && Date.parse(c.startDate) < now + 13 * 86400000);
@@ -8248,6 +8218,31 @@ async function handle({ request, env, waitUntil }) {
   /* Custom notifications (Dennis only, 2026-12-06): pick members, write a title and message, send. Each one gets a
      push on every browser they turned notifications on for (whatever their other settings), and the message is
      kept on their Notifications page. q= searches members; POST body { to: [keys], title, body, url, page }. */
+  if (op === 'golfevent') {
+    if (acc.who !== 'dennis') return json({ error: 'Not available.' }, 403);
+    const K = 'golf_manual_v1'; let l = []; try { l = JSON.parse((await env.RATEBOARD_KV.get(K)) || '[]') || []; } catch (e) {}
+    l = l.filter(e => Date.parse(e.end) > Date.now() - 12 * 3600000);
+    if (request.method === 'POST') {
+      let b = {}; try { b = await request.json(); } catch (e) {}
+      if (b.remove) l = l.filter(e => e.id !== String(b.remove));
+      else {
+        const day = String(b.day || ''), endDay = String(b.endDay || b.day || ''), name = String(b.name || '').trim().slice(0, 120);
+        if (!name || !/^\d{4}-\d{2}-\d{2}$/.test(day) || !/^\d{4}-\d{2}-\d{2}$/.test(endDay) || endDay < day) return json({ error: 'Give the event a name, a first day and a last day.' }, 400);
+        // One golfer per line or comma; "Last, First" lines (PGA Tour's field page) are flipped.
+        const lines = String(b.field || '').split(/\n|;/).map(x => x.trim()).filter(Boolean);
+        const field = [];
+        for (const ln of lines) {
+          const m = ln.match(/^([^,]+),\s*([^,\s]+)$/);   // "Bhatia, Akshay" -> Akshay Bhatia (one word after the comma)
+          if (m) { field.push(m[2].trim() + ' ' + m[1].trim()); continue; }
+          for (const part of ln.split(',')) { const n = part.replace(/^\d+[.)]?\s*/, '').replace(/\s*\(.*?\)\s*/g, ' ').trim(); if (n && /[a-z]/i.test(n)) field.push(n); } }
+        const e = { id: 'm' + Date.now().toString(36), name, day, endDay, start: new Date(Date.parse(day + 'T12:00:00Z')).toISOString(), end: new Date(Date.parse(endDay + 'T23:59:00Z')).toISOString(), field: [...new Set(field)].slice(0, 300) };
+        l = l.filter(x => x.day !== day); l.push(e); l.sort((a, b) => a.day < b.day ? -1 : 1);
+      }
+      await env.RATEBOARD_KV.put(K, JSON.stringify(l));
+      try { await env.RATEBOARD_KV.delete('boostgolf_v1'); } catch (e) {}
+    }
+    return json({ events: l });
+  }
   if (op === 'sendnote') {
     if (acc.who !== 'dennis') return json({ error: 'Not available.' }, 403);
     try { await pushTable(db); } catch (e) {}
