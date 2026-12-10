@@ -7849,8 +7849,11 @@ async function handle({ request, env, waitUntil }) {
           // ESPN refusing (2026-12-09): finals from The Odds API's scores (last 3 days).
           if (!d || !d.length) { try { const o = await oddsScores(env, x.sport); const dISO = day.slice(0, 4) + '-' + day.slice(4, 6) + '-' + day.slice(6); if (o && o.games) d = o.games.filter(g => g.day === dISO); } catch (e) {} }
           boards[bk] = d; }
-        const ev = (boards[bk] || []).find(e => e.done && x.teams.filter(t => !/^(draw|tie)$/i.test(t)).every(t => e.t.some(k => k.n.some(n => same(n, t)))));
-        if (!ev) continue;
+        // Settled only from a finished game with both scores, both teams matched, starting within 12 hours of the
+        // bet's game; two candidate games (a loose name match) settle nothing (2026-12-09).
+        const cand = (boards[bk] || []).filter(e => x.teams.filter(t => !/^(draw|tie)$/i.test(t)).every(t => e.t.some(k => k.n.some(n => same(n, t)))) && (!e.start || Math.abs(Date.parse(e.start) - st) < 12 * 3600000));
+        if (cand.length !== 1) continue;
+        const ev = cand[0]; if (!ev.done || (ev.t[0].s != null && !(Number.isFinite(ev.t[0].s) && Number.isFinite(ev.t[1].s)))) continue;
         const me = x.teams[x.side], win = ev.t.find(k => k.w);
         x.res = /^(draw|tie)$/i.test(me) ? (win ? 'lost' : 'won') : (win && win.n.some(n => same(n, me)) ? 'won' : 'lost'); x.auto = true; ch = true;
       }

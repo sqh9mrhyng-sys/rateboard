@@ -93,6 +93,7 @@ globalThis.fetch = async function (input, init) {
   espnProbe = false;
   return r;
 };
+import('../lib/feeds.js').then(F => setInterval(() => { F.flushUsage(env, ROLE + '_' + process.pid).catch(() => {}); }, 60000).unref()).catch(() => {});
 setInterval(() => { try { espnKV().put('espn_stats_' + ROLE + '_' + process.pid, JSON.stringify({ at: Date.now(), inWin: espnLog.length, ...espnSt }), { expirationTtl: 3600 }); } catch (e) {} }, 60000).unref();
 
 
