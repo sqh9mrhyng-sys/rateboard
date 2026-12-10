@@ -1752,7 +1752,7 @@ async function draftBuild(env, db, c) {
   const played = x => (!minSp || x.min == null || Number(x.min) > 0) && !(foot && !x.stats && !(Number(x.rax) > 0));
   for (let i = 0; i < ids.length; i += 90) { const part = ids.slice(i, i + 90), ph = part.map(() => '?').join(',');
     for (const [s0, m] of [[se, by], [prev, old]]) { if (!s0) continue;
-      try { for (const x of (((await db.prepare(`SELECT playerId, day, rating, min, rax${foot ? ', stats' : ''} FROM gamelog WHERE sport=? AND season=? AND rating IS NOT NULL AND COALESCE(seasonType, 'regularseason') <> 'preseason' AND playerId IN (${ph}) ORDER BY day`).bind(sp, s0, ...part).all()).results) || []))
+      try { for (const x of (((await db.prepare(`SELECT playerId, day, rating, min, (CASE WHEN sport='ncaaf' AND day >= '2026-12-01' THEN rax / 2.0 ELSE rax END) AS rax${foot ? ', stats' : ''} FROM gamelog WHERE sport=? AND season=? AND rating IS NOT NULL AND COALESCE(seasonType, 'regularseason') <> 'preseason' AND playerId IN (${ph}) ORDER BY day`).bind(sp, s0, ...part).all()).results) || []))
         if (played(x)) (m.get(Number(x.playerId)) || m.set(Number(x.playerId), []).get(Number(x.playerId))).push(Number(x.rating)); } catch (e) {} } }
   const avg = a => a.length ? a.reduce((t, v) => t + v, 0) / a.length : null;
   const players = pool.map(p => { const g = by.get(Number(p.id)) || [], o = old.get(Number(p.id)) || [];
@@ -1899,7 +1899,7 @@ export async function boostTopBuild(env, today, waitUntil = () => {}) {
        so the best attribute can be picked from the day's booster values. */
     if ((sp === 'nfl' || sp === 'ncaaf') && top.length) {
       try { const ids = top.map(x => x.id).filter(Boolean);
-        const rs = (await db.prepare(`SELECT playerId, position, rax, stats FROM gamelog WHERE sport=? AND season=? AND playerId IN (${ids.map(() => '?').join(',')}) AND COALESCE(seasonType, 'regularseason') <> 'preseason'`).bind(sp, Number((PROJ_SEASON[sp] || [])[0]), ...ids).all()).results || [];
+        const rs = (await db.prepare(`SELECT playerId, position, (CASE WHEN sport='ncaaf' AND day >= '2026-12-01' THEN rax / 2.0 ELSE rax END) AS rax, stats FROM gamelog WHERE sport=? AND season=? AND playerId IN (${ids.map(() => '?').join(',')}) AND COALESCE(seasonType, 'regularseason') <> 'preseason'`).bind(sp, Number((PROJ_SEASON[sp] || [])[0]), ...ids).all()).results || [];
         const acc = new Map();
         for (const g of rs) { if (!g.stats && !(Number(g.rax) > 0)) continue;   // sat out
           let o = {}; try { o = JSON.parse(g.stats || '{}') || {}; } catch (e) {}
@@ -1912,7 +1912,7 @@ export async function boostTopBuild(env, today, waitUntil = () => {}) {
        the attribute that adds the most for him). */
     if ((sp === 'nba' || sp === 'ncaam') && top.length) {
       try { const ids = top.map(x => x.id).filter(Boolean);
-        const rs = (await db.prepare(`SELECT playerId, pts, reb, ast, stl, blk, fg3, rax FROM gamelog WHERE sport=? AND season=? AND playerId IN (${ids.map(() => '?').join(',')}) AND COALESCE(seasonType, 'regularseason') <> 'preseason'`).bind(sp, (PROJ_SEASON[sp] || [])[0], ...ids).all()).results || [];
+        const rs = (await db.prepare(`SELECT playerId, pts, reb, ast, stl, blk, fg3, (CASE WHEN sport='ncaaf' AND day >= '2026-12-01' THEN rax / 2.0 ELSE rax END) AS rax FROM gamelog WHERE sport=? AND season=? AND playerId IN (${ids.map(() => '?').join(',')}) AND COALESCE(seasonType, 'regularseason') <> 'preseason'`).bind(sp, (PROJ_SEASON[sp] || [])[0], ...ids).all()).results || [];
         const acc = new Map();
         for (const g of rs) { if (g.pts == null && !(Number(g.rax) > 0)) continue;
           const a = acc.get(Number(g.playerId)) || acc.set(Number(g.playerId), { n: 0, t: {} }).get(Number(g.playerId)); a.n++;
@@ -5017,7 +5017,7 @@ async function boostMatchups2(env, sp) {
   const db = env.RATEBOARD_DB; if (!db || (sp !== 'ncaaf' && sp !== 'nfl')) return;
   const se = BOOST_SEASON[sp][0];
   let rows = [];
-  try { rows = (await db.prepare("SELECT playerId AS i, position AS p, opponent AS o, rax AS r, teamScore AS ts FROM gamelog WHERE sport=? AND season=? AND rax > 0 AND opponent IS NOT NULL AND COALESCE(seasonType, 'regularseason') <> 'preseason'").bind(sp, se).all()).results || []; } catch (e) { return; }
+  try { rows = (await db.prepare("SELECT playerId AS i, position AS p, opponent AS o, (CASE WHEN sport='ncaaf' AND day >= '2026-12-01' THEN rax / 2.0 ELSE rax END) AS r, teamScore AS ts FROM gamelog WHERE sport=? AND season=? AND rax > 0 AND opponent IS NOT NULL AND COALESCE(seasonType, 'regularseason') <> 'preseason'").bind(sp, se).all()).results || []; } catch (e) { return; }
   const by = {}; let ptsT = 0, ptsN = 0;
   for (const x of rows) { const g = FOOT_GRP(x.p); if (!g) continue; (by[g] = by[g] || []).push({ i: Number(x.i), o: boostAlias(sp, x.o), r: Number(x.r) }); if (Number.isFinite(Number(x.ts)) && x.ts != null && g === 'QB') { ptsT += Number(x.ts); ptsN++; } }
   const f = {}, sos = {}, K = sp === 'ncaaf' ? 40 : 60;
@@ -5069,7 +5069,7 @@ async function boostMatchups(env, sp) {
   const [se, prev] = BOOST_SEASON[sp];
   const minSql = sp === 'ncaam' || sp === 'nba' ? ' AND min >= 10' : '';
   let rows = [];
-  try { rows = (await db.prepare(`SELECT opponent AS o, AVG(rax) AS a, COUNT(*) AS n FROM gamelog
+  try { rows = (await db.prepare(`SELECT opponent AS o, AVG((CASE WHEN sport='ncaaf' AND day >= '2026-12-01' THEN rax / 2.0 ELSE rax END)) AS a, COUNT(*) AS n FROM gamelog
       WHERE sport=? AND season IN (?, ?) AND seasonType='regularseason' AND rax > 0${minSql} AND opponent IS NOT NULL GROUP BY opponent`).bind(sp, se, prev).all()).results || []; } catch (e) { return; }
   const tot = rows.reduce((t, r) => t + r.a * r.n, 0), n = rows.reduce((t, r) => t + r.n, 0);
   if (!n) return;
@@ -6602,6 +6602,9 @@ async function projBuild(env, db, sp) {
   const paid = new Set(all.filter(x => x.rax != null).map(x => `${x.team}|${x.day}`));
   let zf = 0; for (const x of all) if (x.rax == null && paid.has(`${x.team}|${x.day}`)) { x.rax = 0; zf++; }
   const cur = all.filter(x => x.rax != null);
+  // CFB postseason games pay 2x (Dennis, 2026-12-09: a 74-rax title game was doubled again when projecting a bowl):
+  // the per-game rate uses the base rax of those games; season totals keep what was actually earned.
+  for (const x of cur) x.rr = sp === 'ncaaf' && String(x.day) >= '2026-12-01' ? Number(x.rax) / 2 : Number(x.rax);
   // How far the game log reaches: a team's games after this day aren't in it yet, so they aren't missed games.
   const cover = all.reduce((m, x) => String(x.day || '') > m ? String(x.day) : m, '');
   const pendBy = new Map();
@@ -6667,7 +6670,7 @@ async function projBuild(env, db, sp) {
     if (!(rax > 0) || !pg.length) continue;
     // 1. His rate a game played: his games (recent ones count more) against his prior.
     const ws = pg.map((x, i) => Math.pow(0.5, (pg.length - 1 - i) / P.hl));
-    const wsum = ws.reduce((t, w) => t + w, 0), wx = pg.reduce((t, x, i) => t + ws[i] * Number(x.rax || 0), 0);
+    const wsum = ws.reduce((t, w) => t + w, 0), wx = pg.reduce((t, x, i) => t + ws[i] * Number((x.rr ?? x.rax) || 0), 0);
     const ov = old.get(id);
     let prior, priorHow;
     if (ov) { prior = (ov[1] * ov[0] + P.k2 * lg) / (ov[1] + P.k2) * P.yoy; priorHow = `last season ${r1(ov[0])} a game over ${ov[1]}`; }
@@ -10142,12 +10145,12 @@ async function handle({ request, env, waitUntil }) {
       for (let i = 0; i < ids.length; i += 90) {
         const part = ids.slice(i, i + 90), ph = part.map(() => '?').join(',');
         try {
-          const r = await db.prepare(`SELECT playerId, day, rax, min, team, position, player, pts, reb, ast, stl, blk, fg3${sp === 'ncaam' ? '' : ', stats'} FROM gamelog
+          const r = await db.prepare(`SELECT playerId, day, (CASE WHEN sport='ncaaf' AND day >= '2026-12-01' THEN rax / 2.0 ELSE rax END) AS rax, min, team, position, player, pts, reb, ast, stl, blk, fg3${sp === 'ncaam' ? '' : ', stats'} FROM gamelog
             WHERE sport=? AND season=? AND rax IS NOT NULL AND COALESCE(seasonType, 'regularseason') <> 'preseason' AND playerId IN (${ph}) ORDER BY day`).bind(sp, se, ...part).all();   // no preseason (2026-11-09: five 0s each pulled NBA stars down)
           for (const x of (r.results || [])) if (!sat(x)) (games.get(Number(x.playerId)) || games.set(Number(x.playerId), []).get(Number(x.playerId))).push(x);
         } catch (e) {}
         try {
-          const r = await db.prepare(`SELECT playerId, team, position, day, rax, min, player, pts, reb, ast, stl, blk, fg3${sp === 'ncaam' ? '' : ', stats'} FROM gamelog
+          const r = await db.prepare(`SELECT playerId, team, position, day, (CASE WHEN sport='ncaaf' AND day >= '2026-12-01' THEN rax / 2.0 ELSE rax END) AS rax, min, player, pts, reb, ast, stl, blk, fg3${sp === 'ncaam' ? '' : ', stats'} FROM gamelog
             WHERE sport=? AND season=? AND rax IS NOT NULL AND seasonType='regularseason' AND playerId IN (${ph}) ORDER BY day`).bind(sp, prev, ...part).all();
           for (const x of (r.results || [])) { if (sat(x)) continue; const k = Number(x.playerId); const o = old.get(k) || { rows: [] }; o.rows.push(x); old.set(k, o); }
         } catch (e) {}

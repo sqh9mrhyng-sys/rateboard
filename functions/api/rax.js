@@ -9880,6 +9880,7 @@ async function golfHoleLane(ctx) {
   const call = async q => { const r = await handleGet({ request: new Request(`${o}/api/rax?${q}`), env, waitUntil: ctx.waitUntil }); const t = await r.text(); try { return JSON.parse(t); } catch (e) { return null; } };
   const out = {};
   // One-off (2026-12-05): projections built again now that a missing season schedule is pieced together from the game log.
+  try { if (!(await env0.RATEBOARD_KV.get('projforce_1209'))) { await env0.RATEBOARD_KV.put('proj_force_v1_ncaaf', String(Date.now())); await env0.RATEBOARD_KV.put('projforce_1209', '1', { expirationTtl: 7 * 86400 }); } } catch (e) {}
   try { if (!(await env0.RATEBOARD_KV.get('projforce_1205'))) { for (const sp of ['nba', 'nhl', 'ncaam', 'nfl', 'ncaaf']) await env0.RATEBOARD_KV.put(`proj_force_v1_${sp}`, String(Date.now())); await env0.RATEBOARD_KV.put('projforce_1205', '1', { expirationTtl: 7 * 86400 }); } } catch (e) {}
   // One-off (2026-12-04): golf play values stored negative (bogeys and worse) made positive, like the cards.
   try { if (!(await env0.RATEBOARD_KV.get('golf_abs_1204'))) { const db = env0.RATEBOARD_DB;
