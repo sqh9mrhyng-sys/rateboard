@@ -67,17 +67,24 @@ globalThis.fetch = async function (input, init) {
   if (!ESPN_RE.test(u)) return fetch0(input, init);
   const h = await espnHoldNow(), now = Date.now();
   if (h.until > now) { espnSt.held++; return new Response('ESPN paused', { status: 503 }); }
-  if (h.until && h.until <= now) { if (espnProbe) { espnSt.held++; return new Response('ESPN paused', { status: 503 }); } espnProbe = true; }
+  if (h.until && h.until <= now) {
+    // One test call for the whole server after a pause, not one per process (2026-12-09).
+    if (espnProbe) { espnSt.held++; return new Response('ESPN paused', { status: 503 }); }
+    try { if (await espnKV().get('espn_probe_' + h.until)) { espnSt.held++; return new Response('ESPN paused', { status: 503 }); } await espnKV().put('espn_probe_' + h.until, String(process.pid), { expirationTtl: 3600 }); } catch (e) {}
+    espnProbe = true;
+  }
   while (espnLog.length && espnLog[0] < now - ESPN_WIN) espnLog.shift();
-  if (espnLog.length >= ESPN_MAX) { espnSt.capped++; return new Response('ESPN cap', { status: 503 }); }
+  // For 2 hours after ESPN lets us back in, a quarter of the usual pace, so the backlog doesn't rush them.
+  const cap = h.backAt && now - h.backAt < 2 * 3600000 ? Math.ceil(ESPN_MAX / 4) : ESPN_MAX;
+  if (espnLog.length >= cap) { espnSt.capped++; return new Response('ESPN cap', { status: 503 }); }
   espnLog.push(now);
   let r;
   try { r = await fetch0(input, init); } catch (e) { espnSt.err++; espnProbe = false; throw e; }
   espnSt.last = { at: now, st: r.status };
   if (r.status === 403 || r.status === 429) {
     espnSt.refused++;
-    const step = Math.min((h.step || 0) + 1, 4), mins = 30 * Math.pow(2, step - 1);   // 30, 60, 120, 240 (then 240)
-    espnHold = { until: now + Math.min(mins, 360) * 60000, step, at: now, st: r.status }; espnHoldRead = now;
+    const step = Math.min((h.step || 0) + 1, 6), mins = 30 * Math.pow(2, step - 1);   // 30 min, 1h, 2h, 4h, 8h, then 12h
+    espnHold = { until: now + Math.min(mins, 720) * 60000, step, at: now, st: r.status }; espnHoldRead = now;
     try { await espnKV().put('espn_gate_v1', JSON.stringify(espnHold)); } catch (e) {}
   } else if (r.ok) {
     espnSt.ok++;
