@@ -17,6 +17,9 @@
     heads();
   }).observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['aria-pressed', 'hidden'] });
   addEventListener('resize', function () { allSegs(false); });
+  // A control drawn while hidden has no size yet: watch each one's size and place the pill when it appears.
+  var RO = window.ResizeObserver ? new ResizeObserver(function (es) { es.forEach(function (e) { placeKnob(e.target, false); }); }) : null;
+  var seen = new WeakSet(); setInterval(function () { document.querySelectorAll('.seg').forEach(function (s) { if (!seen.has(s)) { seen.add(s); if (RO) RO.observe(s); placeKnob(s, false); } }); }, 500);
   addEventListener('load', function () { allSegs(false); heads(); });
 
   // Headshots from Real (media.realapp.com) for rows that carry a player id.
