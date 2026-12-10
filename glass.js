@@ -5,8 +5,12 @@
     var on = seg.querySelector('button[aria-pressed="true"]'), k = seg.querySelector('.gknob');
     if (!k) { k = document.createElement('span'); k.className = 'gknob'; seg.insertBefore(k, seg.firstChild); }
     if (!on || !on.offsetWidth) { k.style.opacity = '0'; return; }
-    var r = on.getBoundingClientRect(), s = seg.getBoundingClientRect(), tx = 'translateX(' + (r.left - s.left) + 'px)';
-    k.style.opacity = '1'; k.style.width = r.width + 'px'; k.style.transform = tx; k.style.setProperty('--tx', tx);
+    // A control that wraps onto more than one row (the sport chips) gets no sliding pill: the picked one is just gold.
+    var bs = seg.querySelectorAll('button'), wraps = bs.length > 1 && Math.abs(bs[0].offsetTop - bs[bs.length - 1].offsetTop) > 4;
+    seg.classList.toggle('gwrap', wraps); if (wraps) { k.style.opacity = '0'; return; }
+    var r = on.getBoundingClientRect(), s = seg.getBoundingClientRect(), cs = getComputedStyle(seg), bl = parseFloat(cs.borderLeftWidth) || 0, bt = parseFloat(cs.borderTopWidth) || 0;
+    var tx = 'translate(' + (r.left - s.left - bl) + 'px,' + (r.top - s.top - bt) + 'px)';
+    k.style.opacity = '1'; k.style.width = r.width + 'px'; k.style.height = r.height + 'px'; k.style.transform = tx; k.style.setProperty('--tx', tx);
     if (anim) { k.classList.remove('squish'); void k.offsetWidth; k.classList.add('squish'); }
   }
   function allSegs(anim) { document.querySelectorAll('.seg').forEach(function (s) { placeKnob(s, anim); }); }
