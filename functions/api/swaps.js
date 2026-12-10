@@ -6237,7 +6237,7 @@ const FC_END = { EPL: ['2027-05-23', 0, 38], LIGA: ['2027-05-23', 14, 38], SERA:
 const FC_LEAGUE = FC_END;
 /* The whole regular season's schedule from ESPN: football a week at a time,
    CBB, NBA and NHL a day at a time. */
-const PROJ_LEN = { nba: 82, nhl: 82, nfl: 17, ncaam: 31, ncaaf: 12 };
+const PROJ_LEN = { nba: 82, nhl: 84, nfl: 17, ncaam: 31, ncaaf: 12 };   // NHL went to 84 games in 2026-27
 const PROJ_END = { nba: '2027-04-11', nhl: '2027-04-15', nfl: '2027-01-03', ncaam: '2027-03-07', ncaaf: '2026-12-06' };
 function projSchedFromLog(sp, all) {
   const teams = {}, seen = new Set();
