@@ -10341,6 +10341,7 @@ export async function onRequestGet(ctx) {
     ctx.waitUntil(perfMarketTick(ctx).catch(() => {}));
     // FC Boosts: lineups near kickoff, and the game log after each game.
     ctx.waitUntil(fcLineupTick(env).catch(() => {}));
+    ctx.waitUntil((async () => { if (await env.RATEBOARD_KV.get('projforce_nba_1209')) return; await env.RATEBOARD_KV.put('proj_force_v1_nba', String(Date.now())); await env.RATEBOARD_KV.put('projforce_nba_1209', '1', { expirationTtl: 7 * 86400 }); })().catch(() => {}));
     ctx.waitUntil((async () => { if (await env.RATEBOARD_KV.get('projforce_nfl_1209')) return; await env.RATEBOARD_KV.delete('projsched_v2_nfl'); await env.RATEBOARD_KV.put('proj_force_v1_nfl', String(Date.now())); await env.RATEBOARD_KV.put('projforce_nfl_1209', '1', { expirationTtl: 7 * 86400 }); })().catch(() => {}));
     ctx.waitUntil((async () => { if (await env.RATEBOARD_KV.get('projforce_nhl_1209')) return; await env.RATEBOARD_KV.delete('projsched_v2_nhl'); await env.RATEBOARD_KV.put('proj_force_v1_nhl', String(Date.now())); await env.RATEBOARD_KV.put('projforce_nhl_1209', '1', { expirationTtl: 7 * 86400 }); })().catch(() => {}));
     ctx.waitUntil(fcGameRefresh(env).catch(() => {}));
