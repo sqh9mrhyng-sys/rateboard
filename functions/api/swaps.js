@@ -208,6 +208,7 @@ function passOf(p, sport, season, kind = 'player') {
     levelLabel: b.rarityLabel ? String(b.rarityLabel) + (b.level && Number(b.baseRarity) >= 5 ? '' : '') : null,
     level: b.level != null ? Number(b.level) : null, rarity: b.baseRarity != null ? Number(b.baseRarity) : null,
     color: b.rarityColor || null, mult, earned: p.earned != null ? Number(p.earned) : null,
+    ...(typeof e.avatar === 'string' && /^[0-9a-f]{8,64}$/i.test(e.avatar) ? { av: e.avatar } : {}),   // Real's headshot key (2026-12-09)
     // Set "untouchable" on Real (2026-11-05): never given in a swap.
     ...(p.untouchable === true ? { untouchable: 1 } : {}),
     passId: Number.isFinite(passId) ? passId : null } : null;
@@ -222,7 +223,20 @@ function passSummary(ps) {
   return [...m.values()].sort((a, b) => b.n - a.n);
 }
 // Names Real didn't put on the pass, from the board's own game log.
+/* Player headshots (Dennis, 2026-12-09: "pull their official headshot"). Real keeps each player's photo at
+   media.realapp.com/assets/players/default/small/<avatar>.webp; the avatar key comes with every pass we read, and is
+   kept here by sport and player so any list can show it. */
+const AV_DDL = 'CREATE TABLE IF NOT EXISTS player_av (sport TEXT, id INTEGER, av TEXT, at INTEGER, PRIMARY KEY (sport, id))';
+async function saveAvatars(db, passes) {
+  const l = (passes || []).filter(p => p && p.av && p.kind !== 'team' && Number.isFinite(Number(p.id)));
+  if (!l.length) return;
+  try { await db.prepare(AV_DDL).run(); const seen = new Set(), b = [];
+    for (const p of l) { const k = p.sport + ':' + p.id; if (seen.has(k)) continue; seen.add(k);
+      b.push(db.prepare('INSERT INTO player_av (sport, id, av, at) VALUES (?, ?, ?, ?) ON CONFLICT(sport, id) DO UPDATE SET av = excluded.av, at = excluded.at').bind(p.sport, Number(p.id), p.av, Date.now())); }
+    for (let i = 0; i < b.length; i += 200) await db.batch(b.slice(i, i + 200)); } catch (e) {}
+}
 async function fillNames(db, passes) {
+  await saveAvatars(db, passes);
   const need = passes.filter(p => p.kind !== 'team' && (!p.name || /^player$/i.test(p.name)));
   const groups = {};
   for (const p of need) (groups[`${p.sport}|${p.season}`] = groups[`${p.sport}|${p.season}`] || []).push(p);
@@ -8077,7 +8091,7 @@ async function handle({ request, env, waitUntil }) {
   // Pack data's rating calculator (open to everyone signed in): their passes and the site's one scan.
   const packCall = url.searchParams.get('page') === 'packs' && ['me', 'scan', 'scanstatus'].includes(op) && !!acc.who;
   // The 2016 golf page is open to every signed-in member (Dennis, 2026-12-05; a member was told his account didn't have it).
-  const g16Call = ['g16', 'g16boost'].includes(op) && !!acc.who;
+  const g16Call = ['g16', 'g16boost', 'avatars'].includes(op) && !!acc.who;
   /* Testers (2026-11-25): members Dennis added on the Testers page get what the OTD page needs, whatever else they
      have. Only looked up for those calls. */
   // OTD breakdown is public (2026-11-25): everything its page needs is open to every signed-in member.
@@ -8226,6 +8240,29 @@ async function handle({ request, env, waitUntil }) {
   }
   if (op === 'sendnotelog') { if (acc.who !== 'dennis') return json({ error: 'Not available.' }, 403);
     let L = []; try { L = JSON.parse((await env.RATEBOARD_KV.get('sendnote_log_v1')) || '[]') || []; } catch (e) {} return json({ log: L }); }
+  /* Headshot keys for a list of players (2026-12-09). Ones we haven't seen on anyone's passes are read from Real's
+     player page on the bot account, at most 12 a call, and kept. GET ?op=avatars&sport=nba&ids=1,2,3 */
+  if (op === 'avatars') {
+    const sp = String(url.searchParams.get('sport') || '').toLowerCase();
+    const ids = [...new Set(String(url.searchParams.get('ids') || '').split(',').map(Number).filter(n => Number.isFinite(n) && n > 0))].slice(0, 300);
+    if (!/^[a-z]{2,8}$/.test(sp) || !ids.length) return json({ av: {} });
+    try { await db.prepare(AV_DDL).run(); } catch (e) {}
+    const av = {};
+    for (let i = 0; i < ids.length; i += 90) { const c = ids.slice(i, i + 90);
+      for (const r of ((await db.prepare(`SELECT id, av FROM player_av WHERE sport=? AND id IN (${c.map(() => '?').join(',')})`).bind(sp, ...c).all().catch(() => ({ results: [] }))).results || [])) av[r.id] = r.av; }
+    const miss = ids.filter(i => !(i in av));
+    const tok = env.RS_SWAP_TOKEN || env.RS_AUTH_TOKEN; let read = 0;
+    if (miss.length && tok && !(Number(await env.RATEBOARD_KV.get('avhold').catch(() => 0)) > Date.now())) {
+      for (const id of miss.slice(0, 12)) {
+        try { const d = await rsGetJson(`https://web.realapp.com/players/${id}/sport/${sp}`, tok), a = d && d.player && d.player.avatar;
+          await db.prepare('INSERT OR REPLACE INTO player_av (sport, id, av, at) VALUES (?, ?, ?, ?)').bind(sp, id, typeof a === 'string' ? a : '', Date.now()).run();
+          if (typeof a === 'string' && a) av[id] = a; read++; }
+        catch (e) { if (/429/.test(String(e && e.message))) { try { await env.RATEBOARD_KV.put('avhold', String(Date.now() + 15 * 60000), { expirationTtl: 3600 }); } catch (x) {} break; } }
+      }
+    }
+    for (const k of Object.keys(av)) if (!av[k]) delete av[k];
+    return json({ av, more: Math.max(0, miss.length - read) });
+  }
   if (op === 'g16') {
     // Open to every signed-in member (Dennis, 2026-12-05).
     const q = async (sql, ...b) => { try { return ((await db.prepare(sql).bind(...b).all()).results) || []; } catch (e) { return []; } };

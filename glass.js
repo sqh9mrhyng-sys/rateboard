@@ -1,0 +1,48 @@
+/* Glass look (preview, 2026-12-09): sliding gold pill on every segmented control, Real headshots on player rows,
+   and a "turn off" chip. Only loaded where the glass look is on. */
+(function () {
+  function placeKnob(seg, anim) {
+    var on = seg.querySelector('button[aria-pressed="true"]'), k = seg.querySelector('.gknob');
+    if (!k) { k = document.createElement('span'); k.className = 'gknob'; seg.insertBefore(k, seg.firstChild); }
+    if (!on || !on.offsetWidth) { k.style.opacity = '0'; return; }
+    var r = on.getBoundingClientRect(), s = seg.getBoundingClientRect(), tx = 'translateX(' + (r.left - s.left) + 'px)';
+    k.style.opacity = '1'; k.style.width = r.width + 'px'; k.style.transform = tx; k.style.setProperty('--tx', tx);
+    if (anim) { k.classList.remove('squish'); void k.offsetWidth; k.classList.add('squish'); }
+  }
+  function allSegs(anim) { document.querySelectorAll('.seg').forEach(function (s) { placeKnob(s, anim); }); }
+  new MutationObserver(function (ms) {
+    var segs = new Set();
+    ms.forEach(function (m) { var s = m.target.closest && m.target.closest('.seg'); if (s) segs.add(s); if (m.type === 'childList') m.addedNodes.forEach(function (n) { if (n.querySelectorAll) n.querySelectorAll('.seg').forEach(function (x) { segs.add(x); }); }); });
+    segs.forEach(function (s) { placeKnob(s, true); });
+    heads();
+  }).observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['aria-pressed', 'hidden'] });
+  addEventListener('resize', function () { allSegs(false); });
+  addEventListener('load', function () { allSegs(false); heads(); });
+
+  // Headshots from Real (media.realapp.com) for rows that carry a player id.
+  var AV = {}, asked = {}, busy = false;
+  function img(av) { var i = document.createElement('img'); i.className = 'hs'; i.loading = 'lazy'; i.alt = ''; i.src = 'https://media.realapp.com/assets/players/default/small/' + av + '.webp'; i.onerror = function () { i.remove(); }; return i; }
+  function paint() {
+    document.querySelectorAll('[data-pid][data-sp]').forEach(function (r) {
+      var av = AV[r.dataset.sp + ':' + r.dataset.pid]; if (!av || r.querySelector('.hs')) return;
+      var c = r.querySelector('td.pc') || r.querySelector('.snm'); if (!c) return;
+      if (c.tagName === 'TD') { var w = document.createElement('div'); w.className = 'hsw'; while (c.firstChild && !(c.firstChild.classList && c.firstChild.classList.contains('sub'))) w.appendChild(c.firstChild); w.insertBefore(img(av), w.firstChild); c.insertBefore(w, c.firstChild); }
+      else c.insertBefore(img(av), c.firstChild);
+    });
+  }
+  function heads() {
+    if (busy) return; var need = {};
+    document.querySelectorAll('[data-pid][data-sp]').forEach(function (r) { var k = r.dataset.sp + ':' + r.dataset.pid; if (r.dataset.pid && !(k in AV) && !asked[k]) (need[r.dataset.sp] = need[r.dataset.sp] || []).push(r.dataset.pid); });
+    paint();
+    var sps = Object.keys(need); if (!sps.length) return;
+    busy = true; var t = ''; try { t = localStorage.getItem('ratebrd_token_v1') || ''; } catch (e) {}
+    Promise.all(sps.map(function (sp) { var ids = Array.from(new Set(need[sp])).slice(0, 300); ids.forEach(function (i) { asked[sp + ':' + i] = 1; });
+      return fetch('/api/swaps?op=avatars&sport=' + sp + '&ids=' + ids.join(','), { headers: t ? { 'x-rb-token': t } : {} }).then(function (r) { return r.json(); }).then(function (j) {
+        Object.keys((j && j.av) || {}).forEach(function (id) { AV[sp + ':' + id] = j.av[id]; });
+        if (j && j.more) ids.forEach(function (i) { if (!AV[sp + ':' + i]) delete asked[sp + ':' + i]; });   // more next time
+      }).catch(function () {}); })).then(function () { busy = false; paint(); var left = document.querySelectorAll('[data-pid][data-sp]').length; if (left) setTimeout(heads, 2500); });
+  }
+
+  var tag = document.createElement('a'); tag.className = 'glass-tag'; tag.href = '?glass=0'; tag.textContent = 'Glass preview · turn off';
+  document.addEventListener('DOMContentLoaded', function () { document.body.appendChild(tag); allSegs(false); heads(); });
+})();

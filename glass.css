@@ -1,0 +1,38 @@
+/* Glass look (preview, 2026-12-09). Loaded only on devices that turned it on (/boosts?glass=1). */
+html.glass-on body{background:#10141d;background-attachment:fixed}
+html.glass-on body::before{content:"";position:fixed;inset:-20%;z-index:-1;pointer-events:none;
+  background:radial-gradient(40% 30% at 15% 8%,rgba(233,196,106,.20),transparent 70%),radial-gradient(35% 30% at 92% 25%,rgba(78,161,255,.16),transparent 70%),
+             radial-gradient(40% 35% at 25% 85%,rgba(165,107,255,.14),transparent 70%),radial-gradient(30% 25% at 85% 80%,rgba(79,194,111,.10),transparent 70%)}
+html.glass-on{--g-bg:rgba(30,36,50,.46);--g-hi:rgba(255,255,255,.16);--gold:#E9C46A}
+html.glass-on section,html.glass-on .rbnav-top,html.glass-on .rbnav-m,html.glass-on .seg,html.glass-on .betabar,html.glass-on details.vw .vwp{
+  background:var(--g-bg)!important;-webkit-backdrop-filter:blur(18px) saturate(170%);backdrop-filter:blur(18px) saturate(170%);
+  border:1px solid rgba(255,255,255,.12)!important;box-shadow:inset 0 1px 0 var(--g-hi),0 10px 30px rgba(0,0,0,.30)}
+html.glass-on section{border-radius:24px!important;padding:16px!important}
+/* Top bar: sticky frosted strip */
+html.glass-on .rbnav-top{position:sticky!important;top:0;z-index:60!important;padding:10px 14px!important;border-radius:0 0 22px 22px;border-top:0!important;margin:0 0 12px}
+html.glass-on .rbnav-b{border-radius:999px!important;background:rgba(255,255,255,.07)!important;border:1px solid rgba(255,255,255,.14)!important}
+html.glass-on .rbnav-m{border-radius:20px!important;padding:6px!important}
+html.glass-on .rbnav-m a{border-radius:14px!important}
+/* Segmented controls: a gold pill slides to the picked one */
+html.glass-on .seg{position:relative;border-radius:999px!important;padding:4px!important;overflow:visible!important;gap:0}
+html.glass-on .seg button{position:relative;z-index:1;background:transparent!important;border:0!important;border-radius:999px!important;color:var(--mute,#9aa3b5);transition:color .25s}
+html.glass-on .seg button[aria-pressed="true"]{color:#141925!important;background:transparent!important}
+html.glass-on .seg .gknob{position:absolute;z-index:0;top:4px;bottom:4px;left:0;border-radius:999px;pointer-events:none;
+  background:linear-gradient(180deg,#f6dc98,var(--gold) 55%,#d6a843);box-shadow:inset 0 1px 0 rgba(255,255,255,.7),inset 0 -2px 4px rgba(120,80,0,.22),0 6px 16px rgba(233,196,106,.30);
+  transition:transform .42s cubic-bezier(.3,1.4,.4,1),width .42s cubic-bezier(.3,1.4,.4,1),opacity .2s}
+html.glass-on .seg .gknob.squish{animation:gsquish .42s}
+@keyframes gsquish{30%{transform:var(--tx) scaleX(1.1) scaleY(.9)}60%{transform:var(--tx) scaleX(.97) scaleY(1.03)}}
+/* Buttons and fields */
+html.glass-on button:not(.bdone):not(.rbnav-b),html.glass-on select,html.glass-on input:not([type=checkbox]):not([type=radio]){border-radius:999px!important;background:rgba(255,255,255,.07)!important;border-color:rgba(255,255,255,.14)!important}
+html.glass-on .go,html.glass-on button.go{background:linear-gradient(180deg,#f6dc98,var(--gold) 55%,#d6a843)!important;color:#141925!important;border:0!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.7),0 8px 20px rgba(233,196,106,.22)}
+html.glass-on .beta{background:linear-gradient(180deg,#f6dc98,var(--gold));border-radius:8px}
+/* Lists: solid enough to read, with headshots */
+html.glass-on table.cards tr td{border-bottom-color:rgba(255,255,255,.08)!important}
+html.glass-on .hs{width:34px;height:34px;border-radius:50%;object-fit:cover;object-position:top;background:rgba(255,255,255,.08);flex:none;vertical-align:middle;margin-right:9px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.12)}
+html.glass-on td.pc{position:relative}
+html.glass-on td.pc .hsw{display:flex;align-items:center}
+html.glass-on .srow .snm{display:inline-flex;align-items:center}
+html.glass-on .glass-tag{position:fixed;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:70;border-radius:999px;padding:8px 14px;font:600 13px system-ui,-apple-system,sans-serif;color:#eef0f4;
+  background:rgba(30,36,50,.55);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,.14);text-decoration:none}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){html.glass-on section,html.glass-on .rbnav-top,html.glass-on .seg{background:rgba(30,36,50,.95)!important}}
+@media (prefers-reduced-motion:reduce){html.glass-on *{transition:none!important;animation:none!important}}
