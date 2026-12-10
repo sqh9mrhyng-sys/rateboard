@@ -6634,6 +6634,9 @@ async function projBuild(env, db, sp) {
      count as games he played, at his rate, but not in his rate. */
   const all = ((await db.prepare(`SELECT playerId, player, team, position, day, rax, min, opponent, homeAway, (stats IS NULL) AS ns${fc ? ', conference' : ''} FROM gamelog WHERE sport=? AND season=?
       AND (seasonType IS NULL OR seasonType='regularseason')`).bind(sp, Number(se)).all()).results) || [];
+  // ESPN refusing (2026-12-09): Real's own injury status for the top 160 players by rax this season.
+  if (!fc) { try { const tot = new Map(); for (const x of all) if (x.playerId != null) { const k = Number(x.playerId), t = tot.get(k) || { id: k, name: x.player, r: 0 }; t.r += Number(x.rax) || 0; tot.set(k, t); }
+    await injWithReal(env, sp, inj, [...tot.values()].sort((a, b) => b.r - a.r).slice(0, 160)); } catch (e) {} }
   /* A blank rax on a game Real has already paid his teammates for is a 0, not
      a game still waiting (2026-11-12: a CFB DL with a 0 last game showed 8
      games and 14.1 a game - 113 over 8 - instead of 9 games, 12.6). */
