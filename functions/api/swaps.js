@@ -17,7 +17,8 @@ import { pushTo, vapidKeys, PUSH_DDL, pushTable, flushHeldPushes } from '../../l
 import { isAdminRequest, sessionKey, forbidden, allow, clientIp, touchSeen, ADMINS, etDay } from '../../lib/auth.js';
 import { watchEnv, noteSlowRequest } from '../../lib/dbwatch.js';
 import { TESTER_PAGES, TESTER_LINKS, TESTER_KV, testerMap, testerPagesFor } from '../../lib/testers.js';
-import { predPortSync, predPortTok, dfsPull } from './rax.js';   // Dennis's portfolio sync (circular import is fine: called at run time only)
+import { predPortSync, predPortTok, dfsPull } from './rax.js';
+import { oddsScores, mmaBouts, nhlTeamSeason, nhlRoster, NHL_TEAMS, nflDepth } from '../../lib/feeds.js';   // Dennis's portfolio sync (circular import is fine: called at run time only)
 
 /* Adding a column that already exists just errors (and is ignored). Each
    ALTER is tried once per server instance, not on every request. */
@@ -4795,6 +4796,10 @@ export async function otdBackground(env) {
         for (const back of [1, 2]) { const d = new Date(ak.getTime() - back * 86400000).toISOString().slice(0, 10).replace(/-/g, '');
           try { const j = await (await efetch(`https://site.api.espn.com/apis/site/v2/sports/mma/ufc/scoreboard?dates=${d}`)).json();
             for (const ev of (j.events || [])) for (const c of (ev.competitions || [])) for (const x of (c.competitors || [])) { const a = x.athlete || {}; if (a.displayName) names.add(nm(a.displayName)); } } catch (e) {} }
+        // ESPN refusing (2026-12-09): the weekend's MMA bouts from The Odds API. Every promotion is listed, but only
+        // fighters someone holds a UFC pass for are matched below.
+        if (!names.size) { try { const mb = await mmaBouts(env); const days = new Set([1, 2].map(b => new Date(ak.getTime() - b * 86400000).toISOString().slice(0, 10)));
+          for (const x of ((mb && mb.bouts) || [])) if (days.has(x.day) || days.has(new Date(Date.parse(x.start) - 9 * 3600000).toISOString().slice(0, 10))) { names.add(nm(x.a)); names.add(nm(x.b)); } } catch (e) {} }
         const fought = new Set();
         for (const r of ((await db.prepare('SELECT passes FROM swap_users WHERE passes IS NOT NULL').all()).results || [])) for (const p of parse(r.passes, [])) if (p.sport === 'ufc' && p.kind === 'team' && Number(p.season) === ak.getUTCFullYear() && names.has(nm(p.name))) fought.add(`ufc:${p.season}:${p.id}`);   // this year's pass: past seasons never change
         fought.forEach(k => Q.push(k)); st.ufcFought = fought.size; st.ufcNames = names.size;
@@ -5175,7 +5180,14 @@ async function nflRosters(env) {
   let old = null; try { old = JSON.parse((await env.RATEBOARD_KV.get('boostrostermap_v1_nfl')) || 'null'); } catch (e) {}
   let ids = [];
   try { const r = await efetch('https://site.api.espn.com/apis/site/v2/sports/football/nfl/teams'); const d = r.ok ? await r.json() : null;
-    ids = ((((d || {}).sports || [])[0] || {}).leagues || [{}])[0].teams.map(t => t.team.id); } catch (e) { return; }
+    ids = ((((d || {}).sports || [])[0] || {}).leagues || [{}])[0].teams.map(t => t.team.id); } catch (e) {}
+  if (!ids.length) {
+    // ESPN refusing (2026-12-09): every player on nflverse's daily depth charts, by team (their LA / WAS are ESPN's LAR / WSH).
+    try { const nv = await nflDepth(env, boostName); if (!nv || !nv.m) return; const NV = { LA: 'LAR', WAS: 'WSH' }, byTeam = {};
+      for (const [n, v] of Object.entries(nv.m)) (byTeam[NV[v.team] || v.team] = byTeam[NV[v.team] || v.team] || []).push({ n, pos: String(v.pos || '').toUpperCase() });
+      const m = {}; for (const [ab, list] of Object.entries(byTeam)) for (const x of list) (m[x.n] = m[x.n] || []).push({ ab, pos: x.pos });
+      await env.RATEBOARD_KV.put('boostrostermap_v1_nfl', JSON.stringify({ at: Date.now(), m, byTeam, src: 'nflverse', asOf: nv.asOf }), { expirationTtl: 30 * 86400 }); } catch (e) {}
+    return; }
   const got = await Promise.all(ids.map(async id => { try { const r = await efetch(`https://site.api.espn.com/apis/site/v2/sports/football/nfl/teams/${id}/roster`); if (!r.ok) return null; const d = await r.json();
     const ab = (d.team || {}).abbreviation; if (!ab) return null;
     return { ab, list: (d.athletes || []).flatMap(g => g.items || []).map(a => ({ n: boostName(a.displayName), pos: (a.position || {}).abbreviation || '' })) }; } catch (e) { return null; } }));
@@ -5536,6 +5548,8 @@ async function boostTeamInj(env, sp, ids, force) {
 /* NFL depth charts for the teams on the slate, by player name: slot 1 is the
    starter (top two at RB, three WRs). Kept 6 hours per team. */
 async function boostDepth(env, sched, force, only) {
+  // nflverse's daily charts (2026-12-09) while ESPN refuses; the snapshot's time travels with it.
+  try { const nv = await nflDepth(env, boostName); if (nv && nv.m && Object.keys(nv.m).length > 500) return nv.m; } catch (e) {}
   const out = {};
   // Every team at once (one after another took seconds on a full Sunday).
   const ms = await Promise.all([...new Set(only || Object.values(sched.teams).map(t => t.id).filter(Boolean))].map(async id => {
@@ -6265,8 +6279,21 @@ async function projSchedule(env, sp) {
   // A last good copy is kept with no expiry (2026-12-04: ESPN refused the server for days, the 3-day copy ran out and
   // Top players had no games for whole sports).
   if (ok >= urls.length * 0.8) { try { await env.RATEBOARD_KV.put(key, JSON.stringify(out), { expirationTtl: 3 * 86400 }); await env.RATEBOARD_KV.put(`projsched_last_${sp}`, JSON.stringify(out)); } catch (e) {} }
-  else { try { const c = JSON.parse((await env.RATEBOARD_KV.get(key)) || 'null') || JSON.parse((await env.RATEBOARD_KV.get(`projsched_last_${sp}`)) || 'null'); if (c) return c; } catch (e) {} }
+  else {
+    // NHL (2026-12-09): the league's own public schedule while ESPN refuses - current, not a saved copy.
+    if (sp === 'nhl') { try { const nt = await nhlSeasonEspnShape(env); if (nt) { try { await env.RATEBOARD_KV.put(key, JSON.stringify(nt), { expirationTtl: 12 * 3600 }); } catch (e) {} return nt; } } catch (e) {} }
+    try { const c = JSON.parse((await env.RATEBOARD_KV.get(key)) || 'null') || JSON.parse((await env.RATEBOARD_KV.get(`projsched_last_${sp}`)) || 'null'); if (c) return c; } catch (e) {} }
   return out;
+}
+/* NHL's own codes are the ones Real uses (LAK, NJD, UTA...), so they're kept as they are. */
+const nhlAb = a => a;
+async function nhlSeasonEspnShape(env) {
+  const teams = {}; let got = 0, stale = false;
+  for (const ab of NHL_TEAMS) { const c = await nhlTeamSeason(env, ab); if (!c || !c.games) continue; got++; if (c.stale) stale = true;
+    teams[nhlAb(ab)] = c.games.map(g => { const home = g.home === ab; return [g.start, nhlAb(home ? g.away : g.home), g.done ? 1 : 0, home ? 'home' : 'away']; })
+      .sort((a, b) => Date.parse(a[0]) - Date.parse(b[0])); }
+  if (got < 28) return null;
+  return { at: Date.now(), teams, ids: {}, pages: got, of: NHL_TEAMS.length, src: 'nhl', stale };
 }
 /* The projection model (2026-11-05, v2), tuned by replaying last season: the
    projection made at a point in the season against what each player actually
@@ -7804,7 +7831,8 @@ async function handle({ request, env, waitUntil }) {
     try { const S = JSON.parse((await env.RATEBOARD_KV.get('pred_settled_v1')) || '{}') || {}; let ch = false;
       const ESPN = { nhl: 'hockey/nhl', nba: 'basketball/nba', nfl: 'football/nfl', ncaaf: 'football/college-football', ncaam: 'basketball/mens-college-basketball', ufc: 'mma/ufc' };
       const nt = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
-      const same = (a, b) => { a = nt(a); b = nt(b); return !!a && !!b && (a === b || a.endsWith(' ' + b) || b.endsWith(' ' + a)); };
+      // startsWith too (2026-12-09): The Odds API names college teams in full ("Alabama Crimson Tide" for Real's "Alabama").
+      const same = (a, b) => { a = nt(a); b = nt(b); return !!a && !!b && (a === b || a.endsWith(' ' + b) || b.endsWith(' ' + a) || (b.length > 3 && a.startsWith(b + ' ')) || (a.length > 3 && b.startsWith(a + ' '))); };
       const boards = {};
       // Bets saved before teams were stored: fill them from the live market list while it's still open.
       let cur = null; for (const x of l) if (!x.res && !(x.teams || []).length) { if (!cur) { try { cur = JSON.parse((await env.RATEBOARD_KV.get('pred_ev_v1')) || '{}') || {}; } catch (e) { cur = {}; } }
@@ -7818,6 +7846,8 @@ async function handle({ request, env, waitUntil }) {
           if (!d) { try { const rr = await efetch(`https://site.api.espn.com/apis/site/v2/sports/${ESPN[x.sport]}/scoreboard?dates=${day}${x.sport === 'ncaaf' ? '&groups=80&limit=300' : x.sport === 'ncaam' ? '&groups=50&limit=400' : ''}`); const j = rr.ok ? await rr.json() : null;
               d = ((j && j.events) || []).map(ev => { const c = (ev.competitions || [])[0] || {}; return { done: !!(c.status && c.status.type && c.status.type.completed) || !!(ev.status && ev.status.type && ev.status.type.completed), t: (c.competitors || []).map(k => ({ n: [k.team && k.team.displayName, k.team && k.team.shortDisplayName, k.athlete && k.athlete.displayName].filter(Boolean), w: !!k.winner })) }; });
               await env.RATEBOARD_KV.put(ck, JSON.stringify(d), { expirationTtl: 600 }); } catch (e) { d = []; } }
+          // ESPN refusing (2026-12-09): finals from The Odds API's scores (last 3 days).
+          if (!d || !d.length) { try { const o = await oddsScores(env, x.sport); const dISO = day.slice(0, 4) + '-' + day.slice(4, 6) + '-' + day.slice(6); if (o && o.games) d = o.games.filter(g => g.day === dISO); } catch (e) {} }
           boards[bk] = d; }
         const ev = (boards[bk] || []).find(e => e.done && x.teams.filter(t => !/^(draw|tie)$/i.test(t)).every(t => e.t.some(k => k.n.some(n => same(n, t)))));
         if (!ev) continue;
