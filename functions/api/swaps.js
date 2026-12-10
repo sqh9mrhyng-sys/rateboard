@@ -18,7 +18,7 @@ import { isAdminRequest, sessionKey, forbidden, allow, clientIp, touchSeen, ADMI
 import { watchEnv, noteSlowRequest } from '../../lib/dbwatch.js';
 import { TESTER_PAGES, TESTER_LINKS, TESTER_KV, testerMap, testerPagesFor } from '../../lib/testers.js';
 import { predPortSync, predPortTok, dfsPull } from './rax.js';
-import { oddsScores, mmaBouts, nhlTeamSeason, nhlRoster, NHL_TEAMS, nflDepth } from '../../lib/feeds.js';   // Dennis's portfolio sync (circular import is fine: called at run time only)
+import { oddsScores, mmaBouts, nhlTeamSeason, nhlRoster, NHL_TEAMS, nflDepth, nflGames, nflDay, nhlDay } from '../../lib/feeds.js';   // Dennis's portfolio sync (circular import is fine: called at run time only)
 
 /* Adding a column that already exists just errors (and is ignored). Each
    ALTER is tried once per server instance, not on every request. */
@@ -6281,6 +6281,11 @@ async function projSchedule(env, sp) {
   if (ok >= urls.length * 0.8) { try { await env.RATEBOARD_KV.put(key, JSON.stringify(out), { expirationTtl: 3 * 86400 }); await env.RATEBOARD_KV.put(`projsched_last_${sp}`, JSON.stringify(out)); } catch (e) {} }
   else {
     // NHL (2026-12-09): the league's own public schedule while ESPN refuses - current, not a saved copy.
+    // NFL (2026-12-09): nflverse's season file, results included.
+    if (sp === 'nfl') { try { const g = await nflGames(env); if (g && g.games) { const teams = {};
+      for (const x of g.games) if (x.type === 'REG') { (teams[x.home] = teams[x.home] || []).push([x.start, x.away, x.done ? 1 : 0, 'home']); (teams[x.away] = teams[x.away] || []).push([x.start, x.home, x.done ? 1 : 0, 'away']); }
+      for (const k of Object.keys(teams)) teams[k].sort((a, b) => Date.parse(a[0]) - Date.parse(b[0]));
+      if (Object.keys(teams).length === 32) { const nt = { at: Date.now(), teams, ids: {}, pages: 32, of: 32, src: 'nflverse', stale: !!g.stale }; try { await env.RATEBOARD_KV.put(key, JSON.stringify(nt), { expirationTtl: 6 * 3600 }); } catch (e) {} return nt; } } } catch (e) {} }
     if (sp === 'nhl') { try { const nt = await nhlSeasonEspnShape(env); if (nt) { try { await env.RATEBOARD_KV.put(key, JSON.stringify(nt), { expirationTtl: 12 * 3600 }); } catch (e) {} return nt; } } catch (e) {} }
     try { const c = JSON.parse((await env.RATEBOARD_KV.get(key)) || 'null') || JSON.parse((await env.RATEBOARD_KV.get(`projsched_last_${sp}`)) || 'null'); if (c) return c; } catch (e) {} }
   return out;
@@ -7840,14 +7845,22 @@ async function handle({ request, env, waitUntil }) {
       for (const x of l) {
         if (x.res || x.auto === false) continue;
         const r = S[x.gid]; if (r) { x.res = r.w === x.side ? 'won' : 'lost'; x.auto = true; ch = true; continue; }
-        const st = Date.parse(x.start || 0); if (!ESPN[x.sport] || !Array.isArray(x.teams) || !Number.isFinite(st) || Date.now() - st < 2 * 3600000 || Date.now() - st > 4 * 86400000) continue;
+        // How far back results can be found (2026-12-09): ESPN and The Odds API keep about 3 days; the NFL and NHL
+        // league sources keep the whole season. Past that window the bet is flagged for you to set by hand.
+        const deep = x.sport === 'nfl' || x.sport === 'nhl';
+        const st = Date.parse(x.start || 0); if (!ESPN[x.sport] || !Array.isArray(x.teams) || !Number.isFinite(st) || Date.now() - st < 2 * 3600000) continue;
+        if (Date.now() - st > (deep ? 30 : 4) * 86400000) { if (!x.stuck) { x.stuck = true; ch = true; } continue; }
         const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date(st)).replace(/-/g, ''), bk = `${x.sport}_${day}`;
         if (!(bk in boards)) { const ck = 'pred_espn_' + bk; let d = null; try { d = JSON.parse((await env.RATEBOARD_KV.get(ck)) || 'null'); } catch (e) {}
           if (!d) { try { const rr = await efetch(`https://site.api.espn.com/apis/site/v2/sports/${ESPN[x.sport]}/scoreboard?dates=${day}${x.sport === 'ncaaf' ? '&groups=80&limit=300' : x.sport === 'ncaam' ? '&groups=50&limit=400' : ''}`); const j = rr.ok ? await rr.json() : null;
               d = ((j && j.events) || []).map(ev => { const c = (ev.competitions || [])[0] || {}; return { done: !!(c.status && c.status.type && c.status.type.completed) || !!(ev.status && ev.status.type && ev.status.type.completed), t: (c.competitors || []).map(k => ({ n: [k.team && k.team.displayName, k.team && k.team.shortDisplayName, k.athlete && k.athlete.displayName].filter(Boolean), w: !!k.winner })) }; });
               await env.RATEBOARD_KV.put(ck, JSON.stringify(d), { expirationTtl: 600 }); } catch (e) { d = []; } }
           // ESPN refusing (2026-12-09): finals from The Odds API's scores (last 3 days).
-          if (!d || !d.length) { try { const o = await oddsScores(env, x.sport); const dISO = day.slice(0, 4) + '-' + day.slice(4, 6) + '-' + day.slice(6); if (o && o.games) d = o.games.filter(g => g.day === dISO); } catch (e) {} }
+          const dISO = day.slice(0, 4) + '-' + day.slice(4, 6) + '-' + day.slice(6);
+          // The league's own results first where there is one (whole season), then The Odds API (last 3 days).
+          if ((!d || !d.length) && x.sport === 'nfl') { try { const o = await nflDay(env, dISO); if (o && o.games && o.games.length) d = o.games; } catch (e) {} }
+          if ((!d || !d.length) && x.sport === 'nhl') { try { const o = await nhlDay(env, dISO); if (o && o.games && o.games.length) d = o.games; } catch (e) {} }
+          if (!d || !d.length) { try { const o = await oddsScores(env, x.sport); if (o && o.games) d = o.games.filter(g => g.day === dISO); } catch (e) {} }
           boards[bk] = d; }
         // Settled only from a finished game with both scores, both teams matched, starting within 12 hours of the
         // bet's game; two candidate games (a loose name match) settle nothing (2026-12-09).
