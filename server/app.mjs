@@ -184,7 +184,7 @@ function prerender(pathname, html) {
       if (pg) html = html.replace('<ol id="pg"><li class="note">Loading…</li></ol>', `<ol id="pg">${pg}</ol>`);
       { const SPJ = { nfl: 'nfl', cfb: 'ncaaf', nba: 'nba', cbb: 'ncaam', nhl: 'nhl' }[m[1]], P = SPJ && PRE.proj && PRE.proj[SPJ];
         const pj = P ? P.rows.slice().sort((a, b) => b.pr - a.pr).slice(0, 10).map(x => preLi(x.n, [x.t, x.p].filter(Boolean).join(' '), preN(x.pr) + ' projected')).join('') : '';
-        html = html.replace('<ol id="pj"><li class="note">Loading…</li></ol>', `<ol id="pj">${pj || '<li class="note">Projections start once the season has a few games in.</li>'}</ol>`); }
+        html = html.replace('<ol id="pj"><li class="note">Loading…</li></ol>', `<ol id="pj">${pj || '<li class="note">No projections right now - see the season leaders above.</li>'}</ol>`); }
       // A written summary and a top-25 table from the same numbers (2026-12-10, for AdSense's "low value content").
       try { html = html.replace('<p class="note">Live from every logged game', preStory(m[1], r) + '<p class="note">Live from every logged game'); } catch (e) {}
       return html;
