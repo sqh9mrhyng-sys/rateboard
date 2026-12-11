@@ -52,10 +52,11 @@
 <body>
 <div class="wrap">
   <h1>2016 golf</h1>
+  <p class="note" style="margin:-4px 0 12px">Everything for the 2016 PGA Tour set on Real Sports: what its packs actually give out (every opened pack logged card by card), the season's top golfers by rax, and a board to buy and sell 2016 golf passes.</p>
   <div class="seg" id="tabs"><button data-t="buy" aria-pressed="true">Buy</button><button data-t="sell" aria-pressed="false">Sell</button><button data-t="packs" aria-pressed="false">Packs</button><button data-t="top" aria-pressed="false">Top players</button></div>
   <div id="pane-board"><iframe id="bf" title="2016 golf board"></iframe></div>
   <div id="pane-top" hidden>
-    <section><h2>2016 top players</h2><p class="note">The 2016 season by rax (as on OTD), with how many people on the site are buying each one.</p><div class="tw" id="toplist">Loading…</div></section>
+    <section><h2>2016 top players</h2><p class="note">The 2016 season by rax (as on OTD), with how many people on the site are buying each one.</p><div class="tw" id="toplist"></div></section>
   </div>
   <div id="pane-packs" hidden>
     <section><h2>The pull log</h2><div class="kpis" id="kpis"></div><p class="note" id="lane"></p></section>
@@ -164,6 +165,7 @@ async function loadPacks(){
   if(!d || d.error){ $('#kpis').innerHTML = `<p class="err">${esc((d && d.error) || 'Could not load.')}</p>`; return; }
   const c = d.cnt || {}, cards = (d.rar || []).reduce((t, x) => t + x.n, 0);
   const gen = (d.kinds || []).find(k => k.kind === 'general');
+  { const gp = document.getElementById('g16pre'); if(gp) gp.remove(); }   // the server's summary, replaced by the live tables
   $('#kpis').innerHTML = [[n0(c.packs), 'packs logged'], ...(gen ? [[n1(gen.avgTotal), 'avg pack value']] : [])].map(([b, s]) => `<div class="kpi"><b>${b}</b><span>${s}</span></div>`).join('');
   const l = d.lane || {}; $('#lane').textContent = `Opened ${ak(c.first)} to ${ak(c.last)} (Alaska time).` + (l.listed ? '' : ' Still reading older packs.') + (l.hold > Date.now() ? ' Paused - Real asked us to slow down.' : '');
   // One column for every card (Dennis, 2026-12-04); the split by pack kind and card type is still stored.

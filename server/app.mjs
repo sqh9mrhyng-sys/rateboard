@@ -139,6 +139,11 @@ async function preRefresh() {
       if (r.ok) { const d = await r.json(); if (Array.isArray(d.rows) && d.rows.length) PRE.rows[k] = d.rows; } } catch (e) {}
     await new Promise(r => setTimeout(r, 3000));
   }
+  // Projections for the sports pages and the Projections page (2026-12-10).
+  PRE.proj = PRE.proj || {};
+  for (const sp of ['nfl', 'ncaaf', 'nba', 'ncaam', 'nhl']) { try { const r = await fetch(`http://127.0.0.1:${port}/api/swaps?op=projections&sport=${sp}`, { signal: AbortSignal.timeout(60000) }); if (r.ok) { const d = await r.json(); if (d && Array.isArray(d.rows) && d.rows.length) PRE.proj[sp] = d; } } catch (e) {} }
+  // 2016 golf packs summary (2026-12-10).
+  try { const r = await fetch(`http://127.0.0.1:${port}/api/swaps?op=g16`, { signal: AbortSignal.timeout(60000) }); if (r.ok) { const d = await r.json(); if (d && d.cnt) PRE.g16 = d; } } catch (e) {}
   // Pack data's worked example (2026-12-10): NFL players with the best Legendary-or-better odds per pack.
   try { const r = await fetch(`http://127.0.0.1:${port}/api/rax?plays=board&seasons=nfl:2026&min=0`, { signal: AbortSignal.timeout(60000) }); if (r.ok) { const d = await r.json(); if (d && Array.isArray(d.rows)) PRE.packs = d.rows; } } catch (e) {}
   // Boosts' signed-out snapshot (2026-12-10): today's top players, so the page has its content before any script runs.
@@ -177,6 +182,9 @@ function prerender(pathname, html) {
       const pg = r.filter(x => x.games >= 5).sort((a, b) => b.raxPerGame - a.raxPerGame).slice(0, 10).map(x => preLi(x.player, x.team, x.raxPerGame.toFixed(1) + ' a game')).join('');
       if (tot) html = html.replace('<ol id="tot"><li class="note">Loading…</li></ol>', `<ol id="tot">${tot}</ol>`);
       if (pg) html = html.replace('<ol id="pg"><li class="note">Loading…</li></ol>', `<ol id="pg">${pg}</ol>`);
+      { const SPJ = { nfl: 'nfl', cfb: 'ncaaf', nba: 'nba', cbb: 'ncaam', nhl: 'nhl' }[m[1]], P = SPJ && PRE.proj && PRE.proj[SPJ];
+        const pj = P ? P.rows.slice().sort((a, b) => b.pr - a.pr).slice(0, 10).map(x => preLi(x.n, [x.t, x.p].filter(Boolean).join(' '), preN(x.pr) + ' projected')).join('') : '';
+        html = html.replace('<ol id="pj"><li class="note">Loading…</li></ol>', `<ol id="pj">${pj || '<li class="note">Projections start once the season has a few games in.</li>'}</ol>`); }
       // A written summary and a top-25 table from the same numbers (2026-12-10, for AdSense's "low value content").
       try { html = html.replace('<p class="note">Live from every logged game', preStory(m[1], r) + '<p class="note">Live from every logged game'); } catch (e) {}
       return html;
@@ -187,6 +195,18 @@ function prerender(pathname, html) {
       const day = B.day ? new Date(B.day + 'T12:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'long', month: 'long', day: 'numeric' }) : 'today';
       const part = sps.slice(0, 4).map(k => `<h3 style="font-size:16px;margin:16px 0 6px">${L[k]}</h3><ol style="margin:0;padding-left:22px">` + B.sports[k].slice(0, 10).map(x => `<li><b>${preEsc(x.n)}</b> <span class="note">${preEsc([x.t, x.p].filter(Boolean).join(' '))}${x.opp ? ' vs ' + preEsc(x.opp) : ''}</span> - ${pre1(Number(x.v) || 0)} projected rax (averages ${pre1(Number(x.a) || 0)})</li>`).join('') + '</ol>').join('');
       if (part) html = html.replace('<!--PRE_BOOSTTOP-->', `<section id="preboost" style="text-align:left"><h2 style="font-size:18px;margin:20px 0 4px">Top players to boost, ${preEsc(day)}</h2><p class="note" style="margin:0">The highest projected rax in each sport's games, before boosters. Projections are estimates, not guarantees.</p>${part}</section>`);
+      return html;
+    }
+    if (pathname === '/projections' && PRE.proj && PRE.proj.nfl) {
+      const P = PRE.proj.nfl, rows = P.rows.slice().sort((a, b) => b.pr - a.pr).slice(0, 40);
+      html = html.replace('<p class="note" id="head" style="margin:10px 0 0">Loading…</p>', `<p class="note" id="head" style="margin:10px 0 0">NFL ${P.season}-${String(P.season + 1).slice(2)} · ${P.players || P.rows.length} players projected</p><div id="preproj"><table style="width:100%;border-collapse:collapse;font-size:14px;margin-top:8px"><thead><tr><th style="text-align:left">Player</th><th>Rax so far</th><th>Games left</th><th>Projected</th></tr></thead><tbody>`
+        + rows.map(x => `<tr><td>${preEsc(x.n)} <span class="note">${preEsc([x.t, x.p].filter(Boolean).join(' '))}</span></td><td style="text-align:center">${preN(x.r)}</td><td style="text-align:center">${x.l}</td><td style="text-align:center"><b>${preN(x.pr)}</b></td></tr>`).join('') + '</tbody></table></div>');
+      return html;
+    }
+    if (pathname === '/golf2016' && PRE.g16) {
+      const g = PRE.g16, gen = (g.best || []).filter(x => x.kind === 'general'), P = gen.reduce((a, x) => a + x.n, 0), n = r => (gen.find(x => x.r === r) || {}).n || 0;
+      const RN = { 2: 'Uncommon', 3: 'Rare', 4: 'Epic', 5: 'Legendary', 6: 'Mystic', 7: 'Iconic' };
+      if (P) html = html.replace('<div class="kpis" id="kpis"></div>', `<div class="kpis" id="kpis"></div><div id="g16pre"><p>${preN(P)} General packs logged so far. The best card in each pack was ${[7, 6, 5, 4, 3].map(r => `${RN[r]} in ${(n(r) / P * 100).toFixed(r >= 6 ? 2 : 1)}%`).join(', ')} of packs - about 1 in ${preN(P / Math.max(1, n(7)))} packs had an Iconic.</p><p class="note">Read the full analysis: <a href="/learn">Learn</a>.</p></div>`);
       return html;
     }
     if (pathname === '/packs' && PRE.packs) {
@@ -223,7 +243,7 @@ function serveStatic(req) {
     if (!/(?:^|;\s*)rb_peek=1/.test(ck)) return new Response(req.method === 'HEAD' ? null : TAKEDOWN_HTML, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
   }
   let body = fs.readFileSync(f);
-  if (ext === '.html' && !notFound && PRE.at && (/^\/sports\/[a-z]+$/.test(u.pathname) || u.pathname === '/leaders' || u.pathname === '/boosts' || u.pathname === '/packs')) body = prerender(u.pathname, body.toString('utf8'));
+  if (ext === '.html' && !notFound && PRE.at && (/^\/sports\/[a-z]+$/.test(u.pathname) || u.pathname === '/leaders' || u.pathname === '/boosts' || u.pathname === '/packs' || u.pathname === '/projections' || u.pathname === '/golf2016')) body = prerender(u.pathname, body.toString('utf8'));
   return new Response(req.method === 'HEAD' ? null : body, { status: notFound ? 404 : 200, headers: {
     'content-type': TYPES[ext] || 'application/octet-stream',
     'cache-control': ext === '.html' || u.pathname === '/sw.js' || (ext === '.js' && /^\/[^/]+$/.test(u.pathname)) ? 'no-cache' : /^\/(img|data)\//.test(u.pathname) ? 'public, max-age=3600' : 'public, max-age=300' } });

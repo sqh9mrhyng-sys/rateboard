@@ -95,7 +95,7 @@
 <meta name="theme-color" content="#141925">
 </head>
 <body>
-<div class="lock" id="lock" hidden><h1>Projections</h1><p class="note" id="lockmsg">Checking…</p><p id="signinbtn" hidden><a href="/?next=/projections" style="display:inline-block;padding:10px 14px;border-radius:9px;background:#E8A33D;color:#141925;font-weight:700;text-decoration:none">Sign in</a></p></div>
+<div class="lock" id="lock" hidden><h1>Projections</h1><p class="note" id="lockmsg"></p><p id="signinbtn" hidden><a href="/?next=/projections" style="display:inline-block;padding:10px 14px;border-radius:9px;background:#E8A33D;color:#141925;font-weight:700;text-decoration:none">Sign in</a></p></div>
 <div class="wrap" id="main" hidden>
   <header><h1>Projections</h1></header>
   <p class="note" id="pubnote" hidden style="margin:4px 0 10px">Every player's projected rax for the rest of the regular season: his average per game this season, times the games his team has left, adjusted for injuries. <a href="/?next=/projections">Sign in</a> to filter to the passes you own.</p>
@@ -116,7 +116,7 @@
       <p class="note"><b>On pace</b> = rax so far + his rax a game played × his team's regular-season games left. No missed games, no opponents - just his rate.</p>
       <p class="note"><b>FC</b>: every game counts on Real (league, cups, Europe, internationals). Games left = how often his club has played so far × the days left to its league's last day (winter break taken out); no opponent adjustment, and future international games aren't counted.</p>
       <p class="note">Tap a player to see how his number was worked out. A name opens your own card when you hold his pass.</p>
-      <p class="note">Worked out again whenever new games land in the game log (checked every 15 minutes), with ESPN's schedules and injury lists at that time.</p>
+      <p class="note">Worked out again whenever new games land in the game log (checked every 15 minutes), with the latest schedules and injury reports at that time.</p>
     </details>
   </section>
   <section style="padding:6px 14px 14px">
@@ -248,6 +248,7 @@ try{ const v = JSON.parse(localStorage.getItem('proj_pick_v1') || '{}'); if(v.sp
 const savePick = () => { try{ localStorage.setItem('proj_pick_v1', JSON.stringify({ sp, who: $('#who').value, sort: $('#sort').value })); }catch(e){} };
 function paintSeg(){ document.querySelectorAll('#sportseg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.s === sp))); }
 async function load(tries = 0){
+  { const pp = document.getElementById('preproj'); if(pp) pp.remove(); }
   paintSeg(); $('#head').textContent = 'Loading…'; $('#rows').innerHTML = ''; $('#more').hidden = true;
   const want = sp;
   const j = await api('/api/swaps?op=projections&page=boosts&sport=' + sp);

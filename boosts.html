@@ -290,7 +290,7 @@
 <script>try{ if(localStorage.getItem('ratebrd_token_v1')) document.getElementById('lock').hidden = true; }catch(e){}</script>
 <p class="note" id="lockmsg" hidden></p><p id="signinbtn" hidden><a class="btn" href="/?next=/boosts" style="display:inline-block;padding:10px 14px;border-radius:9px;background:#E8A33D;color:#141925;font-weight:700;text-decoration:none">Sign in</a></p><p class="note" id="signinhint" hidden>Sign in to get booster picks for the cards you own. Opened this from inside Real? Use the browser you signed in with.</p><form id="guestf" hidden style="margin:18px 0 6px;padding:14px;border:1px solid var(--line,#2c3549);border-radius:14px"><b>No account? Check any Real account</b><p class="note" style="margin:6px 0 10px">Type a Real username and see which boosters to use on that account's passes - nothing to sign up for. Real profiles are public; nothing is saved.</p><div style="display:flex;gap:8px;flex-wrap:wrap"><input id="guestu" placeholder="Real username" autocomplete="off" autocapitalize="off" style="flex:1 1 180px;padding:10px;border-radius:9px"><button class="go" type="submit" style="padding:10px 16px;border-radius:9px;background:#E8A33D;color:#141925;font-weight:700;border:0">Show boosts</button></div></form><div id="pubtop" hidden></div></div>
 <div class="wrap" id="main" hidden>
-  <header><h1>Boosts &amp; Buys</h1><span class="beta">BETA</span></header>
+  <header><h1>Boosts &amp; Buys</h1></header>
   <div class="tabsrow"><div class="sportcol"><div class="seg allseg" id="allseg"><button data-s="all" aria-pressed="false">All</button></div><div class="seg" id="sportseg"><button data-s="ncaam" aria-pressed="true">CBB</button><button data-s="ncaaf" aria-pressed="false">CFB</button><button data-s="nfl" aria-pressed="false">NFL</button><button data-s="nba" aria-pressed="false">NBA</button><button data-s="nhl" aria-pressed="false">NHL</button><button data-s="golf" aria-pressed="false">Golf</button><button data-s="soccer" aria-pressed="false">FC</button></div></div>
   <div class="seg" id="tab"><button data-t="boosts" aria-pressed="true">Boosts</button><button data-t="buys" aria-pressed="false" id="tab2">Buys</button><button data-t="top" aria-pressed="false">Top players</button></div></div>
 
@@ -352,7 +352,7 @@
       <div class="tot" id="tot"></div>
       <div class="sum" id="sum"></div>
       <div class="scroll"><table class="cards"><thead><tr><th>Rarity</th><th>Player</th><th style="text-align:left">Boost</th><th style="text-align:left">Game</th><th>Avg rax</th><th>Proj rax</th><th>Proj w/ boost</th></tr></thead><tbody id="rows"></tbody></table></div>
-      <details class="how"><summary>How this is worked out</summary><p class="note" id="foot"></p><p class="note">Beta - projections are estimates from averages.</p></details>
+      <details class="how"><summary>How this is worked out</summary><p class="note" id="foot"></p><p class="note">Projections are estimates from averages.</p></details>
     </section>
   </div>
 
