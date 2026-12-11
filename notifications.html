@@ -204,6 +204,11 @@ const $ = s => document.querySelector(s);
     const sub = await reg.pushManager.getSubscription();
     const perm = Notification.permission;
     if (perm === 'denied') { state(false, 'Blocked'); msg(ios ? 'Notifications are blocked. Turn them on in Settings > Notifications > Rax Academy.' : 'Notifications are blocked for this site - allow them in your browser settings.'); $('#pon').hidden = true; $('#ptest').hidden = true; $('#poff').hidden = true; return; }
+    /* Keep the server in step with this device (2026-12-10, bferraro11: "notis are still enabled" but nothing
+       arrived). The page said On whenever the phone still had a subscription, even after the server had dropped
+       it (Apple said it was gone, or another account signed in on this phone). Each visit now saves it again
+       for the account that's signed in. */
+    if (sub && perm === 'granted') { try { await call('pushsub', { sub: sub.toJSON() }); } catch (e) {} }
     $('#pon').hidden = !!sub; $('#ptest').hidden = !sub; $('#poff').hidden = !sub;
     state(!!sub, sub ? 'On' : 'Off'); window.RB_PUSH_ON = !!sub; window.dispatchEvent(new CustomEvent('rb-push', { detail: !!sub }));
     msg(sub ? 'This device gets the notifications you activate below.' : 'Turn this on for each phone or computer you want notifications on, then choose which ones below.');
@@ -221,7 +226,12 @@ const $ = s => document.querySelector(s);
     } catch (e) { msg('Could not turn them on: ' + (e.message || e)); $('#pon').disabled = false; return; }
     $('#pon').disabled = false; paint();
   });
-  $('#ptest').addEventListener('click', async () => { $('#ptest').disabled = true; const r = await call('pushtest', {}); $('#ptest').disabled = false; msg(r.error ? r.error : r.sent ? 'Test sent - it should pop up in a few seconds.' : 'Nothing was delivered - try turning notifications off and on again.'); });
+  $('#ptest').addEventListener('click', async () => { $('#ptest').disabled = true;
+    let r = await call('pushtest', {});
+    // Nothing delivered: the phone's subscription is dead (Apple drops them now and then). Make a fresh one and try once more.
+    if (!r.error && !r.sent) { msg('Renewing this device…'); try { const old = await reg.pushManager.getSubscription(); if (old) { try { await call('pushunsub', { endpoint: old.endpoint }); } catch (e) {} await old.unsubscribe(); }
+      const k = await call('pushkey'); const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(k.key) }); await call('pushsub', { sub: sub.toJSON() }); r = await call('pushtest', {}); } catch (e) {} }
+    $('#ptest').disabled = false; msg(r.error ? r.error : r.sent ? 'Test sent - it should pop up in a few seconds.' : 'Nothing was delivered - turn notifications off and on again, and check Settings > Notifications > Rax Academy.'); });
   $('#poff').addEventListener('click', async () => { const sub = reg && await reg.pushManager.getSubscription(); if (sub) { await call('pushunsub', { endpoint: sub.endpoint }); await sub.unsubscribe(); } paint(); });
   paint().catch(e => { state(false, 'Off'); msg('Could not start notifications here: ' + (e.message || e)); });
 })();

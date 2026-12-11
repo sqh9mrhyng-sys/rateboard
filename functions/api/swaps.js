@@ -8052,6 +8052,9 @@ async function handle({ request, env, waitUntil }) {
     if (op === 'pushsub') {
       const sub = b.sub || {}, ep = String(sub.endpoint || ''), k = sub.keys || {};
       if (!/^https:\/\//.test(ep) || !k.p256dh || !k.auth) return json({ error: 'That browser did not give a usable subscription.' }, 400);
+      // Re-saving a device that's already on file (every Notifications visit does it) isn't counted against the limit.
+      const have = await db.prepare('SELECT 1 FROM push_subs WHERE endpoint=? AND key=? AND p256dh=?').bind(ep, who, String(k.p256dh)).first();
+      if (have) { await db.prepare('UPDATE push_subs SET fails=0 WHERE endpoint=? AND key=?').bind(ep, who).run(); return json({ ok: true, kept: true }); }
       if (!(await allow(url.origin, 'pushsub:' + who, 20, 3600))) return json({ error: 'Too many tries - wait a bit.' }, 429);
       await db.prepare('INSERT INTO push_subs (endpoint, key, p256dh, auth, at, ua, fails) VALUES (?, ?, ?, ?, ?, ?, 0) ON CONFLICT(endpoint, key) DO UPDATE SET p256dh=excluded.p256dh, auth=excluded.auth, at=excluded.at, ua=excluded.ua, fails=0')
         .bind(ep.slice(0, 600), who, String(k.p256dh).slice(0, 200), String(k.auth).slice(0, 100), Date.now(), String(request.headers.get('user-agent') || '').slice(0, 160)).run();
