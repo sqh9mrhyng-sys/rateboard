@@ -1219,7 +1219,10 @@ function applyGameDataVisibility(){
   }
   // Someone who reloaded on the game data page, or followed a link to it,
   // belongs there rather than back on the board.
-  if((location.hash === '#gamedata' || location.hash === '#otd') && curPage !== 'cbb' && canSeePackData()){ cbView = location.hash === '#otd' ? 'otd' : 'gd'; goPage('cbb'); }
+  /* A link to /board#otd (2026-12-10: "OTD brings you to board"): the board could draw and clear the hash before this
+     account's access had loaded, so the link was lost. The hash the page opened with is honored once access arrives. */
+  const wantHash = /^#(gamedata|otd)$/.test(location.hash) ? location.hash : (!window.RB_HASH_DONE && performance.now() < 15000 && /^#(gamedata|otd)$/.test(window.RB_START_HASH || '') ? window.RB_START_HASH : '');
+  if(wantHash && curPage !== 'cbb' && canSeePackData()){ window.RB_HASH_DONE = true; cbView = wantHash === '#otd' ? 'otd' : 'gd'; goPage('cbb'); }
   // Home's buttons (2026-11-09): /#report and /#feature open those forms once signed in.
   if(location.hash === '#report' || location.hash === '#feature'){ const h = location.hash; history.replaceState(null, '', location.pathname + location.search);
     setTimeout(() => { if(h === '#report') reportUser(''); else featureForm(); }, 0); }
@@ -2858,7 +2861,7 @@ function goPage(want){
   }
   window.scrollTo(0, 0);
 }
-window.addEventListener('hashchange', () => {
+window.addEventListener('hashchange', () => { window.RB_HASH_DONE = true;
   const on = location.hash === '#gamedata' || location.hash === '#otd';
   if(on) cbView = location.hash === '#otd' ? 'otd' : 'gd';
   goPage(on ? 'cbb' : 'board');
