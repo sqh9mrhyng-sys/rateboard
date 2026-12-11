@@ -1418,7 +1418,7 @@ function guestMode(){
   bar.innerHTML = `Showing boosts for <b>@${esc(GUEST)}</b>'s passes (read from Real, refreshed every 30 minutes). <a href="#" id="guestx">Change account</a> · <a href="/?next=/boosts">Sign in</a> for scans, Buys and your own settings saved.`;
   const h = document.querySelector('#main header'); if (h && !bar.parentNode) h.after(bar);
   $('#guestx').onclick = e => { e.preventDefault(); try { sessionStorage.removeItem('rb_guest'); } catch (x) {} location.reload(); };
-  const t2 = document.getElementById('tab2'); if (t2) t2.hidden = true;
+  const t2 = document.getElementById('tab2'); if (t2) t2.style.display = 'none';
   const rd = document.querySelector('#t-boosts .reads'); if (rd) rd.hidden = true;
   setTimeout(() => { const r = $('#run'); if (r && !r.disabled) r.click(); }, 800);
 }

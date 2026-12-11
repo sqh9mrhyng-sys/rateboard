@@ -153,7 +153,7 @@ const n0 = v => v == null ? '-' : Number(v).toLocaleString('en-US');
 const n1 = v => v == null ? '-' : (Math.round(Number(v) * 10) / 10).toLocaleString('en-US');
 const pct = (a, b) => b ? (a / b * 100).toFixed(a / b < 0.01 ? 2 : 1) + '%' : '-';
 const ak = iso => iso ? new Date(iso).toLocaleString('en-US', { timeZone: 'America/Anchorage', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
-let tab = 'buy'; try{ const v = localStorage.getItem('rb_g16_tab'); if(['buy', 'sell', 'packs', 'top'].includes(v)) tab = v; }catch(e){}
+let tab = 'buy'; try{ const v = localStorage.getItem('rb_g16_tab'); if(['buy', 'sell', 'packs', 'top'].includes(v)) tab = v; if(!localStorage.getItem('ratebrd_token_v1')) tab = 'packs'; }catch(e){}   // signed out: Packs first (Buy/Sell need an account)
 function show(t){ tab = t; try{ localStorage.setItem('rb_g16_tab', t); }catch(e){}
   document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.t === t)));
   $('#pane-board').hidden = t === 'packs' || t === 'top'; $('#pane-packs').hidden = t !== 'packs'; $('#pane-top').hidden = t !== 'top';

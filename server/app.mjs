@@ -142,6 +142,27 @@ async function preRefresh() {
   PRE.at = Date.now();
 }
 if (ROLE === 'web' || ROLE === 'all') { setTimeout(() => preRefresh().catch(() => {}), 20000 + Math.random() * 20000); setInterval(() => preRefresh().catch(() => {}), 30 * 60000); }
+const PRE_NAME = { nfl: 'NFL', cfb: 'college football', nba: 'NBA', cbb: 'college basketball', nhl: 'NHL', soccer: 'soccer', mlb: 'MLB', wnba: 'WNBA', golf: 'golf' };
+const preN = v => Math.round(v).toLocaleString('en-US'), pre1 = v => (Math.round(v * 10) / 10).toFixed(1);
+function preStory(k, r) {
+  const L = PRE_NAME[k] || k.toUpperCase(), rows = r.filter(x => x.games > 0);
+  if (rows.length < 10) return '';
+  const tot = rows.reduce((a, x) => a + (Number(x.rax) || 0), 0), games = rows.reduce((a, x) => a + (Number(x.games) || 0), 0);
+  const top = rows[0], second = rows[1], top10 = rows.slice(0, 10).reduce((a, x) => a + x.rax, 0);
+  const reg = rows.filter(x => x.games >= 5), avgPg = reg.length ? reg.reduce((a, x) => a + x.raxPerGame, 0) / reg.length : 0;
+  const best = [...reg].sort((a, b) => b.raxPerGame - a.raxPerGame)[0];
+  const teams = {}; for (const x of rows) if (x.team) { const t = teams[x.team] = teams[x.team] || { rax: 0, n: 0, top: x }; t.rax += x.rax; t.n++; }
+  const tl = Object.entries(teams).sort((a, b) => b[1].rax - a[1].rax).slice(0, 5);
+  const med = reg.length ? [...reg].sort((a, b) => a.raxPerGame - b.raxPerGame)[Math.floor(reg.length / 2)].raxPerGame : 0;
+  const p = [];
+  p.push(`<p>Across the ${preN(rows.length)} ${L} players in our game log this season, Real has paid out about ${preN(tot)} rax over ${preN(games)} player-games. ${preEsc(top.player)} (${preEsc(top.team || '')}) leads with ${preN(top.rax)} rax in ${top.games} games${second ? `, ${preN(top.rax - second.rax)} ahead of ${preEsc(second.player)}` : ''}. The top 10 earners account for ${pre1(top10 / tot * 100)}% of everything paid in the sport so far.</p>`);
+  if (best) p.push(`<p>Per game, ${preEsc(best.player)} is the most efficient regular at ${pre1(best.raxPerGame)} rax a game. The typical player with 5 or more games earns ${pre1(med)} a game (the average is ${pre1(avgPg)}), so a pass on a top-10 per-game player earns roughly ${pre1(best.raxPerGame / (med || 1))} times what a median pass does. That gap is why boosting and pack decisions in ${L} come down to a short list of names.</p>`);
+  if (tl.length) p.push(`<p>By team, ${tl.map(([t, v], i) => `${i === tl.length - 1 && tl.length > 1 ? 'and ' : ''}${preEsc(t)} (${preN(v.rax)} rax, led by ${preEsc(v.top.player)})`).join(', ')} have produced the most rax. Players on high-scoring teams get more chances to earn, which shows up in both the totals and the projections.</p>`);
+  const t25 = rows.slice(0, 25).map((x, i) => `<tr><td>${i + 1}</td><td>${preEsc(x.player)}</td><td>${preEsc(x.team || '')}</td><td>${x.games}</td><td>${preN(x.rax)}</td><td>${pre1(x.raxPerGame)}</td></tr>`).join('');
+  return `<h2>${preEsc(L.replace(/^./, c => c.toUpperCase()))} season so far, in numbers</h2>${p.join('')}
+<h3>Top 25 by total rax</h3><div style="overflow-x:auto"><table class="pre25" style="width:100%;border-collapse:collapse;font-size:14px"><thead><tr><th>#</th><th>Player</th><th>Team</th><th>Games</th><th>Rax</th><th>Per game</th></tr></thead><tbody>${t25}</tbody></table></div>
+<p class="note">Updated every 30 minutes from Real's own results. Rax figures are base values before boosters.</p>`;
+}
 const preLi = (n, t, v) => `<li><b>${preEsc(n)}</b> <span>${preEsc(t || '')}</span> - ${v}</li>`;
 function prerender(pathname, html) {
   try {
@@ -152,6 +173,8 @@ function prerender(pathname, html) {
       const pg = r.filter(x => x.games >= 5).sort((a, b) => b.raxPerGame - a.raxPerGame).slice(0, 10).map(x => preLi(x.player, x.team, x.raxPerGame.toFixed(1) + ' a game')).join('');
       if (tot) html = html.replace('<ol id="tot"><li class="note">Loading…</li></ol>', `<ol id="tot">${tot}</ol>`);
       if (pg) html = html.replace('<ol id="pg"><li class="note">Loading…</li></ol>', `<ol id="pg">${pg}</ol>`);
+      // A written summary and a top-25 table from the same numbers (2026-12-10, for AdSense's "low value content").
+      try { html = html.replace('<p class="note">Live from every logged game', preStory(m[1], r) + '<p class="note">Live from every logged game'); } catch (e) {}
       return html;
     }
     if (pathname === '/leaders' && PRE.rows.nfl) {

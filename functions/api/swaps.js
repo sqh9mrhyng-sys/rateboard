@@ -4454,7 +4454,7 @@ export async function swapAccess(env, request) {
 const MEMBER_OPS = new Set(['savewants', 'confirm', 'recbuys', 'myhour', 'me', 'save', 'keep', 'touch', 'giveprefs', 'packstoday', 'scan', 'scanstatus', 'search', 'connect', 'whynot', 'hourcounts', 'wantcounts', 'ownercounts', 'usersearch', 'report', 'myswaps', 'dropwant', 'pause', 'endall', 'saveslots']);
 const OTD_OPS = new Set(['me', 'scan', 'scanstatus', 'games', 'boostplan', 'search', 'otdpool']);
 // Open to every signed-in member: OTD's page, and the Rate Board's Exclude owned list (2026-11-25: members without Swaps got a 403 and "0 passes left out").
-const PUBLIC_OPS = new Set(['projections', 'boardtop', 'swapwall']);
+const PUBLIC_OPS = new Set(['projections', 'boardtop', 'swapwall', 'tagview', 'g16']);   // tagview, g16: signed-out visitors too (2026-12-10)
 const PRED_PUB_MEMO = { at: 0, text: '' };   // the EV page for signed-out visitors   // signed-out visitors (2026-11-27); grows as pages open up
 const TEST_OTD_OPS = new Set(['rplist', 'rpthread', 'rpsend', 'rpseen', 'swapcopy', 'swapremind', 'swapwall', 'swapback', 'swapwallset', 'swapbacksend', 'boardtop', 'me', 'scan', 'scanstatus', 'games', 'search', 'otdpool', 'otdloadouts', 'mypassnames', 'myboardpasses', 'myboardall', 'bulkwatch', 'bulkplayers']);
 
@@ -6948,8 +6948,8 @@ async function tagViewOp(env, db, url, acc, waitUntil) {
        list is kept in memory per worker with its text ready, and the saved copy
        re-read at most once a minute, so a crowd costs one KV read a minute;
        the game data is checked for changes at most once an hour. */
-    if (!acc.who) return json({ error: 'Sign in first (raxacademy.app).' }, 403);
-    if (!acc.admin && !(await allow(url.origin, 'tagview:' + acc.who, 40, 600))) return json({ error: 'Too many refreshes - wait a few minutes.' }, 429);
+    // Signed-out visitors too (2026-12-10), limited by address like the other public pages.
+    if (!acc.admin && !(await allow(url.origin, 'tagview:' + (acc.who || 'ip:' + (url.searchParams.get('_ip') || '')), 40, 600))) return json({ error: 'Too many refreshes - wait a few minutes.' }, 429);
     const sp = TAG_DEFS[url.searchParams.get('sport')] ? url.searchParams.get('sport') : 'nfl';
     const k = `tagview_v1_${sp}`;
     let m = TAG_MEM.get(sp);
