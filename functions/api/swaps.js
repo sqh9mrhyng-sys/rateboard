@@ -5176,7 +5176,7 @@ export async function boostRefresh(env) {
    Arizona's Sunday game off his last game). name -> [{ ab, pos }] (a name can
    be two players). Refreshed with the boost refresh; a team ESPN doesn't
    answer for keeps its last list. */
-async function nflRosters(env) {
+export async function nflRosters(env) {
   let old = null; try { old = JSON.parse((await env.RATEBOARD_KV.get('boostrostermap_v1_nfl')) || 'null'); } catch (e) {}
   let ids = [];
   try { const r = await efetch('https://site.api.espn.com/apis/site/v2/sports/football/nfl/teams'); const d = r.ok ? await r.json() : null;
@@ -5184,7 +5184,7 @@ async function nflRosters(env) {
   if (!ids.length) {
     // ESPN refusing (2026-12-09): every player on nflverse's daily depth charts, by team (their LA / WAS are ESPN's LAR / WSH).
     try { const nv = await nflDepth(env, boostName); if (!nv || !nv.m) return; const NV = { LA: 'LAR', WAS: 'WSH' }, byTeam = {};
-      for (const [n, v] of Object.entries(nv.m)) (byTeam[NV[v.team] || v.team] = byTeam[NV[v.team] || v.team] || []).push({ n, pos: String(v.pos || '').toUpperCase() });
+      for (const [n, l] of Object.entries(nv.all || {})) for (const v of l) (byTeam[NV[v.team] || v.team] = byTeam[NV[v.team] || v.team] || []).push({ n, pos: String(v.pos || '').toUpperCase() });
       const m = {}; for (const [ab, list] of Object.entries(byTeam)) for (const x of list) (m[x.n] = m[x.n] || []).push({ ab, pos: x.pos });
       await env.RATEBOARD_KV.put('boostrostermap_v1_nfl', JSON.stringify({ at: Date.now(), m, byTeam, src: 'nflverse', asOf: nv.asOf }), { expirationTtl: 30 * 86400 }); } catch (e) {}
     return; }
