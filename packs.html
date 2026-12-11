@@ -140,7 +140,7 @@
 <meta name="theme-color" content="#141925">
 </head>
 <body>
-<div class="lock" id="lock" hidden><h1>Pack data</h1><p class="note" id="lockmsg">Checking…</p></div>
+<div class="lock" id="lock" hidden><h1>Pack data</h1><p class="note" id="lockmsg"></p></div>
 <div class="wrap" id="main" hidden>
   <header><h1>Pack data</h1><span data-acct></span></header>
   <!-- One quiet strip instead of two loud boxes (2026-11-30). -->
@@ -499,6 +499,8 @@ function paint(){
    seasons of every sport ticked, each season its own button. */
 let closedSp = ls.get('packs_closed_v1', []);
 let selSp = ls.get('packs_sports_v1', []), picks = ls.get('packs_picks_v1', []), loadTok = 0;
+// First visit (2026-12-10): start on the NFL's current season instead of an empty "Pick a sport first".
+if(!selSp.length && !picks.length && (()=>{ try{ return !localStorage.getItem('packs_sports_v1'); }catch(e){ return true; } })()){ selSp = ['nfl']; picks = ['nfl:2026']; }
 /* Team packs: each picked MLB, NBA, NFL or CFB season's teams. A season not
    built yet is built on the server (once) and asked for again shortly. */
 const TEAM_SP = ['mlb', 'nba', 'nfl', 'ncaaf'], teamCache = new Map();
@@ -779,5 +781,13 @@ $('#tabs').addEventListener('click', e => { const b = e.target.closest('[data-t]
 </script>
 <script src="/acct.js" defer></script>
 <script src="/sponsor.js" data-page="packs" defer></script>
+<section class="wrap" id="packabout" style="margin-top:28px">
+  <h2 style="font-size:20px">How pack data works</h2>
+  <p>A Real Sports player pack holds three cards, each drawn from that player's plays this season. Every play in his pool is equally likely, so the chance of pulling a strong card is the number of strong plays divided by all of his plays. Pack data counts every player's plays by rarity from the game log and turns them into the odds you actually face when you open his pack.</p>
+  <p><b>Chance per pack.</b> If a player has 300 plays and 6 are Legendary or better, each card has a 2% chance (6 / 300) of being one, and a three-card pack has about a 5.9% chance of holding at least one: 1 - (1 - 0.02)<sup>3</sup>.</p>
+  <p><b>Packs to a rarity.</b> Every card adds its rating to your pass. A pack adds about three times the player's average play rating, so packs to Rare (80 rating) from a new pass is about 80 / (3 &times; average rating). A player whose plays average 4.0 needs about 7 packs; one averaging 5.0 needs about 5 or 6.</p>
+  <p><b>The pool changes every game.</b> A big game adds strong plays and improves the odds; quiet games dilute them. The numbers update every morning after that day's game data is read. Read more in <a href="/learn/pack-odds-explained">How pack odds work</a>.</p>
+  <!--PRE_PACKS-->
+</section>
 </body>
 </html>

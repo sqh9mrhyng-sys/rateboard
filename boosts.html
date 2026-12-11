@@ -279,7 +279,16 @@
 <meta name="theme-color" content="#141925">
 </head>
 <body>
-<div class="lock" id="lock" hidden><h1>Boosts &amp; Buys <span class="beta">BETA</span></h1><p class="note" id="lockmsg">Checking…</p><p id="signinbtn" hidden><a class="btn" href="/?next=/boosts" style="display:inline-block;padding:10px 14px;border-radius:9px;background:#E8A33D;color:#141925;font-weight:700;text-decoration:none">Sign in</a></p><p class="note" id="signinhint" hidden>Sign in to get booster picks for the cards you own. Opened this from inside Real? Use the browser you signed in with.</p><form id="guestf" hidden style="margin:18px 0 6px;padding:14px;border:1px solid var(--line,#2c3549);border-radius:14px"><b>No account? Check any Real account</b><p class="note" style="margin:6px 0 10px">Type a Real username and see which boosters to use on that account's passes - nothing to sign up for. Real profiles are public; nothing is saved.</p><div style="display:flex;gap:8px;flex-wrap:wrap"><input id="guestu" placeholder="Real username" autocomplete="off" autocapitalize="off" style="flex:1 1 180px;padding:10px;border-radius:9px"><button class="go" type="submit" style="padding:10px 16px;border-radius:9px;background:#E8A33D;color:#141925;font-weight:700;border:0">Show boosts</button></div></form><div id="pubtop" hidden></div></div>
+<div class="lock" id="lock"><h1>Boosts &amp; Buys</h1>
+<div id="bintro" style="text-align:left">
+<p>Real Sports boosters multiply the rax a player earns in one game, so the question every day is which players to put them on. Boosts answers it: it projects each player's rax for today's game and lines up your Legendary, Epic and Rare boosters against the players most likely to pay them back.</p>
+<h2 style="font-size:18px;margin:18px 0 6px">How the projection works</h2>
+<p>Each player's projection starts from his own rax this season, weighting his last four games most. It is then adjusted for the opponent - how many rax that defense has allowed to his position compared with the league average - and, in football, for the game's betting line, since high-scoring games pay more. College football bowl and playoff games pay double on Real, and the projection counts that. A booster is recommended when a player's projected rax clears the bar for that rarity (for example, Legendary boosters only on the biggest projections), up to how many of each booster you hold. <a href="/learn/how-projections-work">More on the method</a>.</p>
+<p>Signed out, you can see today's top players below, or type any Real username to build the plan for that account's passes. Signed in, the plan uses your own passes and boosters and remembers your settings.</p>
+</div>
+<!--PRE_BOOSTTOP-->
+<script>try{ if(localStorage.getItem('ratebrd_token_v1')) document.getElementById('lock').hidden = true; }catch(e){}</script>
+<p class="note" id="lockmsg" hidden></p><p id="signinbtn" hidden><a class="btn" href="/?next=/boosts" style="display:inline-block;padding:10px 14px;border-radius:9px;background:#E8A33D;color:#141925;font-weight:700;text-decoration:none">Sign in</a></p><p class="note" id="signinhint" hidden>Sign in to get booster picks for the cards you own. Opened this from inside Real? Use the browser you signed in with.</p><form id="guestf" hidden style="margin:18px 0 6px;padding:14px;border:1px solid var(--line,#2c3549);border-radius:14px"><b>No account? Check any Real account</b><p class="note" style="margin:6px 0 10px">Type a Real username and see which boosters to use on that account's passes - nothing to sign up for. Real profiles are public; nothing is saved.</p><div style="display:flex;gap:8px;flex-wrap:wrap"><input id="guestu" placeholder="Real username" autocomplete="off" autocapitalize="off" style="flex:1 1 180px;padding:10px;border-radius:9px"><button class="go" type="submit" style="padding:10px 16px;border-radius:9px;background:#E8A33D;color:#141925;font-weight:700;border:0">Show boosts</button></div></form><div id="pubtop" hidden></div></div>
 <div class="wrap" id="main" hidden>
   <header><h1>Boosts &amp; Buys</h1><span class="beta">BETA</span></header>
   <div class="tabsrow"><div class="sportcol"><div class="seg allseg" id="allseg"><button data-s="all" aria-pressed="false">All</button></div><div class="seg" id="sportseg"><button data-s="ncaam" aria-pressed="true">CBB</button><button data-s="ncaaf" aria-pressed="false">CFB</button><button data-s="nfl" aria-pressed="false">NFL</button><button data-s="nba" aria-pressed="false">NBA</button><button data-s="nhl" aria-pressed="false">NHL</button><button data-s="golf" aria-pressed="false">Golf</button><button data-s="soccer" aria-pressed="false">FC</button></div></div>
@@ -307,12 +316,7 @@
         <label class="note" id="setsplbl" hidden>Settings for <select id="setsp"></select></label>
         <label class="note">Setting <select id="mode"><option value="balanced" selected>Balanced</option></select></label>
       </div>
-      <details id="gman" hidden style="margin:10px 0 0"><summary class="note" style="cursor:pointer;font-weight:700">Add a golf event by hand</summary>
-        <p class="note" style="margin:8px 0">ESPN and PGA Tour's site both block the server right now, so golf events come from here. Paste the field from the event's Field page on pgatour.com, one golfer per line ("Bhatia, Akshay" works too).</p>
-        <div class="ctl" style="flex-wrap:wrap;gap:8px"><input id="gm-name" placeholder="Event name" style="flex:1 1 220px"><label class="note">First day <input id="gm-day" type="date"></label><label class="note">Last day <input id="gm-end" type="date"></label></div>
-        <textarea id="gm-field" rows="6" placeholder="Field, one golfer per line" style="width:100%;box-sizing:border-box;margin:8px 0;font:inherit;padding:10px;border-radius:10px;background:var(--panel2,#1c2230);color:inherit;border:1px solid var(--line,#2c3549)"></textarea>
-        <button type="button" id="gm-save" class="go">Save event</button> <span class="note" id="gm-msg"></span>
-        <div id="gm-list" style="margin:10px 0 0"></div></details>
+      <details id="gman" hidden></details>
       <div class="custom" id="custom" hidden>
         <div class="ch"></div><div class="ch">Min proj rax</div><div class="ch">Max to use</div>
         <span class="b legendary">Legendary</span><input id="c-l" type="number" inputmode="decimal" min="0" step="0.5" placeholder="off"><input id="m-l" type="number" inputmode="numeric" min="0" step="1" placeholder="no limit">
@@ -357,20 +361,20 @@
     <section id="resell" hidden>
       <div class="bar"><b class="h">Resell / replacements · CBB 2026-27</b><label class="note" style="margin-left:auto">Booster on <select id="rsshare"></select></label></div>
       <p class="note" id="rsmsg" style="margin:6px 0 0">Your weakest cards and who to replace them with.</p>
-      <div id="rslist" style="margin-top:10px"><p class="note">Loading…</p></div>
+      <div id="rslist" style="margin-top:10px"><p class="note"></p></div>
       <details class="how"><summary>How this is worked out</summary><p class="note"><b>Steady rax/game</b> is his average with his best game left out, so one huge game can't carry him; buys rank on that and on how often he has a good game (CFB/NFL 20+, NBA 15+, CBB 10+, NHL 8+), and profits use it. Games left go by his <b>team's</b> games (CFB 12, NFL 17, CBB 31, NBA/NHL 82), less what the team has played. <b>Booster on</b>: football plays once a week, so every game gets a booster; CBB, NBA and NHL play too often for that, so profits count the booster on only part of his games (change it at the top). Postseason games (bowls, CFP) count in rax a game once played. "Out for the season" only when the injury note says so (season-ending, rest of the season, indefinitely); "out N weeks" takes those weeks of games off his games left. <b>Swap</b> = new card's rax over his games left × the booster (on the share of games you boost), minus 200 for the pack and the resell cost (everything your old card made past 100 rax). <b>Keep</b> = your card's rax over his games left × the booster (0 if he's out for the season). Replace only when swap beats keep.</p></details>
     </section>
     <section id="expect" hidden>
       <div class="bar"><b class="h">Expected boosts · CFB postseason</b></div>
       <div class="xtot" id="xtot"></div>
       <p class="note" id="xmsg" style="margin:6px 0 0"></p>
-      <div id="xlist" style="margin-top:10px"><p class="note">Loading…</p></div>
+      <div id="xlist" style="margin-top:10px"><p class="note"></p></div>
       <details class="how"><summary>How this is worked out</summary><p class="note">Every CFB game from December pays <b>2x</b> on Real. <b>Games left</b> is his team's: this weekend's conference title game if they're in one, then the postseason - a bowl is 1 game, the playoff 1 to 4 (a top-4 seed starts in the quarterfinals, so 1 to 3). Until the bowls are announced on Dec 6, a team with 6+ wins is counted for a bowl, and a team ranked in the top 16 (or playing for a title while ranked) could be in the playoff - that's the high end of the range. <b>Each game</b> is his rax a game this season (last 4 weighted) x 2, then x (booster + card multiplier): the booster is the heart that 2x number clears on Balanced (💜 25x at 22+, ❤️ 15x at 15+, 🧡 10x at 10+, otherwise none). <b>Expected games</b>: a bowl is 1; a playoff game is treated as a coin flip once the bracket is out; before that, playoff odds and how deep a team goes are rough numbers by ranking (top 8 ~97% in, 9-10 90%, 11-12 75%, 13-14 50%, 15-16 30%). The big numbers are expected; ranges sit under them. <b>Boosters needed</b> is one per expected game, by that heart. Attribute bonuses aren't included, so real totals run a little higher.</p></details>
     </section>
     <section id="legs" hidden>
       <div class="bar"><b class="h">Legendary boosts · CFB</b><div class="seg" id="legseg" style="margin-left:auto"><button data-p="daily" aria-pressed="true">Daily packs</button><button data-p="weekly" aria-pressed="false">Weekly packs</button></div></div>
       <p class="note" id="legmsg" style="margin:6px 0 0">Packs that almost always give a Legendary booster. Tap one for profit.</p>
-      <div id="leglist" style="margin-top:10px"><p class="note">Loading…</p></div>
+      <div id="leglist" style="margin-top:10px"><p class="note"></p></div>
       <details class="how"><summary>How this is worked out</summary><p class="note">Leg odds and avg boost come from pack data. <b>Base rax to profit</b> = 200 ÷ avg boost (a pack costs 200). Profit = base rax × avg boost − 200.</p></details>
     </section>
     <section id="cbbbuys">
@@ -384,7 +388,7 @@
       </details>
       <div class="bar"><b class="h">Buys · CBB 2026-27</b></div><p class="note" id="buymsg" style="margin:6px 0 0">Top 78 from the CBB list, checked against your passes.</p>
       <div class="sum" id="buysum"></div>
-      <div class="scroll"><table class="cards buys"><thead><tr><th>#</th><th>Player</th><th style="text-align:left">Team</th><th>You</th></tr></thead><tbody id="buyrows"><tr><td colspan="4" class="note">Loading…</td></tr></tbody></table></div>
+      <div class="scroll"><table class="cards buys"><thead><tr><th>#</th><th>Player</th><th style="text-align:left">Team</th><th>You</th></tr></thead><tbody id="buyrows"><tr><td colspan="4" class="note"></td></tr></tbody></table></div>
       <p class="note sub">No pass = recommended buy. After buying, re-read your passes on the Boosts tab.</p>
     </section>
   </div>
@@ -775,7 +779,7 @@ document.addEventListener('click', async e => { const b = e.target.closest('[dat
   for (const k of Object.keys(rsData)) if (k.startsWith($('#sport').value + '|')) delete rsData[k]; loadResell(); });
 // --- CFB expected boosts (2026-12-01)
 async function loadExpect(){
-  $('#xlist').innerHTML = '<p class="note">Loading…</p>'; $('#xtot').innerHTML = ''; $('#xmsg').textContent = '';
+  $('#xlist').innerHTML = '<p class="note"></p>'; $('#xtot').innerHTML = ''; $('#xmsg').textContent = '';
   const j = await api('/api/swaps?op=cfbexpect&page=boosts');
   if(!j || j.error){ $('#xlist').innerHTML = `<p class="note">${esc((j && j.error) || 'Could not load.')}</p>`; return; }
   const n = v => Math.round(v).toLocaleString(), rg = (a, b) => a === b ? n(a) : `${n(a)}–${n(b)}`, H = { legendary: '💜', epic: '❤️', rare: '🧡' };
@@ -866,7 +870,7 @@ document.querySelectorAll('#sportseg button, #allseg button').forEach(b => b.add
 let legData = null, legPack = 'daily', legOpen = null, legHide26 = null;
 const CFB_SEASON = se => `${se}-${String(Number(se) + 1).slice(2)}`;
 async function loadLegs(){
-  if(!legData){ $('#leglist').innerHTML = '<p class="note">Loading…</p>';
+  if(!legData){ $('#leglist').innerHTML = '<p class="note"></p>';
     const j = await api('/api/swaps?op=legboosts&page=boosts');
     if(j.error){ $('#leglist').innerHTML = `<p class="note">${esc(j.error)}</p>`; return; }
     legData = j; }
@@ -930,7 +934,7 @@ document.addEventListener('click', async e => {
   }catch(err){ if(err && err.name === 'AbortError') return; window.open(url, '_blank'); }
 });
 async function loadBuys(){
-  $('#buyrows').innerHTML = '<tr><td colspan="4" class="note">Loading…</td></tr>';
+  $('#buyrows').innerHTML = '<tr><td colspan="4" class="note"></td></tr>';
   const j = await api('/api/swaps?op=buys&page=boosts');
   if(j.error){ $('#buyrows').innerHTML = `<tr><td colspan="4" class="note">${esc(j.error)}</td></tr>`; return; }
   if(!j.scanned) $('#buymsg').textContent = 'Read your passes on the Boosts tab first - until then everyone shows as a buy.';
@@ -1366,6 +1370,7 @@ let ptSp = null;
 async function pubTop(){
   const j = await api('/api/swaps?op=boosttop'); const box = $('#pubtop');
   if(!j || j.error){ return; }
+  { const pre = document.getElementById('preboost'); if(pre) pre.remove(); }   // the server's snapshot, replaced by the live list
   const sps = Object.keys(PT_SP).filter(k => (j.sports[k] || []).length);
   if(!sps.length){ box.hidden = false; box.innerHTML = '<p class="note">No games today in the sports we cover.</p>'; return; }
   if(!ptSp || !sps.includes(ptSp)) ptSp = sps[0];
@@ -1393,7 +1398,13 @@ function drawEarned(){
 $('#sport').addEventListener('change', drawEarned);
 /* Golf events typed in by hand (Dennis only, 2026-12-09). */
 let GM_OK = false;
-function drawGman(j){ if(!j || j.error){ GM_OK = false; $('#gman').hidden = true; return; } GM_OK = true; $('#gman').hidden = $('#sport').value !== 'golf';
+const GM_HTML = `<summary class="note" style="cursor:pointer;font-weight:700">Add a golf event by hand</summary>
+        <p class="note" style="margin:8px 0">Golf events are entered here while the usual schedule source is unavailable. Paste the field from the event's Field page on pgatour.com, one golfer per line ("Bhatia, Akshay" works too).</p>
+        <div class="ctl" style="flex-wrap:wrap;gap:8px"><input id="gm-name" placeholder="Event name" style="flex:1 1 220px"><label class="note">First day <input id="gm-day" type="date"></label><label class="note">Last day <input id="gm-end" type="date"></label></div>
+        <textarea id="gm-field" rows="6" placeholder="Field, one golfer per line" style="width:100%;box-sizing:border-box;margin:8px 0;font:inherit;padding:10px;border-radius:10px;background:var(--panel2,#1c2230);color:inherit;border:1px solid var(--line,#2c3549)"></textarea>
+        <button type="button" id="gm-save" class="go">Save event</button> <span class="note" id="gm-msg"></span>
+        <div id="gm-list" style="margin:10px 0 0"></div>`;
+function drawGman(j){ if(!j || j.error){ GM_OK = false; $('#gman').hidden = true; return; } GM_OK = true; if(!$('#gm-list')) $('#gman').innerHTML = GM_HTML; $('#gman').hidden = $('#sport').value !== 'golf';
   $('#gm-list').innerHTML = (j.events || []).map(e => `<div class="note" style="display:flex;gap:8px;align-items:center;margin:4px 0"><b>${esc(e.name)}</b> ${esc(e.day)} to ${esc(e.endDay || e.end.slice(0,10))} · ${e.field.length} golfers <button type="button" data-gmrm="${esc(e.id)}" style="margin-left:auto">Remove</button></div>`).join('') || '<p class="note" style="margin:0">No events added.</p>'; }
 async function gmReload(){ drawGman(await api('/api/swaps?op=golfevent&page=boosts')); }
 document.addEventListener('click', async e => {
@@ -1434,13 +1445,13 @@ function guestMode(){
     $('#guestf').addEventListener('submit', e => { e.preventDefault(); const v = $('#guestu').value.trim().replace(/^@/, ''); if(!v) return; try { sessionStorage.setItem('rb_guest', v); } catch (x) {} GUEST = v; guestMode(); });
     if(GUEST){ guestMode(); return; }
   }
-  if(me.error){ $('#lock').hidden = false; $('#lockmsg').textContent = /sign in/i.test(me.error) ? 'Sign in first.' : me.error;
+  if(me.error){ $('#lock').hidden = false; $('#lockmsg').textContent = /sign in/i.test(me.error) ? 'Sign in first.' : me.error; $('#lockmsg').hidden = /sign in/i.test(me.error);
     if(/sign in/i.test(me.error)){
       // The bar's "Sign in for the best experience" strip already offers sign-in (2026-12-10); no second one here.
       if(document.querySelector('.rbsignin')){ $('#lockmsg').hidden = true; } else { $('#signinbtn').hidden = false; $('#signinhint').hidden = false; }
       pubTop(); }
     return; }
-  $('#main').hidden = false;
+  $('#lock').hidden = true; $('#main').hidden = false;
   EARNED = (me.profile && me.profile.earnedBy) || null; drawEarned(); setTimeout(drawEarned, 600);
   if(URL_SPORT && $('#sport').value === URL_SPORT){ try{ paintSport(); }catch(e){} setTimeout(() => { const r = $('#run'); if(r && !r.disabled) r.click(); }, 1500); }
   // The extra settings are only offered to the accounts that have them.
