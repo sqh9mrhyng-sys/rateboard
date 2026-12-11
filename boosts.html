@@ -1434,7 +1434,12 @@ function guestMode(){
     $('#guestf').addEventListener('submit', e => { e.preventDefault(); const v = $('#guestu').value.trim().replace(/^@/, ''); if(!v) return; try { sessionStorage.setItem('rb_guest', v); } catch (x) {} GUEST = v; guestMode(); });
     if(GUEST){ guestMode(); return; }
   }
-  if(me.error){ $('#lock').hidden = false; $('#lockmsg').textContent = /sign in/i.test(me.error) ? 'Sign in first.' : me.error; if(/sign in/i.test(me.error)){ $('#signinbtn').hidden = false; $('#signinhint').hidden = false; pubTop(); } return; }
+  if(me.error){ $('#lock').hidden = false; $('#lockmsg').textContent = /sign in/i.test(me.error) ? 'Sign in first.' : me.error;
+    if(/sign in/i.test(me.error)){
+      // The bar's "Sign in for the best experience" strip already offers sign-in (2026-12-10); no second one here.
+      if(document.querySelector('.rbsignin')){ $('#lockmsg').hidden = true; } else { $('#signinbtn').hidden = false; $('#signinhint').hidden = false; }
+      pubTop(); }
+    return; }
   $('#main').hidden = false;
   EARNED = (me.profile && me.profile.earnedBy) || null; drawEarned(); setTimeout(drawEarned, 600);
   if(URL_SPORT && $('#sport').value === URL_SPORT){ try{ paintSport(); }catch(e){} setTimeout(() => { const r = $('#run'); if(r && !r.disabled) r.click(); }, 1500); }
