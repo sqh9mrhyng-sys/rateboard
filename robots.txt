@@ -5,6 +5,9 @@ Disallow: /testers
 Disallow: /grpdm
 Disallow: /bulk
 Disallow: /market
+Disallow: /home-preview
+Disallow: /learn-preview
+Disallow: /preview/
 Allow: /
 
 Sitemap: https://raxacademy.app/sitemap.xml
