@@ -355,6 +355,26 @@ async function scanPasses(hashId, auth, only) {
   return { passes: out, errors, sample };
 }
 
+/* A signed-out visitor's Real account for Boosts (2026-12-10): username -> Real id (kept a week), that sport's
+   current passes (kept 30 minutes). Shape matches a swap_users row: { rsUser, hashId, passes (JSON), scannedAt }. */
+async function guestUser(env, name, sp, fresh) {
+  const kv = env.RATEBOARD_KV, tok = scanTok(env);
+  let hashId = null; try { hashId = await kv.get('guest_hid_' + name); } catch (e) {}
+  if (!hashId) { try { hashId = await resolveHashId(name, tok); } catch (e) { return { error: 'Could not reach Real just now - try again in a minute.', status: 502 }; }
+    if (!hashId) return { error: `No Real account called ${name}.`, status: 404 };
+    try { await kv.put('guest_hid_' + name, hashId, { expirationTtl: 7 * 86400 }); } catch (e) {} }
+  const seasons = sp === 'golf' ? [GOLF_SEASON[0]] : sp === 'soccer' ? [FC_SEASON[0], FC_MLS_SEASON] : BOOST_SEASON[sp] ? [BOOST_SEASON[sp][0]] : null;
+  if (!seasons) return { error: 'Pick a sport.', status: 400 };
+  const K = `guest_pass_v1_${name}_${sp}`;
+  let c = null; try { c = JSON.parse((await kv.get(K)) || 'null'); } catch (e) {}
+  if (!c || (fresh && Date.now() - c.at > 5 * 60000)) {
+    const r = await scanPasses(hashId, tok, { [sp]: seasons });
+    if (!r.passes.length && r.errors.length) { if (c) return { rsUser: name, hashId, passes: JSON.stringify(c.passes), scannedAt: c.at, guest: true };
+      return { error: 'Real is busy - try again in a minute.', status: 502 }; }
+    c = { at: Date.now(), passes: r.passes }; try { await kv.put(K, JSON.stringify(c), { expirationTtl: 1800 }); } catch (e) {}
+  }
+  return { rsUser: name, hashId, passes: JSON.stringify(c.passes), scannedAt: c.at, guest: true };
+}
 const parse = (s, d) => { try { return JSON.parse(s || ''); } catch (e) { return d; } };
 
 /* Greedy two-way matching. For every pair of active members who share an
@@ -8146,9 +8166,24 @@ async function handle({ request, env, waitUntil }) {
   }
   if (op === 'procheck') return proCheck(env, db, url, acc);
   if (op === 'rnstatus' || op === 'rnstart' || op === 'rncheck') return renameFlow(env, db, url, acc, op, waitUntil);
+  /* Boosts without an account (Dennis, 2026-12-10: "you enter username ... you can do things without a login").
+     A signed-out visitor types a Real username; that account's passes for the sport (Real profiles are public)
+     and boosters are read and the plan is built the same way as a member's. Nothing is saved to any member's
+     record; reads are cached 30 minutes per username and sport, and limited per address and site-wide. */
+  let GUEST = null;
+  const GUEST_OPS = new Set(['boostplan', 'boostdays', 'boostinv']);
+  if (!acc.who && url.searchParams.get('page') === 'boosts' && GUEST_OPS.has(op) && url.searchParams.get('guest')) {
+    const gname = String(url.searchParams.get('guest')).trim().replace(/^@/, '').toLowerCase();
+    if (!/^[a-z0-9._-]{2,30}$/.test(gname)) return json({ error: 'Type a Real username.' }, 400);
+    const ip = request.headers.get('cf-connecting-ip') || request.headers.get('x-forwarded-for') || '';
+    if (!(await allow(url.origin, 'guestb:' + ip, 40, 600)) || !(await allow(url.origin, 'guestb-all', 300, 600))) return json({ error: 'Lots of lookups right now - wait a few minutes, or sign in.' }, 429);
+    const gsp = String(url.searchParams.get('sport') || 'nfl');
+    GUEST = await guestUser(env, gname, gsp, url.searchParams.get('fresh') === '1');
+    if (GUEST.error) return json({ error: GUEST.error }, GUEST.status || 400);
+  }
   // Boosts (BETA) is open to every signed-in member; its calls say page=boosts.
   // Limited to Dennis (admins) while in beta: set BOOSTS_OPEN to open it to everyone signed in.
-  const boostCall = BOOSTS_OPEN && url.searchParams.get('page') === 'boosts' && BOOST_OPS.has(op) && !!acc.who;
+  const boostCall = BOOSTS_OPEN && url.searchParams.get('page') === 'boosts' && BOOST_OPS.has(op) && (!!acc.who || !!GUEST);
   // Pack data's rating calculator (open to everyone signed in): their passes and the site's one scan.
   const packCall = url.searchParams.get('page') === 'packs' && ['me', 'scan', 'scanstatus'].includes(op) && !!acc.who;
   // The 2016 golf page is open to every signed-in member (Dennis, 2026-12-05; a member was told his account didn't have it).
@@ -8265,7 +8300,9 @@ async function handle({ request, env, waitUntil }) {
       + siteDm('', items.length, offL, recvSummary(me0 || { passes: [] }, items), '', b160).replace(/^You have/, 'I have');
     return json({ hours: hours.map(t => ({ t, label: hLabel(t, tz) + z })), due: h, text });
   }
-  const me = acc.who;
+  const me = acc.who || (GUEST ? 'guest:' + GUEST.rsUser : null);
+  // A guest's passes and Real account stand in for the member's record (see GUEST above).
+  const urow = async cols => GUEST ? GUEST : db.prepare(`SELECT ${cols} FROM swap_users WHERE key=?`).bind(me).first();
   /* 2016 golf packs (Dennis only, 2026-12-04): what came out of the packs read so far (rax.js g16Lane). */
   /* Custom notifications (Dennis only, 2026-12-06): pick members, write a title and message, send. Each one gets a
      push on every browser they turned notifications on for (whatever their other settings), and the message is
@@ -9645,7 +9682,7 @@ async function handle({ request, env, waitUntil }) {
   }
   if (op === 'boostinv') {
     const sp = BOOST_SEASON[url.searchParams.get('sport')] || ['golf', 'soccer'].includes(url.searchParams.get('sport')) ? url.searchParams.get('sport') : 'nfl';
-    const u = await db.prepare('SELECT hashId FROM swap_users WHERE key=?').bind(me).first();
+    const u = await urow('hashId');
     if (!u || !u.hashId) return json({ error: 'Re-read your passes first so the board knows your Real account.' }, 400);
     const want = url.searchParams.get('fresh') === '1';
     /* Booster reads are 7 calls to Real each (one a sport), and too many of them
@@ -10026,7 +10063,7 @@ async function handle({ request, env, waitUntil }) {
   if (op === 'passraw') {
     if (!acc.admin) return forbidden('Admin only.');
     const sp = String(url.searchParams.get('sport') || 'nba').replace(/[^a-z]/g, ''), se = Number(url.searchParams.get('season')) || 2027;
-    const u = await db.prepare('SELECT hashId, rsUser FROM swap_users WHERE key=?').bind(me).first();
+    const u = await urow('hashId, rsUser');
     if (!u || !u.hashId) return json({ error: 'Scan your passes once first so the board knows your Real account.' }, 400);
     const base = `https://web.realapp.com/userpasses/${encodeURIComponent(u.hashId)}/passes?entityType=player&season=${se}&sport=${sp}`;
     let d;
@@ -10099,7 +10136,7 @@ async function handle({ request, env, waitUntil }) {
     if (!c.gd) { try { const k = `proj_gd_v1_${sp}`; let g = await env.RATEBOARD_KV.get(k);
       if (!g) { const r = await db.prepare('SELECT MAX(day) AS d FROM gamelog WHERE sport=? AND season=? AND rax IS NOT NULL').bind(sp, Number(PROJ_SEASON[sp][0])).first(); g = (r && r.d) || ''; if (g) await env.RATEBOARD_KV.put(k, g, { expirationTtl: 1800 }); }
       if (g) c.gd = g; } catch (e) {} }
-    const u = me ? await db.prepare('SELECT passes FROM swap_users WHERE key=?').bind(me).first() : null;
+    const u = me ? await urow('passes') : null;
     const [se] = PROJ_SEASON[sp];
     // Their passes for this season, with the card's id so a name can open their own card.
     const mine = parse(u && u.passes, []).filter(p => p.sport === sp && Number(p.season) === se && p.kind !== 'team').map(p => [Number(p.id), p.passId ? Number(p.passId) : null]);
@@ -10111,7 +10148,7 @@ async function handle({ request, env, waitUntil }) {
     const sp = String(url.searchParams.get('sport') || '');
     if (sp === 'golf') {
       // Golf: the next tournaments, and how many of the member's golfers are in each field.
-      const u = await db.prepare('SELECT passes FROM swap_users WHERE key=?').bind(me).first();
+      const u = await urow('passes');
       const names = new Set(parse(u && u.passes, []).filter(p => p.sport === 'golf' && Number(p.season) === GOLF_SEASON[0] && p.kind !== 'team').map(p => boostName(p.name)));
       const evs = await golfEvents(env);
       return json({ passes: names.size, days: evs.map(e => ({ day: e.day, event: e.name, fieldOut: e.field.length > 0,
@@ -10119,7 +10156,7 @@ async function handle({ request, env, waitUntil }) {
     }
     if (sp === 'soccer') {
       // FC: the next days (up to 8 ahead) on which one of the member's clubs or countries plays.
-      const u = await db.prepare('SELECT passes FROM swap_users WHERE key=?').bind(me).first();
+      const u = await urow('passes');
       const mine = parse(u && u.passes, []).filter(p => p.sport === 'soccer' && p.kind !== 'team');
       const ids = [...new Set(mine.filter(p => Number(p.season) === FC_SEASON[0]).map(p => Number(p.id)).filter(Number.isFinite))];
       const idsM = [...new Set(mine.filter(p => Number(p.season) === FC_MLS_SEASON).map(p => Number(p.id)).filter(Number.isFinite))];
@@ -10144,7 +10181,7 @@ async function handle({ request, env, waitUntil }) {
     }
     if (!BOOST_SEASON[sp]) return json({ error: 'Pick CBB, CFB or NFL.' }, 400);
     const [se, prev] = BOOST_SEASON[sp];
-    const u = await db.prepare('SELECT passes FROM swap_users WHERE key=?').bind(me).first();
+    const u = await urow('passes');
     const ps = parse(u && u.passes, []).filter(p => p.sport === sp && Number(p.season) === se && p.kind !== 'team');
     const ids = [...new Set(ps.map(p => Number(p.id)).filter(Number.isFinite))];
     const cur = new Map(), old = new Map();
@@ -10184,7 +10221,7 @@ async function handle({ request, env, waitUntil }) {
     const [se, prev] = sp === 'golf' ? GOLF_SEASON : sp === 'soccer' ? FC_SEASON : BOOST_SEASON[sp];
     // What they own: the passes from their last scan (the same read Swaps
     // uses). Rarity and pass level are not counted.
-    const u = await db.prepare('SELECT passes, scannedAt, rsUser FROM swap_users WHERE key=?').bind(me).first();
+    const u = await urow('passes, scannedAt, rsUser');
     if (!u || !u.passes) return json({ error: 'Scan your passes first.' }, 400);
     const cards = { at: u.scannedAt || null, players: parse(u.passes, [])
       .filter(p => p.sport === sp && (Number(p.season) === se || (sp === 'soccer' && Number(p.season) === FC_MLS_SEASON)) && p.kind !== 'team')   // FC: 2025 cards for MLS
@@ -10197,11 +10234,11 @@ async function handle({ request, env, waitUntil }) {
       if (gr.error) return json({ error: gr.error }, 404);
       ({ sched, rows, idle } = gr);
       // Their golf boosters, read with the other sports' (caps the plan at what they hold).
-      try { const uu = await db.prepare('SELECT hashId FROM swap_users WHERE key=?').bind(me).first();
+      try { const uu = await urow('hashId');
         if (uu && uu.hashId) { const r = await boostInventorySport(env, env.RS_AUTH_TOKEN || auth, uu.hashId, 'golf', url.origin); invAt = r.at || null; if (!r.error && r.list && r.list.length) inv = r.list; } } catch (e) {}
     } else if (sp === 'soccer') {
       // FC: ESPN's slate and lineups, the game log's starts (see fcRows). Boosters first - the stat counts follow them.
-      try { const uu = await db.prepare('SELECT hashId FROM swap_users WHERE key=?').bind(me).first();
+      try { const uu = await urow('hashId');
         if (uu && uu.hashId) { const r = await boostInventorySport(env, env.RS_AUTH_TOKEN || auth, uu.hashId, 'soccer', url.origin); invAt = r.at || null; if (!r.error && r.list && r.list.length) inv = r.list; } } catch (e) {}
       const fr = await fcRows(env, db, cards, day, inv);
       if (fr.error) return json({ error: fr.error }, 502);
@@ -10247,7 +10284,7 @@ async function handle({ request, env, waitUntil }) {
       }
       depth = sp === 'nfl' ? await boostDepth(env, sched) : null;
       // The member's boosters, if Real will give them.
-      try { const uu = await db.prepare('SELECT hashId FROM swap_users WHERE key=?').bind(me).first();
+      try { const uu = await urow('hashId');
         let force = url.searchParams.get('binv') === '1';
         if (force && !(await allow(url.origin, 'binv:' + me, 4, 600))) { force = false; binvMsg = 'Re-read limit: 4 every 10 minutes'; }
         if (uu && uu.hashId) { const r = await boostInventorySport(env, env.RS_AUTH_TOKEN || auth, uu.hashId, sp, url.origin, force); invAt = r.at || null; if (!r.error) inv = r.list; } } catch (e) {}

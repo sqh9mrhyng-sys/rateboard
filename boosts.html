@@ -279,7 +279,7 @@
 <meta name="theme-color" content="#141925">
 </head>
 <body>
-<div class="lock" id="lock" hidden><h1>Boosts &amp; Buys <span class="beta">BETA</span></h1><p class="note" id="lockmsg">Checking…</p><p id="signinbtn" hidden><a class="btn" href="/?next=/boosts" style="display:inline-block;padding:10px 14px;border-radius:9px;background:#E8A33D;color:#141925;font-weight:700;text-decoration:none">Sign in</a></p><p class="note" id="signinhint" hidden>Sign in to get booster picks for the cards you own. Opened this from inside Real? Use the browser you signed in with.</p><div id="pubtop" hidden></div></div>
+<div class="lock" id="lock" hidden><h1>Boosts &amp; Buys <span class="beta">BETA</span></h1><p class="note" id="lockmsg">Checking…</p><p id="signinbtn" hidden><a class="btn" href="/?next=/boosts" style="display:inline-block;padding:10px 14px;border-radius:9px;background:#E8A33D;color:#141925;font-weight:700;text-decoration:none">Sign in</a></p><p class="note" id="signinhint" hidden>Sign in to get booster picks for the cards you own. Opened this from inside Real? Use the browser you signed in with.</p><form id="guestf" hidden style="margin:18px 0 6px;padding:14px;border:1px solid var(--line,#2c3549);border-radius:14px"><b>No account? Check any Real account</b><p class="note" style="margin:6px 0 10px">Type a Real username and see which boosters to use on that account's passes - nothing to sign up for. Real profiles are public; nothing is saved.</p><div style="display:flex;gap:8px;flex-wrap:wrap"><input id="guestu" placeholder="Real username" autocomplete="off" autocapitalize="off" style="flex:1 1 180px;padding:10px;border-radius:9px"><button class="go" type="submit" style="padding:10px 16px;border-radius:9px;background:#E8A33D;color:#141925;font-weight:700;border:0">Show boosts</button></div></form><div id="pubtop" hidden></div></div>
 <div class="wrap" id="main" hidden>
   <header><h1>Boosts &amp; Buys</h1><span class="beta">BETA</span></header>
   <div class="tabsrow"><div class="sportcol"><div class="seg allseg" id="allseg"><button data-s="all" aria-pressed="false">All</button></div><div class="seg" id="sportseg"><button data-s="ncaam" aria-pressed="true">CBB</button><button data-s="ncaaf" aria-pressed="false">CFB</button><button data-s="nfl" aria-pressed="false">NFL</button><button data-s="nba" aria-pressed="false">NBA</button><button data-s="nhl" aria-pressed="false">NHL</button><button data-s="golf" aria-pressed="false">Golf</button><button data-s="soccer" aria-pressed="false">FC</button></div></div>
@@ -435,7 +435,8 @@
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 // 90-second limit (2026-11-30: FC plans could sit on "Working it out" for good).
-const api = async (u, o) => { try{ const r = await fetch(u, { ...(o || {}), signal: AbortSignal.timeout ? AbortSignal.timeout(90000) : undefined }); const j = await r.json().catch(() => ({})); if(!r.ok && !j.error) j.error = 'Error ' + r.status; return j; }catch(e){ return { error: e && e.name === 'TimeoutError' ? 'That took too long - tap Show my boosts again.' : 'Could not reach the board.' }; } };
+let GUEST = (() => { try { return sessionStorage.getItem('rb_guest') || ''; } catch (e) { return ''; } })();
+const api = async (u, o) => { if (GUEST && /[?&]page=boosts/.test(u) && /[?&]op=(boostplan|boostdays|boostinv)\b/.test(u)) u += '&guest=' + encodeURIComponent(GUEST); try{ const r = await fetch(u, { ...(o || {}), signal: AbortSignal.timeout ? AbortSignal.timeout(90000) : undefined }); const j = await r.json().catch(() => ({})); if(!r.ok && !j.error) j.error = 'Error ' + r.status; return j; }catch(e){ return { error: e && e.name === 'TimeoutError' ? 'That took too long - tap Show my boosts again.' : 'Could not reach the board.' }; } };
 function hashidsEncode(salt, minLength, numbers){
   const ALPHA0 = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890';
   const SEPS0  = 'cfhistuCFHISTU';
@@ -1406,11 +1407,32 @@ document.addEventListener('click', async e => {
 $('#sport').addEventListener('change', () => { if(GM_OK) $('#gman').hidden = $('#sport').value !== 'golf'; });
 gmReload();
 
+
+/* Guest mode: the page as a member sees it, for the Real username typed in (passes read from Real by the server). */
+function guestMode(){
+  $('#lock').hidden = true; $('#main').hidden = false;
+  $('#mode').innerHTML = '<option value="balanced">Balanced</option><option value="custom">Custom</option>';
+  try { loadSet(); } catch (e) {}
+  const bar = document.getElementById('guestbar') || Object.assign(document.createElement('div'), { id: 'guestbar' });
+  bar.className = 'note'; bar.style.cssText = 'margin:8px 0 12px;padding:10px 12px;border-radius:12px;border:1px solid var(--line,#2c3549)';
+  bar.innerHTML = `Showing boosts for <b>@${esc(GUEST)}</b>'s passes (read from Real, refreshed every 30 minutes). <a href="#" id="guestx">Change account</a> · <a href="/?next=/boosts">Sign in</a> for scans, Buys and your own settings saved.`;
+  const h = document.querySelector('#main header'); if (h && !bar.parentNode) h.after(bar);
+  $('#guestx').onclick = e => { e.preventDefault(); try { sessionStorage.removeItem('rb_guest'); } catch (x) {} location.reload(); };
+  const t2 = document.getElementById('tab2'); if (t2) t2.hidden = true;
+  const rd = document.querySelector('#t-boosts .reads'); if (rd) rd.hidden = true;
+  setTimeout(() => { const r = $('#run'); if (r && !r.disabled) r.click(); }, 800);
+}
 (async () => {
   let me = await api('/api/swaps?op=me&page=boosts');
   for(let i = 0; i < 4 && me.error && /sign in/i.test(me.error) && (()=>{try{return !!localStorage.getItem('ratebrd_token_v1')}catch(e){return false}})(); i++){
     await new Promise(r => setTimeout(r, 1200 * (i + 1)));
     me = await api('/api/swaps?op=me&page=boosts');
+  }
+  if(me.error && /sign in/i.test(me.error)){
+    /* Signed out (2026-12-10): any Real username works without an account. */
+    $('#guestf').hidden = false;
+    $('#guestf').addEventListener('submit', e => { e.preventDefault(); const v = $('#guestu').value.trim().replace(/^@/, ''); if(!v) return; try { sessionStorage.setItem('rb_guest', v); } catch (x) {} GUEST = v; guestMode(); });
+    if(GUEST){ guestMode(); return; }
   }
   if(me.error){ $('#lock').hidden = false; $('#lockmsg').textContent = /sign in/i.test(me.error) ? 'Sign in first.' : me.error; if(/sign in/i.test(me.error)){ $('#signinbtn').hidden = false; $('#signinhint').hidden = false; pubTop(); } return; }
   $('#main').hidden = false;
