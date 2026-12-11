@@ -771,7 +771,7 @@
 })();
 </script>
 <script src="/theme.js?v=2"></script>
-<script src="/nav.js?v=16"></script>
+<script src="/nav.js?v=17"></script>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/img/favicon-48.png">
 <link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
@@ -9035,7 +9035,22 @@ $('#rs-go').addEventListener('click', async () => {
    in here goes there, and comes back to the board (and its #part) after. */
 const toSignIn = () => location.replace('/?next=' + encodeURIComponent('/board' + ((/rbmove/.test(location.hash) ? '' : location.hash) || window.RB_START_HASH || '')));
 (async () => {
-  if(await resume()) enter(); else toSignIn();
+  if(await resume()) { enter(); return; }
+  /* Signed out (Dennis, 2026-12-10): the board can be looked at but not used. Offers load like for everyone;
+     anything that would change something asks them to sign in instead. */
+  me = ''; window.RB_VIEWONLY = true;
+  try { await pull(); } catch (e) {}
+  enter();
+  const so = document.getElementById('signout'); if (so) so.hidden = true;
+  const ask = () => { let t = document.getElementById('rbvo'); if (!t) { t = document.createElement('div'); t.id = 'rbvo';
+      t.style.cssText = 'position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:99999;background:#E8A33D;color:#141925;font:700 14px system-ui,sans-serif;padding:10px 16px;border-radius:999px;box-shadow:0 8px 24px rgba(0,0,0,.35)';
+      t.innerHTML = 'Sign in to use this feature - <a href="/?login=1&next=' + encodeURIComponent(location.pathname + location.search + location.hash) + '" style="color:#141925">Sign in</a>'; document.body.appendChild(t); }
+    clearTimeout(ask.t); ask.t = setTimeout(() => t.remove(), 3500); };
+  // Looking is fine (tabs, filters, sport and view pickers, search, links); doing anything else asks for a sign-in.
+  const LOOK = '.tabs, .seg, .subtabs, .chips, nav, [data-page], [data-view], [data-tab], [data-sport], [data-sp], [data-sort], [data-filter], summary, a, select, label, .rbnav-top, .rbnav-m, .rbsignin, #rbvo';
+  document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('button, [role="button"], input[type="submit"], input[type="checkbox"], input[type="radio"]');
+    if (!b || e.target.closest(LOOK) || b.closest('.rbnav-top')) return; e.preventDefault(); e.stopPropagation(); ask(); }, true);
+  document.addEventListener('submit', e => { e.preventDefault(); e.stopPropagation(); ask(); }, true);
 })();
 </script>
 <script src="/sponsor.js" data-page="board" defer></script>

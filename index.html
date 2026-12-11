@@ -122,11 +122,11 @@
 <meta name="apple-mobile-web-app-title" content="Rax Academy">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="theme-color" content="#141925">
-<script>/* Glass look (2026-12-09): ?glass=1 turns it on for this device on every page, ?glass=0 off. */
-(function(){ try{ var q = new URLSearchParams(location.search).get('glass'); if(q === '1') localStorage.setItem('rb_glass', '1'); if(q === '0') localStorage.removeItem('rb_glass');
-  if(localStorage.getItem('rb_glass') === '1' && !document.querySelector('link[href^="/glass.css"]')){ document.documentElement.classList.add('glass-on');
-    var l = document.createElement('link'); l.rel = 'stylesheet'; l.href = '/glass.css?v=5'; document.head.appendChild(l);
-    var sc = document.createElement('script'); sc.src = '/glass.js?v=5'; sc.defer = true; document.head.appendChild(sc); } }catch(e){} })();
+<script>/* Glass look (2026-12-10: on for everyone). ?glass=0 turns it off on this device, ?glass=1 back on. */
+(function(){ try{ var q = new URLSearchParams(location.search).get('glass'); if(q === '1') localStorage.removeItem('rb_glass_off'); if(q === '0') localStorage.setItem('rb_glass_off', '1');
+  if(localStorage.getItem('rb_glass_off') !== '1' && !document.querySelector('link[href^="/glass.css"]')){ document.documentElement.classList.add('glass-on');
+    var l = document.createElement('link'); l.rel = 'stylesheet'; l.href = '/glass.css?v=6'; document.head.appendChild(l);
+    var sc = document.createElement('script'); sc.src = '/glass.js?v=6'; sc.defer = true; document.head.appendChild(sc); } }catch(e){} })();
 </script>
 </head>
 <body>
@@ -457,10 +457,16 @@ $('#uibtn').addEventListener('click', openUI);
   const showSign = () => { $('#lockmsg').hidden = true; $('#hsign').hidden = false; $('#hs-about').hidden = false; drawSaved();
     try{ if(sessionStorage.getItem('rb_addacct')){ sessionStorage.removeItem('rb_addacct'); $('#hs-msg').textContent = 'Sign in to your other account. The one you were on stays saved.'; } }catch(e){}
     setTimeout(() => $('#hs-u').focus(), 50); };
-  if(!getToken()){ showSign(); return; }
+  /* Signed out (Dennis, 2026-12-10): Home is the menu of every page, with "Not signed in" and Sign up / Log in at the
+     top. The sign-in form shows when asked for (Sign up / Log in, a page sending them here, adding an account). */
+  const wantSign = /[?&](next|login)=/.test(location.search) || (()=>{ try{ return !!sessionStorage.getItem('rb_addacct'); }catch(e){ return false; } })();
+  const guestHome = () => { $('#lock').classList.add('hide'); $('#hs-about').hidden = false; $('#page').classList.remove('hide'); $('#page').after($('#hs-about'));
+    const a = document.querySelector('#page .acct'); if(a){ a.innerHTML = '<div class="who"><span class="lbl">Not signed in</span><b>Guest</b></div><a class="mid" href="/?login=1" style="text-decoration:none;text-align:center;background:var(--accent);color:#141925;font-weight:800;border-radius:10px;padding:10px 14px">Sign up / Log in</a>'; }
+    drawNav(); };
+  if(!getToken()){ if(wantSign) showSign(); else guestHome(); return; }
   let j = await api('/api/rax?market=me');
   for(let i = 0; i < 2 && !j.signedIn && !j.error; i++){ await new Promise(r => setTimeout(r, 1000 * (i + 1))); j = await api('/api/rax?market=me'); }
-  if(!j.signedIn){ if(j.error && !/sign in/i.test(j.error)) $('#lockmsg').innerHTML = esc(j.error); else showSign(); return; }
+  if(!j.signedIn){ if(j.error && !/sign in/i.test(j.error)) $('#lockmsg').innerHTML = esc(j.error); else if(wantSign) showSign(); else guestHome(); return; }
   // Sent here to sign in but already signed in: straight back. If that page sent
   // them back again within seconds (its own check failed), one fresh sign-in fixes it.
   if(new URLSearchParams(location.search).get('next')){

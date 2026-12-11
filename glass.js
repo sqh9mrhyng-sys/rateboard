@@ -50,6 +50,7 @@
       }).catch(function () {}); })).then(function () { busy = false; paint(); var left = document.querySelectorAll('[data-pid][data-sp]').length; if (left) setTimeout(heads, 2500); });
   }
 
-  var tag = document.createElement('a'); tag.className = 'glass-tag'; tag.href = '?glass=0'; tag.textContent = 'Glass preview · turn off';
-  document.addEventListener('DOMContentLoaded', function () { document.body.appendChild(tag); allSegs(false); heads(); });
+  // On for everyone now (2026-12-10): no preview chip.
+  var go = function () { allSegs(false); heads(); };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else go();
 })();

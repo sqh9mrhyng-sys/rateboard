@@ -382,7 +382,7 @@
   }
 </style>
 <script src="/theme.js?v=2"></script>
-<script src="/nav.js?v=16"></script>
+<script src="/nav.js?v=17"></script>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/img/favicon-48.png">
 <link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
@@ -1676,7 +1676,13 @@ function proAfter(p){
   el.innerHTML = (n ? `You can check again in ${n} day${n === 1 ? '' : 's'}. ` : '')
     + 'If your Real username is different from your board username, <a href="/username">link your Real account</a>.';
 }
-const showSignin = msg => { $('#lock').hidden = false; $('#lockmsg').textContent = msg; if(/sign in/i.test(msg)){ $('#signinbtn').hidden = false; $('#signinhint').hidden = false; } };
+const showSignin = msg => {
+  /* Signed out (Dennis, 2026-12-10): Swaps can be looked at but not used - the steps show, nothing can be changed. */
+  if(/sign in/i.test(msg) && !(()=>{ try{ return localStorage.getItem('ratebrd_token_v1'); }catch(e){ return ''; } })()){
+    const m = $('#main'); m.hidden = false; m.inert = true; m.style.opacity = '.85';
+    document.querySelectorAll('#main .adm, #admin').forEach(x => { x.hidden = true; });
+    return; }
+  $('#lock').hidden = false; $('#lockmsg').textContent = msg; if(/sign in/i.test(msg)){ $('#signinbtn').hidden = false; $('#signinhint').hidden = false; } };
 // The Real Pro wall: one check per member, then once every 3 days after a no.
 async function proGate(){
   let p = await api('/api/swaps?op=procheck&peek=1');

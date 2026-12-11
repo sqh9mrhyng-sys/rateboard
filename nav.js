@@ -1,8 +1,8 @@
-/* Glass look (2026-12-09): ?glass=1 turns it on for this device on every page, ?glass=0 off. */
-(function(){ try{ var q = new URLSearchParams(location.search).get('glass'); if(q === '1') localStorage.setItem('rb_glass', '1'); if(q === '0') localStorage.removeItem('rb_glass');
-  if(localStorage.getItem('rb_glass') === '1' && !document.querySelector('link[href^="/glass.css"]')){ document.documentElement.classList.add('glass-on');
-    var l = document.createElement('link'); l.rel = 'stylesheet'; l.href = '/glass.css?v=5'; document.head.appendChild(l);
-    var sc = document.createElement('script'); sc.src = '/glass.js?v=5'; sc.defer = true; document.head.appendChild(sc); } }catch(e){} })();
+/* Glass look (2026-12-10: on for everyone). ?glass=0 turns it off on this device, ?glass=1 back on. */
+(function(){ try{ var q = new URLSearchParams(location.search).get('glass'); if(q === '1') localStorage.removeItem('rb_glass_off'); if(q === '0') localStorage.setItem('rb_glass_off', '1');
+  if(localStorage.getItem('rb_glass_off') !== '1' && !document.querySelector('link[href^="/glass.css"]')){ document.documentElement.classList.add('glass-on');
+    var l = document.createElement('link'); l.rel = 'stylesheet'; l.href = '/glass.css?v=6'; document.head.appendChild(l);
+    var sc = document.createElement('script'); sc.src = '/glass.js?v=6'; sc.defer = true; document.head.appendChild(sc); } }catch(e){} })();
 /* Page menu (Dennis, 2026-11-17): the dropdown at the top of every page, in place of the old Home links.
    Shows the pages this account can open, in the same order as the Home boxes, minus any the member
    hid under "Show in menu" on Home's UI panel. Drawn into each <span data-nav></span>. */
@@ -65,6 +65,10 @@
     + '.rbnav-m a{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:8px;color:var(--ink,#e8ecf3);text-decoration:none;font:600 15px system-ui,-apple-system,sans-serif}'
     + '.rbnav-m a:hover{background:var(--panel2,#1d2433)}.rbnav-m a .d{width:7px;height:7px;border-radius:50%;background:var(--line,#2a3346);flex:none}'
     + '.rbnav-top{display:flex;justify-content:center;padding:10px 12px 0;position:relative;z-index:50}'
+    + '.rbbrand-t{display:inline-flex;flex-direction:column;line-height:1.1}.rbwho{display:block;font:600 11px system-ui,-apple-system,sans-serif;color:var(--mute,#9aa3b5);letter-spacing:0;margin-top:1px}'
+    + '.rbcta{background:var(--accent,#E8A33D)!important;color:#141925!important;border-color:transparent!important;text-decoration:none;font-weight:800}'
+    + '.rbsignin{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;margin:10px 12px 0;padding:10px 14px;border-radius:14px;border:1px solid var(--line,#2a3346);background:var(--panel2,#1d2433);font:600 14px system-ui,-apple-system,sans-serif;color:var(--ink,#e8ecf3);text-align:center}'
+    + '.rbsignin a{background:var(--accent,#E8A33D);color:#141925;border-radius:999px;padding:6px 14px;text-decoration:none;font-weight:800}.rbsignin.only{border-color:var(--accent,#E8A33D)}'
     + '.rbnav-top{gap:8px;flex-wrap:wrap;align-items:center}.rbscan b{font-size:15px;line-height:1}.rbscan.on b{display:inline-block;animation:rbspin 1s linear infinite}.rbscan:disabled{opacity:.8;cursor:default}@keyframes rbspin{to{transform:rotate(360deg)}}'
     + '.rbscan-m{flex-basis:100%;text-align:center;font:600 13px system-ui,-apple-system,sans-serif;color:var(--mute,#9aa3b5);min-height:0;padding:0 8px}.rbscan-m:empty{display:none}'
     + '.rbnav-m a.cur{color:var(--accent,#E8A33D);font-weight:800}.rbnav-m a.cur .d{background:var(--accent,#E8A33D)}.rbnav-m .s{height:1px;background:var(--line,#2a3346);margin:6px 4px}.rbnav-m a.cz{font-size:13px;color:var(--mute,#9aa3b5)}.rbnav-m a.sub{padding:7px 12px 7px 30px;font-size:14px;color:var(--mute,#9aa3b5)}.rbnav-m a.sub .d{width:5px;height:5px}.rbnav-m a.sub.cur{color:var(--accent,#E8A33D)}';
@@ -103,11 +107,26 @@
     if (window.top !== window || document.querySelector('.rbnav-top')) return;
     var d = document.createElement('div'); d.className = 'rbnav-top';
     // App bar (2026-11-30): the brand on the left goes Home; Menu (and Scan where it applies) on the right.
-    d.innerHTML = '<a class="rbbrand" href="/"><i>R</i>Rax Academy</a><span class="rbbar-r">'
+    /* Who's signed in (Dennis, 2026-12-10): signed out shows "Not signed in" on the left and Sign up / Log in on
+       the right; signed in shows the account under the brand. */
+    var dev = null; try { dev = JSON.parse(ls.get('ratebrd_device_v1') || 'null'); } catch (e) {}
+    var who = tok && dev ? (dev.name || dev.key || '') : '';
+    var nextQ = '/?login=1&next=' + encodeURIComponent(location.pathname + location.search + location.hash);
+    d.innerHTML = '<a class="rbbrand" href="/"><i>R</i><span class="rbbrand-t">Rax Academy<small class="rbwho">' + (tok ? (who ? '@' + esc(who) : 'Signed in') : 'Not signed in') + '</small></span></a><span class="rbbar-r">'
       + (scanPage && tok ? '<button type="button" class="rbnav-b rbscan" id="rbscan"><b>&#10227;</b>Scan</button>' : '')
+      + (!tok ? '<a class="rbnav-b rbcta" href="' + esc(nextQ) + '">Sign up / Log in</a>' : '')
       + '<span class="rbnav"><button type="button" class="rbnav-b" aria-haspopup="menu" aria-expanded="false"><i></i>Menu &#9662;</button></span></span>'
       + (scanPage && tok ? '<div class="rbscan-m" id="rbscanmsg" role="status" aria-live="polite"></div>' : '');
     document.body.insertBefore(d, document.body.firstChild);
+    /* Signed out: every page opens; a strip under the bar says what an account adds (Dennis, 2026-12-10). Swaps,
+       the Board and 2016 golf can be looked at but not used. */
+    if (!tok && path0 !== '/') {
+      var only = /^\/(swaps|hour|board|golf2016)$/.test(path0);
+      var bn = document.createElement('div'); bn.className = 'rbsignin' + (only ? ' only' : '');
+      bn.innerHTML = '<span>' + (only ? 'Sign in to use this feature - you can look around, but nothing here works until you sign in.' : 'Sign in for the best experience - your own passes, saved settings and notifications.') + '</span><a href="' + esc(nextQ) + '">Sign in</a>';
+      d.after(bn);
+      window.RB_VIEWONLY = only;
+    }
     var b = document.getElementById('rbscan'); if (b) b.addEventListener('click', function () { runScan(); });
     if (scanPage && tok) setTimeout(function () { fetch('/api/swaps?op=scanstatus&page=' + scanPage, { headers: { 'x-rb-token': tok } }).then(function (r) { return r.json(); })
       .then(function (st) { if (st && (st.state === 'queued' || st.state === 'running')) runScan(); }).catch(function () {}); }, 400);
