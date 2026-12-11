@@ -94,3 +94,4 @@ h2.sec{font-size:clamp(26px,3.4vw,36px);margin-bottom:10px}
 .hb em{font-style:normal;font-weight:700;font-variant-numeric:tabular-nums;color:var(--ink)}
 @media (max-width:520px){.hbs.wide .hb{grid-template-columns:1fr 46px}.hbs.wide .hb span{grid-column:1/-1;text-align:left;margin-bottom:-4px}}
 .tbl td.n,.tbl td:nth-child(4){white-space:nowrap}
+.pv{left:auto;right:12px}
