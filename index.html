@@ -461,7 +461,9 @@ $('#uibtn').addEventListener('click', openUI);
      top. The sign-in form shows when asked for (Sign up / Log in, a page sending them here, adding an account). */
   const wantSign = /[?&](next|login)=/.test(location.search) || (()=>{ try{ return !!sessionStorage.getItem('rb_addacct'); }catch(e){ return false; } })();
   const guestHome = () => { $('#lock').classList.add('hide'); $('#hs-about').hidden = false; $('#page').classList.remove('hide'); $('#page').after($('#hs-about'));
-    const a = document.querySelector('#page .acct'); if(a){ a.innerHTML = '<div class="who"><span class="lbl">Not signed in</span><b>Guest</b></div><a class="mid" href="/?login=1" style="text-decoration:none;text-align:center;background:var(--accent);color:#141925;font-weight:800;border-radius:10px;padding:10px 14px">Sign up / Log in</a>'; }
+    const a = document.querySelector('#page .acct'); if(a){ $('#acctbtn').hidden = true; $('#signout').hidden = true; $('#me').textContent = 'Guest';
+      const l = a.querySelector('.lbl'); if(l) l.textContent = 'Not signed in';
+      a.insertAdjacentHTML('beforeend', '<a class="mid" href="/?login=1" style="text-decoration:none;text-align:center;background:var(--accent);color:#141925;font-weight:800;border-radius:10px;padding:10px 14px">Sign up / Log in</a>'); }
     drawNav(); };
   if(!getToken()){ if(wantSign) showSign(); else guestHome(); return; }
   let j = await api('/api/rax?market=me');
