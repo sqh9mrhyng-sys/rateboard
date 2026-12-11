@@ -112,6 +112,22 @@
   .tiles.compact .tile .tl{padding:14px 4px 14px 16px}
   .lock{border-radius:18px;padding:24px}
   @media (max-width:520px){ .acts{gap:6px} .acts .act{min-height:60px;font-size:11px} h1{font-size:28px} }
+  /* Sign-in card higher up, the about block as a tidy card (2026-12-10). */
+  .lock{margin-top:5vh}
+  body.guest .tile .grip{display:none}   /* reordering is for accounts */
+  .hs-try{display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--line);margin-top:14px;padding-top:14px;color:var(--ink);text-decoration:none;font-weight:700}
+  .hs-try span{color:var(--accent)}
+  #hs-about{max-width:460px;margin:16px auto 40px;padding:18px;border:1px solid var(--line);border-radius:18px;background:var(--panel);color:var(--mute);font-size:14px;line-height:1.55}
+  #page + #hs-about{max-width:none;margin:18px 0 40px}
+  #hs-about .ab-lead{margin:0}
+  #hs-about .ab-lead a{color:var(--accent);white-space:nowrap}
+  #hs-about h3{margin:16px 0 8px;font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}
+  .ab-links{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+  .ab-links a{padding:11px 14px;color:var(--ink);text-decoration:none;border-top:1px solid var(--line)}
+  .ab-links a:first-child{border-top:0}
+  .ab-links a:last-child{color:var(--accent);font-weight:700}
+  .ab-chips{display:flex;flex-wrap:wrap;gap:8px}
+  .ab-chips a{padding:7px 13px;border:1px solid var(--line);border-radius:999px;color:var(--ink);text-decoration:none;font-weight:600;font-size:13px}
 </style>
 <script src="/theme.js?v=2"></script>
 <link rel="manifest" href="/manifest.webmanifest">
@@ -153,31 +169,22 @@
           <p class="note" id="hs-rmsg"></p>
         </div>
       </div>
-      <!-- Open without an account (2026-11-12). -->
-      <details id="hs-try" style="border-top:1px solid #2a3348;margin-top:14px;padding-top:12px">
-        <summary class="note" style="margin:0 0 8px;cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center">Try it without an account <span id="hs-tryt" style="font-weight:700">Show ▾</span></summary>
-        <a href="/packs" style="display:block;padding:10px 12px;border:1px solid #2c3549;border-radius:10px;margin-bottom:8px;text-decoration:none;color:inherit"><b>Pack data</b> <span class="note">- every player's pack odds by rarity</span></a>
-        <a href="/boosts" style="display:block;padding:10px 12px;border:1px solid #2c3549;border-radius:10px;margin-bottom:8px;text-decoration:none;color:inherit"><b>Today's top players to boost</b> <span class="note">- projected rax for today's games</span></a>
-        <a href="/leaders" style="display:block;padding:10px 12px;border:1px solid #2c3549;border-radius:10px;margin-bottom:8px;text-decoration:none;color:inherit"><b>Rax leaders</b> <span class="note">- top earners this season in every sport</span></a>
-        <a href="/projections" style="display:block;padding:10px 12px;border:1px solid #2c3549;border-radius:10px;margin-bottom:8px;text-decoration:none;color:inherit"><b>Projections</b> <span class="note">- every player's projected rax for the rest of the season</span></a>
-        <a href="/predictions" style="display:block;padding:10px 12px;border:1px solid #2c3549;border-radius:10px;margin-bottom:8px;text-decoration:none;color:inherit"><b>Predictions +EV</b> <span class="note">- Real's prediction markets vs the sportsbooks</span></a>
-        <a href="/tags" style="display:block;padding:10px 12px;border:1px solid #2c3549;border-radius:10px;margin-bottom:8px;text-decoration:none;color:inherit"><b>Tag finder</b> <span class="note">- every Iconic, Mystic and Legendary performance</span></a>
-        <a href="/guide" style="display:block;padding:10px 12px;border:1px solid #2c3549;border-radius:10px;text-decoration:none;color:inherit"><b>Guide to Real Sports cards</b> <span class="note">- rax, rarities, packs, boosters and swaps</span></a>
-      </details>
+      <!-- Try it without an account: straight to Home's menu of pages (Dennis, 2026-12-10). -->
+      <a href="/" id="hs-try" class="hs-try">Try it without an account <span>&rarr;</span></a>
     </form></section>
   <!-- What the site is, under the sign-in card instead of inside it (Dennis, 2026-11-29). -->
-  <div id="hs-about" hidden style="max-width:460px;margin:14px auto 14vh;color:var(--mute);font-size:14px;line-height:1.55">
-    <p style="text-align:center;margin:0 0 14px">Free tools for Real Sports collectors: a buy-offer board, card swaps, pack odds, booster picks, projections and a tag finder. <a href="/about">Learn more</a></p>
-    <p style="margin:0 0 8px">Rax Academy logs every game across nine sports - NFL, college football, NBA, college basketball, NHL, soccer, MLB, WNBA and golf (back to 2014) - and turns it into numbers you can use: who earns the most rax, which packs give the best odds, and who to boost today.</p>
-    <p style="margin:0 0 4px"><b style="color:var(--ink)">Read</b></p>
-    <ul style="margin:0 0 8px;padding-left:18px">
-      <li><a href="/learn/which-sports-pay-most">Which sports pay the most rax?</a></li>
-      <li><a href="/learn/golf-best-seasons">The best golf seasons for rax, 2014 to 2026</a></li>
-      <li><a href="/learn/college-football-playoff-boosting">Boosting college football in the postseason</a></li>
-      <li><a href="/learn/how-projections-work">How we project a player's rax</a></li>
-      <li><a href="/learn">All articles</a></li>
-    </ul>
-    <p style="margin:0">Season leaders by sport: <a href="/sports/nfl">NFL</a> · <a href="/sports/cfb">CFB</a> · <a href="/sports/nba">NBA</a> · <a href="/sports/cbb">CBB</a> · <a href="/sports/nhl">NHL</a> · <a href="/sports/soccer">FC</a> · <a href="/sports/mlb">MLB</a> · <a href="/sports/wnba">WNBA</a> · <a href="/sports/golf">Golf</a></p>
+  <div id="hs-about" hidden>
+    <p class="ab-lead">Free tools for Real Sports collectors - a buy-offer board, card swaps, pack odds, booster picks, projections and a tag finder. Every game across nine sports is logged (golf back to 2014) and turned into numbers you can use: who earns the most rax, which packs give the best odds, and who to boost today. <a href="/about">About the site</a></p>
+    <h3>Read</h3>
+    <div class="ab-links">
+      <a href="/learn/which-sports-pay-most">Which sports pay the most rax?</a>
+      <a href="/learn/golf-best-seasons">The best golf seasons for rax, 2014 to 2026</a>
+      <a href="/learn/college-football-playoff-boosting">Boosting college football in the postseason</a>
+      <a href="/learn/how-projections-work">How we project a player's rax</a>
+      <a href="/learn">All articles &rarr;</a>
+    </div>
+    <h3>Season leaders</h3>
+    <div class="ab-chips"><a href="/sports/nfl">NFL</a><a href="/sports/cfb">CFB</a><a href="/sports/nba">NBA</a><a href="/sports/cbb">CBB</a><a href="/sports/nhl">NHL</a><a href="/sports/soccer">FC</a><a href="/sports/mlb">MLB</a><a href="/sports/wnba">WNBA</a><a href="/sports/golf">Golf</a></div>
   </div>
 
   <div id="page" class="hide">
@@ -377,9 +384,8 @@ $('#hs-saved').addEventListener('click', e => { const b = e.target.closest('[dat
 let hsTimer = null;
 // Opens right under the link and scrolls to it (2026-11-29: it used to open below the fold and looked broken).
 // "Try it without an account" starts folded (Dennis, 2026-11-29); folded again while resetting a password.
-(() => { const d = $('#hs-try'), t = $('#hs-tryt'), paint = () => { t.textContent = d.open ? 'Hide ▴' : 'Show ▾'; }; paint(); d.addEventListener('toggle', paint); })();
 $('#hs-forgot').addEventListener('click', e => { e.preventDefault(); const r = $('#hs-reset'); r.hidden = !r.hidden;
-  if (!r.hidden) { $('#hs-try').open = false; r.scrollIntoView({ behavior: 'smooth', block: 'center' }); if (!$('#hs-u').value.trim()) $('#hs-u').focus({ preventScroll: true }); } });
+  if (!r.hidden) { r.scrollIntoView({ behavior: 'smooth', block: 'center' }); if (!$('#hs-u').value.trim()) $('#hs-u').focus({ preventScroll: true }); } });
 $('#hs-rcode').addEventListener('click', async () => {
   const u = $('#hs-u').value.trim(), msg = t => { $('#hs-msg').textContent = t; };
   if(u.length < 2) return msg('Enter your username first.');
@@ -460,7 +466,7 @@ $('#uibtn').addEventListener('click', openUI);
   /* Signed out (Dennis, 2026-12-10): Home is the menu of every page, with "Not signed in" and Sign up / Log in at the
      top. The sign-in form shows when asked for (Sign up / Log in, a page sending them here, adding an account). */
   const wantSign = /[?&](next|login)=/.test(location.search) || (()=>{ try{ return !!sessionStorage.getItem('rb_addacct'); }catch(e){ return false; } })();
-  const guestHome = () => { $('#lock').classList.add('hide'); $('#hs-about').hidden = false; $('#page').classList.remove('hide'); $('#page').after($('#hs-about'));
+  const guestHome = () => { document.body.classList.add('guest'); $('#lock').classList.add('hide'); $('#hs-about').hidden = false; $('#page').classList.remove('hide'); $('#page').after($('#hs-about'));
     const a = document.querySelector('#page .acct'); if(a){ $('#acctbtn').hidden = true; $('#signout').hidden = true; $('#me').textContent = 'Guest';
       const l = a.querySelector('.lbl'); if(l) l.textContent = 'Not signed in';
       a.insertAdjacentHTML('beforeend', '<a class="mid" href="/?login=1" style="text-decoration:none;text-align:center;background:var(--accent);color:#141925;font-weight:800;border-radius:10px;padding:10px 14px">Sign up / Log in</a>'); }
