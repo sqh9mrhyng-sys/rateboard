@@ -8166,6 +8166,22 @@ async function handle({ request, env, waitUntil }) {
   }
   if (op === 'procheck') return proCheck(env, db, url, acc);
   if (op === 'rnstatus' || op === 'rnstart' || op === 'rncheck') return renameFlow(env, db, url, acc, op, waitUntil);
+  /* Contact form (2026-12-10): the public Contact page. Anyone can write; each message is saved and lands on
+     Dennis's Notifications page with a push. Limited per address and per day; a hidden field catches bots. */
+  if (op === 'contact' && request.method === 'POST') {
+    let b = {}; try { b = await request.json(); } catch (e) {}
+    if (b.website) return json({ ok: true });   // the hidden field: only bots fill it
+    const name = String(b.name || '').trim().slice(0, 80), reply = String(b.reply || '').trim().slice(0, 120), topic = String(b.topic || 'General').trim().slice(0, 40), text = String(b.text || '').trim().slice(0, 2000);
+    if (text.length < 10) return json({ error: 'Write a message (at least a sentence).' }, 400);
+    const ip = request.headers.get('cf-connecting-ip') || request.headers.get('x-forwarded-for') || '';
+    if (!(await allow(url.origin, 'contact:' + ip, 3, 3600)) || !(await allow(url.origin, 'contact-all', 60, 86400))) return json({ error: 'Too many messages right now - try again later.' }, 429);
+    await db.prepare('CREATE TABLE IF NOT EXISTS contact_msgs (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER, who TEXT, name TEXT, reply TEXT, topic TEXT, text TEXT)').run();
+    await db.prepare('INSERT INTO contact_msgs (ts, who, name, reply, topic, text) VALUES (?, ?, ?, ?, ?, ?)').bind(Date.now(), acc.who || null, name, reply, topic, text).run();
+    const line = `Contact form (${topic})${name ? ' from ' + name : ''}${acc.who ? ' (signed in as @' + acc.who + ')' : ''}${reply ? ' - reply to: ' + reply : ''}: ${text}`;
+    try { await db.prepare(NOTE_DDL).run(); await db.prepare('INSERT INTO user_notes (key, ts, kind, text) VALUES (?, ?, ?, ?)').bind('dennis', Date.now(), 'contact', line).run(); } catch (e) {}
+    try { await pushTo(env, db, 'dennis', { title: 'New contact message', body: line.slice(0, 180), url: '/notifications', tag: 'contact' }); } catch (e) {}
+    return json({ ok: true });
+  }
   /* Boosts without an account (Dennis, 2026-12-10: "you enter username ... you can do things without a login").
      A signed-out visitor types a Real username; that account's passes for the sport (Real profiles are public)
      and boosters are read and the plan is built the same way as a member's. Nothing is saved to any member's

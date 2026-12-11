@@ -302,7 +302,7 @@ const SEEN = 'rb_notifs_seen_v1', seen = Number(ls.get(SEEN) || 0);
   $('#msg').hidden = true;
   $('#body').hidden = false;
   const isNew = ts => ts > seen ? ' new' : '';
-  $('#notes').innerHTML = (j.notes || []).map(n => `<div class="item${isNew(n.ts)}"><div class="meta"><span>${n.kind === 'mod' ? 'Swaps moderation' : n.kind === 'dennis' ? 'From Dennis' : 'From the site'}</span><span>${when(n.ts)}</span></div>${esc(n.text)}</div>`).join('') || '<div class="empty">No messages yet.</div>';
+  $('#notes').innerHTML = (j.notes || []).map(n => `<div class="item${isNew(n.ts)}"><div class="meta"><span>${n.kind === 'mod' ? 'Swaps moderation' : n.kind === 'dennis' ? 'From Dennis' : n.kind === 'contact' ? 'Contact form' : 'From the site'}</span><span>${when(n.ts)}</span></div>${esc(n.text)}</div>`).join('') || '<div class="empty">No messages yet.</div>';
   const m = j.mod;
   $('#mod').innerHTML = !m ? '<div class="empty">-</div>' : `<div class="item"><div class="strikes">${[...Array(m.max)].map((_, i) => `<i class="${i < m.strikes ? 'on' : ''}"></i>`).join('')}</div>`
     + `<b>${m.banned ? 'Your Swaps access is removed.' : m.strikes ? `${m.strikes} of ${m.max} strikes.` : (m.events || []).length ? 'A warning, no strikes.' : 'No warnings or strikes.'}</b>`

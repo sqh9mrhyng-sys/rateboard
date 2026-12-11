@@ -35,9 +35,29 @@
 <div class="rbnav-top rbpub"><a class="rbbrand" href="/"><i>R</i>Rax Academy</a><span class="rbbar-r"><a class="rbnav-b rbcta" href="/">Sign in</a></span></div>
 
 <h1>Contact</h1>
-<p>Rax Academy is run by a member of the Real collecting community. The quickest ways to reach us:</p>
-<div class="card"><b>Message on Real</b>Send a direct message to <b>@rax.academy</b> in the Real Sports app.</div>
-<div class="card"><b>On the site</b>Signed in, use <a href="/board#report">Report a user</a> or <a href="/board#feature">Request a feature</a> from the Home page.</div>
-<div class="card"><b>Advertising and sponsorship</b>Interested in reaching thousands of engaged sports fans and collectors? Send a message to <b>@rax.academy</b> on Real with your company and what you have in mind.</div>
+<p>Rax Academy is run by one member of the Real collecting community. Use the form below for questions, bug reports, data corrections, account or data deletion requests, and advertising or partnership enquiries. Messages go straight to the site's owner.</p>
+<form class="card" id="cf" style="display:flex;flex-direction:column;gap:10px">
+  <label>Topic <select id="cf-topic" style="width:100%"><option>General question</option><option>Bug or wrong data</option><option>Account or data deletion</option><option>Advertising or partnership</option><option>Other</option></select></label>
+  <label>Your name (optional) <input id="cf-name" maxlength="80" autocomplete="name" style="width:100%"></label>
+  <label>How to reply - your Real username or email (optional) <input id="cf-reply" maxlength="120" style="width:100%"></label>
+  <label>Message <textarea id="cf-text" rows="6" maxlength="2000" required style="width:100%;font:inherit"></textarea></label>
+  <input id="cf-web" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;opacity:0">
+  <button type="submit" id="cf-go" style="align-self:flex-start">Send message</button>
+  <p class="note" id="cf-msg" style="margin:0"></p>
+</form>
+<div class="card"><b>Message on Real</b>You can also send a direct message to <b>@rax.academy</b> in the Real Sports app.</div>
+<div class="card"><b>Signed-in members</b>Use <a href="/board#report">Report a user</a> or <a href="/board#feature">Request a feature</a> from the Home page.</div>
+<p class="note">What you send here is kept so it can be answered, and is deleted on request. See the <a href="/privacy">privacy policy</a>.</p>
+<script>
+document.getElementById('cf').addEventListener('submit', async e => { e.preventDefault(); const g = id => document.getElementById(id), m = g('cf-msg');
+  const text = g('cf-text').value.trim(); if (text.length < 10) { m.textContent = 'Write a message (at least a sentence).'; return; }
+  g('cf-go').disabled = true; m.textContent = 'Sending…';
+  let t = ''; try { t = localStorage.getItem('ratebrd_token_v1') || ''; } catch (x) {}
+  try { const r = await fetch('/api/swaps?op=contact', { method: 'POST', headers: Object.assign({ 'content-type': 'application/json' }, t ? { 'x-rb-token': t } : {}), body: JSON.stringify({ topic: g('cf-topic').value, name: g('cf-name').value, reply: g('cf-reply').value, text, website: g('cf-web').value }) });
+    const j = await r.json().catch(() => ({}));
+    if (j.ok) { g('cf').innerHTML = '<b>Thanks - your message was sent.</b><span class="note">If you left a way to reply, you\'ll hear back there.</span>'; return; }
+    m.textContent = j.error || 'Could not send - try again in a minute.'; } catch (x) { m.textContent = 'Could not send - try again in a minute.'; }
+  g('cf-go').disabled = false; });
+</script>
 <footer><a href="/about">About</a><a href="/guide">Guide</a><a href="/learn">Learn</a><a href="/privacy">Privacy policy</a><a href="/contact">Contact</a><br>Rax Academy is an independent fan-made site. It is not made by, endorsed by or affiliated with Real Sports.</footer>
 </div></body></html>
