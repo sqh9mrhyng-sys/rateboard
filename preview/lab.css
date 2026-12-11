@@ -79,3 +79,9 @@ h2.sec{font-size:clamp(26px,3.4vw,36px);margin-bottom:10px}
 .r1{background:#5AA9FF}.r2{background:#3ccf6e}.r3{background:#f0923a}.r4{background:#ef4b4b;color:#fff}.r5{background:#a06bff;color:#fff}.r6{background:#e8c547}.r7{background:#ff5fb3}
 @media (max-width:980px){.body{grid-template-columns:1fr}.side{position:static}.kpis{grid-template-columns:1fr 1fr}}
 @media (max-width:520px){.prose{font-size:16px}}
+/* Phone fixes (2026-12-10) */
+.prose,.side{min-width:0}
+@media (max-width:980px){.body{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:520px){.lnav .wrap{gap:8px;padding:0 14px}.logo{font-size:16px;gap:8px}.logo i{width:28px;height:28px}.lnav .acts .btn{padding:7px 11px;font-size:13px}.menu-t{padding:7px 10px;font-size:13px}
+  .tools{grid-template-columns:1fr 1fr;gap:10px}.tool{padding:14px;gap:8px}.tool p{display:none}.tool h3{font-size:15px}.tool .ic{width:38px;height:38px}.tool .go{font-size:13px}
+  .pv{bottom:auto;top:72px;left:auto;right:10px}}
