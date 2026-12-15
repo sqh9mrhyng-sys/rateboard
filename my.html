@@ -45,7 +45,13 @@
   .scan{font:inherit;font-weight:800;font-size:14px;background:var(--accent)!important;color:#1a1205!important;border:0!important;border-radius:999px;padding:9px 16px;cursor:pointer;white-space:nowrap}
   .scan:disabled{opacity:.6}
   .row{cursor:pointer}
-  .ofr{display:block;width:100%;border:0;min-height:400px;background:transparent}
+  .mbars{display:grid;grid-template-columns:repeat(12,1fr);gap:4px;height:90px;margin-top:12px}
+  .mbars button{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:4px;background:none!important;border:0!important;padding:0;cursor:pointer;border-radius:6px!important;min-width:0}
+  .mbars i{display:block;width:100%;border-radius:4px;background:linear-gradient(180deg,#f6dc98,#d6a843);opacity:.55}
+  .mbars button[aria-pressed="true"] i{opacity:1}.mbars span{font-size:11px;color:var(--mute);font-weight:700}
+  .upv{color:var(--good)!important;font-weight:800}.dnv{color:var(--bad)!important;font-weight:800}
+  .hsx{width:36px;height:36px;border-radius:50%;background:rgba(255,255,255,.06);flex:none;overflow:hidden;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;color:var(--mute)}.hsx img{width:100%;height:100%;object-fit:cover}
+  .row.hs{grid-template-columns:auto auto 1fr auto}
   .lv{color:var(--bad);font-weight:800}.nf{color:var(--accent)}
   .rk{width:26px;text-align:center;font-weight:800;color:var(--mute);font-variant-numeric:tabular-nums}
   .own{font-size:11px;font-weight:800;color:var(--good);border:1px solid var(--good);border-radius:999px;padding:0 6px;margin-left:4px;vertical-align:2px}
@@ -261,7 +267,7 @@ const PARTS = {
   '/top': { list: [['day', 'Day picker', 1], ['chips', 'Sport filter', 1], ['owned', 'Mark players you own', 1], ['game', 'Game and time', 1], ['avg', 'Season average', 1]] },
   '/predictions': { list: [['chips', 'Sport filter', 1], ['evonly', 'Only +EV sides', 0], ['livegames', 'Live games', 1], ['fair', 'Fair % and Real %', 1], ['bets', 'My open bets', 1]] },
   '/projections': { list: [['chips', 'Sport filter', 1], ['mine', 'Only players you own', 0], ['sofar', 'Rax so far', 1], ['left', 'Games left', 1]] },
-  '/otd': { pick: 'Select the things you want shown', list: [['players', 'By player', 1], ['games', 'Every game', 1], ['breakdown', 'Breakdown', 0, 'owner'], ['loadouts', 'Loadouts', 0, 'owner']] },
+  '/otd': { pick: 'Select the things you want shown', list: [['players', 'By player', 1], ['games', 'Every game', 1], ['breakdown', 'Breakdown', 0], ['loadouts', 'Loadouts', 0]] },
   '/notifications': { list: [['msgs', 'Messages to you', 1], ['strikes', 'Swap strikes', 1], ['reports', 'Your reports', 0], ['features', 'Your feature requests', 0]] }
 };
 const ALL_TABS = [['passes', 'Passes'], ['swaps', 'Swaps'], ...FEATS];
@@ -502,7 +508,7 @@ function predDraw(w){
   // Open bets: live and upcoming first, then ones waiting on a result; five shown until "Show all".
   const gmap = new Map((J.games || []).map(g => [g.id, g]));
   const bst = b => { const g = gmap.get(b.gid); return b.stuck ? [3, 'Result not found', 'no'] : !g ? [2, 'Waiting for result', ''] : g.live ? [0, '● LIVE', 'live'] : [1, g.start ? new Date(g.start).toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : 'Upcoming', '']; };
-  const BL2 = (PST.bets || []).map(b => ({ b, s: bst(b) })).sort((x, y) => x.s[0] - y.s[0]);
+  const ALLB = (PST.bets || []).map(b => ({ b, s: bst(b) })), BL2 = ALLB.filter(x => x.s[0] <= 1).sort((x, y) => x.s[0] - y.s[0]), stale = ALLB.length - BL2.length;
   const shownB = PST.allBets ? BL2 : BL2.slice(0, 5);
   const bets = BL2.length ? `<div class="card"><h2>My open bets <span class="note">${BL2.length}</span></h2>${shownB.map(({ b, s: st }) => {
       const pays = b.pay != null ? b.pay : b.price > 0 ? (b.amt || 0) / b.price : null;
@@ -511,12 +517,13 @@ function predDraw(w){
         <div class="d">${esc(b.game || '')} · <span class="${st[2] === 'live' ? 'lv' : st[2] === 'no' ? 'nf' : ''}">${esc(st[1])}</span></div></div></div>
       <div style="text-align:right;white-space:nowrap"><b>${Math.round(b.amt || 0).toLocaleString('en-US')}</b><div class="d">at ${pct(b.price)}${pays != null ? ' · pays ' + Math.round(pays).toLocaleString('en-US') : ''}</div></div></a>`; }).join('')}
       ${BL2.length > 5 ? `<button type="button" class="chip" id="ball" style="margin-top:10px">${PST.allBets ? 'Show fewer' : `Show all ${BL2.length}`}</button>` : ''}</div>` : '';
+  const staleN = stale ? `<p class="note" style="margin:0 2px 14px">${stale} older bet${stale === 1 ? '' : 's'} in your log never got a result - mark them Won or Lost on <a href="/predictions">Predictions › My bets</a>.</p>` : '';
   const side = s => `<div class="ps"><span class="pl">${s.logo ? `<img src="${esc(s.logo)}" alt="" loading="lazy">` : ''}${esc(s.label || s.key || '')}</span>
       ${on.includes('fair') ? `<span class="pv">${pct(s.price)}<small>Real</small></span><span class="pv">${pct(s.fair)}<small>fair</small></span>` : ''}
       <span class="pe ${s.ev > 0 ? 'up' : ''}">${s.ev == null ? '-' : (s.ev > 0 ? '+' : '') + Math.round(s.ev * 100) + '%'}<small>EV</small></span></div>`;
   w.innerHTML = chips + `<div class="card">${G.length ? G.map(g => `<a class="pg" href="${esc(g.link || '/predictions')}">
       <div class="ph"><b>${esc(g.game)}</b><span class="note">${esc(PSP[g.sport] || g.sport)} · ${g.live ? '<span style="color:var(--bad);font-weight:800">● LIVE</span>' : esc(g.start ? new Date(g.start).toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : '')}</span></div>
-      ${(g.sides || []).map(side).join('')}</a>`).join('') : '<p class="empty">No open markets right now.</p>'}</div>` + bets;
+      ${(g.sides || []).map(side).join('')}</a>`).join('') : '<p class="empty">No open markets right now.</p>'}</div>` + bets + staleN;
   w.querySelectorAll('[data-ps]').forEach(b => b.onclick = () => { PST.sp = b.dataset.ps; predDraw(w); });
   const ba = w.querySelector('#ball'); if (ba) ba.onclick = () => { PST.allBets = !PST.allBets; predDraw(w); };
 }
@@ -588,34 +595,183 @@ const OSE = { nfl: [2026, 2025, 2024], ncaaf: [2026, 2025, 2024], nba: [2027, 20
 const OT = { v: null, sp: ls.get('rb_my_osp', 'nfl'), se: null };
 const OVL = { players: 'By player', games: 'Every game', breakdown: 'Breakdown', loadouts: 'Loadouts' };
 NATIVE['/otd'] = w => {
-  const vs = partsOn('/otd').filter(k => !['breakdown', 'loadouts'].includes(k) || OWNER());
+  const vs = partsOn('/otd');
   if (!vs.length) { w.innerHTML = '<div class="card"><p class="empty">Nothing picked - tap Edit to choose what OTD shows.</p></div>'; return; }
   if (!vs.includes(OT.v)) OT.v = vs[0];
   if (!OSE[OT.sp]) OT.sp = 'nfl'; if (!OSE[OT.sp].includes(OT.se)) OT.se = OSE[OT.sp][0];
   const top = vs.length > 1 ? `<div class="sum" style="margin:0 0 10px">${vs.map(k => `<button type="button" class="chip" data-ov="${k}" aria-pressed="${String(OT.v === k)}">${OVL[k]}</button>`).join('')}</div>` : '';
   if (OT.v === 'breakdown' || OT.v === 'loadouts') {
-    w.innerHTML = top + `<div class="card" style="padding:0;overflow:hidden"><p class="empty" style="padding:14px">Loading…</p><iframe class="ofr" src="/otd?inmy=1&tab=${OT.v === 'loadouts' ? 'l' : 'b'}" title="OTD"></iframe></div>`;
-    const f = w.querySelector('iframe');
-    f.addEventListener('load', () => { let d; try { d = f.contentDocument; } catch (e) {} if (!d) return; f.previousElementSibling && f.previousElementSibling.remove();
-      const st = d.createElement('style'); st.textContent = 'html,body{background:transparent!important;background-image:none!important}html::before,body::before,html::after,body::after{display:none!important}.rbnav-top,.rbsignin,.hd,#tabs,footer{display:none!important}.wrap{max-width:none!important;padding:12px!important;margin:0!important}';
-      d.head.appendChild(st); const fit = () => { try { f.style.height = d.documentElement.scrollHeight + 'px'; } catch (e) {} }; try { new ResizeObserver(fit).observe(d.body); } catch (e) {} fit(); setInterval(fit, 1500); });
+    w.innerHTML = top + '<div id="obody"></div>'; (OT.v === 'breakdown' ? otdBreakdown : otdLoadouts)(w.querySelector('#obody'));
   } else {
     w.innerHTML = top + `<div class="card"><div class="filters" style="grid-template-columns:1fr 1fr"><label>Sport <select data-o="sp">${OSP.map(([v, l]) => `<option value="${v}"${v === OT.sp ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
       <label>Season <select data-o="se">${OSE[OT.sp].map(se => `<option value="${se}"${se === OT.se ? ' selected' : ''}>${esc(seasonLabel(OT.sp, se))}</option>`).join('')}</select></label></div></div>
       <div class="card"><div class="list" id="otl"><p class="empty">Loading…</p></div></div>`;
     const sp = OT.sp, se = OT.se, mode = OT.v === 'games' ? 'games' : 'players', own = ownedSet();
-    swr(`otd_${mode}_${sp}_${se}`, `/api/rax?gamelog=query&mode=${mode}&sport=${sp}&season=${se}&limit=50&sort=rax&dir=desc`, j => {
+    swr(`otd2_${mode}_${sp}_${se}`, `/api/rax?gamelog=query&mode=${mode}&sport=${sp}&season=${se}&limit=50&sort=rax&dir=desc`, j => {
       if (OT.sp !== sp || OT.se !== se || (OT.v === 'games' ? 'games' : 'players') !== mode) return; const el = w.querySelector('#otl'); if (!el) return;
       if (j.error) { el.innerHTML = `<p class="empty">${esc(j.error)}</p>`; return; }
-      el.innerHTML = (j.rows || []).map((r, i) => { const mine = own.has(sp + '|' + String(r.player || '').toLowerCase()), u = realPlayerUrl(sp, r.playerId, se);
-        return `<${u ? `a href="${esc(u)}"` : 'div'} class="row" style="text-decoration:none;color:inherit"><span class="rk">${i + 1}</span>
+      el.innerHTML = (j.rows || []).map((r, i) => { const mine = own.has(sp + '|' + String(r.player || '').toLowerCase()), k = REAL_SPORT[sp];
+        // Every game opens his performance card from that game (or the game itself); By player opens his season.
+        const u = mode === 'games' ? (r.boxId && k ? 'https://www.realapp.com/' + hashidsEncode('routing', 11, [14, k[1], 0, Number(r.boxId)]) : r.gameId && k ? 'https://www.realapp.com/' + hashidsEncode('routing', 11, [4, k[1], 0, Number(r.gameId)]) : null) : realPlayerUrl(sp, r.playerId, se);
+        const ini = String(r.player || '?').split(' ').map(x => x[0]).join('').slice(0, 2);
+        return `<${u ? `a href="${esc(u)}"` : 'div'} class="row hs" style="text-decoration:none;color:inherit"><span class="rk">${i + 1}</span><span class="hsx" data-av="${esc(r.playerId)}">${esc(ini)}</span>
           <div class="nm">${esc(r.player)}${mine ? ' <span class="own">yours</span>' : ''}<small>${mode === 'games' ? esc([r.team, (r.homeAway === 'away' ? '@ ' : 'vs ') + (r.opponent || ''), r.day].filter(Boolean).join(' · ')) : esc([r.team, r.games != null ? r.games + ' games' : ''].filter(Boolean).join(' · '))}</small></div>
           <div class="rt">${n1(r.rax)}<small>${mode === 'games' ? 'rax' : (r.raxPerGame != null ? n1(r.raxPerGame) + ' / game' : 'rax')}</small></div></${u ? 'a' : 'div'}>`; }).join('') || '<p class="empty">No games logged.</p>';
-    }, j => j.error ? j : { rows: (j.rows || []).map(r => ({ player: r.player, playerId: r.playerId, team: r.team, games: r.games, rax: r.rax, raxPerGame: r.raxPerGame, opponent: r.opponent, homeAway: r.homeAway, day: r.day })) });
+          heads(el, sp);
+    }, j => j.error ? j : { rows: (j.rows || []).map(r => ({ player: r.player, playerId: r.playerId, team: r.team, games: r.games, rax: r.rax, raxPerGame: r.raxPerGame, opponent: r.opponent, homeAway: r.homeAway, day: r.day, gameId: r.gameId, boxId: r.boxId })) });
     w.querySelectorAll('select[data-o]').forEach(x => x.onchange = () => { if (x.dataset.o === 'sp') { OT.sp = x.value; ls.set('rb_my_osp', x.value); OT.se = null; } else OT.se = Number(x.value); NATIVE['/otd'](w); });
   }
   w.querySelectorAll('[data-ov]').forEach(b => b.onclick = () => { OT.v = b.dataset.ov; NATIVE['/otd'](w); });
 };
+
+/* OTD Breakdown and Loadouts, native (Dennis, 2026-12-14): the same sums as the OTD page - levels, all-time caps, two
+   claims per sport a day (+1 spare) - over the next 12 months, in this page's style. Kept in its own scope. */
+const OTDX = (() => {
+const SPORT = { nba: 'NBA', nfl: 'NFL', ncaaf: 'CFB', ncaam: 'CBB', mlb: 'MLB', nhl: 'NHL', soccer: 'FC', wnba: 'WNBA', golf: 'Golf', ufc: 'UFC' };
+const START = { nfl: 1, nhl: 1, ncaaf: 1, soccer: 1 };
+const seasonLbl = (sp, se) => { se = Number(se); return START[sp] ? `${se}-${String(se + 1).slice(2)}` : (sp === 'nba' || sp === 'ncaam') ? `${se - 1}-${String(se).slice(2)}` : String(se); };
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/* Levels, claim multipliers and all-time caps: the same tables as the OTD screen on the Board. */
+const LEVELS = [
+  ['Common', 2, 10, 1], ['Uncommon', 3, 30, 2], ['Rare', 4, 80, 3], ['Epic', 10, 180, 4],
+  ['Legendary 1', 25, 380, 5], ['Legendary 2', 28, 520, 5], ['Legendary 3', 32, 720, 5], ['Legendary 4', 35, 1000, 5], ['Legendary 5', 40, 1180, 5],
+  ['Mystic 1', 75, 1380, 6], ['Mystic 2', 79, 1560, 6], ['Mystic 3', 83, 1760, 6], ['Mystic 4', 87, 1980, 6], ['Mystic 5', 91, 2220, 6],
+  ['Mystic 6', 95, 2480, 6], ['Mystic 7', 98, 2760, 6], ['Mystic 8', 101, 3000, 6], ['Mystic 9', 103, 3180, 6], ['Mystic 10', 105, 3250, 6],
+  ['Iconic 1', 150, 3380, 7], ['Iconic 2', 153, 3820, 7], ['Iconic 3', 156, 4320, 7], ['Iconic 4', 159, 4920, 7], ['Iconic 5', 163, 5620, 7],
+  ['Iconic 6', 167, 6420, 7], ['Iconic 7', 171, 7320, 7], ['Iconic 8', 175, 8320, 7], ['Iconic 9', 180, 9420, 7], ['Iconic 10', 185, 10620, 7],
+  ['Iconic 11', 190, 12000, 7], ['Iconic 12', 196, 13600, 7], ['Iconic 13', 202, 15400, 7], ['Iconic 14', 208, 17500, 7], ['Iconic 15', 214, 19900, 7],
+  ['Iconic 16', 220, 22700, 7], ['Iconic 17', 226, 26000, 7], ['Iconic 18', 233, 29000, 7], ['Iconic 19', 240, 34500, 7], ['Iconic 20', 250, 40000, 7]
+];
+const RC = { 1: '#4f9ee8', 2: '#5fbf7a', 3: '#f0913a', 4: '#e5484d', 5: '#a77bf0', 6: '#f2c14e', 7: '#e0559c' };
+const CAP = { 'General': 0, 'Common': 1000, 'Uncommon': 1500, 'Rare': 2000, 'Epic': 5000,
+  'Legendary 1': 12500, 'Legendary 2': 14000, 'Legendary 3': 16000, 'Legendary 4': 17500, 'Legendary 5': 20000,
+  'Mystic 1': 37500, 'Mystic 2': 39500, 'Mystic 3': 41500, 'Mystic 4': 43500, 'Mystic 5': 45500,
+  'Mystic 6': 47500, 'Mystic 7': 49000, 'Mystic 8': 50500, 'Mystic 9': 51500, 'Mystic 10': 52500 };
+/* Seasons still being played. Golf 2026 isn't here on purpose (Dennis, 2026-11-25): the players who matter have no more
+   events this year, so its passes count as a finished season - all-time caps apply and the "active season cards"
+   switch leaves them in. The server still reads its new results on schedule (OTD_LIVE in swaps.js). */
+const LIVE = new Set(['nba:2027', 'ncaam:2027', 'nfl:2026', 'ncaaf:2026', 'nhl:2026']);
+const TEAM_LEVELS = [['Common', 1.2, 30, 1], ['Uncommon', 1.4, 90, 2], ['Rare', 1.6, 240, 3], ['Epic', 2, 540, 4], ['Legendary', 2.5, 1140, 5], ['Mystic', 4, 4140, 6], ['Iconic', 6, 10140, 7]];
+const TEAM_CAP = { 0: 0, 1: 1500, 2: 2500, 3: 4000, 4: 6000, 5: 12000, 6: 24000, 7: 128000 };
+const isTeam = p => p && p.kind === 'team' && p.sport !== 'ufc';   // UFC fighters are filed as teams but follow the UFC rules
+/* UFC: the player ladder (same ratings and levels) with its own multipliers, up to Iconic 18 (19 and 20 aren't known). */
+const UFC_MULT = [1.2, 1.4, 1.6, 2, 5, 5.4, 5.8, 6.2, 6.6, 10, 10.2, 10.4, 10.6, 10.8, 11, 11.2, 11.4, 11.6, 11.8, 20, 20.3, 20.6, 20.9, 21.2, 21.5, 21.8, 22.1, 22.4, 22.7, 23, 23.3, 23.6, 23.9, 24.2, 24.5, 24.8, 26];
+const UFC_LEVELS = LEVELS.slice(0, UFC_MULT.length).map((l, i) => [l[0], UFC_MULT[i], l[2], l[3]]);
+const CAP_UFC = { 0: 0, 1: 1500, 2: 3000, 3: 6000, 4: 12000, 5: 24000, 6: 48000 };
+const ladderOf = p => isTeam(p) ? TEAM_LEVELS : p && p.sport === 'ufc' ? UFC_LEVELS : LEVELS;
+function capOf(p, k) {
+  if (LIVE.has(`${p.sport}:${p.season}`)) return Infinity;
+  const L = ladderOf(p), name = k < 0 ? 'General' : L[k][0], tier = k < 0 ? 0 : L[k][3];
+  if (isTeam(p)) return TEAM_CAP[tier] ?? 0;
+  if (tier === 7) return Infinity;
+  if (p.sport === 'ufc') return CAP_UFC[tier] ?? 0;
+  return CAP[name] ?? 0;
+}
+const levelIdx = (r, p) => { let k = -1; ladderOf(p).forEach((l, i) => { if (Number(r) >= l[2]) k = i; }); return k; };
+const tag = p => { const L = ladderOf(p), i = p.lv; return i < 0 ? '<span class="tag" style="background:#8a93a6">General · 1x</span>' : `<span class="tag" style="background:${RC[L[i][3]]}">${esc(L[i][0])} · ${L[i][1]}x</span>`; };
+  function scoreDay(list, claims) {
+    const by = new Map(); let total = 0;
+    for (const r of list) { total += r.rax; if (!by.has(r.sport)) by.set(r.sport, []); by.get(r.sport).push(r); }
+    let earned = 0; const spare = [], won = [];
+    for (const arr of by.values()) { arr.sort((a, b) => b.rax - a.rax); arr.forEach((r, n) => { if (n < 2) { earned += r.rax; won.push(r); } else spare.push(r); }); }
+    if (claims >= 3 && spare.length) { spare.sort((a, b) => b.rax - a.rax); earned += spare[0].rax; won.push(spare[0]); }
+    return { earned, total, won };
+  }
+  function prep(passes, G) {
+    const P = passes.map(p => ({ ...p })), byDay = new Map();
+    P.forEach((p, i) => { p.lv = levelIdx(p.rating, p); p.capLeft = capOf(p, p.lv) - (Number(p.earned) || 0);
+      p.mult = p.capLeft <= 0 || p.lv < 0 ? 0 : (Number(p.mult) || ladderOf(p)[p.lv][1]); p.games = G[p.key] || [];
+      for (const [d, rax] of p.games) { if (!byDay.has(d)) byDay.set(d, []); byDay.get(d).push({ i, sport: p.sport, base: rax }); } });
+    return { P, byDay };
+  }
+  function scan(P, byDay, claims) {
+    const rem = P.map(p => p.capLeft == null || p.capLeft === Infinity ? Infinity : Math.max(0, p.capLeft));
+    const per = P.map(() => ({ won: 0, lost: 0, days: 0 })), days = [];
+    const t = new Date(); t.setHours(12, 0, 0, 0);
+    for (let n = 0; n < 365; n++, t.setDate(t.getDate() + 1)) {
+      const k = String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0');
+      const lst = (byDay.get(k) || []).map(r => ({ i: r.i, sport: r.sport, rax: Math.min(r.base * P[r.i].mult, rem[r.i]) })).filter(r => r.rax > 0);
+      const sc = lst.length ? scoreDay(lst, claims) : { earned: 0, total: 0, won: [] }, won = new Set(sc.won);
+      for (const r of lst) { const pp = per[r.i]; if (won.has(r)) { pp.won += r.rax; pp.days++; if (rem[r.i] !== Infinity) rem[r.i] -= r.rax; } else pp.lost += r.rax; }
+      days.push({ date: new Date(t), earned: sc.earned, lost: sc.total - sc.earned });
+    }
+    return { days, per };
+  }
+  const ladderFor = sp => sp === 'ufc' ? UFC_LEVELS : LEVELS;
+  function addPass(x) { const L = ladderFor(x.sport), lv = Math.min(x.lv, L.length - 1);
+    return { sport: x.sport, season: x.season, id: x.id, key: `${x.sport}:${x.season}:${x.id}`, name: x.name, kind: 'player', rating: lv < 0 ? 0 : L[lv][2], earned: 0, added: true, passId: null }; }
+  function upPass(p, lv) { const L = ladderOf(p), l = Math.min(lv, L.length - 1); return { ...p, rating: l < 0 ? 0 : L[l][2], mult: 0 }; }
+  function compose(acct, lo) { const B = lo && lo.base === 'none' ? [] : acct, adds = (lo && lo.adds) || [], up = new Map(adds.filter(x => x.up).map(x => [`${x.sport}:${x.season}:${x.id}`, x.lv])), held = new Set(B.map(p => p.key));
+    return B.map(p => up.has(p.key) ? upPass(p, up.get(p.key)) : p).concat(adds.filter(x => !x.up && !held.has(`${x.sport}:${x.season}:${x.id}`)).map(addPass)); }
+  const lvTag = p => { const L = ladderOf(p), i = p.lv; return i < 0 ? ['General', '#8a93a6', 1] : [L[i][0], RC[L[i][3]], L[i][1]]; };
+  return { prep, scan, compose, lvTag, seasonLbl };
+})();
+const OD = { g: null, claims: Number(ls.get('rb_my_oclaims', 3)) === 2 ? 2 : 3, mon: null, loads: null };
+const fmt0 = v => Math.round(v || 0).toLocaleString('en-US');
+async function otdData(cb){
+  swr('otdg', '/api/swaps?op=games', j => { if (!j.error) OD.g = { passes: j.passes || [], games: j.games || {} }; cb(j); }, j => j.error ? j : { passes: j.passes, games: j.games });
+}
+function otdBreakdown(el){
+  el.innerHTML = '<div class="card"><p class="empty">Working out your OTD…</p></div>';
+  otdData(j => {
+    if (!OD.g) { el.innerHTML = `<div class="card"><p class="empty">${esc(j.error || 'Could not load your passes.')}</p></div>`; return; }
+    const { P, byDay } = OTDX.prep(OD.g.passes, OD.g.games), Y = OTDX.scan(P, byDay, OD.claims);
+    const mk = D => D.date.getFullYear() * 12 + D.date.getMonth(), months = [];
+    for (const D of Y.days) { const k = mk(D); let m = months.find(x => x.k === k); if (!m) months.push(m = { k, mo: D.date.getMonth(), v: 0 }); m.v += D.earned; }
+    const mm = months.slice(0, 12), mx = Math.max(1, ...mm.map(x => x.v));
+    const days = OD.mon == null ? Y.days : Y.days.filter(D => mk(D) === OD.mon);
+    const total = days.reduce((t, D) => t + D.earned, 0), lost = days.reduce((t, D) => t + D.lost, 0), on = days.filter(D => D.earned > 0), best = on.slice().sort((a, b) => b.earned - a.earned)[0];
+    const per = OD.mon == null ? Y.per : null;
+    const MONS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const monLbl = k => new Date(Math.floor(k / 12), k % 12, 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+    const top = (per || Y.per).map((x, i) => ({ p: P[i], ...x })).filter(x => x.won > 0).sort((a, b) => b.won - a.won).slice(0, 25);
+    el.innerHTML = `<div class="trust"><div class="tg"><b>${fmt0(total)}</b><span>${OD.mon == null ? 'rax · next 12 months' : esc(monLbl(OD.mon))}</span></div>
+        <div class="note">${total ? (OD.mon == null ? `About ${fmt0(total / 365)} a day · ${fmt0(total / 12)} a month` : `About ${fmt0(total / Math.max(1, days.length))} a day`) : 'Nothing to claim yet.'}</div>
+        <div class="mbars">${mm.map(x => `<button type="button" data-mon="${x.k}" aria-pressed="${OD.mon === x.k}"><i style="height:${Math.max(4, Math.round(x.v / mx * 100))}%"></i><span>${MONS[x.mo][0]}</span></button>`).join('')}</div>
+        <div class="sum" style="margin:10px 0 0"><button type="button" class="chip" data-oc="2" aria-pressed="${OD.claims === 2}">2 per sport</button><button type="button" class="chip" data-oc="3" aria-pressed="${OD.claims === 3}">2 per sport + 1 spare</button>${OD.mon != null ? '<button type="button" class="chip" data-mon="all" style="margin-left:auto">Whole year</button>' : ''}</div></div>
+      <div class="stats" style="grid-template-columns:1fr 1fr"><div class="stat"><b>${fmt0(lost)}</b><span>lost to the daily limit</span></div><div class="stat"><b>${fmt0((per || Y.per).filter(x => x.won > 0).length)}</b><span>passes claiming · of ${fmt0(P.length)}</span></div>
+        <div class="stat"><b>${fmt0(on.length)}</b><span>days that claim</span></div><div class="stat"><b>${best ? fmt0(best.earned) : '-'}</b><span>best day${best ? ' · ' + best.date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : ''}</span></div></div>
+      <div class="card"><h2>Your best OTD passes${OD.mon != null ? ' <span class="note">this year</span>' : ''}</h2><div class="list">${top.map((x, i) => { const [ln, lc, lm] = OTDX.lvTag(x.p), u = x.p.passId ? 'https://www.realapp.com/' + hashidsEncode('routing', 11, [18, 0, 0, Number(x.p.passId)]) : null;
+        return `<${u ? `a href="${esc(u)}"` : 'div'} class="row" style="text-decoration:none;color:inherit"><span class="rk">${i + 1}</span><div class="nm">${esc(x.p.name || '')}<small><span style="color:${lc};font-weight:800">${esc(ln)} ${lm}x</span> · ${esc(SP[x.p.sport] || x.p.sport)} ${esc(OTDX.seasonLbl(x.p.sport, x.p.season))} · ${x.days} day${x.days === 1 ? '' : 's'}</small></div><div class="rt">${fmt0(x.won)}<small>rax a year</small></div></${u ? 'a' : 'div'}>`; }).join('') || '<p class="empty">None of your passes claim yet.</p>'}</div></div>`;
+    el.querySelectorAll('[data-mon]').forEach(b => b.onclick = () => { OD.mon = b.dataset.mon === 'all' || OD.mon === Number(b.dataset.mon) ? null : Number(b.dataset.mon); otdBreakdown(el); });
+    el.querySelectorAll('[data-oc]').forEach(b => b.onclick = () => { OD.claims = Number(b.dataset.oc); ls.set('rb_my_oclaims', OD.claims); otdBreakdown(el); });
+  });
+}
+function otdLoadouts(el){
+  el.innerHTML = '<div class="card"><p class="empty">Loading your loadouts…</p></div>';
+  otdData(async j => {
+    if (!OD.g) { el.innerHTML = `<div class="card"><p class="empty">${esc(j.error || 'Could not load your passes.')}</p></div>`; return; }
+    const L = await api('/api/swaps?op=otdloadouts'), loads = (L && L.loadouts) || [];
+    const G = { ...OD.g.games };
+    // Games for players a loadout adds (one call per sport-season).
+    const need = {}; for (const lo of loads) for (const x of lo.adds || []) { const k = `${x.sport}:${x.season}:${x.id}`; if (!G[k]) (need[`${x.sport}|${x.season}`] = need[`${x.sport}|${x.season}`] || new Set()).add(x.id); }
+    await Promise.all(Object.entries(need).map(async ([g, ids]) => { const [sp, se] = g.split('|'); const r = await api(`/api/swaps?op=otdpool&sport=${sp}&season=${se}&ids=${[...ids].join(',')}`); for (const id of ids) G[`${sp}:${se}:${id}`] = (r.games || {})[id] || []; }));
+    const tot = list => { const { P, byDay } = OTDX.prep(list, G); return OTDX.scan(P, byDay, OD.claims).days.reduce((t, D) => t + D.earned, 0); };
+    const base = tot(OD.g.passes);
+    const rows = loads.map(lo => ({ lo, v: tot(OTDX.compose(OD.g.passes, lo)) })).sort((a, b) => b.v - a.v);
+    el.innerHTML = `<div class="card"><h2>Loadouts <span class="note">next 12 months</span></h2><div class="list">
+      <div class="row" style="cursor:default"><span class="rk">★</span><div class="nm">Your account<small>${fmt0(OD.g.passes.length)} passes, as scanned</small></div><div class="rt">${fmt0(base)}<small>rax a year</small></div></div>
+      ${rows.map(({ lo, v }) => `<a class="row" href="/otd?tab=l" style="text-decoration:none;color:inherit"><span class="rk">·</span><div class="nm">${esc(lo.name || 'Loadout')}<small>${lo.base === 'none' ? 'From nothing' : 'Your account'} + ${(lo.adds || []).length} change${(lo.adds || []).length === 1 ? '' : 's'}</small></div>
+        <div class="rt">${fmt0(v)}<small class="${v - base >= 0 ? 'upv' : 'dnv'}">${v - base >= 0 ? '+' : ''}${fmt0(v - base)}</small></div></a>`).join('')}</div>
+      ${rows.length ? '' : '<p class="empty">No loadouts yet.</p>'}<a class="chip" href="/otd?tab=l" style="margin-top:10px;display:inline-flex;text-decoration:none">Make or edit loadouts ›</a></div>`;
+  });
+}
+
+/* Player headshots from Real, kept on this device per sport so they show at once next time. */
+const AVK = sp => 'rb_av_' + sp;
+async function heads(el, sp){
+  const have = ls.get(AVK(sp), {}) || {}, paint = () => el.querySelectorAll('.hsx[data-av]').forEach(x => { const a = have[x.dataset.av]; if (a && !x.querySelector('img')) x.innerHTML = `<img src="https://media.realapp.com/assets/players/default/small/${esc(a)}.webp" alt="" loading="lazy" onerror="this.remove()">`; });
+  paint();
+  const miss = [...new Set([...el.querySelectorAll('.hsx[data-av]')].map(x => x.dataset.av).filter(id => id && !(id in have)))];
+  for (let t = 0; t < 4 && miss.length; t++) {
+    const j = await api(`/api/swaps?op=avatars&sport=${sp}&ids=${miss.join(',')}`); if (!j || j.error) return;
+    for (const id of miss) if (j.av && j.av[id]) have[id] = j.av[id];
+    ls.set(AVK(sp), have); paint();
+    if (!j.more) { for (const id of miss) if (!(id in have)) have[id] = ''; ls.set(AVK(sp), have); return; }
+    miss.splice(0, miss.length, ...miss.filter(id => !(id in have)));
+  }
+}
 window.rbEdit = (only, picking) => {
   const ov = document.createElement('div'); ov.className = 'ov'; const prevTabs = [...TABS];
   const cur = typeof only === 'string' ? only : CUR, P = PARTS[cur]; let partsHtml = '';
