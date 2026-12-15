@@ -8483,6 +8483,28 @@ async function handle({ request, env, waitUntil }) {
     try { await env.RATEBOARD_KV.put(K, JSON.stringify({ at: Date.now(), img, lm }), { expirationTtl: 86400 }); } catch (e) {}
     return json({ img, lm });
   }
+  /* Who opens the Support page (2026-12-15): each signed-in account once (first and last visit, how many times),
+     and signed-out devices by a random id the page keeps. Admin sees the counts on the System tab. */
+  if (op === 'supportview' && request.method === 'POST') {
+    const DDL = 'CREATE TABLE IF NOT EXISTS support_views (who TEXT PRIMARY KEY, first INTEGER, last INTEGER, n INTEGER, guest INTEGER)';
+    let b = {}; try { b = await request.json(); } catch (e) {}
+    const dev = String(b.dev || '').replace(/[^a-z0-9]/gi, '').slice(0, 24);
+    const who = acc.who ? 'a:' + String(acc.who).toLowerCase() : dev.length >= 8 ? 'g:' + dev : null;
+    if (!who) return json({ ok: false });
+    const ip = request.headers.get('cf-connecting-ip') || request.headers.get('x-forwarded-for') || '';
+    if (!(await allow(url.origin, 'supview:' + (acc.who || ip), 20, 3600))) return json({ ok: true });
+    try { await db.prepare(DDL).run();
+      await db.prepare('INSERT INTO support_views (who, first, last, n, guest) VALUES (?, ?, ?, 1, ?) ON CONFLICT(who) DO UPDATE SET last=excluded.last, n=n+1').bind(who, Date.now(), Date.now(), acc.who ? 0 : 1).run(); } catch (e) {}
+    return json({ ok: true });
+  }
+  if (op === 'supportviews') {
+    if (!acc.admin) return json({ error: 'Admins only.' }, 403);
+    try { await db.prepare('CREATE TABLE IF NOT EXISTS support_views (who TEXT PRIMARY KEY, first INTEGER, last INTEGER, n INTEGER, guest INTEGER)').run(); } catch (e) {}
+    const day = Date.now() - 86400000, wk = Date.now() - 7 * 86400000;
+    const r = await db.prepare(`SELECT SUM(guest=0) AS accounts, SUM(guest=1) AS guests, SUM(guest=0 AND last>=?) AS acc24, SUM(guest=0 AND last>=?) AS acc7, SUM(n) AS views FROM support_views`).bind(day, wk).first().catch(() => null);
+    const recent = ((await db.prepare("SELECT who, last, n FROM support_views WHERE guest=0 ORDER BY last DESC LIMIT 15").all().catch(() => ({}))).results || []).map(x => ({ who: String(x.who).slice(2), last: x.last, n: x.n }));
+    return json({ accounts: (r && r.accounts) || 0, guests: (r && r.guests) || 0, acc24: (r && r.acc24) || 0, acc7: (r && r.acc7) || 0, views: (r && r.views) || 0, recent });
+  }
   if (op === 'supportcfg') {
     const K = 'support_cfg_v1'; let c = {}; try { c = JSON.parse((await env.RATEBOARD_KV.get(K)) || '{}') || {}; } catch (e) {}
     if (request.method === 'POST') {

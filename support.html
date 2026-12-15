@@ -211,6 +211,9 @@ if (/[?&]thanks=1\b/.test(location.search)) {
   document.body.appendChild(ty);
   ty.querySelector('button').onclick = () => { ty.remove(); history.replaceState(null, '', '/support'); };
 }
+// Count this visit (each account once, signed-out devices by a random id) for the System tab.
+try { let dv = ''; try { dv = localStorage.getItem('rb_dev_sv') || ''; if (!dv) { dv = Math.random().toString(36).slice(2) + Date.now().toString(36); localStorage.setItem('rb_dev_sv', dv); } } catch (e) {}
+  fetch('/api/swaps?op=supportview', { method: 'POST', headers: Object.assign({ 'content-type': 'application/json' }, tok() ? { 'x-rb-token': tok() } : {}), body: JSON.stringify({ dev: dv }) }).catch(() => {}); } catch (e) {}
 (async () => {
   let j = {}; try { j = await (await fetch('/api/swaps?op=supportcfg', { headers: tok() ? { 'x-rb-token': tok() } : {} })).json(); } catch (e) {}
   $('#gate').remove(); $('#sp').hidden = false; setTimeout(navH, 50); document.querySelectorAll('.pane').forEach(p => io ? io.observe(p) : p.classList.add('vis'));

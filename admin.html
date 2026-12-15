@@ -530,7 +530,7 @@ function loadStatus(){
   loadTraffic();
   loadPerfPull();
   $('#st-grid').innerHTML = card('c-db', 'Database') + card('c-collect', 'Game data collector')
-    + card('c-sweeps', 'Game data sweeps') + card('c-bot', 'Swap bot');
+    + card('c-sweeps', 'Game data sweeps') + card('c-bot', 'Swap bot') + card('c-support', 'Support page');
   // All at once; each card fills in as its own answer lands.
   api('/api/rax?market=me&t=' + Date.now()).then(j => {
     const lvl = j.error ? 'bad' : j.__ms > 4000 ? 'bad' : j.__ms > 1500 ? 'warn' : 'ok';
@@ -564,6 +564,11 @@ function loadStatus(){
     fill('c-sweeps', 'ok', `<div class="note">Eastern now: ${esc(j.easternNow || '')} · sweeps at ${esc(j.sweepHourEastern)}am ET</div>`
       + '<table><tr><th>Sport</th><th>Days</th><th>Last</th></tr>' + (j.schedule || []).map(x =>
         `<tr><td>${esc(SPORT[x.sport] || x.sport)} ${esc(x.season)}</td><td>${esc(x.days)}${x.from ? ` <span class="note">from ${esc(x.from)}</span>` : ''}</td><td>${esc(x.lastRun || '—')}</td></tr>`).join('') + '</table>', j.__ms);
+  });
+  api('/api/swaps?op=supportviews').then(j => {
+    if(j.error){ fill('c-support', 'bad', esc(j.error), j.__ms); return; }
+    fill('c-support', 'ok', kv({ 'Accounts that viewed it': Number(j.accounts).toLocaleString(), 'Last 24 hours': j.acc24, 'Last 7 days': j.acc7, 'Signed-out devices': Number(j.guests).toLocaleString(), 'Total visits': Number(j.views).toLocaleString() })
+      + (j.recent && j.recent.length ? `<details><summary class="note">Latest accounts</summary><table>${j.recent.map(r => `<tr><td>@${esc(r.who)}</td><td>${ago(new Date(r.last).toISOString())}</td><td>${r.n}×</td></tr>`).join('')}</table></details>` : ''), j.__ms);
   });
   api('/api/swaps?op=chats').then(j => {
     if(j.error){ fill('c-bot', 'bad', esc(j.error), j.__ms); return; }
