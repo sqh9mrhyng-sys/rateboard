@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Support - Rax Academy</title>
+<meta name="robots" content="noindex">
 <meta name="description" content="Rax Academy is free. Support keeps its data feeds and server running - here is exactly where the money goes.">
 <style>
   :root{--bg:#0f131d;--panel:#1a2130;--line:#2c3549;--ink:#ecebe6;--mute:#9aa3b5;--gold:#E8A33D;--gold2:#f6dc98;--good:#3fbf7f}
@@ -62,7 +63,7 @@
   @media (prefers-reduced-motion:reduce){.pane .in,.use,.pane h2::after{transition:none!important;opacity:1!important;transform:none!important}.down i{animation:none}}
 </style>
 <script src="/theme.js?v=2"></script>
-<script src="/nav.js?v=23"></script>
+<script src="/nav.js?v=24"></script>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/img/favicon-48.png">
 <link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
@@ -72,6 +73,8 @@
 <meta name="theme-color" content="#0f131d">
 </head>
 <body>
+<div id="gate" style="padding:80px 20px;text-align:center;color:#9aa3b5">This page isn't open yet.</div>
+<div id="sp" hidden>
 <section class="hero">
   <div class="kick">Support Rax Academy</div>
   <h1>Keep the data <span>flowing.</span></h1>
@@ -129,6 +132,7 @@
   <p class="msg" id="smsg"></p>
 </div>
 
+</div>
 <script>
 const $ = s => document.querySelector(s);
 const tok = () => { try { return localStorage.getItem('ratebrd_token_v1') || ''; } catch (e) { return ''; } };
@@ -154,6 +158,8 @@ const io = 'IntersectionObserver' in window ? new IntersectionObserver(es => es.
 document.querySelectorAll('.pane').forEach(p => io ? io.observe(p) : p.classList.add('vis'));
 (async () => {
   let j = {}; try { j = await (await fetch('/api/swaps?op=supportcfg', { headers: tok() ? { 'x-rb-token': tok() } : {} })).json(); } catch (e) {}
+  if (!j.owner) return;   // private to Dennis while it's being built (2026-12-14)
+  $('#gate').remove(); $('#sp').hidden = false; document.querySelectorAll('.pane').forEach(p => io ? io.observe(p) : p.classList.add('vis'));
   LINKS = j.links || {};
   if (j.owner) { const s = $('#setup'); s.hidden = false; s.querySelectorAll('input[data-l]').forEach(i => i.value = LINKS[i.dataset.l] || '');
     $('#lsave').onclick = async () => { const links = {}; s.querySelectorAll('input[data-l]').forEach(i => { if (i.value.trim()) links[i.dataset.l] = i.value.trim(); });

@@ -117,7 +117,7 @@
   .lock{margin-top:5vh}
   body.guest .tile .grip{display:none}   /* reordering is for accounts */
   body.guest .acts{display:none}
-  .supbtn{display:table;margin:2px auto 14px;padding:7px 16px;border-radius:999px;border:1px solid rgba(232,163,61,.5);color:#E8A33D;font-weight:800;font-size:14px;text-decoration:none;background:rgba(232,163,61,.08)}   /* Account, Report, Request, Alerts, UI need an account */
+  .supbtn[hidden]{display:none!important}.supbtn{display:table;margin:2px auto 14px;padding:7px 16px;border-radius:999px;border:1px solid rgba(232,163,61,.5);color:#E8A33D;font-weight:800;font-size:14px;text-decoration:none;background:rgba(232,163,61,.08)}   /* Account, Report, Request, Alerts, UI need an account */
   .hs-try{display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--line);margin-top:14px;padding-top:14px;color:var(--ink);text-decoration:none;font-weight:700}
   .hs-try span{color:var(--accent)}
   #hs-about{max-width:460px;margin:16px auto 40px;padding:18px;border:1px solid var(--line);border-radius:18px;background:var(--panel);color:var(--mute);font-size:14px;line-height:1.55}
@@ -191,7 +191,7 @@
   </div>
 
   <div id="page" class="hide">
-    <a class="supbtn" href="/support">&#9829; Support Rax Academy</a>
+    <a class="supbtn" id="supbtn" href="/support" hidden>&#9829; Support Rax Academy</a>
     <!-- Row 2: active account · all accounts · sign out. -->
     <div class="acct">
       <div class="who"><span class="lbl">Active account</span><b id="me"></b></div>
@@ -494,6 +494,7 @@ try { if (/[?&]ui=1/.test(location.search)) setTimeout(openUI, 400); } catch (e)
   try{ const d0 = loadDevice(); if(j.name && d0 && d0.name !== j.name){ d0.name = j.name; ls.set(DEVICE, JSON.stringify(d0)); keepCurrent(); } }catch(e){}
   const d = loadDevice();
   $('#me').textContent = (d && (d.name || d.key)) || '';
+  { const sb = document.getElementById('supbtn'); if (sb) sb.hidden = !/^dennis$/i.test(String((d && (d.key || d.name)) || '')); }   // Support: Dennis only for now
   drawNav();
   // The account's saved look, from the server (it follows them to other devices).
   api('/api/kv', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ op: 'uiPrefs' }) }).then(r => { if(r && r.prefs){ UI = r.prefs; ls.set('rb_ui_v1', JSON.stringify(UI)); if(window.rbApplyTheme) rbApplyTheme(UI.theme || '', UI.custom); drawNav(); } });

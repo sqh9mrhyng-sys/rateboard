@@ -118,7 +118,7 @@
       + (scanPage && tok ? '<button type="button" class="rbnav-b rbscan" id="rbscan"><b>&#10227;</b>Scan</button>' : '')
       + (!tok ? '<a class="rbnav-b rbcta" href="' + esc(nextQ) + '">Sign up / Log in</a>' : '')
       + '<span class="rbnav"><button type="button" class="rbnav-b" aria-haspopup="menu" aria-expanded="false"><i></i>Menu &#9662;</button></span>'
-      + (path0 !== '/support' ? '<a class="rbnav-b rbsup' + (tok ? '' : ' ic') + '" href="/support" aria-label="Support Rax Academy">&#9829;<span class="t"> Support</span></a>' : '') + '</span>'   // Support (Dennis, 2026-12-14)
+      + (path0 !== '/support' && tok && /^dennis$/i.test(who) ? '<a class="rbnav-b rbsup' + (tok ? '' : ' ic') + '" href="/support" aria-label="Support Rax Academy">&#9829;<span class="t"> Support</span></a>' : '') + '</span>'   // Support (Dennis, 2026-12-14)
       + (scanPage && tok ? '<div class="rbscan-m" id="rbscanmsg" role="status" aria-live="polite"></div>' : '');
     document.body.insertBefore(d, document.body.firstChild);
     /* Signed out: every page opens; a strip under the bar says what an account adds (Dennis, 2026-12-10). Swaps,
