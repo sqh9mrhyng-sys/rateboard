@@ -42,7 +42,7 @@
   @keyframes bob{50%{transform:translateY(6px) rotate(45deg)}}
   /* Where it goes: panels stack as you scroll, each one dropping in over the last */
   .stack{position:relative}
-  .pane{position:sticky;top:var(--nh,0px);min-height:calc(100svh - var(--nh,0px));display:flex;align-items:center;justify-content:center;padding:26px 18px;background:var(--bg);border-top:1px solid rgba(255,255,255,.06);box-shadow:0 -30px 60px rgba(0,0,0,.45)}
+  .pane{position:sticky;top:var(--nh,0px);min-height:calc(100svh - var(--nh,0px));display:flex;align-items:center;justify-content:center;padding:16px 16px;background:var(--bg);border-top:1px solid rgba(255,255,255,.06);box-shadow:0 -30px 60px rgba(0,0,0,.45)}
   .pane:nth-child(2n){background:#121827}
   .pane .in{width:min(640px,100%);opacity:0;transform:translateY(-60px);transition:opacity .8s ease,transform .8s cubic-bezier(.2,.8,.2,1)}
   .pane.vis .in{opacity:1;transform:none}
@@ -50,13 +50,13 @@
   .pane h2{font-size:clamp(30px,8vw,52px);line-height:1.05;margin:6px 0 14px;font-weight:900;display:inline-block;position:relative}
   .pane h2::after{content:"";position:absolute;left:0;bottom:-6px;height:5px;width:100%;border-radius:3px;background:linear-gradient(90deg,var(--gold),var(--gold2));transform:scaleX(0);transform-origin:left;transition:transform .9s .35s cubic-bezier(.2,.8,.2,1)}
   .pane.vis h2::after{transform:scaleX(1)}
-  .pane p{color:#c9ccd4;font-size:15.5px;line-height:1.45;margin:0 0 10px}
-  .uses{display:grid;gap:8px;margin:14px 0 0}
-  .use{display:grid;grid-template-columns:auto 1fr;gap:12px;align-items:start;padding:11px 13px;border-radius:14px;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.07);opacity:0;transform:translateY(-18px);transition:opacity .6s,transform .6s}
+  .pane p{color:#c9ccd4;font-size:15px;line-height:1.42;margin:0 0 8px}
+  .uses{display:grid;gap:7px;margin:12px 0 0}
+  .use{display:grid;grid-template-columns:auto 1fr;gap:11px;align-items:start;padding:9px 12px;border-radius:14px;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.07);opacity:0;transform:translateY(-18px);transition:opacity .6s,transform .6s}
   .pane.vis .use{opacity:1;transform:none}
   .pane.vis .use:nth-child(2){transition-delay:.12s}.pane.vis .use:nth-child(3){transition-delay:.24s}.pane.vis .use:nth-child(4){transition-delay:.36s}
   .rlogo{width:.82em;height:.82em;border-radius:12px;vertical-align:-.06em;margin-right:12px}
-  .use b{display:block;font-size:15px}.use span{display:block;color:var(--mute);font-size:13.5px;line-height:1.4}
+  .use b{display:block;font-size:15px}.use span{display:block;color:var(--mute);font-size:13px;line-height:1.38}
   .use .ic{width:34px;height:34px;border-radius:12px;display:flex;align-items:center;justify-content:center;background:rgba(232,163,61,.14);color:var(--gold);font-size:18px}
   .figs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:20px}
   .fig{padding:14px 10px;border-radius:16px;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.07);text-align:center}
