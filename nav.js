@@ -71,6 +71,8 @@
     + '.rbsignin{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;margin:10px 12px 0;padding:10px 14px;border-radius:14px;border:1px solid var(--line,#2a3346);background:var(--panel2,#1d2433);font:600 14px system-ui,-apple-system,sans-serif;color:var(--ink,#e8ecf3);text-align:center}'
     + '.rbsignin a{background:var(--accent,#E8A33D);color:#141925;border-radius:999px;padding:6px 14px;text-decoration:none;font-weight:800}.rbsignin.only{border-color:var(--accent,#E8A33D)}'
     + '.rbnav-top{gap:8px;flex-wrap:wrap;align-items:center}.rbsup.ic .t{display:none}.rbsup{color:#E8A33D!important;border-color:rgba(232,163,61,.5)!important;text-decoration:none;display:inline-flex;align-items:center;gap:4px}.rbscan b{font-size:15px;line-height:1}.rbscan.on b{display:inline-block;animation:rbspin 1s linear infinite}.rbscan:disabled{opacity:.8;cursor:default}@keyframes rbspin{to{transform:rotate(360deg)}}'
+    + '.rbnav-top.even{flex-wrap:wrap;justify-content:stretch;gap:8px}.rbnav-top.even .rbbar-r{display:contents}.rbnav-top.even>.rbnav-b,.rbnav-top.even .rbbar-r>.rbnav-b,.rbnav-top.even .rbnav{flex:1 1 0;min-width:0}'
+    + '.rbnav-top.even .rbnav-b{justify-content:center;white-space:nowrap;padding-left:6px!important;padding-right:6px!important;text-align:center;display:inline-flex;align-items:center;gap:5px}.rbnav-top.even .rbnav>.rbnav-b{width:100%}'
     + '.rbscan-m{flex-basis:100%;text-align:center;font:600 13px system-ui,-apple-system,sans-serif;color:var(--mute,#9aa3b5);min-height:0;padding:0 8px}.rbscan-m:empty{display:none}'
     + '.rbnav-m a.cur{color:var(--accent,#E8A33D);font-weight:800}.rbnav-m a.cur .d{background:var(--accent,#E8A33D)}.rbnav-m .s{height:1px;background:var(--line,#2a3346);margin:6px 4px}.rbnav-m a.cz{font-size:13px;color:var(--mute,#9aa3b5)}.rbnav-m a.sub{padding:7px 12px 7px 30px;font-size:14px;color:var(--mute,#9aa3b5)}.rbnav-m a.sub .d{width:5px;height:5px}.rbnav-m a.sub.cur{color:var(--accent,#E8A33D)}';
   document.head.appendChild(css);
@@ -106,7 +108,7 @@
   var scanPage = SCAN_PAGES[path0] || null;
   function draw() {
     if (window.top !== window || document.querySelector('.rbnav-top')) return;
-    var d = document.createElement('div'); d.className = 'rbnav-top';
+    var d = document.createElement('div'); d.className = 'rbnav-top' + (path0 === '/my' && tok ? ' even' : '');
     // App bar (2026-11-30): the brand on the left goes Home; Menu (and Scan where it applies) on the right.
     /* Who's signed in (Dennis, 2026-12-10): signed out shows "Not signed in" on the left and Sign up / Log in on
        the right; signed in shows the account under the brand. */
