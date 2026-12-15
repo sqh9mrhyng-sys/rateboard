@@ -70,7 +70,7 @@
     + '.rbcta{background:var(--accent,#E8A33D)!important;color:#141925!important;border-color:transparent!important;text-decoration:none;font-weight:800}'
     + '.rbsignin{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;margin:10px 12px 0;padding:10px 14px;border-radius:14px;border:1px solid var(--line,#2a3346);background:var(--panel2,#1d2433);font:600 14px system-ui,-apple-system,sans-serif;color:var(--ink,#e8ecf3);text-align:center}'
     + '.rbsignin a{background:var(--accent,#E8A33D);color:#141925;border-radius:999px;padding:6px 14px;text-decoration:none;font-weight:800}.rbsignin.only{border-color:var(--accent,#E8A33D)}'
-    + '.rbnav-top{gap:8px;flex-wrap:wrap;align-items:center}.rbsup{color:#E8A33D!important;border-color:rgba(232,163,61,.5)!important;text-decoration:none;display:inline-flex;align-items:center;gap:4px}.rbscan b{font-size:15px;line-height:1}.rbscan.on b{display:inline-block;animation:rbspin 1s linear infinite}.rbscan:disabled{opacity:.8;cursor:default}@keyframes rbspin{to{transform:rotate(360deg)}}'
+    + '.rbnav-top{gap:8px;flex-wrap:wrap;align-items:center}.rbsup.ic .t{display:none}.rbsup{color:#E8A33D!important;border-color:rgba(232,163,61,.5)!important;text-decoration:none;display:inline-flex;align-items:center;gap:4px}.rbscan b{font-size:15px;line-height:1}.rbscan.on b{display:inline-block;animation:rbspin 1s linear infinite}.rbscan:disabled{opacity:.8;cursor:default}@keyframes rbspin{to{transform:rotate(360deg)}}'
     + '.rbscan-m{flex-basis:100%;text-align:center;font:600 13px system-ui,-apple-system,sans-serif;color:var(--mute,#9aa3b5);min-height:0;padding:0 8px}.rbscan-m:empty{display:none}'
     + '.rbnav-m a.cur{color:var(--accent,#E8A33D);font-weight:800}.rbnav-m a.cur .d{background:var(--accent,#E8A33D)}.rbnav-m .s{height:1px;background:var(--line,#2a3346);margin:6px 4px}.rbnav-m a.cz{font-size:13px;color:var(--mute,#9aa3b5)}.rbnav-m a.sub{padding:7px 12px 7px 30px;font-size:14px;color:var(--mute,#9aa3b5)}.rbnav-m a.sub .d{width:5px;height:5px}.rbnav-m a.sub.cur{color:var(--accent,#E8A33D)}';
   document.head.appendChild(css);
@@ -118,7 +118,7 @@
       + (scanPage && tok ? '<button type="button" class="rbnav-b rbscan" id="rbscan"><b>&#10227;</b>Scan</button>' : '')
       + (!tok ? '<a class="rbnav-b rbcta" href="' + esc(nextQ) + '">Sign up / Log in</a>' : '')
       + '<span class="rbnav"><button type="button" class="rbnav-b" aria-haspopup="menu" aria-expanded="false"><i></i>Menu &#9662;</button></span>'
-      + (path0 !== '/support' ? '<a class="rbnav-b rbsup" href="/support">&#9829; Support</a>' : '') + '</span>'   // Support (Dennis, 2026-12-14)
+      + (path0 !== '/support' ? '<a class="rbnav-b rbsup' + (tok ? '' : ' ic') + '" href="/support" aria-label="Support Rax Academy">&#9829;<span class="t"> Support</span></a>' : '') + '</span>'   // Support (Dennis, 2026-12-14)
       + (scanPage && tok ? '<div class="rbscan-m" id="rbscanmsg" role="status" aria-live="polite"></div>' : '');
     document.body.insertBefore(d, document.body.firstChild);
     /* Signed out: every page opens; a strip under the bar says what an account adds (Dennis, 2026-12-10). Swaps,
