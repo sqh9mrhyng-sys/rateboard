@@ -5783,7 +5783,8 @@ async function fcScheduleAF(env, day) {
   const events = [], miss = [];
   for (const d of ds) for (const x of (await afFixtures(env, d)) || []) {
     if (etDayOf(x.at) !== day) continue; const lg = AF_LG[x.lgId]; if (!lg) continue;
-    const cm = await afCodes(env, x.lgId), [h, hs] = fcrMatchScore(x.h, T, cm[x.hid]), [a, as2] = fcrMatchScore(x.a, T, cm[x.aid]);
+    const natComp = /^(uefa\.nations|fifa\.)/.test(lg), TT = Object.fromEntries(Object.entries(T).filter(([, t]) => !!FC_NATS[t.k] === natComp));
+    const cm = await afCodes(env, x.lgId), [h, hs] = fcrMatchScore(x.h, TT, cm[x.hid]), [a, as2] = fcrMatchScore(x.a, TT, cm[x.aid]);
     if (!h || !a || h.id === a.id || hs < 0.75 || as2 < 0.75) { miss.push(`${lg}: ${x.h} v ${x.a}`); continue; }
     const side = t => ({ id: String((FC_CLUBS[t.k] && FC_CLUBS[t.k][0]) || 'r' + t.id), ab: t.k, nm: t.n });
     if (events.some(e => e.afid === x.id)) continue;
@@ -5885,7 +5886,7 @@ function fcrMatchScore(name, teams, code) { const A = fcrToks(name); if (!A.leng
     for (const cand of [t.n, t.sn].filter(Boolean)) { const B = fcrToks(cand); if (!B.length) continue;
       const ha = A.filter(a => B.some(b => fcrTok1(a, b))).length, hb = B.filter(b => A.some(a => fcrTok1(a, b))).length;
       let sc = Math.max(ha, hb) / Math.max(A.length, B.length);
-      if ((ha === A.length || hb === B.length) && Math.max(ha, hb) >= 1 && (A.concat(B)).some(x => x.length >= 5)) sc = Math.max(sc, 0.85);   // Newcastle = Newcastle United
+      if ((ha === A.length || hb === B.length) && Math.max(ha, hb) >= 1 && Math.max(ha, hb) / Math.max(A.length, B.length) >= 0.5 && (A.concat(B)).some(x => x.length >= 5)) sc = Math.max(sc, 0.85);   // Newcastle = Newcastle United (not England = New England Revolution)
       if (fcTokens(cand).join('') === fcTokens(name).join('')) sc = 1.5; top = Math.max(top, sc); }
     if (code && t.k === code) top += 0.5;
     if (top > bs) { bs = top; best = t; } }
