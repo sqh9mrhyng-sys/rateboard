@@ -5947,16 +5947,21 @@ async function fcLineupFetchAF(env, ev) {
 // ONE-OFF check (2026-12-14): do our FC fixtures match API-Football's, and do lineups map to our two clubs? Remove after.
 export async function afProbe(env) {
   const out = {};
-  for (const day of ['2026-12-13', '2026-12-14', '2026-12-15', '2026-12-16']) {
+  for (const day of ['2026-12-18', '2026-12-19']) {
     let sc = null; try { sc = JSON.parse((await env.RATEBOARD_KV.get('boostsched_v2_soccer_' + day)) || 'null'); } catch (e) {}
     if (!sc || !sc.events) { try { sc = await fcSchedule(env, day, false); } catch (e) {} }
     const ev = (sc && sc.events) || []; let hit = 0; const miss = [], ok = [];
     for (const e of ev) { const fx = await afFixtureFor(env, e); if (fx) { hit++; if (ok.length < 3) ok.push(`${e.h.nm} v ${e.a.nm} = ${fx.h} v ${fx.a} (${fx.lg})`); } else if (miss.length < 8) miss.push(`${e.h.nm} v ${e.a.nm} ${e.at}`); }
     out[day] = { events: ev.length, matched: hit, ok, miss };
-    if (day <= '2026-12-14' && ev.length) { const e = ev.find(x => /tottenham|manchester|hull|palace/i.test(x.h.nm + x.a.nm)) || ev[0];
+    if (false) { const e = ev.find(x => /tottenham|manchester|hull|palace/i.test(x.h.nm + x.a.nm)) || ev[0];
       const r = await fcLineupFetchAF(env, e).catch(x => ({ err: String(x && x.message) }));
       out[day].lineup = r ? { game: e.h.nm + ' v ' + e.a.nm, out: r.out, teams: Object.entries(r.teams || {}).map(([k, t]) => [k === e.h.id ? 'home' : k === e.a.id ? 'away' : '?', t.f, t.p.filter(p => p.s).length, t.p.length, t.p.slice(0, 2).map(p => p.n + ' #' + p.j)]) } : null; }
   }
+  // A finished game, to see the lineup map onto our two clubs.
+  const tev = { id: 'probe-hull-tot', lg: 'eng.1', at: '2026-12-14T20:00:00Z', h: { id: '306', nm: 'Hull City' }, a: { id: '367', nm: 'Tottenham Hotspur' } };
+  const r = await fcLineupFetchAF(env, tev).catch(x => ({ err: String(x && x.message) }));
+  out.lineupTest = r ? { out: r.out, err: r.err, teams: Object.entries(r.teams || {}).map(([k, t]) => [k === '306' ? 'home Hull' : k === '367' ? 'away Spurs' : k, t.f, t.p.filter(p => p.s).length + ' start', t.p.length + ' total', t.p.slice(0, 3).map(p => p.n + ' #' + p.j)]) } : 'no fixture match';
+  try { await env.RATEBOARD_KV.delete(fcLineupKey('probe-hull-tot')); } catch (e) {}
   return out;
 }
 async function fcLineupFetch(env, ev) {
