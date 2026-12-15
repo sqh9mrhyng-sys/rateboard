@@ -6407,7 +6407,7 @@ async function realTeamsFor(env, sp, step) {
     catch (e) { if (/429|high volume/i.test(String(e && e.message))) break; }
     c.done.push(g);
   }
-  c.done = c.done.slice(-800); c.at = Date.now();
+  c.complete = todo.length === 0; c.done = c.done.slice(-800); c.at = Date.now();
   try { await env.RATEBOARD_KV.put(key, JSON.stringify(c)); } catch (e) {}
   return c;
 }
@@ -6436,7 +6436,8 @@ export async function realSchedTick(env) {
   const out = [];
   for (const [sp, cfg] of Object.entries(RS_SPORTS)) {
     const c = await realTeamsFor(env, sp, 0), n = Object.keys(c.t).length;
-    if (n < cfg.minTeams && now - (c.stepAt || 0) > 50000) { await realTeamsFor(env, sp, 3); out.push(sp + ' teams ' + n); continue; }
+    // Team ids first (every team in the game log), then schedules; new teams are looked for again once a day.
+    if (!c.complete || now - c.at > 86400000) { const c2 = await realTeamsFor(env, sp, 3); if (!c2.complete) { out.push(sp + ' teams ' + n); continue; } }
     let idx = {}; try { idx = JSON.parse((await env.RATEBOARD_KV.get('real_sched_idx_' + sp)) || '{}') || {}; } catch (e) {}
     const due = Object.values(c.t).filter(t => now - (idx[t.id] || 0) > cfg.age).slice(0, 3);
     for (const t of due) { const r = await realTeamSched(env, sp, t, true); if (r) idx[t.id] = now; }
@@ -6451,11 +6452,11 @@ async function realSeasonEspnShape(env, sp) {
   for (const t of T) { let r = null; try { r = JSON.parse((await env.RATEBOARD_KV.get(`real_sched_v1_${sp}_${t.id}`)) || 'null'); } catch (e) {}
     if (!r || !r.g || !r.g.length) continue; got++; oldest = Math.min(oldest, r.at);
     teams[t.k] = r.g.filter(x => !x[5]).map(x => [x[0], x[1], x[2], x[3]]).sort((a, b) => Date.parse(a[0]) - Date.parse(b[0])); }
-  if (got < RS_SPORTS[sp].minTeams * 0.9) return null;
+  if (!c.complete || got < T.length * 0.9) return null;
   return { at: Date.now(), teams, ids: {}, pages: got, of: T.length, src: 'real', schedAt: oldest };
 }
 export async function realSchedStatus(env) { const o = {}; for (const sp of Object.keys(RS_SPORTS)) { const c = await realTeamsFor(env, sp, 0); let idx = {}; try { idx = JSON.parse((await env.RATEBOARD_KV.get('real_sched_idx_' + sp)) || '{}') || {}; } catch (e) {}
-  o[sp] = { teams: Object.keys(c.t).length, schedules: Object.keys(idx).length }; } return o; }
+  o[sp] = { teams: Object.keys(c.t).length, complete: !!c.complete, schedules: Object.keys(idx).length }; } return o; }
 /* NHL's own codes are the ones Real uses (LAK, NJD, UTA...), so they're kept as they are. */
 const nhlAb = a => a;
 async function nhlSeasonEspnShape(env) {
