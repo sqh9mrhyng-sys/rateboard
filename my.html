@@ -209,7 +209,7 @@ function card(p){
     <div class="nm2">${esc(p.n)}</div>${p.pos ? `<div class="pp">${esc(p.pos)}</div>` : ''}
     <div class="ow"><span>@${esc(D.rsUser || D.who)}</span><span>${age ? esc(age) + ' ' : ''}${p.sn != null ? '#' + p.sn : ''}${p.c > 1 ? ' ×' + p.c : ''}</span></div>
     ${p.q ? `<div class="pb"><i style="width:${pct.toFixed(1)}%"></i></div><div class="pt">${n1(p.q - (p.nx || 0))}/${n1(p.q)}${p.tw ? ' ' + esc(p.tw) : ' to next level'}</div>` : `<div class="pt">${p.nx === 0 ? 'Top level' : ''}</div>`}
-    <div class="ft">${p.m ? `<span>${esc(p.m)}x</span>` : ''}${p.e != null ? `<span>${n1(p.e)} rax</span>` : `<span>${n1(p.r)} rating</span>`}</div>
+    <div class="ft">${p.m ? `<span>${esc(String(p.m).replace(/x$/i, ''))}x</span>` : ''}${p.e != null ? `<span>${n1(p.e)} rax</span>` : `<span>${n1(p.r)} rating</span>`}</div>
     ${p.u ? `<a class="open" href="${esc(p.u)}">Open on Real ›</a>` : ''}</div>`;
   ov.onclick = e => { if (!e.target.closest('a')) ov.remove(); };
   document.body.appendChild(ov);
