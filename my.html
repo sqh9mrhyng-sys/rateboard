@@ -97,6 +97,8 @@
   .mbars i{display:block;width:100%;border-radius:4px;background:linear-gradient(180deg,#f6dc98,#d6a843);opacity:.55}
   .mbars button[aria-pressed="true"] i{opacity:1}.mbars span{font-size:11px;color:var(--mute);font-weight:700}
   .upv{color:var(--good)!important;font-weight:800}.dnv{color:var(--bad)!important;font-weight:800}
+  .bhd{display:flex;flex-direction:column;align-items:center;gap:4px;flex:none;width:64px}.bhd .hsx{width:44px;height:44px;background:rgba(120,140,235,.22)}.bhd .hsx img{object-position:center top}
+  .rb.bsm{font-size:10px;padding:2px 7px;min-width:0;line-height:1.3}
   .hsx{width:36px;height:36px;border-radius:50%;background:rgba(255,255,255,.06);flex:none;overflow:hidden;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;color:var(--mute)}.hsx img{width:100%;height:100%;object-fit:cover}
   .row.hsr{grid-template-columns:auto auto 1fr auto}
   .lv{color:var(--bad);font-weight:800}.nf{color:var(--accent)}
@@ -637,7 +639,7 @@ function boostsDraw(w, res, cached){
   const L = w.querySelector('#blist');
   const rec = []; let err = null;
   for (const x of res) { if (x.err) err = err || x.err; for (const r of x.rows) if (r.boost && r.best && !r.belowCut) rec.push({ sp: x.sp, r, season: x.season, dk: x.sp + ':' + x.date }); }
-  const val = r => Number(r.withBoost != null ? r.withBoost : r.proj) || 0;
+  const val = r => Number(r.proj != null ? r.proj : r.withBoost) || 0;   // base rax projection (Dennis, 2026-12-15)
   rec.sort((a, b) => BR[a.r.boost] - BR[b.r.boost] || val(b.r) - val(a.r));
   BST.rows = rec;
   const tot = { legendary: 0, epic: 0, rare: 0 }; rec.forEach(x => tot[x.r.boost]++);
@@ -646,10 +648,12 @@ function boostsDraw(w, res, cached){
     + (on.includes('copy') ? `<button type="button" class="chip" id="bcopy" style="margin-left:auto">Copy boosts</button>` : '') : '';
   const done = k => { try { return new Set(JSON.parse(localStorage.getItem('boost_done_' + k) || '[]')); } catch (e) { return new Set(); } };
   L.innerHTML = rec.length ? rec.map((x, i) => { const r = x.r, u = passLink(x.sp, r, x.season), dk = `${r.id || r.name}|${r.boost}`, isOn = done(x.dk).has(dk);
-      return `<div class="row brow${isOn ? ' bdn' : ''}" data-i="${i}"><span class="rb" style="background:${BC[r.boost]};color:#fff">${BL[r.boost]}</span>
+      const pa = ((D && D.passes) || []).find(p => p.k === 'p' && p.s === x.sp && Number(p.id) === Number(r.id) && p.av), ini = esc(String(r.name || '?').split(' ').map(w => w[0]).join('').slice(0, 2));
+      return `<div class="row brow${isOn ? ' bdn' : ''}" data-i="${i}"><span class="bhd"><span class="hsx" ${pa ? '' : `data-av="${esc(r.id)}"`}>${pa ? `<img src="https://media.realapp.com/assets/players/default/small/${esc(pa.av)}.webp" alt="">` : ini}</span><span class="rb bsm" style="background:${BC[r.boost]};color:#fff">${BL[r.boost]}</span></span>
         <div class="nm">${esc(r.name)}<small>${BST.sp === 'all' ? esc(spl[x.sp] || x.sp) + ' · ' : ''}<b style="color:var(--ink);font-weight:700">${esc(r.best.label)}</b>${on.includes('game') && r.opp ? ` · ${x.sp === 'golf' ? esc(r.opp) : (r.home ? 'vs ' : '@ ') + esc(r.opp)}${r.at && x.sp !== 'golf' ? ' ' + esc(etTime(r.at)) : ''}` : ''}</small></div>
-        <div class="rt">${n1(val(r))}<small>proj w/ boost</small><button type="button" class="bdone${isOn ? ' on' : ''}" aria-label="Mark boosted" title="Mark boosted"></button></div></div>`; }).join('')
+        <div class="rt">${n1(val(r))}<small>proj rax</small><button type="button" class="bdone${isOn ? ' on' : ''}" aria-label="Mark boosted" title="Mark boosted"></button></div></div>`; }).join('')
     : `<p class="empty">No boosts recommended for this day.</p>`;
+  { const sps = [...new Set(rec.map(x => x.sp))]; if (sps.length === 1) heads(L, sps[0]).catch(() => {}); else for (const sp of sps) headsFor(L, sp, rec).catch(() => {}); }
   const spl2 = Object.fromEntries(BSP), quiet = res.filter(x => x.err).map(x => `${spl2[x.sp] || x.sp}: ${x.err}`);
   if (quiet.length) L.insertAdjacentHTML('beforeend', `<p class="note" style="margin:10px 2px 0">${quiet.map(esc).join('<br>')}</p>`);
   L.onclick = e => { const row = e.target.closest('.brow'); if (!row) return; const x = rec[Number(row.dataset.i)]; if (!x) return;
@@ -936,6 +940,9 @@ function otdLoadouts(el){
 
 /* Player headshots from Real, kept on this device per sport so they show at once next time. */
 const AVK = sp => 'rb_av_' + sp;
+// Heads for one sport's rows in a mixed list (the rows are marked with that sport while it fetches).
+async function headsFor(L, sp, rec){ L.querySelectorAll('.brow').forEach(rw => { const h = rw.querySelector('.hsx[data-av]'); if (!h) return; if (rec[Number(rw.dataset.i)].sp === sp) h.dataset.sp = sp; });
+  const tmp = { querySelectorAll: q => [...L.querySelectorAll(q)].filter(h => h.dataset.sp === sp) }; return heads(tmp, sp); }
 async function heads(el, sp){
   const have = ls.get(AVK(sp), {}) || {}, paint = () => el.querySelectorAll('.hsx[data-av]').forEach(x => { const a = have[x.dataset.av]; if (a && !x.querySelector('img')) x.innerHTML = `<img src="https://media.realapp.com/assets/players/default/small/${esc(a)}.webp" alt="" loading="lazy" onerror="this.remove()">`; });
   paint();
