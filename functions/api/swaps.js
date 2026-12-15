@@ -7488,6 +7488,33 @@ async function handle({ request, env, waitUntil }) {
   const url = new URL(request.url);
   const db = env.RATEBOARD_DB;
   const op = url.searchParams.get('op') || '';
+  /* Stripe donations (2026-12-15, Dennis): Stripe calls this when a checkout finishes. The webhook signing secret
+     (saved in Admin -> Data keys) proves the call is really Stripe's; nothing here can move money. Each donation is
+     kept (amount, time, the optional Rax Academy username) and Dennis gets a note + a push. No emails stored. */
+  if (op === 'stripehook') {
+    if (request.method !== 'POST') return json({ error: 'POST only' }, 405);
+    const sec = await env.RATEBOARD_KV.get('datakey_stripewh').catch(() => null); if (!sec) return json({ error: 'not set up' }, 503);
+    const raw = await request.text(); const sig = String(request.headers.get('stripe-signature') || '');
+    const parts = Object.fromEntries(sig.split(',').map(x => x.split('=')).filter(x => x.length === 2).map(([k, v]) => [k, v]));
+    const v1s = sig.split(',').filter(x => x.startsWith('v1=')).map(x => x.slice(3)); const t = Number(parts.t);
+    if (!t || !v1s.length || Math.abs(Date.now() / 1000 - t) > 600) return json({ error: 'bad signature' }, 400);
+    const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(sec), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+    const mac = [...new Uint8Array(await crypto.subtle.sign('HMAC', k, new TextEncoder().encode(t + '.' + raw)))].map(b => b.toString(16).padStart(2, '0')).join('');
+    if (!v1s.includes(mac)) return json({ error: 'bad signature' }, 400);
+    let ev = null; try { ev = JSON.parse(raw); } catch (e) {} if (!ev || !ev.type) return json({ ok: true });
+    if (ev.type !== 'checkout.session.completed' && ev.type !== 'checkout.session.async_payment_succeeded') return json({ ok: true });
+    const o = (ev.data && ev.data.object) || {}; if (o.payment_status && o.payment_status !== 'paid') return json({ ok: true });
+    const amt = Number(o.amount_total || 0) / 100, cur = String(o.currency || 'usd').toUpperCase();
+    let user = ''; for (const f of (o.custom_fields || [])) { const v = f && f.text && f.text.value; if (v) { user = String(v).trim().replace(/^@/, '').slice(0, 40); break; } }
+    await db.prepare('CREATE TABLE IF NOT EXISTS donations (id TEXT PRIMARY KEY, ts INTEGER, amt REAL, cur TEXT, user TEXT)').run();
+    const ins = await db.prepare('INSERT OR IGNORE INTO donations (id, ts, amt, cur, user) VALUES (?, ?, ?, ?, ?)').bind(String(o.id || ev.id), Number(o.created || ev.created || 0) * 1000 || Date.now(), amt, cur, user || null).run();
+    if (ins && ins.meta && ins.meta.changes === 0) return json({ ok: true, dup: true });
+    const money = (cur === 'USD' ? '$' : cur + ' ') + amt.toFixed(2).replace(/\.00$/, '');
+    const line = `💛 ${user ? '@' + user : 'Someone'} donated ${money}.`;
+    try { await db.prepare(NOTE_DDL).run(); await db.prepare('INSERT INTO user_notes (key, ts, kind, text) VALUES (?, ?, ?, ?)').bind('dennis', Date.now(), 'donation', line).run(); } catch (e) {}
+    try { await pushTo(env, db, 'dennis', { title: 'New donation', body: line, url: '/notifications', tag: 'donation' }); } catch (e) {}
+    return json({ ok: true });
+  }
   // Password resets happen signed out, so they come before the access check.
   if (op === 'resetstart' || op === 'resetcheck') return resetFlow(env, db, url, request, op, waitUntil);
   /* The page a member's DM links to: their swaps at one hour. No sign-in; the
@@ -8581,6 +8608,8 @@ async function handle({ request, env, waitUntil }) {
     if (String(acc.who || '').toLowerCase() !== 'dennis') return json({ error: 'Only Dennis can do this.' }, 403);
     if (request.method === 'POST') { let b = {}; try { b = await request.json(); } catch (e) {}
       const v = String(b.value || '').trim();
+      if (b.name === 'stripewh') { if (!/^whsec_[A-Za-z0-9]{20,120}$/.test(v)) return json({ error: "That doesn't look like a Stripe webhook signing secret (it starts with whsec_)." }, 400);
+        await env.RATEBOARD_KV.put('datakey_stripewh', v); return json({ ok: true, plan: 'Stripe donations' }); }
       if (b.name === 'cfbd') { if (!/^[A-Za-z0-9+/=_-]{20,100}$/.test(v)) return json({ error: "That doesn't look like a CollegeFootballData key." }, 400);
         const t = await fetch('https://api.collegefootballdata.com/teams/fbs?year=2026', { headers: { authorization: 'Bearer ' + v } }).catch(() => null);
         if (!t || !t.ok) return json({ error: 'CollegeFootballData did not accept that key.' }, 400);
@@ -8589,7 +8618,7 @@ async function handle({ request, env, waitUntil }) {
       const t = await fetch('https://v3.football.api-sports.io/status', { headers: { 'x-apisports-key': v } }).then(r => r.json()).catch(() => null);
       const sub = t && t.response && t.response.subscription; if (!sub || !sub.active) return json({ error: 'API-Football did not accept that key.' }, 400);
       await env.RATEBOARD_KV.put('datakey_af', v); return json({ ok: true, plan: sub.plan, ends: sub.end }); }
-    return json({ af: !!(await afKey(env)), fromSettings: !!env.API_FOOTBALL_KEY, cfbd: !!(await cfbdKey(env)) });
+    return json({ af: !!(await afKey(env)), fromSettings: !!env.API_FOOTBALL_KEY, cfbd: !!(await cfbdKey(env)), stripewh: !!(await env.RATEBOARD_KV.get('datakey_stripewh').catch(() => null)) });
   }
   /* A pass's real card picture (Dennis, 2026-12-14): every pass's share page on Real carries the card itself as its
      preview image (media.realapp.com/assets/metaimage/...). Read only when someone taps a pass, kept 6 hours. */
@@ -8626,7 +8655,10 @@ async function handle({ request, env, waitUntil }) {
     const day = Date.now() - 86400000, wk = Date.now() - 7 * 86400000;
     const r = await db.prepare(`SELECT SUM(guest=0) AS accounts, SUM(guest=1) AS guests, SUM(guest=0 AND last>=?) AS acc24, SUM(guest=0 AND last>=?) AS acc7, SUM(n) AS views FROM support_views`).bind(day, wk).first().catch(() => null);
     const recent = ((await db.prepare("SELECT who, last, n FROM support_views WHERE guest=0 ORDER BY last DESC LIMIT 15").all().catch(() => ({}))).results || []).map(x => ({ who: String(x.who).slice(2), last: x.last, n: x.n }));
-    return json({ accounts: (r && r.accounts) || 0, guests: (r && r.guests) || 0, acc24: (r && r.acc24) || 0, acc7: (r && r.acc7) || 0, views: (r && r.views) || 0, recent });
+    let dons = [], dsum = null; try { await db.prepare('CREATE TABLE IF NOT EXISTS donations (id TEXT PRIMARY KEY, ts INTEGER, amt REAL, cur TEXT, user TEXT)').run();
+      dons = ((await db.prepare('SELECT ts, amt, cur, user FROM donations ORDER BY ts DESC LIMIT 25').all()).results) || [];
+      dsum = await db.prepare('SELECT COUNT(*) AS n, SUM(amt) AS total FROM donations').first(); } catch (e) {}
+    return json({ accounts: (r && r.accounts) || 0, guests: (r && r.guests) || 0, acc24: (r && r.acc24) || 0, acc7: (r && r.acc7) || 0, views: (r && r.views) || 0, recent, donations: dons, donN: (dsum && dsum.n) || 0, donTotal: (dsum && dsum.total) || 0 });
   }
   // Top 500 passes page (open to everyone, unlisted).
   if (op === 'passlb') {

@@ -568,6 +568,8 @@ function loadStatus(){
   api('/api/swaps?op=supportviews').then(j => {
     if(j.error){ fill('c-support', 'bad', esc(j.error), j.__ms); return; }
     fill('c-support', 'ok', kv({ 'Accounts that viewed it': Number(j.accounts).toLocaleString(), 'Last 24 hours': j.acc24, 'Last 7 days': j.acc7, 'Signed-out devices': Number(j.guests).toLocaleString(), 'Total visits': Number(j.views).toLocaleString() })
+      + `<p style="margin:10px 0 4px"><b>Donations</b> <span class="note">${Number(j.donN || 0)} · $${Number(j.donTotal || 0).toFixed(2)} total (before Stripe's fee)</span></p>`
+      + (j.donations && j.donations.length ? `<table>${j.donations.map(d => `<tr><td>${d.user ? '@' + esc(d.user) : '<span class="note">no username</span>'}</td><td>$${Number(d.amt).toFixed(2)}</td><td>${ago(new Date(d.ts).toISOString())}</td></tr>`).join('')}</table>` : '<p class="note">None logged yet - donations show here once the Stripe webhook is set up (Data keys, bottom of Admin).</p>')
       + (j.recent && j.recent.length ? `<details><summary class="note">Latest accounts</summary><table>${j.recent.map(r => `<tr><td>@${esc(r.who)}</td><td>${ago(new Date(r.last).toISOString())}</td><td>${r.n}×</td></tr>`).join('')}</table></details>` : ''), j.__ms);
   });
   api('/api/swaps?op=chats').then(j => {
@@ -1448,6 +1450,9 @@ $('#sp-save').addEventListener('click', () => {
   <p class="note" style="margin:14px 0 10px">CollegeFootballData (free - college football headshots). <span id="dk-cst"></span></p>
   <div style="display:flex;gap:8px"><input id="dk-cv" placeholder="CollegeFootballData key" autocomplete="off" style="flex:1;min-width:0"><button type="button" id="dk-cgo">Save</button></div>
   <p class="note" id="dk-cmsg"></p>
+  <p class="note" style="margin:14px 0 10px">Stripe webhook signing secret (starts with whsec_) - donation alerts. <span id="dk-sst"></span></p>
+  <div style="display:flex;gap:8px"><input id="dk-sv" placeholder="whsec_…" autocomplete="off" style="flex:1;min-width:0"><button type="button" id="dk-sgo">Save</button></div>
+  <p class="note" id="dk-smsg"></p>
 </div>
 <script>
 (async () => { let t = ''; try { t = localStorage.getItem('ratebrd_token_v1') || ''; } catch (e) {} if (!t) return;
@@ -1455,6 +1460,10 @@ $('#sp-save').addEventListener('click', () => {
   if (st.error) return; const el = document.getElementById('dk'); el.hidden = false;
   document.getElementById('dk-st').textContent = st.af ? '· API-Football key is set' : '· no API-Football key yet';
   document.getElementById('dk-cst').textContent = st.cfbd ? '· key is set' : '· no key yet';
+  document.getElementById('dk-sst').textContent = st.stripewh ? '· secret is set' : '· not set yet';
+  document.getElementById('dk-sgo').onclick = async () => { const v = document.getElementById('dk-sv').value.trim(); if (!v) return;
+    const r = await fetch('/api/swaps?op=datakey', { method: 'POST', headers: { ...H, 'content-type': 'application/json' }, body: JSON.stringify({ name: 'stripewh', value: v }) }).then(r => r.json()).catch(() => ({ error: 'Could not reach the site.' }));
+    document.getElementById('dk-smsg').textContent = r.error || 'Saved - new donations will show on your Notifications page with a push.'; if (!r.error) { document.getElementById('dk-sv').value = ''; document.getElementById('dk-sst').textContent = '· secret is set'; } };
   document.getElementById('dk-cgo').onclick = async () => { const v = document.getElementById('dk-cv').value.trim(); if (!v) return;
     const r = await fetch('/api/swaps?op=datakey', { method: 'POST', headers: { ...H, 'content-type': 'application/json' }, body: JSON.stringify({ name: 'cfbd', value: v }) }).then(r => r.json()).catch(() => ({ error: 'Could not reach the site.' }));
     document.getElementById('dk-cmsg').textContent = r.error || 'Saved - college football headshots fill in over the next few minutes.'; if (!r.error) { document.getElementById('dk-cv').value = ''; document.getElementById('dk-cst').textContent = '· key is set'; } };
