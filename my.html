@@ -336,14 +336,14 @@ function mini(p, i){
   const prog = p.q ? `<b>${n1(p.q - (p.nx || 0))}/${n1(p.q)}</b> ${p.tw ? esc(p.tw) : 'to next level'}` : p.nx === 0 ? 'Top level' : `${n1(p.r)} rating`;
   const sub = p.k === 't' ? (p.tnm && p.tnm !== p.n ? p.tnm : '') : (p.pos || '');
   return `<div class="gw" data-i="${i}"><div class="gc" style="background:${cardBg(p)};--rc:${c}">
-    <div class="rtab">${esc(String(p.lv || RN[p.ra] || 'General').toUpperCase())}</div>${p.bo ? `<div class="gbst" title="Has a booster on it">🚀${p.bl ? ' ' + esc(p.bl) : ''}</div>` : ''}
+    <div class="rtab">${esc(String(p.lv || RN[p.ra] || 'General').toUpperCase())}</div>
     <div class="rhd"><span>${p.k === 't' ? 'Team' : 'Player'}<small>realapp.com</small></span><b>${esc(p.sd || seasonLabel(p.s, p.se))}</b></div>
     <div class="gph">${facePic(p, 'medium')}</div>
     <div class="gnm">${esc(p.n)}</div><div class="gpos">${esc(sub) || esc(SP[p.s] || p.s)}</div>
     <div class="grow"><span>${!VIEW && PFP() ? `<img class="gpfp" src="${PFP()}" alt="">` : ''}${esc(OWN())}</span><span>${age ? esc(age) + ' ' : ''}${p.sn != null ? '<b>#' + p.sn + '</b>' : ''}</span></div>
     <div class="gpb"><i style="width:${pct.toFixed(1)}%"></i></div>
     <div class="gprog">${prog}</div>
-    <div class="gft">${p.m ? esc(String(p.m).replace(/x$/i, '')) + 'x' : '1x'}<span>${RAX_ICO}${p.e != null ? Math.round(p.e).toLocaleString('en-US') : '-'}</span>${p.c > 1 ? `<span>×${p.c}</span>` : ''}</div>
+    <div class="gft">${p.bo ? `<span title="Booster on this pass">🚀${p.bl ? ' ' + esc(p.bl) : ''}</span>` : ''}${p.m ? esc(String(p.m).replace(/x$/i, '')) + 'x' : '1x'}<span>${RAX_ICO}${p.e != null ? Math.round(p.e).toLocaleString('en-US') : '-'}</span>${p.c > 1 ? `<span>×${p.c}</span>` : ''}</div>
   </div>${stale ? `<div class="gwhen old">Card is a new rarity since Real's last picture${G0.lm ? ' (' + esc(new Date(G0.lm).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })) + ')' : ''}</div><button class="gbtn gretry" type="button">Check again</button>`
     : h ? `<button class="gbtn gload" type="button">Load graphic</button>` : ''}</div>`;
 }
