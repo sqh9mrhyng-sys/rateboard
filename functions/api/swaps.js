@@ -4959,6 +4959,26 @@ const US_NAMES = {
   nfl: 'ARI Arizona Cardinals|ATL Atlanta Falcons|BAL Baltimore Ravens|BUF Buffalo Bills|CAR Carolina Panthers|CHI Chicago Bears|CIN Cincinnati Bengals|CLE Cleveland Browns|DAL Dallas Cowboys|DEN Denver Broncos|DET Detroit Lions|GB Green Bay Packers|HOU Houston Texans|IND Indianapolis Colts|JAX Jacksonville Jaguars|KC Kansas City Chiefs|LV Las Vegas Raiders|LAC Los Angeles Chargers|LAR Los Angeles Rams|MIA Miami Dolphins|MIN Minnesota Vikings|NE New England Patriots|NO New Orleans Saints|NYG New York Giants|NYJ New York Jets|PHI Philadelphia Eagles|PIT Pittsburgh Steelers|SF San Francisco 49ers|SEA Seattle Seahawks|TB Tampa Bay Buccaneers|TEN Tennessee Titans|WSH Washington Commanders',
   nba: 'ATL Atlanta Hawks|BOS Boston Celtics|BKN Brooklyn Nets|CHA Charlotte Hornets|CHI Chicago Bulls|CLE Cleveland Cavaliers|DAL Dallas Mavericks|DEN Denver Nuggets|DET Detroit Pistons|GS Golden State Warriors|HOU Houston Rockets|IND Indiana Pacers|LAC Los Angeles Clippers|LAL Los Angeles Lakers|MEM Memphis Grizzlies|MIA Miami Heat|MIL Milwaukee Bucks|MIN Minnesota Timberwolves|NO New Orleans Pelicans|NY New York Knicks|OKC Oklahoma City Thunder|ORL Orlando Magic|PHI Philadelphia 76ers|PHX Phoenix Suns|POR Portland Trail Blazers|SAC Sacramento Kings|SA San Antonio Spurs|TOR Toronto Raptors|UTAH Utah Jazz|WSH Washington Wizards',
   nhl: 'ANA Anaheim Ducks|BOS Boston Bruins|BUF Buffalo Sabres|CGY Calgary Flames|CAR Carolina Hurricanes|CHI Chicago Blackhawks|COL Colorado Avalanche|CBJ Columbus Blue Jackets|DAL Dallas Stars|DET Detroit Red Wings|EDM Edmonton Oilers|FLA Florida Panthers|LA Los Angeles Kings|MIN Minnesota Wild|MTL Montreal Canadiens|NSH Nashville Predators|NJ New Jersey Devils|NYI New York Islanders|NYR New York Rangers|OTT Ottawa Senators|PHI Philadelphia Flyers|PIT Pittsburgh Penguins|SJ San Jose Sharks|SEA Seattle Kraken|STL St Louis Blues|TB Tampa Bay Lightning|TOR Toronto Maple Leafs|UTAH Utah Mammoth|VAN Vancouver Canucks|VGK Vegas Golden Knights|WSH Washington Capitals|WPG Winnipeg Jets' };
+/* A day's games from Real's own team schedules (2026-12-15): Real's team codes are the ones players carry, so
+   nothing has to be matched by name (the Odds stand-in mixed up college teams - "Kansas State" read as "Kansas",
+   so a player could show a game his team didn't have). Each team that plays on the day (Eastern), plus its opponent. */
+async function boostScheduleReal(env, sp, day) {
+  if (!RS_SPORTS[sp]) return null;
+  const c = await realTeamsFor(env, sp, 0), T = Object.values(c.t); if (!T.length) return null;
+  const dayOf = t => new Date(t).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+  const teams = {}; let have = 0;
+  for (const t of T) { let r = null; try { r = JSON.parse((await env.RATEBOARD_KV.get(`real_sched_v1_${sp}_${t.id}`)) || 'null'); } catch (e) {}
+    if (!r || !r.g) continue; have++;
+    for (const g of r.g) { if (!g[0] || dayOf(g[0]) !== day) continue;
+      const home = g[3] !== 'away', opp = g[1] || '';
+      teams[t.k] = { id: null, opp, oppAb: opp, home, at: g[0], gid: g[4] || null };
+      if (opp && !teams[opp]) teams[opp] = { id: null, opp: t.k, oppAb: t.k, home: !home, at: g[0], gid: g[4] || null }; } }
+  if (have < T.length * 0.6) return null;   // too few schedules read yet to trust a quiet day
+  const games = Math.round(Object.keys(teams).length / 2);
+  const out = { at: Date.now(), games, teams, src: 'real' };
+  try { await env.RATEBOARD_KV.put(`boostsched_v2_${sp}_${day}`, JSON.stringify(out), { expirationTtl: 6 * 3600 }); } catch (e) {}
+  return out;
+}
 async function boostScheduleOdds(env, sp, day) {
   const sk = ODDS_KEY_US[sp]; if (!env.ODDS_API_KEY || !sk) return null;
   const names = {};   // ESPN code -> [names]
@@ -5037,7 +5057,7 @@ async function boostSchedule0(env, sp, day, force) {
      over keep their copy. If ESPN fails, the saved copy is used. */
   let c0 = null; try { c0 = JSON.parse((await env.RATEBOARD_KV.get(key)) || 'null'); } catch (e) {}
   const past = day < new Date(Date.now() - 36 * 3600000).toISOString().slice(0, 10);
-  if (!force && c0 && (past || Date.now() - (Number(c0.at) || 0) < 3600000)) return boostSchedAlias(sp, c0);
+  if (!force && c0 && !(c0.src === 'odds' && RS_SPORTS[sp]) && (past || Date.now() - (Number(c0.at) || 0) < 3600000)) return boostSchedAlias(sp, c0);
   let d;
   try {
     const r = await efetch(`https://site.api.espn.com/apis/site/v2/sports/${ESPN_PATH[sp]}/scoreboard?dates=${day.replace(/-/g, '')}&limit=500${ESPN_GROUP[sp]}`);
@@ -5045,8 +5065,8 @@ async function boostSchedule0(env, sp, day, force) {
     d = await r.json();
   } catch (e) {
     // ESPN refused (2026-12-04: no CFB on Top players) - the Odds API's fixture list stands in, rebuilt every 2 hours.
-    if (c0 && !(c0.src === 'odds' && Date.now() - (Number(c0.at) || 0) > 2 * 3600000)) return boostSchedAlias(sp, c0);
-    const alt = await boostScheduleOdds(env, sp, day).catch(() => null);
+    if (c0 && c0.src !== 'odds' && !(c0.src === 'real' && Date.now() - (Number(c0.at) || 0) > 2 * 3600000)) return boostSchedAlias(sp, c0);
+    const alt = (await boostScheduleReal(env, sp, day).catch(() => null)) || await boostScheduleOdds(env, sp, day).catch(() => null);
     return alt ? boostSchedAlias(sp, alt) : c0 ? boostSchedAlias(sp, c0) : { error: 'Could not load the schedule.' };
   }
   const teams = {};
