@@ -45,6 +45,7 @@
   .scan{font:inherit;font-weight:800;font-size:14px;background:var(--accent)!important;color:#1a1205!important;border:0!important;border-radius:999px;padding:9px 16px;cursor:pointer;white-space:nowrap}
   .scan:disabled{opacity:.6}
   .row{cursor:pointer}
+  .ofr{display:block;width:100%;border:0;min-height:400px;background:transparent}
   .rk{width:26px;text-align:center;font-weight:800;color:var(--mute);font-variant-numeric:tabular-nums}
   .own{font-size:11px;font-weight:800;color:var(--good);border:1px solid var(--good);border-radius:999px;padding:0 6px;margin-left:4px;vertical-align:2px}
   .strk{display:flex;gap:6px}.strk i{width:14px;height:14px;border-radius:50%;border:2px solid var(--line)}.strk i.on{background:var(--bad);border-color:var(--bad)}
@@ -251,20 +252,23 @@ window.rbAfterScan = async () => { ls.set(CK('acc'), null); loadAcc(); swapsLoad
    that page right here, trimmed to the pieces they pick - Boosts starts as just the boost list, the day and the boosters
    read; the sport picker, setting menu, toolbar, Buys and Top players can be turned on. Other pages list their own
    sections to keep or hide. Saved with the account's look settings, so it follows them to every device. */
-const FEATS = [['/boosts', 'Boosts'], ['/top', 'Top players'], ['/predictions', 'Predictions'], ['/projections', 'Projections'], ['/notifications', 'Notifications']];
+const FEATS = [['/boosts', 'Boosts'], ['/top', 'Top players'], ['/predictions', 'Predictions'], ['/projections', 'Projections'], ['/otd', 'OTD'], ['/notifications', 'Notifications']];
+const OWNER = () => { try { return !!JSON.parse(sessionStorage.getItem('rb_nav_acc_v1') || '{}').acc.owner; } catch (e) { return false; } };
 // Pieces of a tab that can be kept or hidden: [key, label, default on].
 const PARTS = {
   '/boosts': { list: [['reads', 'Your boosters', 1], ['day', 'Day picker', 1], ['sports', 'Sport picker', 0], ['setting', 'Setting picker', 0], ['copy', 'Copy boosts button', 0], ['game', 'Game and time on each row', 1]] },
-  '/top': { list: [['chips', 'Sport filter', 1], ['owned', 'Mark players you own', 1], ['game', 'Game and time', 1], ['avg', 'Season average', 1]] },
-  '/predictions': { list: [['chips', 'Sport filter', 1], ['evonly', 'Only +EV sides', 0], ['live', 'Live games', 1], ['fair', 'Fair % and Real %', 1], ['bets', 'My open bets', 1]] },
+  '/top': { list: [['day', 'Day picker', 1], ['chips', 'Sport filter', 1], ['owned', 'Mark players you own', 1], ['game', 'Game and time', 1], ['avg', 'Season average', 1]] },
+  '/predictions': { list: [['chips', 'Sport filter', 1], ['evonly', 'Only +EV sides', 0], ['livegames', 'Live games', 1], ['fair', 'Fair % and Real %', 1], ['bets', 'My open bets', 1]] },
   '/projections': { list: [['chips', 'Sport filter', 1], ['mine', 'Only players you own', 0], ['sofar', 'Rax so far', 1], ['left', 'Games left', 1]] },
+  '/otd': { pick: 'Select the things you want shown', list: [['players', 'By player', 1], ['games', 'Every game', 1], ['breakdown', 'Breakdown', 0, 'owner'], ['loadouts', 'Loadouts', 0, 'owner']] },
   '/notifications': { list: [['msgs', 'Messages to you', 1], ['strikes', 'Swap strikes', 1], ['reports', 'Your reports', 0], ['features', 'Your feature requests', 0]] }
 };
 const ALL_TABS = [['passes', 'Passes'], ['swaps', 'Swaps'], ...FEATS];
 let TABS = ls.get('rb_my_tabs', null) || ['passes', 'swaps', '/boosts'];
 let PON = ls.get('rb_my_parts', null) || {};   // href -> [part keys on]; missing = defaults; generic pages: hidden section keys under '-'
 const kv = async body => { try { const r = await fetch('/api/kv', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-rb-token': tok() }, body: JSON.stringify(body) }); return await r.json(); } catch (e) { return {}; } };
-const partsOn = h => PON[h] || ((PARTS[h] && PARTS[h].list) || []).filter(x => x[2]).map(x => x[0]);
+// Saved as 'key' (on) / '-key' (off); a part not mentioned (added since) uses its default.
+const partsOn = h => { const sv = PON[h] || []; return ((PARTS[h] && PARTS[h].list) || []).filter(([k, , d]) => sv.includes(k) ? true : sv.includes('-' + k) ? false : !!d).map(x => x[0]); };
 const save = () => { ls.set('rb_my_tabs', TABS); ls.set('rb_my_parts', PON);
   const enc = [...TABS.map(t => 'tab:' + t), ...Object.entries(PON).flatMap(([h, l]) => ['p:' + h + '>_', ...l.map(k => 'p:' + h + '>' + k)])];
   kv({ op: 'uiPrefs', set: { mine: enc } }); };
@@ -386,6 +390,11 @@ const REAL_SPORT = {
   golf:   [2, 15]
 };
 
+function realPlayerUrl(sport, playerId, season){
+  const kind = REAL_SPORT[String(sport || '').toLowerCase()], id = Number(playerId);
+  if (!kind || !Number.isFinite(id) || id <= 0) return null;
+  return 'https://www.realapp.com/' + hashidsEncode('routing', 11, [kind[0], kind[1], 0, id]) + (season ? '/' + season : '');
+}
 const passLink = (sp, r, season) => r.passId ? 'https://www.realapp.com/' + hashidsEncode('routing', 11, [18, 0, 0, Number(r.passId)]) : realPlayerUrl(sp, r.id, r.season || season);
 const BSP = [['all', 'All sports'], ['ncaam', 'CBB'], ['ncaaf', 'CFB'], ['nfl', 'NFL'], ['nba', 'NBA'], ['nhl', 'NHL'], ['golf', 'Golf'], ['soccer', 'FC']];
 const BC = { legendary: '#a06bff', epic: '#ef4b4b', rare: '#f0923a' }, BL = { legendary: 'Legendary', epic: 'Epic', rare: 'Rare' }, BR = { legendary: 0, epic: 1, rare: 2 };
@@ -426,13 +435,15 @@ async function boostsLoad(w){
   const wd = new Date(day + 'T12:00:00Z').getUTCDay();
   const bkey = 'b_' + day + '_' + sps.map(sp => sp + modeOf(sp)).join(',');
   const cached = ls.get(CK(bkey), null); if (cached) boostsDraw(w, cached, true);
-  const res = await Promise.all(sps.map(async sp => {
+  // Three sports at a time, so a big All-sports load doesn't trip Real's limits.
+  const pool = async (list, n, fn) => { const out = new Array(list.length); let i = 0; await Promise.all([...Array(Math.min(n, list.length))].map(async () => { while (i < list.length) { const k = i++; out[k] = await fn(list[k]); } })); return out; };
+  const res = await pool(sps, 3, async sp => {
     if (sp === 'nfl' && wd === 2) return { sp, rows: [] };
     let date = day;
     if (sp === 'golf') { const g = await api('/api/swaps?op=boostdays&page=boosts&sport=golf'); const ev = ((g && g.days) || []).find(d => d.day <= day && (Date.parse(day) - Date.parse(d.day)) / 86400000 <= 3); if (!ev) return { sp, rows: [] }; date = ev.day; }
     const j = await api(`/api/swaps?op=boostplan&page=boosts&sport=${sp}&date=${date}&mode=${modeOf(sp)}`);
     return { sp, j, date, rows: (j && j.rows) || [], err: j && j.error };
-  }));
+  });
   if (ask !== BST.ask) return;
   const slim = res.map(x => ({ sp: x.sp, date: x.date, err: x.err, season: x.j && x.j.season, rows: (x.rows || []).filter(r => r.boost && r.best && !r.belowCut).map(r => ({ id: r.id, name: r.name, boost: r.boost, best: { label: r.best.label },
     opp: r.opp, home: r.home, at: r.at, proj: r.proj, withBoost: r.withBoost, passId: r.passId, season: r.season })) }));
@@ -455,7 +466,9 @@ function boostsDraw(w, res, cached){
       return `<div class="row brow${isOn ? ' bdn' : ''}" data-i="${i}"><span class="rb" style="background:${BC[r.boost]};color:#fff">${BL[r.boost]}</span>
         <div class="nm">${esc(r.name)}<small>${BST.sp === 'all' ? esc(spl[x.sp] || x.sp) + ' · ' : ''}<b style="color:var(--ink);font-weight:700">${esc(r.best.label)}</b>${on.includes('game') && r.opp ? ` · ${x.sp === 'golf' ? esc(r.opp) : (r.home ? 'vs ' : '@ ') + esc(r.opp)}${r.at && x.sp !== 'golf' ? ' ' + esc(etTime(r.at)) : ''}` : ''}</small></div>
         <div class="rt">${n1(val(r))}<small>proj w/ boost</small><button type="button" class="bdone${isOn ? ' on' : ''}" aria-label="Mark boosted" title="Mark boosted"></button></div></div>`; }).join('')
-    : `<p class="empty">${esc(err || 'No boosts recommended for this day.')}</p>`;
+    : `<p class="empty">No boosts recommended for this day.</p>`;
+  const spl2 = Object.fromEntries(BSP), quiet = res.filter(x => x.err).map(x => `${spl2[x.sp] || x.sp}: ${x.err}`);
+  if (quiet.length) L.insertAdjacentHTML('beforeend', `<p class="note" style="margin:10px 2px 0">${quiet.map(esc).join('<br>')}</p>`);
   L.onclick = e => { const row = e.target.closest('.brow'); if (!row) return; const x = rec[Number(row.dataset.i)]; if (!x) return;
     if (e.target.closest('.bdone')) { const set = done(x.dk), k = `${x.r.id || x.r.name}|${x.r.boost}`, now = !set.has(k); now ? set.add(k) : set.delete(k);
       try { localStorage.setItem('boost_done_' + x.dk, JSON.stringify([...set])); } catch (er) {} row.classList.toggle('bdn', now); e.target.closest('.bdone').classList.toggle('on', now); return; }
@@ -477,7 +490,7 @@ setInterval(() => { const w = document.querySelector('#t-frames .fr[data-h="/pre
 function predDraw(w){
   const on = partsOn('/predictions'), J = PST.J || {};
   if (J.error) { w.innerHTML = `<div class="card"><p class="empty">${esc(J.error)}</p></div>`; return; }
-  let G = (J.games || []).filter(g => !g.locked && (on.includes('live') || !g.live));
+  let G = (J.games || []).filter(g => !g.locked && (on.includes('livegames') || !g.live));
   const sps = [...new Set(G.map(g => g.sport))];
   if (PST.sp !== 'all' && !sps.includes(PST.sp)) PST.sp = 'all';
   if (PST.sp !== 'all') G = G.filter(g => g.sport === PST.sp);
@@ -501,7 +514,8 @@ const TST = { sp: 'all' };
 const ownedSet = () => new Set(((D && D.passes) || []).map(p => p.s + '|' + String(p.n || '').toLowerCase()));
 NATIVE['/top'] = w => {
   if (!w.innerHTML) w.innerHTML = '<div class="card"><p class="empty">Loading…</p></div>';
-  swr('top', '/api/swaps?op=boosttop&sport=nba', j => topDraw(w, j));
+  const day = TST.day || etDay(0);
+  swr('top_' + day, '/api/swaps?op=boosttop&sport=nba&day=' + day, j => { if ((TST.day || etDay(0)) === day) topDraw(w, j); });
 };
 function topDraw(w, j){
   if (j.error) { w.innerHTML = `<div class="card"><p class="empty">${esc(j.error)}</p></div>`; return; }
@@ -509,13 +523,16 @@ function topDraw(w, j){
   if (TST.sp !== 'all' && !sps.includes(TST.sp)) TST.sp = 'all';
   const L = (TST.sp === 'all' ? j.all : (S[TST.sp] && (S[TST.sp].rows || S[TST.sp])) ) || [], own = ownedSet();
   const chips = on.includes('chips') && sps.length > 1 ? `<div class="sum" style="margin:0 0 10px">${['all', ...sps].map(sp => `<button type="button" class="chip" data-ts="${sp}" aria-pressed="${String(TST.sp === sp)}">${sp === 'all' ? 'All' : esc(SP[sp] || sp)}</button>`).join('')}</div>` : '';
+  const cur = TST.day || etDay(0);
+  const days = on.includes('day') ? `<div class="sum" style="margin:0 0 10px">${[0, 1, 2, 3].map(i => `<button type="button" class="chip" data-td="${etDay(i)}" aria-pressed="${String(etDay(i) === cur)}">${dayLbl(etDay(i), i)}</button>`).join('')}</div>` : '';
   const dl = j.day ? dayLbl(j.day, j.day === etDay(0) ? 0 : j.day === etDay(1) ? 1 : 2) : '';
-  w.innerHTML = chips + `<div class="card"><h2>${esc(dl)}<span class="note" style="font-weight:500"> · projected rax</span></h2><div class="list">${(Array.isArray(L) ? L : []).slice(0, 50).map((r, i) => {
+  w.innerHTML = days + chips + `<div class="card"><h2>${esc(dl)}<span class="note" style="font-weight:500"> · projected rax</span></h2><div class="list">${(Array.isArray(L) ? L : []).slice(0, 50).map((r, i) => {
       const mine = on.includes('owned') && own.has((r.sp || TST.sp) + '|' + String(r.n || '').toLowerCase());
       return `<a class="row" href="${esc(r.u || '#')}" style="text-decoration:none;color:inherit"><span class="rk">${i + 1}</span>
         <div class="nm">${esc(r.n)}${mine ? ' <span class="own">yours</span>' : ''}<small>${esc([TST.sp === 'all' ? SP[r.sp] : '', r.p, r.t].filter(Boolean).join(' · '))}${on.includes('game') && r.opp ? ` · ${r.h === 'home' ? 'vs' : '@'} ${esc(r.opp)} ${esc(etTime(r.at))}` : ''}</small></div>
         <div class="rt">${n1(r.v)}<small>${on.includes('avg') && r.a != null ? 'avg ' + n1(r.a) : 'proj'}</small></div></a>`; }).join('') || '<p class="empty">No games today.</p>'}</div></div>`;
   w.querySelectorAll('[data-ts]').forEach(b => b.onclick = () => { TST.sp = b.dataset.ts; topDraw(w, j); });
+  w.querySelectorAll('[data-td]').forEach(b => b.onclick = () => { TST.day = b.dataset.td; NATIVE['/top'](w); });
 }
 
 /* Projections: rest-of-season rax for every player (the Projections page), one sport at a time. */
@@ -551,27 +568,65 @@ NATIVE['/notifications'] = w => {
     w.innerHTML = out.join('');
   });
 };
-window.rbEdit = () => {
-  const ov = document.createElement('div'); ov.className = 'ov';
-  const cur = CUR, P = PARTS[cur]; let partsHtml = '';
-  if (cur.startsWith('/')) {
-    const on = partsOn(cur), items = P ? P.list.map(([k, l]) => [k, l, on.includes(k)]) : [];
-    const nm = (ALL_TABS.find(x => x[0] === cur) || [, cur])[1];
-    partsHtml = `<h3>On the ${esc(nm)} tab</h3>${items.length ? `<div class="flist" id="plist2">${items.map(([k, l, on]) => `<label><input type="checkbox" value="${esc(k)}"${on ? ' checked' : ''}> ${esc(l)}</label>`).join('')}</div>` : '<p class="note">This page has no parts to hide.</p>'}`;
+
+/* OTD (Dennis, 2026-12-14): pick any of By player / Every game / Breakdown / Loadouts when adding it. By player and
+   Every game are the season tables (from the game log); Breakdown and Loadouts are the OTD page's own (Dennis only). */
+const OSP = [['nfl', 'NFL'], ['ncaaf', 'CFB'], ['nba', 'NBA'], ['ncaam', 'CBB'], ['nhl', 'NHL'], ['mlb', 'MLB'], ['golf', 'Golf'], ['wnba', 'WNBA']];
+const OSE = { nfl: [2026, 2025, 2024], ncaaf: [2026, 2025, 2024], nba: [2027, 2026, 2025], ncaam: [2027, 2026, 2025], nhl: [2026, 2025, 2024], mlb: [2026, 2025, 2024], golf: [2026, 2025, 2024], wnba: [2026, 2025, 2024] };
+const OT = { v: null, sp: ls.get('rb_my_osp', 'nfl'), se: null };
+const OVL = { players: 'By player', games: 'Every game', breakdown: 'Breakdown', loadouts: 'Loadouts' };
+NATIVE['/otd'] = w => {
+  const vs = partsOn('/otd').filter(k => !['breakdown', 'loadouts'].includes(k) || OWNER());
+  if (!vs.length) { w.innerHTML = '<div class="card"><p class="empty">Nothing picked - tap Edit to choose what OTD shows.</p></div>'; return; }
+  if (!vs.includes(OT.v)) OT.v = vs[0];
+  if (!OSE[OT.sp]) OT.sp = 'nfl'; if (!OSE[OT.sp].includes(OT.se)) OT.se = OSE[OT.sp][0];
+  const top = vs.length > 1 ? `<div class="sum" style="margin:0 0 10px">${vs.map(k => `<button type="button" class="chip" data-ov="${k}" aria-pressed="${String(OT.v === k)}">${OVL[k]}</button>`).join('')}</div>` : '';
+  if (OT.v === 'breakdown' || OT.v === 'loadouts') {
+    w.innerHTML = top + `<div class="card" style="padding:0;overflow:hidden"><p class="empty" style="padding:14px">Loading…</p><iframe class="ofr" src="/otd?inmy=1&tab=${OT.v === 'loadouts' ? 'l' : 'b'}" title="OTD"></iframe></div>`;
+    const f = w.querySelector('iframe');
+    f.addEventListener('load', () => { let d; try { d = f.contentDocument; } catch (e) {} if (!d) return; f.previousElementSibling && f.previousElementSibling.remove();
+      const st = d.createElement('style'); st.textContent = 'html,body{background:transparent!important;background-image:none!important}html::before,body::before,html::after,body::after{display:none!important}.rbnav-top,.rbsignin,.hd,#tabs,footer{display:none!important}.wrap{max-width:none!important;padding:12px!important;margin:0!important}';
+      d.head.appendChild(st); const fit = () => { try { f.style.height = d.documentElement.scrollHeight + 'px'; } catch (e) {} }; try { new ResizeObserver(fit).observe(d.body); } catch (e) {} fit(); setInterval(fit, 1500); });
+  } else {
+    w.innerHTML = top + `<div class="card"><div class="filters" style="grid-template-columns:1fr 1fr"><label>Sport <select data-o="sp">${OSP.map(([v, l]) => `<option value="${v}"${v === OT.sp ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
+      <label>Season <select data-o="se">${OSE[OT.sp].map(se => `<option value="${se}"${se === OT.se ? ' selected' : ''}>${esc(seasonLabel(OT.sp, se))}</option>`).join('')}</select></label></div></div>
+      <div class="card"><div class="list" id="otl"><p class="empty">Loading…</p></div></div>`;
+    const sp = OT.sp, se = OT.se, mode = OT.v === 'games' ? 'games' : 'players', own = ownedSet();
+    swr(`otd_${mode}_${sp}_${se}`, `/api/rax?gamelog=query&mode=${mode}&sport=${sp}&season=${se}&limit=50&sort=rax&dir=desc`, j => {
+      if (OT.sp !== sp || OT.se !== se || (OT.v === 'games' ? 'games' : 'players') !== mode) return; const el = w.querySelector('#otl'); if (!el) return;
+      if (j.error) { el.innerHTML = `<p class="empty">${esc(j.error)}</p>`; return; }
+      el.innerHTML = (j.rows || []).map((r, i) => { const mine = own.has(sp + '|' + String(r.player || '').toLowerCase()), u = realPlayerUrl(sp, r.playerId, se);
+        return `<${u ? `a href="${esc(u)}"` : 'div'} class="row" style="text-decoration:none;color:inherit"><span class="rk">${i + 1}</span>
+          <div class="nm">${esc(r.player)}${mine ? ' <span class="own">yours</span>' : ''}<small>${mode === 'games' ? esc([r.team, (r.homeAway === 'away' ? '@ ' : 'vs ') + (r.opponent || ''), r.day].filter(Boolean).join(' · ')) : esc([r.team, r.games != null ? r.games + ' games' : ''].filter(Boolean).join(' · '))}</small></div>
+          <div class="rt">${n1(r.rax)}<small>${mode === 'games' ? 'rax' : (r.raxPerGame != null ? n1(r.raxPerGame) + ' / game' : 'rax')}</small></div></${u ? 'a' : 'div'}>`; }).join('') || '<p class="empty">No games logged.</p>';
+    }, j => j.error ? j : { rows: (j.rows || []).map(r => ({ player: r.player, playerId: r.playerId, team: r.team, games: r.games, rax: r.rax, raxPerGame: r.raxPerGame, opponent: r.opponent, homeAway: r.homeAway, day: r.day })) });
+    w.querySelectorAll('select[data-o]').forEach(x => x.onchange = () => { if (x.dataset.o === 'sp') { OT.sp = x.value; ls.set('rb_my_osp', x.value); OT.se = null; } else OT.se = Number(x.value); NATIVE['/otd'](w); });
   }
-  ov.innerHTML = `<div class="sheet"><h2>Edit your account</h2>${partsHtml}
-    <h3>Tabs</h3><p class="note" style="margin:0 0 8px">Tap to add or remove. Passes and Swaps stay.</p>
-    <div class="flist" id="tlist">${FEATS.map(([h, n]) => `<label><input type="checkbox" value="${esc(h)}"${TABS.includes(h) ? ' checked' : ''}> ${esc(n)}</label>`).join('')}</div>
+  w.querySelectorAll('[data-ov]').forEach(b => b.onclick = () => { OT.v = b.dataset.ov; NATIVE['/otd'](w); });
+};
+window.rbEdit = (only, picking) => {
+  const ov = document.createElement('div'); ov.className = 'ov'; const prevTabs = [...TABS];
+  const cur = typeof only === 'string' ? only : CUR, P = PARTS[cur]; let partsHtml = '';
+  if (cur.startsWith('/')) {
+    const on = partsOn(cur), items = P ? P.list.filter(x => x[3] !== 'owner' || OWNER()).map(([k, l]) => [k, l, on.includes(k)]) : [];
+    const nm = (ALL_TABS.find(x => x[0] === cur) || [, cur])[1];
+    partsHtml = `<h3>${picking && P && P.pick ? esc(P.pick) : `On the ${esc(nm)} tab`}</h3>${items.length ? `<div class="flist" id="plist2">${items.map(([k, l, on]) => `<label><input type="checkbox" value="${esc(k)}"${on ? ' checked' : ''}> ${esc(l)}</label>`).join('')}</div>` : '<p class="note">This page has no parts to hide.</p>'}`;
+  }
+  ov.innerHTML = `<div class="sheet"><h2>${picking ? esc((ALL_TABS.find(x => x[0] === cur) || [, ''])[1]) : 'Edit your account'}</h2>${partsHtml}
+    ${picking ? '' : `<h3>Tabs</h3><p class="note" style="margin:0 0 8px">Tap to add or remove. Passes and Swaps stay.</p>
+    <div class="flist" id="tlist">${FEATS.map(([h, n]) => `<label><input type="checkbox" value="${esc(h)}"${TABS.includes(h) ? ' checked' : ''}> ${esc(n)}</label>`).join('')}</div>`}
     <div style="display:flex;gap:8px;margin-top:14px"><button type="button" class="scan" id="msave">Save</button><button type="button" class="ghost" id="mcancel">Cancel</button></div></div>`;
   ov.onclick = e => { if (e.target === ov) ov.remove(); };
   document.body.appendChild(ov);
   ov.querySelector('#mcancel').onclick = () => ov.remove();
   ov.querySelector('#msave').onclick = () => {
-    const on = [...ov.querySelectorAll('#tlist input:checked')].map(i => i.value);
+    const on = ov.querySelector('#tlist') ? [...ov.querySelectorAll('#tlist input:checked')].map(i => i.value) : TABS.filter(t => t.startsWith('/'));
     TABS = ['passes', 'swaps', ...TABS.filter(t => on.includes(t)), ...on.filter(t => !TABS.includes(t))];
     const pl = ov.querySelector('#plist2');
-    if (pl) PON[cur] = [...pl.querySelectorAll('input')].filter(i => i.checked).map(i => i.value);
+    if (pl) PON[cur] = [...pl.querySelectorAll('input')].map(i => i.checked ? i.value : '-' + i.value);
+    const added = on.filter(t => !prevTabs.includes(t));
     save(); ov.remove(); drawTabs(); tab(TABS.includes(cur) ? cur : 'passes');
+    const pk = added.find(t => PARTS[t] && PARTS[t].pick); if (pk) { tab(pk); setTimeout(() => window.rbEdit(pk, true), 50); }
     document.querySelectorAll('#t-frames .fr').forEach(w => { if (!TABS.includes(w.dataset.h)) w.remove(); else NATIVE[w.dataset.h](w); });
   };
 };
