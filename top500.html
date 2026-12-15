@@ -62,8 +62,8 @@ function draw(){
       const tag = x.u ? 'a' : 'div', c = RC[x.ra] || '#8a909b';
       return `<${tag} class="row"${x.u ? ` href="${esc(x.u)}"` : ''}><span class="rk${x.rank <= 3 ? ' t' + x.rank : ''}">${x.rank}</span>
         <span class="hs"${x.tc ? ` style="background:${esc(x.tc)}"` : ''}>${x.av ? `<img loading="lazy" src="https://media.realapp.com/assets/players/default/small/${esc(x.av)}.webp" alt="" onerror="this.outerHTML='<span>${ini}</span>'">` : `<span>${ini}</span>`}</span>
-        <span class="nm"><b>${esc(x.n)}</b><small><span class="lv" style="background:${c}">${esc(x.lv || '')}</span>${esc(SP[x.s] || x.s)} ${esc(x.sd || x.se)}${x.o ? ' · @' + esc(x.o) : ''}${x.sn != null ? ' · #' + x.sn : ''}</small></span>
-        <span class="rt">${n1(x.r)}<small>${x.m ? esc(x.m) + ' · ' : ''}${x.e != null ? Math.round(x.e).toLocaleString('en-US') + ' rax' : 'rating'}</small></span></${tag}>`; }).join('')
+        <span class="nm"><b>${esc(x.n)}</b><small><span class="lv" style="background:${c}">${esc(x.lv || '')}</span>${esc(SP[x.s] || x.s)} ${esc(x.sd || x.se)}${x.sn != null ? ' · #' + x.sn : ''}</small>${x.o ? `<small>@${esc(x.o)}</small>` : ''}</span>
+        <span class="rt">${n1(x.r)}<small>${x.e != null ? Math.round(x.e).toLocaleString('en-US') + ' rax' : 'rating'}</small></span></${tag}>`; }).join('')
     + (L.length > shown.length ? `<button class="more" id="more">Show more (${L.length - shown.length} left)</button>` : '')
     : '<p class="empty">No passes match.</p>';
   const m = $('#more'); if (m) m.onclick = () => { SHOW += 100; draw(); };
