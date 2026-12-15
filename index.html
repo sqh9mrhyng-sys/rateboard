@@ -191,7 +191,7 @@
   </div>
 
   <div id="page" class="hide">
-    <a class="supbtn" id="supbtn" href="/support" hidden>&#9829; Support</a>
+    <a class="supbtn" id="supbtn" href="/support">&#9829; Support</a>
     <!-- Row 2: active account · all accounts · sign out. -->
     <div class="acct">
       <div class="who"><span class="lbl">Active account</span><b id="me"></b></div>
@@ -494,7 +494,6 @@ try { if (/[?&]ui=1/.test(location.search)) setTimeout(openUI, 400); } catch (e)
   try{ const d0 = loadDevice(); if(j.name && d0 && d0.name !== j.name){ d0.name = j.name; ls.set(DEVICE, JSON.stringify(d0)); keepCurrent(); } }catch(e){}
   const d = loadDevice();
   $('#me').textContent = (d && (d.name || d.key)) || '';
-  { const sb = document.getElementById('supbtn'); if (sb) sb.hidden = !/^dennis$/i.test(String((d && (d.key || d.name)) || '')); }   // Support: Dennis only for now
   drawNav();
   // The account's saved look, from the server (it follows them to other devices).
   api('/api/kv', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ op: 'uiPrefs' }) }).then(r => { if(r && r.prefs){ UI = r.prefs; ls.set('rb_ui_v1', JSON.stringify(UI)); if(window.rbApplyTheme) rbApplyTheme(UI.theme || '', UI.custom); drawNav(); } });

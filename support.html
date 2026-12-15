@@ -68,7 +68,7 @@
   @media (prefers-reduced-motion:reduce){.pane .in,.use,.pane h2::after{transition:none!important;opacity:1!important;transform:none!important}.down i{animation:none}}
 </style>
 <script src="/theme.js?v=2"></script>
-<script src="/nav.js?v=27"></script>
+<script src="/nav.js?v=28"></script>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/img/favicon-48.png">
 <link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
@@ -197,7 +197,6 @@ const io = 'IntersectionObserver' in window ? new IntersectionObserver(es => es.
 document.querySelectorAll('.pane').forEach(p => io ? io.observe(p) : p.classList.add('vis'));
 (async () => {
   let j = {}; try { j = await (await fetch('/api/swaps?op=supportcfg', { headers: tok() ? { 'x-rb-token': tok() } : {} })).json(); } catch (e) {}
-  if (!j.owner) return;   // private to Dennis while it's being built (2026-12-14)
   $('#gate').remove(); $('#sp').hidden = false; setTimeout(navH, 50); document.querySelectorAll('.pane').forEach(p => io ? io.observe(p) : p.classList.add('vis'));
   LINKS = j.links || {};
   if (j.owner) { const s = $('#setup'); s.hidden = false; s.querySelectorAll('input[data-l]').forEach(i => i.value = LINKS[i.dataset.l] || '');
