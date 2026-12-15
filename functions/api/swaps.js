@@ -5824,9 +5824,76 @@ export async function fcSchedule(env, day, force) {
 /* Starting lineups: { out, teams: { espnTeamId: { f: formation, p: [{ n, j, s (1 = starting), pos }] } } }.
    ESPN's match page has no players at all until the teams are announced. */
 const fcLineupKey = id => `fclineup_v1_${id}`;
+/* FC lineups from Real itself (Dennis, 2026-12-14: "time to fix FC"). ESPN is blocked, and Real's own match page
+   (games/<id>/sport/soccer/stats) carries the starting XI, formation and bench once the teams are announced - the same
+   data the Real app shows. Steps: Real's club list (built from recent games in our game log, rebuilt weekly, a few
+   games a minute) -> the two clubs of a fixture by name -> that club's schedule on Real (kept 12 hours) -> the game id
+   for that day -> the match page. Uses the game-data bot account; every step is cached. */
+const FCR_TEAMS = 'fc_real_teams_v1';
+const fcrTok = env => env.RS_SWAP_TOKEN || env.RS_AUTH_TOKEN;
+const FCR_STOP = new Set(['fc', 'cf', 'sc', 'afc', 'ac', 'club', 'de', 'cd', 'ud', 'sd', 'rc', 'rcd', 'ss', 'as', 'us', 'vfb', 'vfl', 'tsg', 'sv', '1', '04', '05', '1899', '1909', 'calcio', 'football', 'futbol', 'the', 'city', 'united', 'town']);
+const fcrToks = n => fcTokens(n).filter(t => !FCR_STOP.has(t));
+function fcrMatch(name, teams) {
+  const A = fcrToks(name), all = fcTokens(name).join(''); if (!A.length) return null; let best = null, bs = 0;
+  for (const t of Object.values(teams)) {
+    for (const cand of [t.n, t.sn, t.c ? t.c + ' ' + t.n : null].filter(Boolean)) {
+      const B = fcrToks(cand); if (!B.length) continue;
+      let hit = 0; for (const a of A) if (B.some(b => b === a || fcNear(a, b) || (a.length >= 4 && b.startsWith(a)) || (b.length >= 4 && a.startsWith(b)))) hit++;
+      let sc = hit / Math.max(A.length, B.length); if (fcTokens(cand).join('') === all) sc = 1.5;
+      if (sc > bs) { bs = sc; best = t; }
+    }
+  }
+  return bs >= 0.5 ? best : null;
+}
+// Club list: a few more recent games each call until every club in the game log is known.
+async function fcrTeams(env, step) {
+  let c = null; try { c = JSON.parse((await env.RATEBOARD_KV.get(FCR_TEAMS)) || 'null'); } catch (e) {}
+  if (!c || Date.now() - c.at > 7 * 86400000) c = { at: Date.now(), t: c ? c.t : {}, done: [] };
+  if (!step || !env.RATEBOARD_DB) return c;
+  let gids = [];
+  try { gids = (((await env.RATEBOARD_DB.prepare("SELECT team, MAX(gameId) AS g FROM gamelog WHERE sport='soccer' AND day >= ? GROUP BY team").bind(new Date(Date.now() - 35 * 86400000).toISOString().slice(0, 10)).all()).results) || []); } catch (e) { return c; }
+  const known = new Set(Object.values(c.t).map(t => t.k)), todo = [...new Set(gids.filter(r => r.g && !known.has(r.team)).map(r => Number(r.g)))].filter(g => !c.done.includes(g)).slice(0, step);
+  for (const g of todo) {
+    try { const d = await rsGetJson(`https://web.realapp.com/games/${g}/sport/soccer/stats`, fcrTok(env));
+      for (const b of (d && d.playerBoxScores) || []) { const t = b.team; if (t && t.id && !c.t[t.id]) c.t[t.id] = { id: t.id, k: t.key, n: t.name, sn: t.displayName, conf: t.conference }; } }
+    catch (e) { if (/429|high volume/i.test(String(e && e.message))) break; }
+    c.done.push(g);
+  }
+  c.done = c.done.slice(-400);
+  try { await env.RATEBOARD_KV.put(FCR_TEAMS, JSON.stringify(c), { expirationTtl: 30 * 86400 }); } catch (e) {}
+  return c;
+}
+async function fcrSchedule(env, tid) {
+  const key = 'fc_real_sched_v1_' + tid;
+  try { const c = JSON.parse((await env.RATEBOARD_KV.get(key)) || 'null'); if (c && Date.now() - c.at < 12 * 3600000) return c.g; } catch (e) {}
+  let d; try { d = await rsGetJson(`https://web.realapp.com/teams/${tid}/sport/soccer/schedule`, fcrTok(env)); } catch (e) { return null; }
+  const g = []; for (const s0 of ((d && d.schedule && d.schedule.sections) || [])) for (const it of (s0.items || [])) if (it.gameId) g.push({ id: it.gameId, at: it.dateTime || null, st: it.status || '', opp: it.opponent ? it.opponent.id : null });
+  try { await env.RATEBOARD_KV.put(key, JSON.stringify({ at: Date.now(), g }), { expirationTtl: 3 * 86400 }); } catch (e) {}
+  return g;
+}
+async function fcLineupFetchReal(env, ev) {
+  const T = (await fcrTeams(env, 0)).t || {}, h = fcrMatch(ev.h.nm, T), a = fcrMatch(ev.a.nm, T);
+  const side = h || a; if (!side) return null;
+  const sch = await fcrSchedule(env, side.id); if (!sch) return null;
+  const k = Date.parse(ev.at), other = side === h ? a : h;
+  const g = sch.find(x => (other && x.opp === other.id && (!x.at || Math.abs(Date.parse(x.at) - k) < 36 * 3600000)) || (x.at && Math.abs(Date.parse(x.at) - k) < 3 * 3600000));
+  if (!g) return null;
+  let d; try { d = await rsGetJson(`https://web.realapp.com/games/${g.id}/sport/soccer/stats`, fcrTok(env)); } catch (e) { return null; }
+  const tb = (d && d.gameBoxScore && d.gameBoxScore.teamBoxScores) || [], teams = {};
+  for (const t of tb) {
+    const espn = h && t.teamId === h.id ? ev.h.id : a && t.teamId === a.id ? ev.a.id : null; if (!espn) continue;
+    const nm = x => [x.firstName, x.lastName].filter(Boolean).join(' ') || x.displayName || '';
+    const p = Object.values(t.lineup || {}).map(x => ({ n: nm(x), j: x.jersey != null ? String(x.jersey) : null, s: 1, pos: '', rid: x.id }))
+      .concat((t.bench || []).map(x => ({ n: nm(x), j: x.jersey != null ? String(x.jersey) : null, s: 0, pos: '', rid: x.id })));
+    if (p.length) teams[espn] = { f: t.formationUsed ? String(t.formationUsed).split('').join('-') : null, p };
+  }
+  const out = { at: Date.now(), ev: ev.id, out: Object.keys(teams).length > 0, teams, kick: ev.at, final: Date.now() > k + 5 * 60000, src: 'real', rg: g.id };
+  try { await env.RATEBOARD_KV.put(fcLineupKey(ev.id), JSON.stringify(out), { expirationTtl: 4 * 86400 }); } catch (e) {}
+  return out;
+}
 async function fcLineupFetch(env, ev) {
   let d;
-  try { const r = await efetch(`https://site.api.espn.com/apis/site/v2/sports/soccer/${ev.lg}/summary?event=${ev.id}`); if (!r.ok) return null; d = await r.json(); } catch (e) { return null; }
+  try { const r = await efetch(`https://site.api.espn.com/apis/site/v2/sports/soccer/${ev.lg}/summary?event=${ev.id}`); if (!r.ok) return fcLineupFetchReal(env, ev).catch(() => null); d = await r.json(); } catch (e) { return fcLineupFetchReal(env, ev).catch(() => null); }
   const teams = {};
   for (const t of (d.rosters || [])) {
     const ro = (t.roster || []).filter(x => x && x.athlete); if (!ro.length || !t.team) continue;
@@ -5852,6 +5919,9 @@ export async function fcLineupTick(env) {
   try { if (!(await env.RATEBOARD_KV.get('fc_inv_probe_1')) && env.RATEBOARD_DB) { await env.RATEBOARD_KV.put('fc_inv_probe_1', String(now));
     const dn = await env.RATEBOARD_DB.prepare("SELECT hashId FROM swap_users WHERE key='dennis'").first();
     if (dn && dn.hashId) await boostInventoryAll(env, env.RS_AUTH_TOKEN, dn.hashId, true, true); } } catch (e) {}
+  // Real's club list for the lineups above: three more games a minute until every club is known.
+  try { const c = await fcrTeams(env, 0); const lastStep = Number(await env.RATEBOARD_KV.get('fc_real_teams_step')) || 0;
+    if (now - lastStep > 60000 && (Object.keys(c.t || {}).length < 160 || now - c.at > 7 * 86400000)) { await env.RATEBOARD_KV.put('fc_real_teams_step', String(now), { expirationTtl: 3600 }); await fcrTeams(env, 3); } } catch (e) {}
   let sc = null; try { sc = JSON.parse((await env.RATEBOARD_KV.get(`boostsched_v2_soccer_${day}`)) || 'null'); } catch (e) {}
   if (!sc || now - sc.at > 2 * 3600000) {
     let tried = 0; try { tried = Number(await env.RATEBOARD_KV.get('fcsched_try_' + day)) || 0; } catch (e) {}
