@@ -45,6 +45,10 @@
   .scan{font:inherit;font-weight:800;font-size:14px;background:var(--accent)!important;color:#1a1205!important;border:0!important;border-radius:999px;padding:9px 16px;cursor:pointer;white-space:nowrap}
   .scan:disabled{opacity:.6}
   .row{cursor:pointer}
+  .fr iframe{width:100%;border:0;display:block;min-height:300px;background:transparent}
+  .frbar{text-align:right;font-size:13px;margin:-6px 0 6px}
+  .sheet h3{font-size:15px;margin:14px 0 8px}
+  .seg{flex-wrap:wrap}.seg button{flex:1 1 auto}
   .mine{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0 4px}
   .mine a{display:flex;align-items:center;justify-content:center;text-align:center;min-height:48px;padding:8px;border-radius:12px;background:var(--panel);border:1px solid var(--line);color:var(--ink);text-decoration:none;font-weight:700;font-size:13.5px}
   .sheet{width:min(460px,100%);max-height:85vh;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:18px}
@@ -77,14 +81,13 @@
   @media (max-width:620px){.filters{grid-template-columns:1fr 1fr}}
   .stats{grid-template-columns:1fr 1fr}
 </style>
-<script src="/nav.js?v=19"></script>
+<script src="/nav.js?v=20"></script>
 </head>
 <body>
 <div class="wrap">
   <div class="top"><h1>Your account</h1></div>
-  <div id="mine"></div>
   <p class="note" id="sub">Loading…</p>
-  <div class="seg" role="tablist"><button type="button" data-t="passes" aria-pressed="true">Passes</button><button type="button" data-t="swaps" aria-pressed="false">Swaps</button></div>
+  <div class="seg" role="tablist" id="tabs"></div>
 
   <div id="t-passes">
     <div class="card">
@@ -100,6 +103,7 @@
     <div class="card"><div class="list" id="plist"><p class="empty">Loading your passes…</p></div></div>
   </div>
 
+  <div id="t-frames"></div>
   <div id="t-swaps" hidden>
     <div id="strust"></div>
     <div class="stats" id="sstats"></div>
@@ -126,138 +130,120 @@ const TAG = { owner: 'Owner', goat: '🐐 #1', silver: '🥈 #2', bronze: '🥉 
 const readAt = t => t ? new Date(t).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'never';
 const ls = { get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
 
-function tab(t){ document.querySelectorAll('.seg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.t === t))); $('#t-passes').hidden = t !== 'passes'; $('#t-swaps').hidden = t !== 'swaps'; ls.set('rb_my_tab', t); if(t === 'swaps') loadSwaps(); }
-document.querySelectorAll('.seg button').forEach(b => b.onclick = () => tab(b.dataset.t));
-
-function fillFilters(){
-  const P = D.passes, sps = [...new Set(P.map(p => p.s))].sort((a, b) => (SP[a] || a).localeCompare(SP[b] || b));
-  $('#f-sp').innerHTML = '<option value="">All sports</option>' + sps.map(s => `<option value="${esc(s)}">${esc(SP[s] || s)}</option>`).join('');
-  const ras = [...new Set(P.map(p => p.ra).filter(r => r != null))].sort((a, b) => b - a);
-  $('#f-ra').innerHTML = '<option value="">All rarities</option>' + ras.map(r => `<option value="${r}">${RN[r] || r}</option>`).join('');
-  const f = ls.get('rb_my_f', {}); for (const [id, k] of [['#f-sp', 'sp'], ['#f-ra', 'ra'], ['#f-so', 'so']]) if (f[k] != null && [...$(id).options].some(o => o.value === String(f[k]))) $(id).value = f[k];
-  fillSeasons(f.se);
-}
-function fillSeasons(keep){
-  const sp = $('#f-sp').value, P = D.passes.filter(p => !sp || p.s === sp);
-  const ses = [...new Set(P.map(p => p.s + ':' + p.se))].sort((a, b) => Number(b.split(':')[1]) - Number(a.split(':')[1]));
-  $('#f-se').innerHTML = '<option value="">All seasons</option>' + ses.map(k => { const [s, se] = k.split(':'); return `<option value="${esc(k)}">${esc((sp ? '' : (SP[s] || s) + ' ') + seasonLabel(s, Number(se)))}</option>`; }).join('');
-  if (keep && [...$('#f-se').options].some(o => o.value === keep)) $('#f-se').value = keep;
-}
-function drawPasses(){
-  if (!D) return;
-  const sp = $('#f-sp').value, se = $('#f-se').value, ra = $('#f-ra').value, so = $('#f-so').value, q = $('#f-q').value.trim().toLowerCase();
-  ls.set('rb_my_f', { sp, se, ra, so });
-  let P = D.passes.filter(p => (!sp || p.s === sp) && (!se || p.s + ':' + p.se === se) && (!q || String(p.n || '').toLowerCase().includes(q)));
-  // Counts by rarity for what's showing (tap one to filter).
-  const cnt = {}; for (const p of P) cnt[p.ra] = (cnt[p.ra] || 0) + (p.c || 1);
-  $('#sum').innerHTML = `<span class="note" style="align-self:center;margin-right:4px">${P.reduce((a, p) => a + (p.c || 1), 0).toLocaleString('en-US')} passes</span>` + Object.keys(cnt).map(Number).filter(r => !Number.isNaN(r)).sort((a, b) => b - a)
-    .map(r => `<button type="button" class="chip" data-ra="${r}" aria-pressed="${String(ra === String(r))}"><i class="dot" style="background:${RC[r] || '#888'}"></i>${RN[r] || r} ${cnt[r]}</button>`).join('');
-  document.querySelectorAll('#sum .chip').forEach(b => b.onclick = () => { $('#f-ra').value = $('#f-ra').value === b.dataset.ra ? '' : b.dataset.ra; drawPasses(); });
-  if (ra !== '') P = P.filter(p => String(p.ra) === ra);
-  const by = { r: (a, b) => (b.r ?? -1) - (a.r ?? -1), ra: (a, b) => (b.ra ?? -1) - (a.ra ?? -1) || (b.r ?? -1) - (a.r ?? -1), e: (a, b) => (b.e ?? -1) - (a.e ?? -1),
-    nx: (a, b) => (a.nx ?? 1e9) - (b.nx ?? 1e9), n: (a, b) => String(a.n).localeCompare(String(b.n)) }[so] || (() => 0);
-  P.sort(by);
-  const shown = P.slice(0, 600);
-  window.SHOWN = shown;
-  $('#plist').innerHTML = shown.length ? shown.map((p, i) => `<div class="row" data-i="${i}"><span class="rb" style="background:${RC[p.ra] || '#888'}${p.ra === 5 || p.ra === 4 ? ';color:#fff' : ''}">${esc(p.lv || RN[p.ra] || '-')}</span>
-      <div class="nm">${esc(p.n)}${p.c > 1 ? ` <span class="note">×${p.c}</span>` : ''}<small>${esc(SP[p.s] || p.s)} ${esc(seasonLabel(p.s, p.se))}${p.k === 't' ? ' · team' : ''}${p.m ? ' · ' + esc(p.m) + 'x' : ''}${p.nx != null ? ' · ' + n1(p.nx) + ' to next level' : ''}</small></div>
-      <div class="rt">${n1(p.r)}<small>${p.e != null ? n1(p.e) + ' rax' : 'rating'}</small></div></div>`).join('')
-    + (P.length > shown.length ? `<p class="note">Showing 600 of ${P.length.toLocaleString('en-US')} - narrow it with the filters.</p>` : '')
-    : '<p class="empty">No passes match.</p>';
-}
-$('#plist').addEventListener('click', e => { const r = e.target.closest('.row'); const p = r && window.SHOWN && window.SHOWN[Number(r.dataset.i)]; if (p && p.u) window.open(p.u, '_blank', 'noopener'); });
-function card(p){
-  if (!p) return; const c = RC[p.ra] || '#888';
-  const pct = p.q ? Math.max(0, Math.min(100, ((p.q - (p.nx || 0)) / p.q) * 100)) : (p.nx === 0 ? 100 : 0);
-  const ov = document.createElement('div'); ov.className = 'ov';
-  const img = p.av ? `<img src="https://media.realapp.com/assets/players/default/small/${esc(p.av)}.webp" alt="" onerror="this.outerHTML='<span class=ini>${esc(String(p.n || '?').split(' ').map(w => w[0]).join('').slice(0, 2))}</span>'">` : `<span class="ini">${esc(String(p.n || '?').split(' ').map(w => w[0]).join('').slice(0, 2))}</span>`;
-  ov.innerHTML = `<div class="pc" style="background:linear-gradient(160deg,${c},color-mix(in srgb,${c} 55%,#000))">
-    <div class="lab">${esc(String(p.lv || RN[p.ra] || '').toUpperCase())}</div>
-    <div class="hd"><span>${p.k === 't' ? 'Team' : 'Player'}<small>${esc(SP[p.s] || p.s)}</small></span><span>${esc(seasonLabel(p.s, p.se))}</span></div>
-    <div class="ph">${img}</div>
-    <div class="nm2">${esc(p.n)}</div><div class="ps">@${esc(D.rsUser || D.who)}${p.c > 1 ? ' · ×' + p.c : ''}</div>
-    ${p.q ? `<div class="pb"><i style="width:${pct.toFixed(1)}%"></i></div><div class="pt">${n1(p.q - (p.nx || 0))}/${n1(p.q)}${p.tw ? ' ' + esc(p.tw) : ' to next level'}</div>` : `<div class="pt">${p.nx === 0 ? 'Top level' : ''}</div>`}
-    <div class="ft">${p.m ? `<span>${esc(p.m)}x</span>` : ''}<span>${n1(p.r)} rating</span>${p.e != null ? `<span>${n1(p.e)} rax</span>` : ''}</div>
-    ${p.u ? `<a class="open" href="${esc(p.u)}" target="_blank" rel="noopener">Open on Real ›</a>` : ''}</div>`;
-  ov.onclick = e => { if (!e.target.closest('a')) ov.remove(); };
-  document.body.appendChild(ov);
-}
-['#f-sp'].forEach(id => $(id).addEventListener('change', () => { fillSeasons(''); drawPasses(); }));
-['#f-se', '#f-ra', '#f-so'].forEach(id => $(id).addEventListener('change', drawPasses));
-$('#f-q').addEventListener('input', drawPasses);
-
-let swapsLoaded = false;
-async function loadSwaps(){
-  if (swapsLoaded || !D) return; swapsLoaded = true;
-  const s = D.swaps || {};
-  const st = [[(s.done || 0).toLocaleString('en-US'), 'swaps done'], [s.upcoming || 0, 'coming up']];
-  $('#sstats').innerHTML = st.map(([v, t]) => `<div class="stat"><b>${esc(v)}</b><span>${esc(t)}</span></div>`).join('');
-  const T = D.trust;
-  if (T) {
-    const name = TAG[T.tag] || TAG[T.lvl] || 'New', nx = T.next;
-    const pct = nx ? Math.max(0, Math.min(100, Math.min(T.pts / nx.pts, (T.swaps || 0) / nx.swaps, nx.stars ? (T.stars || 0) / nx.stars : 1) * 100)) : 100;
-    const req = nx ? [[n1(T.pts), `swap score · needs ${nx.pts}`, T.pts >= nx.pts], [(T.swaps || 0).toLocaleString('en-US'), `swaps · needs ${nx.swaps.toLocaleString('en-US')}`, T.swaps >= nx.swaps],
-      [T.stars != null ? T.stars.toFixed(2) : '-', `stars · needs ${nx.stars || '-'}`, !nx.stars || (T.stars || 0) >= nx.stars]] : [];
-    const own = TAG[T.lvl] || 'New';
-    $('#strust').innerHTML = `<div class="trust"><div class="tg"><b>${esc(name)}</b><span>★ ${s.rating != null ? s.rating.toFixed(2) : '-'} from ${s.ratings || 0} partner${s.ratings === 1 ? '' : 's'}</span></div>
-      ${name !== own ? `<div class="note">Swap level: <b>${esc(own)}</b></div>` : ''}
-      <div class="bar"><i style="width:${pct.toFixed(1)}%"></i></div>
-      <div class="note">${nx ? `${pct.toFixed(0)}% of the way to <b>${esc(TAG[nx.lvl])}</b> - it needs all three:` : 'Top swap level.'}</div>
-      ${req.length ? `<div class="reqs">${req.map(([v, l, ok]) => `<div class="${ok ? 'ok' : ''}"><b>${ok ? '✓ ' : ''}${esc(v)}</b>${esc(l)}</div>`).join('')}</div>` : ''}</div>`;
-  }
-  if (!D.swapsAccess) { $('#sup').innerHTML = $('#spast').innerHTML = '<p class="empty">Swaps aren\'t turned on for this account. <a href="/swaps">Open Swaps</a> to get started.</p>'; return; }
-  const j = await api('/api/swaps?op=myswaps');
-  if (j.error) { $('#sup').innerHTML = $('#spast').innerHTML = `<p class="empty">${esc(j.error)}</p>`; return; }
-  const rows = j.swaps || j.rows || j.matches || [];
-  const one = x => { const pill = x.state === 'done' ? '<span class="pill ok">done</span>' : x.state === 'off' ? `<span class="pill no">called off</span>` : x.state === 'warned' ? '<span class="pill wait">reminded</span>' : '<span class="pill wait">scheduled</span>';
-    return `<div class="sw"><div><div class="t">${x.giveCard ? `<a href="${esc(x.giveCard)}" target="_blank" rel="noopener">${esc(x.give)}</a>` : esc(x.give || '?')} for ${x.getCard ? `<a href="${esc(x.getCard)}" target="_blank" rel="noopener">${esc(x.get)}</a>` : esc(x.get || '?')}</div>
-      <div class="d">with ${x.partnerUrl ? `<a href="${esc(x.partnerUrl)}" target="_blank" rel="noopener">@${esc(x.partner)}</a>` : '@' + esc(x.partner || '?')} · ${x.due ? esc(when(x.due)) : ''}${x.note ? ' · ' + esc(x.note) : ''}</div></div>
-      <div style="text-align:right">${pill}${x.hourUrl ? `<div><a href="${esc(x.hourUrl)}" style="font-size:13px">Swap page</a></div>` : ''}</div></div>`; };
-  const up = rows.filter(x => x.upcoming).sort((a, b) => (a.due || 0) - (b.due || 0)), past = rows.filter(x => !x.upcoming);
-  $('#sup').innerHTML = up.length ? up.map(one).join('') : '<p class="empty">No swaps scheduled right now.</p>';
-  $('#spast').innerHTML = past.length ? past.map(one).join('') : '<p class="empty">No swaps in the last 14 days.</p>';
-}
-
-// The Scan button in the top bar runs the site's one scan; reload what this page shows after it.
 window.rbAfterScan = async () => { const k = await api('/api/swaps?op=myaccount'); if (k.error) return; D = k; swapsLoaded = false;
   $('#sub').textContent = `@${D.rsUser || D.who} · ${D.passes.reduce((a, p) => a + (p.c || 1), 0).toLocaleString('en-US')} passes, read ${readAt(D.scannedAt)}`;
-  if (D.passes.length) { fillFilters(); drawPasses(); } if (!$('#t-swaps').hidden) loadSwaps(); };
+  if (D.passes.length) { fillFilters(); drawPasses(); } if (!$('#t-swaps').hidden) loadSwaps();
+  document.querySelectorAll('#t-frames iframe').forEach(f => { try { f.contentWindow.location.reload(); } catch (e) {} }); };
 
-/* Your stuff (Dennis, 2026-12-14): each member picks the parts of the site they use; they show here as shortcuts.
-   Saved with the account's look settings, so it follows them to every device. */
-const FEATS = [['/boosts', 'Boosts'], ['/swaps', 'Swaps'], ['/hour', 'Your swaps page'], ['/predictions', 'Predictions'], ['/notifications', 'Notifications'], ['/?ui=1', 'UI / look'],
-  ['/projections', 'Projections'], ['/packs', 'Pack data'], ['/board', 'Board'], ['/board#otd', 'OTD'], ['/bulk', 'Bulk ratings'], ['/tags', 'Tag finder'], ['/graphics', 'Graphics'],
-  ['/golf2016', '2016 golf'], ['/leaders', 'Leaders'], ['/learn', 'Learn'], ['/reports', 'Reports'], ['/report', 'Report a user'], ['/feature', 'Request a feature'], ['/username', 'Connect Real account']];
-const MINE_DEF = ['/boosts', '/swaps', '/notifications', '/predictions'];
-let MINE = ls.get('rb_my_mine', null) || MINE_DEF;
+/* Your account tabs (Dennis, 2026-12-14): Passes and Swaps, plus any part of the site the member adds. An added tab shows
+   that page right here, trimmed to the pieces they pick - Boosts starts as just the boost list, the day and the boosters
+   read; the sport picker, setting menu, toolbar, Buys and Top players can be turned on. Other pages list their own
+   sections to keep or hide. Saved with the account's look settings, so it follows them to every device. */
+const FEATS = [['/boosts', 'Boosts'], ['/predictions', 'Predictions'], ['/notifications', 'Notifications'], ['/projections', 'Projections'], ['/packs', 'Pack data'],
+  ['/hour', 'Swap page'], ['/board#otd', 'OTD'], ['/bulk', 'Bulk ratings'], ['/tags', 'Tag finder'], ['/graphics', 'Graphics'], ['/golf2016', '2016 golf'], ['/leaders', 'Leaders'], ['/reports', 'Reports']];
+// Pieces of a page that can be kept or hidden: [key, label, default on, CSS to hide it]. 'always' CSS runs regardless.
+const PARTS = {
+  '/boosts': { always: 'header,#lock,#lockmsg,#signinbtn,#bintro,#preboost{display:none!important}', auto: 'boosts',
+    list: [['reads', 'Read my boosters', 1, '.reads'], ['day', 'Day picker', 1, 'label:has(#day)'], ['sports', 'Sport picker', 0, '.sportcol'],
+      ['setting', 'Setting menu', 0, 'label:has(#mode),#custom,#modenote,#setsplbl,#allctl'], ['tools', 'Copy / sort / view toolbar', 0, '.tb'],
+      ['buys', 'Buys tab', 0, '#tab [data-t="buys"]'], ['top', 'Top players tab', 0, '#tab [data-t="top"]'], ['how', '"How this is worked out"', 0, 'details.how']] }
+};
+const ALL_TABS = [['passes', 'Passes'], ['swaps', 'Swaps'], ...FEATS];
+let TABS = ls.get('rb_my_tabs', null) || ['passes', 'swaps', '/boosts'];
+let PON = ls.get('rb_my_parts', null) || {};   // href -> [part keys on]; missing = defaults; generic pages: hidden section keys under '-'
 const kv = async body => { try { const r = await fetch('/api/kv', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-rb-token': tok() }, body: JSON.stringify(body) }); return await r.json(); } catch (e) { return {}; } };
-function drawMine(){
-  const L = MINE.map(h => FEATS.find(f => f[0] === h)).filter(Boolean);
-  $('#mine').innerHTML = L.length ? `<div class="mine">${L.map(([h, n]) => `<a href="${esc(h)}">${esc(n)}</a>`).join('')}</div>` : `<p class="note">Tap <b>Edit</b> at the top to put the parts of the site you use here.</p>`;
+const partsOn = h => PON[h] || ((PARTS[h] && PARTS[h].list) || []).filter(x => x[2]).map(x => x[0]);
+const save = () => { ls.set('rb_my_tabs', TABS); ls.set('rb_my_parts', PON);
+  const enc = [...TABS.map(t => 'tab:' + t), ...Object.entries(PON).flatMap(([h, l]) => ['p:' + h + '>_', ...l.map(k => 'p:' + h + '>' + k)])];
+  kv({ op: 'uiPrefs', set: { mine: enc } }); };
+function loadPrefs(m){
+  if (!Array.isArray(m) || !m.some(x => /^tab:/.test(x))) return;
+  TABS = m.filter(x => /^tab:/.test(x)).map(x => x.slice(4)); PON = {};
+  for (const x of m.filter(x => /^p:/.test(x))) { const [h, k] = x.slice(2).split('>'); (PON[h] = PON[h] || []); if (k !== '_') PON[h].push(k); }
+  ls.set('rb_my_tabs', TABS); ls.set('rb_my_parts', PON);
+}
+let CUR = ls.get('rb_my_tab', 'passes');
+function drawTabs(){
+  if (!TABS.includes(CUR)) CUR = 'passes';
+  $('#tabs').innerHTML = TABS.map(t => { const f = ALL_TABS.find(x => x[0] === t); return f ? `<button type="button" data-t="${esc(t)}" aria-pressed="${String(t === CUR)}">${esc(f[1])}</button>` : ''; }).join('');
+  $('#tabs').querySelectorAll('button').forEach(b => b.onclick = () => tab(b.dataset.t));
+}
+function tab(t){
+  CUR = t; ls.set('rb_my_tab', t);
+  $('#tabs').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.t === t)));
+  $('#t-passes').hidden = t !== 'passes'; $('#t-swaps').hidden = t !== 'swaps';
+  document.querySelectorAll('#t-frames .fr').forEach(f => f.hidden = f.dataset.h !== t);
+  if (t === 'swaps') loadSwaps();
+  if (t.startsWith('/')) frame(t);
+}
+// A page shown inside Your account: same site, same sign-in; trimmed with a style sheet put into it.
+function frame(h){
+  let w = document.querySelector(`#t-frames .fr[data-h="${CSS.escape(h)}"]`);
+  if (w) { trim(w); return; }
+  w = document.createElement('div'); w.className = 'fr'; w.dataset.h = h;
+  w.innerHTML = `<div class="frbar"><a href="${esc(h)}">Open full page ›</a></div><iframe title="${esc(h)}" src="${esc(h.replace(/(#|$)/, (h.includes('?') ? '&' : '?') + 'inmy=1$1'))}" loading="eager"></iframe>`;
+  $('#t-frames').appendChild(w);
+  const f = w.querySelector('iframe');
+  f.addEventListener('load', () => { trim(w); const d = f.contentDocument; if (!d) return;
+    const fit = () => { try { f.style.height = Math.max(300, d.documentElement.scrollHeight) + 'px'; } catch (e) {} };
+    try { new ResizeObserver(fit).observe(d.body); } catch (e) {} setInterval(fit, 1500); fit();
+    if (PARTS[h] && PARTS[h].auto === 'boosts') autoBoosts(f); });
+}
+function secKey(el){ const hd = el.querySelector('h2,h3,b.h,summary'); return hd ? hd.textContent.trim().slice(0, 40) : null; }
+function sections(d){ return [...d.querySelectorAll('section')].filter(x => !x.parentElement.closest('section')).map(x => [secKey(x), x]).filter(x => x[0]); }
+function trim(w){
+  const h = w.dataset.h, f = w.querySelector('iframe'); let d; try { d = f.contentDocument; } catch (e) {} if (!d || !d.head) return;
+  let st = d.getElementById('rbmycss'); if (!st) { st = d.createElement('style'); st.id = 'rbmycss'; d.head.appendChild(st); }
+  const P = PARTS[h]; let css = 'html,body{background:transparent!important}body{padding-top:0!important}.rbnav-top,.rbsignin,footer{display:none!important}.wrap{padding-top:4px!important}';
+  if (P) { const on = partsOn(h); css += P.always || ''; for (const [k, , , sel] of P.list) if (!on.includes(k)) css += sel + '{display:none!important}';
+    if (!on.includes('buys') && !on.includes('top') && h === '/boosts') css += '#tab{display:none!important}'; }
+  else { const off = PON[h] || []; sections(d).forEach(([k, el]) => { el.style.display = off.includes(k) ? 'none' : ''; }); css += 'h1:first-of-type{display:none!important}'; }
+  st.textContent = css;
+}
+// Boosts in a tab: All sports when the sport picker is hidden, and the list shown straight away.
+function autoBoosts(f){
+  let n = 0; const t = setInterval(() => { let d; try { d = f.contentDocument; } catch (e) {} if (!d || ++n > 40) return clearInterval(t);
+    const run = d.getElementById('run'), main = d.getElementById('main'); if (!run || !main || main.hidden || run.disabled) return;
+    clearInterval(t);
+    if (!partsOn('/boosts').includes('sports')) { const a = d.querySelector('#allseg button'); if (a && a.getAttribute('aria-pressed') !== 'true') a.click(); }
+    setTimeout(() => run.click(), 300); }, 400);
 }
 window.rbEdit = () => {
   const ov = document.createElement('div'); ov.className = 'ov';
-  ov.innerHTML = `<div class="sheet"><h2>Edit your account</h2><p class="note" style="margin:0 0 10px">Pick what you use - it shows at the top of Your account, in this order.</p>
-    <div class="flist">${FEATS.map(([h, n]) => `<label><input type="checkbox" value="${esc(h)}"${MINE.includes(h) ? ' checked' : ''}> ${esc(n)}</label>`).join('')}</div>
+  const cur = CUR, P = PARTS[cur]; let partsHtml = '';
+  if (cur.startsWith('/')) {
+    let items = [];
+    if (P) { const on = partsOn(cur); items = P.list.map(([k, l]) => [k, l, on.includes(k)]); }
+    else { const fr = document.querySelector(`#t-frames .fr[data-h="${CSS.escape(cur)}"] iframe`); let d; try { d = fr && fr.contentDocument; } catch (e) {}
+      const off = PON[cur] || []; items = d ? sections(d).map(([k]) => [k, k, !off.includes(k)]) : []; }
+    const nm = (ALL_TABS.find(x => x[0] === cur) || [, cur])[1];
+    partsHtml = `<h3>On the ${esc(nm)} tab</h3>${items.length ? `<div class="flist" id="plist2">${items.map(([k, l, on]) => `<label><input type="checkbox" value="${esc(k)}"${on ? ' checked' : ''}> ${esc(l)}</label>`).join('')}</div>` : '<p class="note">This page has no parts to hide.</p>'}`;
+  }
+  ov.innerHTML = `<div class="sheet"><h2>Edit your account</h2>${partsHtml}
+    <h3>Tabs</h3><p class="note" style="margin:0 0 8px">Tap to add or remove. Passes and Swaps stay.</p>
+    <div class="flist" id="tlist">${FEATS.map(([h, n]) => `<label><input type="checkbox" value="${esc(h)}"${TABS.includes(h) ? ' checked' : ''}> ${esc(n)}</label>`).join('')}</div>
     <div style="display:flex;gap:8px;margin-top:14px"><button type="button" class="scan" id="msave">Save</button><button type="button" class="ghost" id="mcancel">Cancel</button></div></div>`;
   ov.onclick = e => { if (e.target === ov) ov.remove(); };
   document.body.appendChild(ov);
   ov.querySelector('#mcancel').onclick = () => ov.remove();
-  ov.querySelector('#msave').onclick = async () => {
-    const on = [...ov.querySelectorAll('input:checked')].map(i => i.value);
-    MINE = [...MINE.filter(h => on.includes(h)), ...on.filter(h => !MINE.includes(h))];
-    ls.set('rb_my_mine', MINE); drawMine(); ov.remove(); kv({ op: 'uiPrefs', set: { mine: MINE } });
+  ov.querySelector('#msave').onclick = () => {
+    const on = [...ov.querySelectorAll('#tlist input:checked')].map(i => i.value);
+    TABS = ['passes', 'swaps', ...TABS.filter(t => on.includes(t)), ...on.filter(t => !TABS.includes(t))];
+    const pl = ov.querySelector('#plist2');
+    if (pl) { const vals = [...pl.querySelectorAll('input')]; PON[cur] = P ? vals.filter(i => i.checked).map(i => i.value) : vals.filter(i => !i.checked).map(i => i.value); }
+    save(); ov.remove(); drawTabs(); tab(TABS.includes(cur) ? cur : 'passes');
+    document.querySelectorAll('#t-frames .fr').forEach(w => { if (!TABS.includes(w.dataset.h)) w.remove(); else trim(w); });
   };
 };
 
 (async () => {
   if (!tok()) { $('#sub').innerHTML = '<a href="/?next=/my">Sign in</a> to see your passes and swaps.'; $('#plist').innerHTML = '<p class="empty">Sign in first.</p>'; return; }
-  drawMine(); kv({ op: 'uiPrefs' }).then(j => { if (j && j.prefs && Array.isArray(j.prefs.mine)) { MINE = j.prefs.mine; ls.set('rb_my_mine', MINE); drawMine(); } });
+  drawTabs(); kv({ op: 'uiPrefs' }).then(j => { if (j && j.prefs) { const before = JSON.stringify([TABS, PON]); loadPrefs(j.prefs.mine); if (JSON.stringify([TABS, PON]) !== before) { drawTabs(); tab(CUR); } } });
   D = await api('/api/swaps?op=myaccount');
   if (D.error) { $('#sub').textContent = D.error; $('#plist').innerHTML = `<p class="empty">${esc(D.error)}</p>`; D = null; return; }
   $('#sub').textContent = `@${D.rsUser || D.who} · ${D.passes.length ? D.passes.reduce((a, p) => a + (p.c || 1), 0).toLocaleString('en-US') + ' passes, read ' + readAt(D.scannedAt) : 'no passes read yet - tap Scan at the top'}`;
   if (D.passes.length) { fillFilters(); drawPasses(); } else $('#plist').innerHTML = '<p class="empty">No passes read yet - tap Scan at the top.</p>';
-  tab(ls.get('rb_my_tab', 'passes') === 'swaps' ? 'swaps' : 'passes');
+  tab(CUR);
 })();
 </script>
 </body>

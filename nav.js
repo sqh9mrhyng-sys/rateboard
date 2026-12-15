@@ -90,7 +90,7 @@
     b.setAttribute('aria-expanded', 'true'); open = { m: m, b: b };
   }
   document.addEventListener('click', function (e) {
-    var b = e.target.closest && e.target.closest('.rbnav-b:not(.rbscan)');
+    var b = e.target.closest && e.target.closest('.rbnav-b:not(.rbscan):not(.rbedit)');
     if (b) { e.preventDefault(); if (open && open.b === b) close(); else show(b); return; }
     if (open && !open.m.contains(e.target)) close();
   });
