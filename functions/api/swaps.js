@@ -210,6 +210,11 @@ function passOf(p, sport, season, kind = 'player') {
     level: b.level != null ? Number(b.level) : null, rarity: b.baseRarity != null ? Number(b.baseRarity) : null,
     color: b.rarityColor || null, mult, earned: p.earned != null ? Number(p.earned) : null,
     ...(typeof e.avatar === 'string' && /^[0-9a-f]{8,64}$/i.test(e.avatar) ? { av: e.avatar } : {}),   // Real's headshot key (2026-12-09)
+    // The card's look (2026-12-14): its background art, serial number, position, season label, when it was made.
+    ...(typeof p.backgroundSource === 'string' && /^assets\/[\w\/.-]+$/.test(p.backgroundSource) ? { bg: p.backgroundSource } : {}),
+    ...(p.serialNumber != null ? { sn: Number(p.serialNumber) } : {}), ...(p.infoDetail ? { pos: String(p.infoDetail).slice(0, 12) } : {}),
+    ...(p.seasonDisplay ? { sd: String(p.seasonDisplay).slice(0, 12) } : {}), ...(p.createdAt ? { cr: Date.parse(p.createdAt) || null } : {}),
+    ...(typeof p.entityAvatar === 'string' && /^[0-9a-f]{8,64}$/i.test(p.entityAvatar) ? { ea: p.entityAvatar } : {}),
     // Set "untouchable" on Real (2026-11-05): never given in a swap.
     ...(p.untouchable === true ? { untouchable: 1 } : {}),
     passId: Number.isFinite(passId) ? passId : null } : null;
@@ -5992,18 +5997,6 @@ async function fcLineupFetchAF(env, ev) {
   try { await env.RATEBOARD_KV.put(fcLineupKey(ev.id), JSON.stringify(out), { expirationTtl: 4 * 86400 }); } catch (e) {}
   return out;
 }
-// ONE-OFF (2026-12-14): one full raw pass from Dennis's NFL passes - does Real send the card art? Remove after.
-export async function passRawProbe(env) {
-  const u = await env.RATEBOARD_DB.prepare("SELECT hashId FROM swap_users WHERE key='dennis'").first();
-  const tok = env.RS_SWAP_TOKEN || env.RS_AUTH_TOKEN;
-  const d = await rsGetJson(`https://web.realapp.com/userpasses/${encodeURIComponent(u.hashId)}/passes?entityType=player&season=2026&sport=nfl`, tok);
-  const rows = rowsOf(d), pick = rows.find(r => /murphy/i.test(JSON.stringify(r.entity || r.player || {}))) || rows[0];
-  const imgs = []; const walk = (o, p0, dep) => { if (!o || typeof o !== 'object' || dep > 6) return; for (const [k, v] of Object.entries(o)) { const pp = p0 + '.' + k;
-    if (typeof v === 'string' && (/(image|img|art|background|bg|avatar|graphic|media|url|asset|design|theme|frame|cover|photo)/i.test(k) || /^https?:/.test(v))) imgs.push([pp, v.slice(0, 160)]);
-    else if (v && typeof v === 'object') walk(Array.isArray(v) ? v.slice(0, 2) : v, pp, dep + 1); } };
-  walk(pick, '', 0);
-  return { topKeys: Object.keys(d || {}), n: rows.length, passKeys: Object.keys(pick || {}), imgs: imgs.slice(0, 40), raw: JSON.stringify(pick).slice(0, 3500) };
-}
 // ONE-OFF check (2026-12-14): do our FC fixtures match API-Football's, and do lineups map to our two clubs? Remove after.
 export async function afProbe(env) {
   const out = {};
@@ -8492,7 +8485,7 @@ async function handle({ request, env, waitUntil }) {
     const u = await db.prepare('SELECT rsUser, hashId, passes, scannedAt FROM swap_users WHERE key=?').bind(me0).first().catch(() => null);
     const passes = parse(u && u.passes, []).map(p0 => ({ s: p0.sport, se: p0.season, n: p0.name, k: p0.kind === 'team' ? 't' : 'p', r: p0.rating != null ? Math.round(Number(p0.rating) * 10) / 10 : null,
       ra: p0.rarity != null ? Number(p0.rarity) : null, lv: p0.levelLabel || null, l: p0.level != null ? Number(p0.level) : null, m: p0.mult || null, nx: p0.needNext != null ? Math.round(Number(p0.needNext) * 10) / 10 : null,
-      e: p0.earned != null ? Math.round(Number(p0.earned) * 10) / 10 : null, c: p0.count || 1, av: p0.av || null, q: p0.required != null ? Number(p0.required) : null, tw: p0.toward || null, pd: p0.progress || null, u: p0.passId ? `https://www.realapp.com/${routeId([18, 0, 0, Number(p0.passId)])}` : null }));
+      e: p0.earned != null ? Math.round(Number(p0.earned) * 10) / 10 : null, c: p0.count || 1, id: p0.id, av: p0.av || null, bg: p0.bg || null, sn: p0.sn ?? null, pos: p0.pos || null, sd: p0.sd || null, cr: p0.cr || null, col: p0.color || null, q: p0.required != null ? Number(p0.required) : null, tw: p0.toward || null, pd: p0.progress || null, u: p0.passId ? `https://www.realapp.com/${routeId([18, 0, 0, Number(p0.passId)])}` : null }));
     // Passes only (the Passes tab, fast): skip the swap record (2026-12-14).
     if (url.searchParams.get('part') === 'passes') return json({ who: me0, rsUser: (u && u.rsUser) || null, scannedAt: (u && u.scannedAt) || null, passes, swapsAccess: !!(acc.swaps || acc.admin) });
     // Swap record, all time: done (this member's side confirmed), called off, still to come; and the stars others gave.

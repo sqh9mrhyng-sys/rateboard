@@ -53,6 +53,8 @@
   .hsx{width:36px;height:36px;border-radius:50%;background:rgba(255,255,255,.06);flex:none;overflow:hidden;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;color:var(--mute)}.hsx img{width:100%;height:100%;object-fit:cover}
   .row.hsr{grid-template-columns:auto auto 1fr auto}
   .lv{color:var(--bad);font-weight:800}.nf{color:var(--accent)}
+  .flab{display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--mute);font-weight:600}
+  .rlist{max-height:330px;overflow:auto;margin-top:6px}
   .rk{width:26px;text-align:center;font-weight:800;color:var(--mute);font-variant-numeric:tabular-nums}
   .own{font-size:11px;font-weight:800;color:var(--good);border:1px solid var(--good);border-radius:999px;padding:0 6px;margin-left:4px;vertical-align:2px}
   .strk{display:flex;gap:6px}.strk i{width:14px;height:14px;border-radius:50%;border:2px solid var(--line)}.strk i.on{background:var(--bad);border-color:var(--bad)}
@@ -89,13 +91,14 @@
   .ov{position:fixed;inset:0;background:rgba(5,8,14,.72);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:20px;z-index:9999}
   .pc{width:min(340px,100%);aspect-ratio:684/900;border-radius:22px;padding:16px 18px;color:#fff;position:relative;display:flex;flex-direction:column;box-shadow:0 20px 60px rgba(0,0,0,.5);overflow:hidden}
   .pc::before{content:"";position:absolute;inset:0;background:radial-gradient(120% 70% at 50% 35%,rgba(255,255,255,.22),transparent 60%);pointer-events:none}
-  .pc .lab{align-self:center;background:rgba(0,0,0,.22);font-weight:900;font-size:13px;letter-spacing:.06em;padding:3px 12px;border-radius:0 0 10px 10px;margin:-16px 0 8px}
+  .pc .lab{align-self:center;background:rgba(0,0,0,.22);color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.35);font-weight:900;font-size:13px;letter-spacing:.06em;padding:3px 12px;border-radius:0 0 10px 10px;margin:-16px 0 8px}
   .pc .hd{display:flex;justify-content:space-between;font-weight:800;font-size:15px}.pc .hd small{display:block;font-weight:600;opacity:.8;font-size:11px}
   .pc .ph{flex:1;display:flex;align-items:center;justify-content:center;min-height:0}
   .pc .ph img{max-height:100%;max-width:80%;object-fit:contain;filter:drop-shadow(0 8px 18px rgba(0,0,0,.35))}
   .pc .ph .ini{font-size:64px;font-weight:900;opacity:.55}
   .pc .nm2{text-align:center;font-size:23px;font-weight:900;line-height:1.15;text-shadow:0 2px 8px rgba(0,0,0,.3)}
-  .pc .ps{text-align:center;opacity:.85;font-weight:700;font-size:13px;margin:2px 0 10px}
+  .pc .pp{text-align:center;font-weight:800;font-size:13px;opacity:.9}
+  .pc .ow{display:flex;justify-content:space-between;font-weight:800;font-size:13px;margin:8px 0 10px;text-shadow:0 1px 4px rgba(0,0,0,.4)}
   .pc .pb{height:9px;border-radius:999px;background:rgba(0,0,0,.25);overflow:hidden}.pc .pb i{display:block;height:100%;background:rgba(255,255,255,.85);border-radius:999px}
   .pc .pt{text-align:center;font-weight:800;font-size:14px;margin:7px 0 4px}
   .pc .ft{display:flex;justify-content:center;gap:18px;font-weight:900;font-size:15px}
@@ -189,20 +192,25 @@ function drawPasses(){
     + (P.length > shown.length ? `<p class="note">Showing 600 of ${P.length.toLocaleString('en-US')} - narrow it with the filters.</p>` : '')
     : '<p class="empty">No passes match.</p>';
 }
-$('#plist').addEventListener('click', e => { const r = e.target.closest('.row'); const p = r && window.SHOWN && window.SHOWN[Number(r.dataset.i)]; if (p && p.u) location.href = p.u; });
+$('#plist').addEventListener('click', e => { const r = e.target.closest('.row'); const p = r && window.SHOWN && window.SHOWN[Number(r.dataset.i)]; if (p) card(p); });
+/* The pass as a card (2026-12-14): Real's own card background and the player's photo, with the level, progress,
+   multiplier, rax, serial number and age from the pass scan. Real doesn't send a pass's custom art, so it isn't here. */
 function card(p){
-  if (!p) return; const c = RC[p.ra] || '#888';
+  if (!p) return; const c = p.col || RC[p.ra] || '#888';
   const pct = p.q ? Math.max(0, Math.min(100, ((p.q - (p.nx || 0)) / p.q) * 100)) : (p.nx === 0 ? 100 : 0);
+  const ini = esc(String(p.n || '?').split(' ').map(w => w[0]).join('').slice(0, 2));
+  const age = p.cr ? (d => d < 30 ? d + 'd' : d < 365 ? Math.round(d / 30) + 'mo' : Math.round(d / 365) + 'y')(Math.max(0, Math.round((Date.now() - p.cr) / 86400000))) : '';
+  const bg = p.bg ? `url(https://media.realapp.com/${esc(p.bg)}) center/cover,` : '';
   const ov = document.createElement('div'); ov.className = 'ov';
-  const img = p.av ? `<img src="https://media.realapp.com/assets/players/default/small/${esc(p.av)}.webp" alt="" onerror="this.outerHTML='<span class=ini>${esc(String(p.n || '?').split(' ').map(w => w[0]).join('').slice(0, 2))}</span>'">` : `<span class="ini">${esc(String(p.n || '?').split(' ').map(w => w[0]).join('').slice(0, 2))}</span>`;
-  ov.innerHTML = `<div class="pc" style="background:linear-gradient(160deg,${c},color-mix(in srgb,${c} 55%,#000))">
-    <div class="lab">${esc(String(p.lv || RN[p.ra] || '').toUpperCase())}</div>
-    <div class="hd"><span>${p.k === 't' ? 'Team' : 'Player'}<small>${esc(SP[p.s] || p.s)}</small></span><span>${esc(seasonLabel(p.s, p.se))}</span></div>
-    <div class="ph">${img}</div>
-    <div class="nm2">${esc(p.n)}</div><div class="ps">@${esc(D.rsUser || D.who)}${p.c > 1 ? ' · ×' + p.c : ''}</div>
+  ov.innerHTML = `<div class="pc" style="background:${bg}linear-gradient(160deg,${c},color-mix(in srgb,${c} 55%,#000))">
+    <div class="lab" style="background:${c}">${esc(String(p.lv || RN[p.ra] || '').toUpperCase())}</div>
+    <div class="hd"><span>${p.k === 't' ? 'Team' : 'Player'}<small>${esc(SP[p.s] || p.s)}</small></span><span>${esc(p.sd || seasonLabel(p.s, p.se))}</span></div>
+    <div class="ph">${p.av ? `<img src="https://media.realapp.com/assets/players/default/large/${esc(p.av)}.webp" alt="" onerror="this.outerHTML='<span class=ini>${ini}</span>'">` : `<span class="ini">${ini}</span>`}</div>
+    <div class="nm2">${esc(p.n)}</div>${p.pos ? `<div class="pp">${esc(p.pos)}</div>` : ''}
+    <div class="ow"><span>@${esc(D.rsUser || D.who)}</span><span>${age ? esc(age) + ' ' : ''}${p.sn != null ? '#' + p.sn : ''}${p.c > 1 ? ' ×' + p.c : ''}</span></div>
     ${p.q ? `<div class="pb"><i style="width:${pct.toFixed(1)}%"></i></div><div class="pt">${n1(p.q - (p.nx || 0))}/${n1(p.q)}${p.tw ? ' ' + esc(p.tw) : ' to next level'}</div>` : `<div class="pt">${p.nx === 0 ? 'Top level' : ''}</div>`}
-    <div class="ft">${p.m ? `<span>${esc(p.m)}x</span>` : ''}<span>${n1(p.r)} rating</span>${p.e != null ? `<span>${n1(p.e)} rax</span>` : ''}</div>
-    ${p.u ? `<a class="open" href="${esc(p.u)}" target="_blank" rel="noopener">Open on Real ›</a>` : ''}</div>`;
+    <div class="ft">${p.m ? `<span>${esc(p.m)}x</span>` : ''}${p.e != null ? `<span>${n1(p.e)} rax</span>` : `<span>${n1(p.r)} rating</span>`}</div>
+    ${p.u ? `<a class="open" href="${esc(p.u)}">Open on Real ›</a>` : ''}</div>`;
   ov.onclick = e => { if (!e.target.closest('a')) ov.remove(); };
   document.body.appendChild(ov);
 }
@@ -259,7 +267,7 @@ window.rbAfterScan = async () => { ls.set(CK('acc'), null); loadAcc(); swapsLoad
    that page right here, trimmed to the pieces they pick - Boosts starts as just the boost list, the day and the boosters
    read; the sport picker, setting menu, toolbar, Buys and Top players can be turned on. Other pages list their own
    sections to keep or hide. Saved with the account's look settings, so it follows them to every device. */
-const FEATS = [['/boosts', 'Boosts'], ['/top', 'Top players'], ['/predictions', 'Predictions'], ['/projections', 'Projections'], ['/otd', 'OTD'], ['/notifications', 'Notifications']];
+const FEATS = [['/boosts', 'Boosts'], ['/top', 'Top players'], ['/predictions', 'Predictions'], ['/projections', 'Projections'], ['/otd', 'OTD'], ['/rating', 'Rating calculator'], ['/notifications', 'Notifications']];
 const OWNER = () => { try { return !!JSON.parse(sessionStorage.getItem('rb_nav_acc_v1') || '{}').acc.owner; } catch (e) { return false; } };
 // Pieces of a tab that can be kept or hidden: [key, label, default on].
 const PARTS = {
@@ -268,6 +276,7 @@ const PARTS = {
   '/predictions': { list: [['chips', 'Sport filter', 1], ['evonly', 'Only +EV sides', 0], ['livegames', 'Live games', 1], ['fair', 'Fair % and Real %', 1], ['bets', 'My open bets', 1]] },
   '/projections': { list: [['chips', 'Sport filter', 1], ['mine', 'Only players you own', 0], ['sofar', 'Rax so far', 1], ['left', 'Games left', 1]] },
   '/otd': { pick: 'Select the things you want shown', list: [['players', 'By player', 1], ['games', 'Every game', 1], ['breakdown', 'Breakdown', 0], ['loadouts', 'Loadouts', 0]] },
+  '/rating': { list: [['ways', 'Cost each way', 1], ['date', 'Finish date at a pack a day', 1]] },
   '/notifications': { list: [['msgs', 'Messages to you', 1], ['strikes', 'Swap strikes', 1], ['reports', 'Your reports', 0], ['features', 'Your feature requests', 0]] }
 };
 const ALL_TABS = [['passes', 'Passes'], ['swaps', 'Swaps'], ...FEATS];
@@ -772,6 +781,52 @@ async function heads(el, sp){
     miss.splice(0, miss.length, ...miss.filter(id => !(id in have)));
   }
 }
+
+/* Rating calculator (the Pack data page's, 2026-12-14): pick a pass you own and a target rarity - the rating still
+   needed, his rating a pack from pack data, and what that costs each way. */
+const RLAD = [['Rare', 80], ['Epic', 180], ['Legendary 1', 380], ['Legendary 2', 520], ['Legendary 3', 720], ['Legendary 4', 1000], ['Legendary 5', 1180],
+  ['Mystic 1', 1380], ['Mystic 2', 1560], ['Mystic 3', 1760], ['Mystic 4', 1980], ['Mystic 5', 2220], ['Mystic 6', 2480], ['Mystic 7', 2760], ['Mystic 8', 3000], ['Mystic 9', 3180], ['Mystic 10', 3250],
+  ['Iconic 1', 3380], ['Iconic 2', 3820], ['Iconic 3', 4320], ['Iconic 4', 4920], ['Iconic 5', 5620], ['Iconic 6', 6420], ['Iconic 7', 7320], ['Iconic 8', 8320], ['Iconic 9', 9420], ['Iconic 10', 10620],
+  ['Iconic 11', 12000], ['Iconic 12', 13600], ['Iconic 13', 15400], ['Iconic 14', 17500], ['Iconic 15', 19900], ['Iconic 16', 22700], ['Iconic 17', 26000], ['Iconic 18', 29000], ['Iconic 19', 34500], ['Iconic 20', 40000]];
+const RWAYS = [['Pack a day', 200], ['Swaps', 241], ['160 back', 271], ['Full price', 415]];
+const RC_ST = { p: null, tgt: null, pk: new Map() };
+async function packAvg(sp, se, id){
+  const pair = sp + ':' + se;
+  if (!RC_ST.pk.has(pair)) RC_ST.pk.set(pair, (async () => {
+    try { const ix = await fetch('/data/pk/index.json').then(r => r.ok ? r.json() : { seasons: [] });
+      if ((ix.seasons || []).includes(pair)) { const f = await fetch(`/data/pk/${sp}-${se}.json`).then(r => r.ok ? r.json() : null); if (f && f.rows) return f.rows; } } catch (e) {}
+    const d = await api(`/api/rax?plays=board&seasons=${encodeURIComponent(pair)}&min=0`); return d.rows || []; })());
+  const rows = await RC_ST.pk.get(pair).catch(() => []); const r = rows.find(x => Number(x.playerId) === Number(id));
+  return r && r.avgRating != null ? Number(r.avgRating) : null;
+}
+NATIVE['/rating'] = w => {
+  const mine = ((D && D.passes) || []).filter(p => p.k !== 't' && p.id);
+  w.innerHTML = `<div class="card"><label class="flab">Player you own <input id="rq" placeholder="Start typing a player" autocomplete="off"></label><div id="rl" class="rlist"></div>
+    <label class="flab" style="margin-top:10px">Target rarity <select id="rt"></select></label></div><div id="rres"></div>`;
+  const list = () => { const q = w.querySelector('#rq').value.trim().toLowerCase();
+    const L = mine.filter(p => !q || String(p.n).toLowerCase().includes(q)).sort((a, b) => (b.r || 0) - (a.r || 0)).slice(0, q ? 12 : 6);
+    w.querySelector('#rl').innerHTML = L.map((p, i) => `<button type="button" class="row" data-k="${i}" style="width:100%;background:none;border:0;border-top:1px solid var(--line);color:inherit;font:inherit;text-align:left"><span class="rb" style="background:${RC[p.ra] || '#888'};color:#141925">${esc(p.lv || RN[p.ra] || '-')}</span><div class="nm">${esc(p.n)}<small>${esc(SP[p.s] || p.s)} ${esc(seasonLabel(p.s, p.se))}</small></div><div class="rt">${n1(p.r)}<small>rating</small></div></button>`).join('') || '<p class="empty">No passes match.</p>';
+    w.querySelectorAll('#rl [data-k]').forEach(b => b.onclick = () => { RC_ST.p = L[Number(b.dataset.k)]; w.querySelector('#rq').value = RC_ST.p.n; w.querySelector('#rl').innerHTML = ''; tgts(); calc(); }); };
+  const tgts = () => { const p = RC_ST.p, sel = w.querySelector('#rt'); if (!p) { sel.innerHTML = ''; return; }
+    const opts = RLAD.filter(x => x[1] > (p.r || 0)); sel.innerHTML = opts.map(([n, t]) => `<option${n === RC_ST.tgt ? ' selected' : ''}>${n}</option>`).join(''); };
+  const calc = async () => { const p = RC_ST.p, out = w.querySelector('#rres'); if (!p) { out.innerHTML = ''; return; }
+    const tn = w.querySelector('#rt').value; RC_ST.tgt = tn; const tg = RLAD.find(x => x[0] === tn);
+    if (!tg) { out.innerHTML = '<div class="card"><p class="empty">This pass is already at the top rarity.</p></div>'; return; }
+    const need = Math.max(0, tg[1] - (p.r || 0)), on = partsOn('/rating');
+    out.innerHTML = `<div class="card"><p class="empty">Reading his pack data…</p></div>`;
+    const avg = await packAvg(p.s, p.se, p.id); if (RC_ST.p !== p) return;
+    const head = `<div class="trust"><div class="tg"><b>${n1(need)}</b><span>rating needed for ${esc(tn)}</span></div><div class="note">${esc(p.n)} is ${esc(p.lv || 'General')} at ${n1(p.r)} rating.</div></div>`;
+    if (avg == null) { out.innerHTML = head + '<div class="card"><p class="empty">No pack data for him this season, so no pack count.</p></div>'; return; }
+    const per = Math.max(10, avg * 3), packs = Math.ceil(need / per);
+    const done = new Date(Date.now() + (packs - 1) * 86400000).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    out.innerHTML = head + `<div class="stats" style="grid-template-columns:1fr 1fr"><div class="stat"><b>${packs.toLocaleString('en-US')}</b><span>packs</span></div><div class="stat"><b>${n1(per)}</b><span>rating a pack (${avg.toFixed(2)} avg × 3)</span></div></div>`
+      + (on.includes('ways') ? `<div class="card"><h2>What it costs</h2>${RWAYS.map(([l, c]) => `<div class="sw"><div class="t">${l}</div><div style="text-align:right;font-weight:800">${(packs * c).toLocaleString('en-US')} rax</div></div>`).join('')}</div>` : '')
+      + (on.includes('date') ? `<p class="note" style="margin:0 2px 14px">At one pack a day: done ${esc(done)}.</p>` : ''); };
+  w.querySelector('#rq').addEventListener('input', list); w.querySelector('#rq').addEventListener('focus', list);
+  w.querySelector('#rt').onchange = calc;
+  if (RC_ST.p) { w.querySelector('#rq').value = RC_ST.p.n; tgts(); calc(); } else list();
+  if (!mine.length) w.querySelector('#rl').innerHTML = '<p class="empty">No passes read yet - tap Scan at the top.</p>';
+};
 window.rbEdit = (only, picking) => {
   const ov = document.createElement('div'); ov.className = 'ov'; const prevTabs = [...TABS];
   const cur = typeof only === 'string' ? only : CUR, P = PARTS[cur]; let partsHtml = '';
