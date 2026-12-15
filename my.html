@@ -51,7 +51,7 @@
   <p class="note" id="sub">Loading…</p>
   <div class="seg" role="tablist"><button type="button" data-t="passes" aria-pressed="true">Passes</button><button type="button" data-t="swaps" aria-pressed="false">Swaps</button></div>
 
-  <section id="t-passes">
+  <div id="t-passes">
     <div class="card">
       <div class="filters">
         <label>Sport <select id="f-sp"><option value="">All sports</option></select></label>
@@ -63,14 +63,14 @@
       <div class="sum" id="sum"></div>
     </div>
     <div class="card"><div class="list" id="plist"><p class="empty">Loading your passes…</p></div></div>
-  </section>
+  </div>
 
-  <section id="t-swaps" hidden>
+  <div id="t-swaps" hidden>
     <div class="stats" id="sstats"></div>
     <div class="card"><h2>Coming up</h2><div id="sup"><p class="empty">Loading…</p></div></div>
     <div class="card"><h2>Last 14 days</h2><div id="spast"><p class="empty">Loading…</p></div></div>
     <p class="note">Each swap time has its own page with both sides' cards - tap "Swap page". Set up what you want and won't give on <a href="/swaps">Swaps</a>.</p>
-  </section>
+  </div>
 </div>
 <script>
 const $ = s => document.querySelector(s);
