@@ -44,6 +44,10 @@
   .top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:8px 0 2px}.top h1{margin:0}
   .scan{font:inherit;font-weight:800;font-size:14px;background:var(--accent)!important;color:#1a1205!important;border:0!important;border-radius:999px;padding:9px 16px;cursor:pointer;white-space:nowrap}
   .scan:disabled{opacity:.6}
+  .lkbar{display:flex;gap:8px;margin-bottom:2px}.lkbar input{flex:1;min-width:0}
+  .lkbar button{flex:none;border:0;border-radius:999px;padding:0 16px;font:inherit;font-weight:800;background:var(--accent);color:#1a1205;cursor:pointer}
+  .lkview{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:8px 0 2px;padding:8px 10px;border-radius:12px;background:rgba(232,163,61,.12);font-size:13px}
+  .lkoff{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--mute);margin:8px 2px 12px}.lkoff input{width:auto;margin:0}
   .pgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px}
   .gw{display:flex;flex-direction:column;gap:6px;min-width:0}
   .gc{position:relative;aspect-ratio:684/900;border-radius:14px;padding:16px 10px 10px;color:#fff;overflow:hidden;cursor:pointer;display:flex;flex-direction:column;align-items:center;text-align:center;box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--rc) 85%,#fff),0 0 12px color-mix(in srgb,var(--rc) 30%,transparent)}
@@ -167,6 +171,10 @@
 
   <div id="t-passes">
     <div class="card">
+      <div class="lkbar"><input id="lk-q" placeholder="Look up another Real username" autocomplete="off" autocapitalize="off"><button type="button" id="lk-go">Look up</button></div>
+      <p class="note" id="lk-msg" style="margin:6px 2px 0"></p>
+      <div class="lkview" id="lk-view" hidden></div>
+      <label class="lkoff"><input type="checkbox" id="lk-off"> Don't let others look up my account</label>
       <div class="filters">
         <label>Sport <select id="f-sp"><option value="">All sports</option></select></label>
         <label>Season <select id="f-se"><option value="">All seasons</option></select></label>
@@ -207,8 +215,34 @@ const readAt = t => t ? new Date(t).toLocaleString('en-US', { month: 'short', da
 const ls = { get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
 
 
+// Another account's passes being looked at (null = your own).
+let VIEW = null;
+const PV = () => VIEW ? VIEW.passes : ((D && D.passes) || []);
+const OWN = () => VIEW ? VIEW.name : ((D && (D.rsUser || D.who)) || '');
+function viewBanner(){ const b = $('#lk-view'); if (!b) return;
+  b.hidden = !VIEW; if (!VIEW) return;
+  const n = VIEW.passes.reduce((a, p) => a + (p.c || 1), 0);
+  b.innerHTML = `<span>Viewing <b>@${esc(VIEW.name)}</b> · ${n.toLocaleString('en-US')} passes, read ${esc(readAt(VIEW.at))}</span><button type="button" class="chip" id="lk-back">Back to mine</button>`;
+  $('#lk-back').onclick = () => { VIEW = null; viewBanner(); fillFilters(); drawPasses(); }; }
+let LK_T = null;
+async function lookup(name, go){
+  clearTimeout(LK_T); const msg = $('#lk-msg'); name = String(name || '').trim().replace(/^@/, '');
+  if (!name) return; msg.textContent = go ? 'Starting…' : 'Looking…';
+  const j = await api(`/api/swaps?op=passlookup&u=${encodeURIComponent(name)}${go ? '&go=1' : ''}`);
+  if (!j || j.error) { msg.textContent = (j && j.error) || 'Could not look that up.'; return; }
+  if (j.status === 'new') { msg.innerHTML = `@${esc(j.name)} hasn't been looked up in the last 96 hours. Reading their passes from Real takes a couple of minutes. <button type="button" class="chip" id="lk-yes">Read them</button>`;
+    $('#lk-yes').onclick = () => lookup(j.name, true); return; }
+  if (j.status === 'working') { msg.textContent = `Reading @${j.name}'s passes from Real… ${j.of ? Math.round(100 * j.step / j.of) + '%' : ''} (you can leave this page and come back)`;
+    LK_T = setTimeout(() => lookup(j.name, false), 6000); return; }
+  msg.textContent = '';
+  VIEW = { name: j.name, at: j.at, passes: j.passes || [] }; window.PSHOW = 40; viewBanner(); fillFilters(); drawPasses();
+}
+async function lookupOff(){ const el = $('#lk-off'); if (!el) return;
+  const j = await api('/api/swaps?op=lookupoff'); if (j && !j.error) el.checked = !!j.off;
+  el.onchange = async () => { el.disabled = true; const r = await fetch('/api/swaps?op=lookupoff', { method: 'POST', headers: { 'content-type': 'application/json', 'x-rb-token': tok() }, body: JSON.stringify({ off: el.checked }) }).then(x => x.json()).catch(() => null);
+    el.disabled = false; if (r && !r.error) el.checked = !!r.off; }; }
 function fillFilters(){
-  const P = D.passes, sps = [...new Set(P.map(p => p.s))].sort((a, b) => (SP[a] || a).localeCompare(SP[b] || b));
+  const P = PV(), sps = [...new Set(P.map(p => p.s))].sort((a, b) => (SP[a] || a).localeCompare(SP[b] || b));
   $('#f-sp').innerHTML = '<option value="">All sports</option>' + sps.map(s => `<option value="${esc(s)}">${esc(SP[s] || s)}</option>`).join('');
   const ras = [...new Set(P.map(p => p.ra).filter(r => r != null))].sort((a, b) => b - a);
   $('#f-ra').innerHTML = '<option value="">All rarities</option>' + ras.map(r => `<option value="${r}">${RN[r] || r}</option>`).join('');
@@ -216,7 +250,7 @@ function fillFilters(){
   fillSeasons(f.se);
 }
 function fillSeasons(keep){
-  const sp = $('#f-sp').value, P = D.passes.filter(p => !sp || p.s === sp);
+  const sp = $('#f-sp').value, P = PV().filter(p => !sp || p.s === sp);
   const ses = [...new Set(P.map(p => p.s + ':' + p.se))].sort((a, b) => Number(b.split(':')[1]) - Number(a.split(':')[1]));
   $('#f-se').innerHTML = '<option value="">All seasons</option>' + ses.map(k => { const [s, se] = k.split(':'); return `<option value="${esc(k)}">${esc((sp ? '' : (SP[s] || s) + ' ') + seasonLabel(s, Number(se)))}</option>`; }).join('');
   if (keep && [...$('#f-se').options].some(o => o.value === keep)) $('#f-se').value = keep;
@@ -225,7 +259,7 @@ function drawPasses(){
   if (!D) return;
   const sp = $('#f-sp').value, se = $('#f-se').value, ra = $('#f-ra').value, so = $('#f-so').value, q = $('#f-q').value.trim().toLowerCase();
   ls.set('rb_my_f', { sp, se, ra, so });
-  let P = D.passes.filter(p => (!sp || p.s === sp) && (!se || p.s + ':' + p.se === se) && (!q || String(p.n || '').toLowerCase().includes(q)));
+  let P = PV().filter(p => (!sp || p.s === sp) && (!se || p.s + ':' + p.se === se) && (!q || String(p.n || '').toLowerCase().includes(q)));
   // Counts by rarity for what's showing (tap one to filter).
   const cnt = {}; for (const p of P) cnt[p.ra] = (cnt[p.ra] || 0) + (p.c || 1);
   $('#sum').innerHTML = `<span class="note" style="align-self:center;margin-right:4px">${P.reduce((a, p) => a + (p.c || 1), 0).toLocaleString('en-US')} passes</span>` + Object.keys(cnt).map(Number).filter(r => !Number.isNaN(r)).sort((a, b) => b - a)
@@ -297,7 +331,7 @@ function mini(p, i){
     <div class="rhd"><span>${p.k === 't' ? 'Team' : 'Player'}</span><b>${esc(p.sd || seasonLabel(p.s, p.se))}</b></div>
     <div class="gph">${facePic(p, 'medium')}</div>
     <div class="gnm">${esc(p.n)}</div><div class="gpos">${esc(sub) || esc(SP[p.s] || p.s)}</div>
-    <div class="grow"><span>${PFP() ? `<img class="gpfp" src="${PFP()}" alt="">` : ''}${esc((D && (D.rsUser || D.who)) || '')}</span><span>${age ? esc(age) + ' ' : ''}${p.sn != null ? '<b>#' + p.sn + '</b>' : ''}</span></div>
+    <div class="grow"><span>${!VIEW && PFP() ? `<img class="gpfp" src="${PFP()}" alt="">` : ''}${esc(OWN())}</span><span>${age ? esc(age) + ' ' : ''}${p.sn != null ? '<b>#' + p.sn + '</b>' : ''}</span></div>
     <div class="gpb"><i style="width:${pct.toFixed(1)}%"></i></div>
     <div class="gprog">${prog}</div>
     <div class="gft">${p.m ? esc(String(p.m).replace(/x$/i, '')) + 'x' : '1x'}<span>${RAX_ICO}${p.e != null ? Math.round(p.e).toLocaleString('en-US') : '-'}</span>${p.c > 1 ? `<span>×${p.c}</span>` : ''}</div>
@@ -312,7 +346,7 @@ function picRarity(url){
     im.onload = () => { try { const W = im.naturalWidth, H = im.naturalHeight, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
       const cx = cv.getContext('2d', { willReadFrequently: true }); cx.drawImage(im, 0, 0);
       // Your Real profile picture sits in the same spot on every card: copy it once and use it on the built cards.
-      if (!PFP()) try { const pc = document.createElement('canvas'); pc.width = pc.height = 64; const px = pc.getContext('2d');
+      if (!VIEW && !PFP()) try { const pc = document.createElement('canvas'); pc.width = pc.height = 64; const px = pc.getContext('2d');
         px.beginPath(); px.arc(32, 32, 32, 0, Math.PI * 2); px.clip(); px.drawImage(im, W * 0.0745, H * 0.6845, W * 0.061, W * 0.061, 0, 0, 64, 64);
         ls.set(PFP_K(), pc.toDataURL('image/png')); } catch (e) {}
       const x0 = Math.round(W * 0.42), x1 = Math.round(W * 0.58), y0 = Math.round(H * 0.005), y1 = Math.round(H * 0.045);
@@ -375,7 +409,7 @@ function card(p){
     <div class="hd"><span>${p.k === 't' ? 'Team' : 'Player'}<small>${esc(SP[p.s] || p.s)}</small></span><span>${esc(p.sd || seasonLabel(p.s, p.se))}</span></div>
     <div class="ph">${facePic(p, 'large')}</div>
     <div class="nm2">${esc(p.n)}</div>${p.pos ? `<div class="pp">${esc(p.pos)}</div>` : ''}
-    <div class="ow"><span>@${esc(D.rsUser || D.who)}</span><span>${age ? esc(age) + ' ' : ''}${p.sn != null ? '#' + p.sn : ''}${p.c > 1 ? ' ×' + p.c : ''}</span></div>
+    <div class="ow"><span>@${esc(OWN())}</span><span>${age ? esc(age) + ' ' : ''}${p.sn != null ? '#' + p.sn : ''}${p.c > 1 ? ' ×' + p.c : ''}</span></div>
     ${p.q ? `<div class="pb"><i style="width:${pct.toFixed(1)}%"></i></div><div class="pt">${n1(p.q - (p.nx || 0))}/${n1(p.q)}${p.tw ? ' ' + esc(p.tw) : ' to next level'}</div>` : `<div class="pt">${p.nx === 0 ? 'Top level' : ''}</div>`}
     <div class="ft">${p.m ? `<span>${esc(String(p.m).replace(/x$/i, ''))}x</span>` : ''}${p.e != null ? `<span>${n1(p.e)} rax</span>` : `<span>${n1(p.r)} rating</span>`}</div>
     ${p.u ? `<a class="open" href="${esc(p.u)}">Open on Real ›</a>` : ''}</div>`;
@@ -386,6 +420,8 @@ function card(p){
 ['#f-sp'].forEach(id => $(id).addEventListener('change', () => { fillSeasons(''); drawPasses(); }));
 ['#f-se', '#f-ra', '#f-so'].forEach(id => $(id).addEventListener('change', drawPasses));
 $('#f-q').addEventListener('input', drawPasses);
+$('#lk-go').onclick = () => lookup($('#lk-q').value, false);
+$('#lk-q').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); lookup($('#lk-q').value, false); } });
 
 /* Instant loads (Dennis, 2026-12-14): every tab draws from the last copy saved on this device straight away, then
    quietly fetches a fresh one and redraws. Copies are per account. */
@@ -1058,7 +1094,8 @@ function loadAcc(){
     const keep = D ? { swaps: D.swaps, trust: D.trust } : {}; D = { ...j, ...keep };
     const n = D.passes.reduce((a, p) => a + (p.c || 1), 0);
     $('#sub').textContent = `@${D.rsUser || D.who} · ${D.passes.length ? n.toLocaleString('en-US') + ' passes, read ' + readAt(D.scannedAt) : 'no passes read yet - tap Scan at the top'}`;
-    if (D.passes.length) { fillFilters(); drawPasses(); } else $('#plist').innerHTML = '<p class="empty">No passes read yet - tap Scan at the top.</p>';
+    if (!window.LKO) { window.LKO = 1; lookupOff(); }
+    if (VIEW) { viewBanner(); drawPasses(); } else if (D.passes.length) { fillFilters(); drawPasses(); } else $('#plist').innerHTML = '<p class="empty">No passes read yet - tap Scan at the top.</p>';
     if (CUR === 'swaps') loadSwaps();
   });
 }

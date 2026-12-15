@@ -2364,6 +2364,19 @@ export async function otdReminders(env) {
   }
 }
 
+/* A pass in the short shape the Your account page reads (2026-12-15: shared with account lookups). */
+function shortPass(p0) { return { s: p0.sport, se: p0.season, n: p0.name, k: p0.kind === 'team' ? 't' : 'p', r: p0.rating != null ? Math.round(Number(p0.rating) * 10) / 10 : null,
+      ra: p0.rarity != null ? Number(p0.rarity) : null, lv: p0.levelLabel || null, l: p0.level != null ? Number(p0.level) : null, m: p0.mult || null, nx: p0.needNext != null ? Math.round(Number(p0.needNext) * 10) / 10 : null,
+      e: p0.earned != null ? Math.round(Number(p0.earned) * 10) / 10 : null, c: p0.count || 1, id: p0.id, av: p0.av || null, bg: p0.bg || null, tk: p0.tk || null, tnm: p0.tnm || null, tm: p0.tm || null, tcol: p0.tcol || null, sn: p0.sn ?? null, pos: p0.pos || null, sd: p0.sd || null, cr: p0.cr || null, col: p0.color || null, q: p0.required != null ? Number(p0.required) : null, tw: p0.toward || null, pd: p0.progress || null, u: p0.passId ? `https://www.realapp.com/${routeId([18, 0, 0, Number(p0.passId)])}` : null }; }
+// Each player's team from his latest logged game, for the colored pane behind his headshot (2026-12-14).
+async function fillTeams(db, passes) {
+  try { const by = new Map(); for (const x of passes) if (x.k === 'p' && !x.tm && x.id) { const k = x.s + ':' + x.se; if (!by.has(k)) by.set(k, new Set()); by.get(k).add(Number(x.id)); }
+      const tmOf = new Map();
+      await Promise.all([...by].slice(0, 40).map(async ([k, ids]) => { const [sp, se] = k.split(':'); const L = [...ids].filter(Number.isFinite).slice(0, 400); if (!L.length) return;
+        const r = await db.prepare(`SELECT playerId AS i, team AS t, MAX(day) AS d FROM gamelog WHERE sport=? AND season=? AND playerId IN (${L.join(',')}) GROUP BY playerId`).bind(sp, Number(se)).all();
+        for (const row of (r.results || [])) if (row.t) tmOf.set(k + ':' + row.i, String(row.t).slice(0, 8)); }));
+      for (const x of passes) if (x.k === 'p' && !x.tm) { const t = tmOf.get(x.s + ':' + x.se + ':' + x.id); if (t) x.tm = t; } } catch (e) {}
+}
 export function routeId(numbers) {
   const ALPHA0 = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890', SEPS0 = 'cfhistuCFHISTU';
   const salt = Array.from('routing'), minLength = 11;
@@ -8498,21 +8511,61 @@ async function handle({ request, env, waitUntil }) {
     return json({ ok: true });
   }
   /* "Your account" page (2026-12-14): the member's own passes (from their last read) and their swap record. */
+  /* Look up another Real account's passes (Your account, 2026-12-15). A lookup from the last 96 hours is reused;
+     a site member's own scan from the last 96 hours is used as it is; otherwise the account is read once from Real
+     in the background (player and team passes, every season) and kept 96 hours. Members can turn lookups of their
+     own account off. Fresh reads are limited per member and site-wide. */
+  if (op === 'lookupoff') {
+    if (!acc.who) return json({ error: 'Sign in first.' }, 401);
+    const K = 'nolookup_' + String(acc.who).toLowerCase();
+    if (request.method === 'POST') { let b = {}; try { b = await request.json(); } catch (e) {}
+      if (b.off) await env.RATEBOARD_KV.put(K, '1'); else await env.RATEBOARD_KV.delete(K); }
+    return json({ off: !!(await env.RATEBOARD_KV.get(K)) });
+  }
+  if (op === 'passlookup') {
+    if (!acc.who) return json({ error: 'Sign in first.' }, 401);
+    const name = String(url.searchParams.get('u') || '').trim().replace(/^@/, '').toLowerCase();
+    if (!/^[a-z0-9._-]{2,30}$/.test(name)) return json({ error: 'Type a Real username.' }, 400);
+    // A member who turned lookups off (matched by their site name or their Real name).
+    let mem = null; try { mem = await db.prepare('SELECT key, rsUser, passes, scannedAt FROM swap_users WHERE lower(key)=? OR lower(rsUser)=? LIMIT 1').bind(name, name).first(); } catch (e) {}
+    const offK = k => k ? env.RATEBOARD_KV.get('nolookup_' + String(k).toLowerCase()) : null;
+    if (mem && (await offK(mem.key))) return json({ error: `@${name} has turned off account lookups.` }, 403);
+    const H96 = 96 * 3600000, out = (list, at, from) => json({ status: 'ready', name, at, from, passes: list });
+    if (mem && mem.passes && Number(mem.scannedAt) > Date.now() - H96) { const L = parse(mem.passes, []).map(shortPass); await fillTeams(db, L); return out(L, Number(mem.scannedAt), 'member'); }
+    const K = 'lookup_v1_' + name; let c = null; try { c = JSON.parse((await env.RATEBOARD_KV.get(K)) || 'null'); } catch (e) {}
+    if (c && c.done && Date.now() - c.at < H96) { const L = (c.passes || []).map(shortPass); await fillTeams(db, L); return out(L, c.at, 'lookup'); }
+    if (c && !c.done && Date.now() - c.at < 10 * 60000) return json({ status: 'working', name, step: c.step || 0, of: c.of || 0 });
+    if (url.searchParams.get('go') !== '1') return json({ status: 'new', name });
+    const who = String(acc.who).toLowerCase(), own = who === 'dennis';
+    if (!own && (!(await allow(url.origin, 'lookup:' + who, 4, 86400)) || !(await allow(url.origin, 'lookup-all', 40, 86400)))) return json({ error: 'That\'s the limit of new lookups for today - accounts looked up in the last 96 hours still open.' }, 429);
+    const tok = scanTok(env); let hashId = null;
+    try { hashId = await env.RATEBOARD_KV.get('guest_hid_' + name); } catch (e) {}
+    if (!hashId) { try { hashId = await resolveHashId(name, tok); } catch (e) { return json({ error: 'Could not reach Real just now - try again in a minute.' }, 502); }
+      if (!hashId) return json({ error: `No Real account called ${name}.` }, 404);
+      try { await env.RATEBOARD_KV.put('guest_hid_' + name, hashId, { expirationTtl: 7 * 86400 }); } catch (e) {} }
+    const plan = Object.entries(SWAP_SEASONS).flatMap(([sp, v]) => v.map(se => [sp, se]));
+    await env.RATEBOARD_KV.put(K, JSON.stringify({ at: Date.now(), done: false, step: 0, of: plan.length }), { expirationTtl: 3600 });
+    const job = (async () => { const all = []; let fails = 0;
+      for (let i = 0; i < plan.length; i++) { const [sp, se] = plan[i];
+        for (const kind of ['player', 'team']) { try { const base = `https://web.realapp.com/userpasses/${encodeURIComponent(hashId)}/passes?entityType=${kind}&season=${se}&sport=${sp}`;
+          const d = await rsGetJson(base, tok); const rows = rowsOf(d); rows.push(...(await morePassPages(base, tok, d, rows)));
+          for (const r of rows) { const p = passOf(r, sp, se, kind); if (p) all.push(p); } } catch (e) { fails++; } await sleep(700); }
+        if (i % 4 === 3) try { await env.RATEBOARD_KV.put(K, JSON.stringify({ at: Date.now(), done: false, step: i + 1, of: plan.length }), { expirationTtl: 3600 }); } catch (e) {} }
+      // Passes of the same player and season count once, with how many there are (as in a member's scan).
+      const by = new Map(); for (const p of all) { const x = by.get(p.key); if (!x) by.set(p.key, p); else { const n = (x.count || 1) + 1; if ((Number(p.rating) || 0) > (Number(x.rating) || 0)) by.set(p.key, Object.assign(p, { count: n })); else x.count = n; } }
+      await fillNames(db, [...by.values()]).catch(() => {});
+      await env.RATEBOARD_KV.put(K, JSON.stringify({ at: Date.now(), done: true, fails, passes: [...by.values()] }), { expirationTtl: 96 * 3600 }); })();
+    try { waitUntil(job.catch(() => {})); } catch (e) { job.catch(() => {}); }
+    return json({ status: 'working', name, step: 0, of: plan.length });
+  }
   if (op === 'myaccount') {
     if (!acc.who) return json({ error: 'Sign in first.' }, 401);
     const me0 = acc.who;
     if (!(await allow(url.origin, 'myaccount:' + String(me0).toLowerCase(), 30, 600))) return json({ error: 'Wait a few minutes and try again.' }, 429);
     const u = await db.prepare('SELECT rsUser, hashId, passes, scannedAt FROM swap_users WHERE key=?').bind(me0).first().catch(() => null);
-    const passes = parse(u && u.passes, []).map(p0 => ({ s: p0.sport, se: p0.season, n: p0.name, k: p0.kind === 'team' ? 't' : 'p', r: p0.rating != null ? Math.round(Number(p0.rating) * 10) / 10 : null,
-      ra: p0.rarity != null ? Number(p0.rarity) : null, lv: p0.levelLabel || null, l: p0.level != null ? Number(p0.level) : null, m: p0.mult || null, nx: p0.needNext != null ? Math.round(Number(p0.needNext) * 10) / 10 : null,
-      e: p0.earned != null ? Math.round(Number(p0.earned) * 10) / 10 : null, c: p0.count || 1, id: p0.id, av: p0.av || null, bg: p0.bg || null, tk: p0.tk || null, tnm: p0.tnm || null, tm: p0.tm || null, tcol: p0.tcol || null, sn: p0.sn ?? null, pos: p0.pos || null, sd: p0.sd || null, cr: p0.cr || null, col: p0.color || null, q: p0.required != null ? Number(p0.required) : null, tw: p0.toward || null, pd: p0.progress || null, u: p0.passId ? `https://www.realapp.com/${routeId([18, 0, 0, Number(p0.passId)])}` : null }));
-    // Each player's team from his latest logged game, for the colored pane behind his headshot (2026-12-14).
-    try { const by = new Map(); for (const x of passes) if (x.k === 'p' && !x.tm && x.id) { const k = x.s + ':' + x.se; if (!by.has(k)) by.set(k, new Set()); by.get(k).add(Number(x.id)); }
-      const tmOf = new Map();
-      await Promise.all([...by].slice(0, 40).map(async ([k, ids]) => { const [sp, se] = k.split(':'); const L = [...ids].filter(Number.isFinite).slice(0, 400); if (!L.length) return;
-        const r = await db.prepare(`SELECT playerId AS i, team AS t, MAX(day) AS d FROM gamelog WHERE sport=? AND season=? AND playerId IN (${L.join(',')}) GROUP BY playerId`).bind(sp, Number(se)).all();
-        for (const row of (r.results || [])) if (row.t) tmOf.set(k + ':' + row.i, String(row.t).slice(0, 8)); }));
-      for (const x of passes) if (x.k === 'p' && !x.tm) { const t = tmOf.get(x.s + ':' + x.se + ':' + x.id); if (t) x.tm = t; } } catch (e) {}
+    const passes = parse(u && u.passes, []).map(shortPass);
+
+    await fillTeams(db, passes);
     // Passes only (the Passes tab, fast): skip the swap record (2026-12-14).
     if (url.searchParams.get('part') === 'passes') return json({ who: me0, rsUser: (u && u.rsUser) || null, scannedAt: (u && u.scannedAt) || null, passes, swapsAccess: !!(acc.swaps || acc.admin) });
     // Swap record, all time: done (this member's side confirmed), called off, still to come; and the stars others gave.
