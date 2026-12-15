@@ -5992,6 +5992,18 @@ async function fcLineupFetchAF(env, ev) {
   try { await env.RATEBOARD_KV.put(fcLineupKey(ev.id), JSON.stringify(out), { expirationTtl: 4 * 86400 }); } catch (e) {}
   return out;
 }
+// ONE-OFF (2026-12-14): one full raw pass from Dennis's NFL passes - does Real send the card art? Remove after.
+export async function passRawProbe(env) {
+  const u = await env.RATEBOARD_DB.prepare("SELECT hashId FROM swap_users WHERE key='dennis'").first();
+  const tok = env.RS_SWAP_TOKEN || env.RS_AUTH_TOKEN;
+  const d = await rsGetJson(`https://web.realapp.com/userpasses/${encodeURIComponent(u.hashId)}/passes?entityType=player&season=2026&sport=nfl`, tok);
+  const rows = rowsOf(d), pick = rows.find(r => /murphy/i.test(JSON.stringify(r.entity || r.player || {}))) || rows[0];
+  const imgs = []; const walk = (o, p0, dep) => { if (!o || typeof o !== 'object' || dep > 6) return; for (const [k, v] of Object.entries(o)) { const pp = p0 + '.' + k;
+    if (typeof v === 'string' && (/(image|img|art|background|bg|avatar|graphic|media|url|asset|design|theme|frame|cover|photo)/i.test(k) || /^https?:/.test(v))) imgs.push([pp, v.slice(0, 160)]);
+    else if (v && typeof v === 'object') walk(Array.isArray(v) ? v.slice(0, 2) : v, pp, dep + 1); } };
+  walk(pick, '', 0);
+  return { topKeys: Object.keys(d || {}), n: rows.length, passKeys: Object.keys(pick || {}), imgs: imgs.slice(0, 40), raw: JSON.stringify(pick).slice(0, 3500) };
+}
 // ONE-OFF check (2026-12-14): do our FC fixtures match API-Football's, and do lineups map to our two clubs? Remove after.
 export async function afProbe(env) {
   const out = {};
