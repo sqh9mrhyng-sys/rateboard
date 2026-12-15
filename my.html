@@ -323,7 +323,7 @@ const TCOL = {
 const TCOLS = {}; for (const [lg, str] of Object.entries(TCOL)) { TCOLS[lg] = {}; for (const x of str.split('|')) { const [k, v] = x.split(' '); TCOLS[lg][k] = '#' + v; } }
 const paneCol = p => p.tcol || '';   // Real's own tint for the photo circle, from the scan
 const facePic = (p, size, cls) => { const ini = esc(String(p.n || '?').split(' ').map(w => w[0]).join('').slice(0, 2));
-  const real = p.av ? `https://media.realapp.com/assets/players/default/${size}/${esc(p.av)}.webp` : '', lg = teamLogo(p);
+  const real = p.av ? `https://media.realapp.com/assets/players/default/${size}/${esc(p.av)}.webp` : (p.k !== 't' ? espnHead(p.s, p.id) : ''), lg = teamLogo(p);
   const fb = real ? `this.onerror=function(){this.outerHTML='<span class=ini>${ini}</span>'};this.src='${real}'` : `this.outerHTML='<span class=ini>${ini}</span>'`;
   return lg ? `<img loading="lazy" class="${cls || ''} tlogo" src="${lg}" alt="" onerror="${fb}">` : real ? `<span class="hsw"${paneCol(p) ? ` style="background:${esc(paneCol(p))}"` : ''}><img loading="lazy" class="${cls || ''}" src="${real}" alt="" onerror="this.outerHTML='<span class=ini>${ini}</span>'"></span>` : `<span class="ini">${ini}</span>`; };
 const passHash = p => p && p.u && (/realapp\.com\/([A-Za-z0-9]+)/.exec(p.u) || [])[1];
@@ -1005,15 +1005,18 @@ const AVK = sp => 'rb_av_' + sp;
 // Heads for one sport's rows in a mixed list (the rows are marked with that sport while it fetches).
 async function headsFor(L, sp, rec){ L.querySelectorAll('.brow').forEach(rw => { const h = rw.querySelector('.hsx[data-av]'); if (!h) return; if (rec[Number(rw.dataset.i)].sp === sp) h.dataset.sp = sp; });
   const tmp = { querySelectorAll: q => [...L.querySelectorAll(q)].filter(h => h.dataset.sp === sp) }; return heads(tmp, sp); }
+// College basketball: Real's player numbers are ESPN's, so a player Real has no photo for gets ESPN's (2026-12-15).
+const espnHead = (sp, id) => sp === 'ncaam' && /^\d{6,8}$/.test(String(id)) ? `https://a.espncdn.com/i/headshots/mens-college-basketball/players/full/${id}.png` : '';
 async function heads(el, sp){
+  const paintEspn = () => el.querySelectorAll('.hsx[data-av]').forEach(x => { if (!x.querySelector('img') && have[x.dataset.av] === '' && espnHead(sp, x.dataset.av)) x.innerHTML = `<img src="${espnHead(sp, x.dataset.av)}" alt="" onerror="this.remove()">`; });
   const have = ls.get(AVK(sp), {}) || {}, paint = () => el.querySelectorAll('.hsx[data-av]').forEach(x => { const a = have[x.dataset.av]; if (a && !x.querySelector('img')) x.innerHTML = `<img src="https://media.realapp.com/assets/players/default/small/${esc(a)}.webp" alt="" loading="lazy" onerror="this.remove()">`; });
-  paint();
+  paint(); paintEspn();
   const miss = [...new Set([...el.querySelectorAll('.hsx[data-av]')].map(x => x.dataset.av).filter(id => id && !(id in have)))];
   for (let t = 0; t < 4 && miss.length; t++) {
     const j = await api(`/api/swaps?op=avatars&sport=${sp}&ids=${miss.join(',')}`); if (!j || j.error) return;
     for (const id of miss) if (j.av && j.av[id]) have[id] = j.av[id];
     ls.set(AVK(sp), have); paint();
-    if (!j.more) { for (const id of miss) if (!(id in have)) have[id] = ''; ls.set(AVK(sp), have); return; }
+    if (!j.more) { for (const id of miss) if (!(id in have)) have[id] = ''; ls.set(AVK(sp), have); paintEspn(); return; }
     miss.splice(0, miss.length, ...miss.filter(id => !(id in have)));
   }
 }
