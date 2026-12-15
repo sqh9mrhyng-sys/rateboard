@@ -47,6 +47,7 @@
   .pgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px}
   .gc{position:relative;border-radius:14px;padding:10px 10px 8px;color:#fff;overflow:hidden;cursor:pointer;min-height:220px;display:flex;flex-direction:column;align-items:center;text-align:center;box-shadow:0 2px 10px rgba(0,0,0,.25)}
   .gc.gimg{padding:0;min-height:0;background:none;box-shadow:none}.gc.gimg img{width:100%;display:block;border-radius:14px}
+  .gwhen{font-size:11px;color:var(--mute);margin-top:5px;line-height:1.25}.gwhen.old{color:#f0b35a}
   .gc.gimg .ghide{margin-top:6px;background:rgba(255,255,255,.08);color:var(--mute)}
   img.tlogo{object-fit:contain!important;filter:drop-shadow(0 3px 8px rgba(0,0,0,.45))}
   .glab{align-self:flex-start;font-size:10px;font-weight:800;letter-spacing:.04em;padding:2px 7px;border-radius:6px;box-shadow:0 0 0 1px rgba(255,255,255,.35) inset}
@@ -244,7 +245,9 @@ const facePic = (p, size, cls) => { const ini = esc(String(p.n || '?').split(' '
 const passHash = p => p && p.u && (/realapp\.com\/([A-Za-z0-9]+)/.exec(p.u) || [])[1];
 function mini(p, i){
   const c = RC[p.ra] || '#8a94a8', h = passHash(p);
-  if (h && GIMG[h]) return `<div class="gc gimg" data-i="${i}"><img src="${esc(GIMG[h])}" alt="${esc(p.n)}"><button class="gload ghide" type="button">Hide graphic</button></div>`;
+  if (h && GIMG[h]) { const G = typeof GIMG[h] === 'string' ? { img: GIMG[h] } : GIMG[h], old = G.lm && Date.now() - G.lm > 3 * 86400000;
+    const when = G.lm ? new Date(G.lm).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '';
+    return `<div class="gc gimg" data-i="${i}"><img src="${esc(G.img)}" alt="${esc(p.n)}">${when ? `<div class="gwhen${old ? ' old' : ''}">Real's picture from ${esc(when)}${old ? ' - may be out of date' : ''}</div>` : ''}<button class="gload ghide" type="button">Hide graphic</button></div>`; }
   const pct = p.q ? Math.max(0, Math.min(100, ((p.q - (p.nx || 0)) / p.q) * 100)) : (p.nx === 0 ? 100 : 0);
   return `<div class="gc" data-i="${i}" style="background:${cardBg(p)}">
     <div class="glab" style="background:${c}">${esc(String(p.lv || RN[p.ra] || '-').toUpperCase())}</div>
@@ -269,8 +272,8 @@ $('#plist').addEventListener('click', e => {
   const lb = e.target.closest('.gload');
   if (lb) { const h = passHash(p); lb.disabled = true; lb.textContent = 'Loading…';
     api('/api/swaps?op=passimg&h=' + h).then(j => {
-      if (!j || !j.img) { lb.textContent = j && j.error ? 'Try later' : 'No graphic'; return; }
-      const im = new Image(); im.onload = () => { GIMG[h] = j.img; gimgSave(); g.outerHTML = mini(p, Number(g.dataset.i)); }; im.onerror = () => { lb.textContent = 'No graphic'; }; im.src = j.img;
+      if (!j || !j.img) { lb.textContent = j && j.error ? 'Try later' : 'No graphic on Real'; return; }
+      const im = new Image(); im.onload = () => { GIMG[h] = { img: j.img, lm: j.lm || null }; gimgSave(); g.outerHTML = mini(p, Number(g.dataset.i)); }; im.onerror = () => { lb.textContent = 'No graphic'; }; im.src = j.img;
     }).catch(() => { lb.textContent = 'Try later'; lb.disabled = false; });
     return; }
   if (g.classList.contains('gimg')) { if (p.u) location.href = p.u; return; }
