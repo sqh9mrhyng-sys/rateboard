@@ -5769,6 +5769,13 @@ const fcNamed = lg => { const pick = s => String(s || '').split('|').filter(Bool
    names matched against an incomplete list). API-Football's fixtures are matched to Real's own clubs (codes and names
    from Real's match pages), so each game carries the Real code that players' passes use. */
 const AF_LG = { 39: 'eng.1', 40: 'eng.2', 140: 'esp.1', 135: 'ita.1', 78: 'ger.1', 61: 'fra.1', 262: 'mex.1', 2: 'uefa.champions', 3: 'uefa.europa', 5: 'uefa.nations', 32: 'fifa.worldq.uefa', 1: 'fifa.world', 253: 'usa.1' };
+async function afCodes(env, lgId) {
+  const key = 'af_codes_v1_' + lgId; try { const c = JSON.parse((await env.RATEBOARD_KV.get(key)) || 'null'); if (c && Date.now() - c.at < 7 * 86400000) return c.m; } catch (e) {}
+  const r = await afGet(env, `teams?league=${lgId}&season=2026`); if (!r) return {};
+  const m = {}; for (const x of r) if (x.team && x.team.id) m[x.team.id] = x.team.code || null;
+  try { await env.RATEBOARD_KV.put(key, JSON.stringify({ at: Date.now(), m })); } catch (e) {}
+  return m;
+}
 async function fcScheduleAF(env, day) {
   if (!(await afKey(env))) return null;
   const T = (await fcrTeams(env, 0)).t || {}; if (Object.keys(T).length < 40) return null;
@@ -5776,7 +5783,7 @@ async function fcScheduleAF(env, day) {
   const events = [], miss = [];
   for (const d of ds) for (const x of (await afFixtures(env, d)) || []) {
     if (etDayOf(x.at) !== day) continue; const lg = AF_LG[x.lgId]; if (!lg) continue;
-    const [h, hs] = fcrMatchScore(x.h, T), [a, as2] = fcrMatchScore(x.a, T);
+    const cm = await afCodes(env, x.lgId), [h, hs] = fcrMatchScore(x.h, T, cm[x.hid]), [a, as2] = fcrMatchScore(x.a, T, cm[x.aid]);
     if (!h || !a || h.id === a.id || hs < 0.75 || as2 < 0.75) { miss.push(`${lg}: ${x.h} v ${x.a}`); continue; }
     const side = t => ({ id: String((FC_CLUBS[t.k] && FC_CLUBS[t.k][0]) || 'r' + t.id), ab: t.k, nm: t.n });
     if (events.some(e => e.afid === x.id)) continue;
@@ -5871,10 +5878,17 @@ function fcrMatch(name, teams) {
   }
   return bs >= 0.5 ? best : null;
 }
-function fcrMatchScore(name, teams) { const A = fcrToks(name); if (!A.length) return [null, 0]; let best = null, bs = 0;
-  for (const t of Object.values(teams)) for (const cand of [t.n, t.sn].filter(Boolean)) { const B = fcrToks(cand); if (!B.length) continue; let hit = 0;
-    for (const a of A) if (B.some(b => b === a || fcNear(a, b) || (a.length >= 4 && b.startsWith(a)) || (b.length >= 4 && a.startsWith(b)))) hit++;
-    let sc = hit / Math.max(A.length, B.length); if (fcTokens(cand).join('') === fcTokens(name).join('')) sc = 1.5; if (sc > bs) { bs = sc; best = t; } }
+// Name match score for a fixture's club vs Real's clubs (+0.5 when API-Football's 3-letter code is Real's code too).
+const fcrTok1 = (a, b) => a === b || fcNear(a, b) || (Math.min(a.length, b.length) >= 4 && Math.min(a.length, b.length) / Math.max(a.length, b.length) >= 0.6 && (a.startsWith(b) || b.startsWith(a)));
+function fcrMatchScore(name, teams, code) { const A = fcrToks(name); if (!A.length) return [null, 0]; let best = null, bs = 0;
+  for (const t of Object.values(teams)) { let top = 0;
+    for (const cand of [t.n, t.sn].filter(Boolean)) { const B = fcrToks(cand); if (!B.length) continue;
+      const ha = A.filter(a => B.some(b => fcrTok1(a, b))).length, hb = B.filter(b => A.some(a => fcrTok1(a, b))).length;
+      let sc = Math.max(ha, hb) / Math.max(A.length, B.length);
+      if ((ha === A.length || hb === B.length) && Math.max(ha, hb) >= 1 && (A.concat(B)).some(x => x.length >= 5)) sc = Math.max(sc, 0.85);   // Newcastle = Newcastle United
+      if (fcTokens(cand).join('') === fcTokens(name).join('')) sc = 1.5; top = Math.max(top, sc); }
+    if (code && t.k === code) top += 0.5;
+    if (top > bs) { bs = top; best = t; } }
   return [best, bs]; }
 // Club list: a few more recent games each call until every club in the game log is known.
 async function fcrTeams(env, step) {
