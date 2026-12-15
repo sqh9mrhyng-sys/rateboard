@@ -152,8 +152,11 @@
 <script>
 const $ = s => document.querySelector(s);
 // Panels stop just under the site's top bar, so their tops aren't hidden behind it.
-const navH = () => { const n = document.querySelector('.rbnav-top'); document.documentElement.style.setProperty('--nh', (n && getComputedStyle(n).position === 'sticky' ? n.offsetHeight : 0) + 'px'); };
-navH(); addEventListener('load', navH); addEventListener('resize', navH); setTimeout(navH, 600);
+const navH = () => { const n = document.querySelector('.rbnav-top'), h = n && getComputedStyle(n).position === 'sticky' ? n.offsetHeight : 0;
+  document.documentElement.style.setProperty('--nh', h + 'px');
+  // A panel taller than the screen sticks only once its bottom is on screen, so the next one never covers its end.
+  document.querySelectorAll('.pane').forEach(p => { p.style.top = Math.min(h, innerHeight - p.offsetHeight) + 'px'; }); };
+navH(); addEventListener('load', navH); addEventListener('resize', navH); setTimeout(navH, 600); if (window.ResizeObserver) new ResizeObserver(navH).observe(document.body);
 const tok = () => { try { return localStorage.getItem('ratebrd_token_v1') || ''; } catch (e) { return ''; } };
 let LINKS = {}, AMT = '3';
 function paint(){
@@ -178,7 +181,7 @@ document.querySelectorAll('.pane').forEach(p => io ? io.observe(p) : p.classList
 (async () => {
   let j = {}; try { j = await (await fetch('/api/swaps?op=supportcfg', { headers: tok() ? { 'x-rb-token': tok() } : {} })).json(); } catch (e) {}
   if (!j.owner) return;   // private to Dennis while it's being built (2026-12-14)
-  $('#gate').remove(); $('#sp').hidden = false; document.querySelectorAll('.pane').forEach(p => io ? io.observe(p) : p.classList.add('vis'));
+  $('#gate').remove(); $('#sp').hidden = false; setTimeout(navH, 50); document.querySelectorAll('.pane').forEach(p => io ? io.observe(p) : p.classList.add('vis'));
   LINKS = j.links || {};
   if (j.owner) { const s = $('#setup'); s.hidden = false; s.querySelectorAll('input[data-l]').forEach(i => i.value = LINKS[i.dataset.l] || '');
     $('#lsave').onclick = async () => { const links = {}; s.querySelectorAll('input[data-l]').forEach(i => { if (i.value.trim()) links[i.dataset.l] = i.value.trim(); });
