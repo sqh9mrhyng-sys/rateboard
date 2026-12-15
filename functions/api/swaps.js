@@ -10763,10 +10763,11 @@ async function handle({ request, env, waitUntil }) {
       // "Hide games that already started" (Dennis, 2026-11-07): those players come off before boosters are handed out, so they go to games still to come.
       if (url.searchParams.get('upcoming') === '1') { const now = Date.now(), gone = rows.filter(r => r.at && Date.parse(r.at) <= now); rows = rows.filter(r => !gone.includes(r)); sched.started = gone.length; }
     } else {
-      sched = await boostSchedule(env, sp, day);
+      const T0 = Date.now(), TM = {}; const tm = k => { TM[k] = Date.now() - T0; };
+      sched = await boostSchedule(env, sp, day); tm('sched');
       if (sched.error) return json({ error: sched.error }, 502);
-      const inj = await boostInjuries(env, sp);
-      try { await injWithReal(env, sp, inj, cards.players.map(p => ({ id: p.id, name: p.name }))); } catch (e) {}
+      const inj = await boostInjuries(env, sp); tm('inj');
+      try { await injWithReal(env, sp, inj, cards.players.map(p => ({ id: p.id, name: p.name }))); } catch (e) {} tm('injReal');
       // The hand list wins over ESPN's (college lists are nearly empty).
       try { Object.assign(inj, await boostManualOut(env, sp, day)); } catch (e) {}
       // Game-by-game for this season and averages for last, from the game log.
@@ -10799,7 +10800,7 @@ async function handle({ request, env, waitUntil }) {
           avg: rs.reduce((t, x) => t + Number(x.rax || 0), 0) / rs.length,
           min: rs.some(x => x.min != null) ? rs.reduce((t, x) => t + Number(x.min || 0), 0) / rs.length : null });
       }
-      depth = sp === 'nfl' ? await boostDepth(env, sched) : null;
+      tm('log'); depth = sp === 'nfl' ? await boostDepth(env, sched) : null;
       // The member's boosters, if Real will give them.
       try { const uu = await urow('hashId');
         let force = url.searchParams.get('binv') === '1';
@@ -10814,7 +10815,8 @@ async function handle({ request, env, waitUntil }) {
       if (sp === 'nfl') { try { nflRos = JSON.parse((await env.RATEBOARD_KV.get('boostrostermap_v1_nfl')) || 'null'); } catch (e) {}
         if (!nflRos || Date.now() - nflRos.at > 12 * 3600000) { try { await nflRosters(env); nflRos = JSON.parse((await env.RATEBOARD_KV.get('boostrostermap_v1_nfl')) || 'null'); } catch (e) {} } }
       try { match = (JSON.parse((await env.RATEBOARD_KV.get('boostmatch_v1_' + sp)) || 'null') || {}).f || {}; } catch (e) {}
-      const FM = await footMatchLoad(env, sp);
+      tm('inv'); const FM = await footMatchLoad(env, sp); tm('fm');
+      try { if (Date.now() - T0 > 3000) await env.RATEBOARD_KV.put('bp_timing_' + sp, JSON.stringify({ at: Date.now(), TM }), { expirationTtl: 86400 }); } catch (e) {}
       // Freshmen and anyone new: Real's owner counts stand in for hype.
       const ownersBy = new Map();
       const noGames = ids.filter(id => !games.has(id) && !old.has(id));
