@@ -10854,7 +10854,7 @@ async function handle({ request, env, waitUntil }) {
         try { const c = JSON.parse((await env.RATEBOARD_KV.get(tk)) || 'null'); if (c && Date.now() - c.at < 30 * 60000) teamDays = c.m; else throw 0; }
         catch (e) { try { const r = await db.prepare(`SELECT team, GROUP_CONCAT(DISTINCT day) AS ds FROM gamelog WHERE sport=? AND season=? AND team IS NOT NULL GROUP BY team`).bind(sp, se).all();
           teamDays = {}; for (const x of (r.results || [])) teamDays[x.team] = String(x.ds || '').split(',').filter(Boolean).sort();
-          await env.RATEBOARD_KV.put(tk, JSON.stringify({ at: Date.now(), m: teamDays }), { expirationTtl: 3600 }); } catch (e2) {} }
+          await env.RATEBOARD_KV.put(tk, JSON.stringify({ at: Date.now(), m: teamDays }), { expirationTtl: 3600 }); } catch (e2) { try { await env.RATEBOARD_KV.put('dbg_teamdays', String(e2 && e2.message || e2), { expirationTtl: 3600 }); } catch (e3) {} } }
       }
       let glDone = null;
       if (sp === 'ncaaf' || sp === 'nfl') { try { const o = JSON.parse((await env.RATEBOARD_KV.get(`gamelog_done_${sp}_${se}`)) || 'null'); glDone = (o && o.done) || null; } catch (e) {} }
