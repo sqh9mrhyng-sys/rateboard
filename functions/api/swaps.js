@@ -10719,6 +10719,7 @@ async function handle({ request, env, waitUntil }) {
     return json({ days, passes: ids.length });
   }
   if (op === 'boostplan') {
+    const T0 = Date.now(), TM = {}; const tm = k => { TM[k] = Date.now() - T0; };
     const sp = String(url.searchParams.get('sport') || '');
     if (!BOOST_SEASON[sp] && sp !== 'golf' && sp !== 'soccer') return json({ error: 'Pick CBB, CFB, NFL, NBA, NHL, Golf or FC.' }, 400);
     const day = String(url.searchParams.get('date') || '');
@@ -10739,7 +10740,7 @@ async function handle({ request, env, waitUntil }) {
     // What they own: the passes from their last scan (the same read Swaps
     // uses). Rarity and pass level are not counted.
     const u = await urow('passes, scannedAt, rsUser');
-    if (!u || !u.passes) return json({ error: 'Scan your passes first.' }, 400);
+    tm('user'); if (!u || !u.passes) return json({ error: 'Scan your passes first.' }, 400);
     const cards = { at: u.scannedAt || null, players: parse(u.passes, [])
       .filter(p => p.sport === sp && (Number(p.season) === se || (sp === 'soccer' && Number(p.season) === FC_MLS_SEASON)) && p.kind !== 'team')   // FC: 2025 cards for MLS
       .map(p => ({ id: Number(p.id), name: p.name || '', passId: p.passId || null, season: Number(p.season),
@@ -10763,7 +10764,6 @@ async function handle({ request, env, waitUntil }) {
       // "Hide games that already started" (Dennis, 2026-11-07): those players come off before boosters are handed out, so they go to games still to come.
       if (url.searchParams.get('upcoming') === '1') { const now = Date.now(), gone = rows.filter(r => r.at && Date.parse(r.at) <= now); rows = rows.filter(r => !gone.includes(r)); sched.started = gone.length; }
     } else {
-      const T0 = Date.now(), TM = {}; const tm = k => { TM[k] = Date.now() - T0; };
       sched = await boostSchedule(env, sp, day); tm('sched');
       if (sched.error) return json({ error: sched.error }, 502);
       const inj = await boostInjuries(env, sp); tm('inj');
@@ -11128,8 +11128,8 @@ async function handle({ request, env, waitUntil }) {
     for (const k of Object.keys(totals)) totals[k] = Math.round(totals[k]);
     if (inv) used = inv.map((b, i) => ({ ...b, used: b.count - left[i].count }));
 
-    return json({ sport: sp, season: se, date: day, mode, binvMsg: binvMsg || undefined, bars: bars.map(x => Number.isFinite(x) ? x : null), cutAt, totals, lineups: sched.lineups ?? null, lineupsAt: sched.lineupsAt || null, started: sched.started ?? null, legCap: inv && Number.isFinite(dayCap[5]) ? dayCap[5] : null, inv: used, statMode: !!used, rsUser: u.rsUser, cardsAt: cards.at, invAt, games: sched.games, event: sched.event || null, course: sched.course || null, field: sched.field ?? null, depth: !!depth,
-      rows, notPlaying: idle.length, players: cards.players.length });
+    return (async () => { tm('end'); try { if (TM.end > 3000) await env.RATEBOARD_KV.put('bp_timing_' + sp, JSON.stringify({ at: Date.now(), TM }), { expirationTtl: 86400 }); } catch (e) {} })().then(() => json({ sport: sp, season: se, date: day, mode, binvMsg: binvMsg || undefined, bars: bars.map(x => Number.isFinite(x) ? x : null), cutAt, totals, lineups: sched.lineups ?? null, lineupsAt: sched.lineupsAt || null, started: sched.started ?? null, legCap: inv && Number.isFinite(dayCap[5]) ? dayCap[5] : null, inv: used, statMode: !!used, rsUser: u.rsUser, cardsAt: cards.at, invAt, games: sched.games, event: sched.event || null, course: sched.course || null, field: sched.field ?? null, depth: !!depth,
+      rows, notPlaying: idle.length, players: cards.players.length }));
   }
 
   if (op === 'matches') {
