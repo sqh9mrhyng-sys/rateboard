@@ -44,6 +44,40 @@
   .top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:8px 0 2px}.top h1{margin:0}
   .scan{font:inherit;font-weight:800;font-size:14px;background:var(--accent)!important;color:#1a1205!important;border:0!important;border-radius:999px;padding:9px 16px;cursor:pointer;white-space:nowrap}
   .scan:disabled{opacity:.6}
+  .pgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px}
+  .gc{position:relative;border-radius:14px;padding:10px 10px 8px;color:#fff;overflow:hidden;cursor:pointer;min-height:220px;display:flex;flex-direction:column;align-items:center;text-align:center;box-shadow:0 2px 10px rgba(0,0,0,.25)}
+  .gc.gimg{padding:0;min-height:0;background:none;box-shadow:none}.gc.gimg img{width:100%;display:block;border-radius:14px}
+  .glab{align-self:flex-start;font-size:10px;font-weight:800;letter-spacing:.04em;padding:2px 7px;border-radius:6px;box-shadow:0 0 0 1px rgba(255,255,255,.35) inset}
+  .gph{width:84px;height:84px;margin:6px 0 4px;display:flex;align-items:center;justify-content:center}
+  .gph img{width:84px;height:84px;object-fit:contain;filter:drop-shadow(0 3px 6px rgba(0,0,0,.4))}
+  .gph .ini{width:64px;height:64px;border-radius:50%;background:rgba(0,0,0,.3);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:22px}
+  .gnm{font-weight:800;font-size:14px;line-height:1.15;text-shadow:0 1px 3px rgba(0,0,0,.6);overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+  .gsub{font-size:11px;opacity:.85;margin-top:2px;text-shadow:0 1px 2px rgba(0,0,0,.6)}
+  .gpb{width:100%;height:5px;border-radius:3px;background:rgba(0,0,0,.35);margin-top:6px;overflow:hidden}.gpb i{display:block;height:100%;background:#fff}
+  .gft{width:100%;display:flex;justify-content:space-between;font-size:12px;font-weight:700;margin-top:5px;text-shadow:0 1px 2px rgba(0,0,0,.6)}
+  .gload{width:100%;margin-top:auto;border:0;border-radius:999px;padding:6px 0;font:inherit;font-size:12px;font-weight:700;background:rgba(0,0,0,.4);color:#fff;cursor:pointer;backdrop-filter:blur(6px)}
+  .gft+.gload{margin-top:8px}.gload:disabled{opacity:.7}
+  .gmore{display:block;width:100%;margin:12px 0 4px;padding:10px;border-radius:999px;border:1px solid var(--line);background:none;color:inherit;font:inherit;font-weight:700;cursor:pointer}
+  .rcal{padding-bottom:12px}
+  html.glass-on .rdd button,html.glass-on button.rway{border-radius:0!important}
+  .rqw{position:relative}.rqw input{width:100%;padding-right:40px}
+  .rqx{position:absolute;right:8px;top:50%;transform:translateY(-50%);width:28px;height:28px;border-radius:50%;border:0;background:rgba(255,255,255,.12);color:inherit;font-size:18px;line-height:1;cursor:pointer}
+  .rdd{margin-top:8px;border:1px solid var(--line);border-radius:14px;max-height:320px;overflow:auto;background:rgba(0,0,0,.18)}
+  .rdd button{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:10px;width:100%;padding:10px 12px;cursor:pointer;border-top:1px solid var(--line)}
+  .rdd button:first-child{border-top:0}.rdd button:active{background:rgba(255,255,255,.06)}
+  .rdd i{width:8px;height:28px;border-radius:4px;flex:none}
+  .rdd span{flex:1;min-width:0;display:flex;flex-direction:column}.rdd b{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .rdd small{font-size:12px;opacity:.65}.rdd em{font-style:normal;font-weight:800;font-size:14px}
+  .rnone{padding:12px;opacity:.7;font-size:14px}
+  .rlab{font-size:13px;opacity:.7;margin:12px 0 6px}
+  .rchips{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;-webkit-overflow-scrolling:touch}
+  .rchip{flex:none;border:1px solid var(--line);background:none;color:inherit;font:inherit;font-size:13px;font-weight:700;padding:6px 12px;border-radius:999px;cursor:pointer}
+  .rchip.on{background:var(--accent);border-color:transparent;color:#141925}
+  button.rway{all:unset;box-sizing:border-box;width:100%;cursor:pointer;display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center;padding:11px 2px;border-top:1px solid var(--line)}
+  button.rway.on{color:var(--accent)}
+  .rsvd{display:block;font-size:11px;font-weight:700}
+  .rdel{display:block;margin-left:auto;margin-top:2px;border:0;background:none;color:inherit;opacity:.6;font:inherit;font-size:11px;cursor:pointer;text-decoration:underline}
+  #rsaved .sw .t small{display:block;font-size:12px;opacity:.65;font-weight:400}
   .row{cursor:pointer}
   .mbars{display:grid;grid-template-columns:repeat(12,1fr);gap:4px;height:90px;margin-top:12px}
   .mbars button{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:4px;background:none!important;border:0!important;padding:0;cursor:pointer;border-radius:6px!important;min-width:0}
@@ -186,15 +220,48 @@ function drawPasses(){
   const by = { r: (a, b) => (b.r ?? -1) - (a.r ?? -1), ra: (a, b) => (b.ra ?? -1) - (a.ra ?? -1) || (b.r ?? -1) - (a.r ?? -1), e: (a, b) => (b.e ?? -1) - (a.e ?? -1),
     nx: (a, b) => (a.nx ?? 1e9) - (b.nx ?? 1e9), n: (a, b) => String(a.n).localeCompare(String(b.n)) }[so] || (() => 0);
   P.sort(by);
-  const shown = P.slice(0, 600);
+  window.PALL = P; window.PSHOW = Math.min(P.length, 40);
+  drawGrid();
+}
+/* Passes as a 2-wide grid of small cards (2026-12-14): the player's headshot on Real's card background by default;
+   "Load graphic" swaps that one card for Real's own picture of it (one request, only when tapped). */
+const GIMG = {};
+const passHash = p => p && p.u && (/realapp\.com\/([A-Za-z0-9]+)/.exec(p.u) || [])[1];
+function mini(p, i){
+  const c = p.col || RC[p.ra] || '#888', h = passHash(p);
+  if (h && GIMG[h]) return `<div class="gc gimg" data-i="${i}"><img src="${esc(GIMG[h])}" alt="${esc(p.n)}"></div>`;
+  const ini = esc(String(p.n || '?').split(' ').map(w => w[0]).join('').slice(0, 2));
+  const pct = p.q ? Math.max(0, Math.min(100, ((p.q - (p.nx || 0)) / p.q) * 100)) : (p.nx === 0 ? 100 : 0);
+  const bg = p.bg ? `url(https://media.realapp.com/${esc(p.bg)}) center/cover,` : '';
+  return `<div class="gc" data-i="${i}" style="background:${bg}linear-gradient(160deg,${c},color-mix(in srgb,${c} 50%,#000))">
+    <div class="glab" style="background:${c}">${esc(String(p.lv || RN[p.ra] || '-').toUpperCase())}</div>
+    <div class="gph">${p.av ? `<img loading="lazy" src="https://media.realapp.com/assets/players/default/medium/${esc(p.av)}.webp" alt="" onerror="this.outerHTML='<span class=ini>${ini}</span>'">` : `<span class="ini">${ini}</span>`}</div>
+    <div class="gnm">${esc(p.n)}</div>
+    <div class="gsub">${esc(SP[p.s] || p.s)} ${esc(p.sd || seasonLabel(p.s, p.se))}${p.sn != null ? ' · #' + p.sn : ''}${p.c > 1 ? ' · ×' + p.c : ''}</div>
+    ${p.q ? `<div class="gpb"><i style="width:${pct.toFixed(1)}%"></i></div>` : ''}
+    <div class="gft"><span>${p.m ? esc(String(p.m).replace(/x$/i, '')) + 'x' : n1(p.r)}</span><span>${p.e != null ? n1(p.e) + ' rax' : n1(p.r) + ' rtg'}</span></div>
+    ${h ? `<button class="gload" type="button">Load graphic</button>` : ''}</div>`;
+}
+function drawGrid(){
+  const P = window.PALL || [], shown = P.slice(0, window.PSHOW || 40);
   window.SHOWN = shown;
-  $('#plist').innerHTML = shown.length ? shown.map((p, i) => `<div class="row" data-i="${i}"><span class="rb" style="background:${RC[p.ra] || '#888'}${p.ra === 5 || p.ra === 4 ? ';color:#fff' : ''}">${esc(p.lv || RN[p.ra] || '-')}</span>
-      <div class="nm">${esc(p.n)}${p.c > 1 ? ` <span class="note">×${p.c}</span>` : ''}<small>${esc(SP[p.s] || p.s)} ${esc(seasonLabel(p.s, p.se))}${p.k === 't' ? ' · team' : ''}${p.m ? ' · ' + esc(p.m) + 'x' : ''}${p.nx != null ? ' · ' + n1(p.nx) + ' to next level' : ''}</small></div>
-      <div class="rt">${n1(p.r)}<small>${p.e != null ? n1(p.e) + ' rax' : 'rating'}</small></div></div>`).join('')
-    + (P.length > shown.length ? `<p class="note">Showing 600 of ${P.length.toLocaleString('en-US')} - narrow it with the filters.</p>` : '')
+  $('#plist').innerHTML = shown.length ? `<div class="pgrid">${shown.map(mini).join('')}</div>`
+    + (P.length > shown.length ? `<button class="gmore" type="button">Show more (${(P.length - shown.length).toLocaleString('en-US')} left)</button>` : '')
     : '<p class="empty">No passes match.</p>';
 }
-$('#plist').addEventListener('click', e => { const r = e.target.closest('.row'); const p = r && window.SHOWN && window.SHOWN[Number(r.dataset.i)]; if (p) card(p); });
+$('#plist').addEventListener('click', e => {
+  if (e.target.closest('.gmore')) { window.PSHOW = (window.PSHOW || 40) + 40; drawGrid(); return; }
+  const g = e.target.closest('.gc'); const p = g && window.SHOWN && window.SHOWN[Number(g.dataset.i)]; if (!p) return;
+  const lb = e.target.closest('.gload');
+  if (lb) { const h = passHash(p); lb.disabled = true; lb.textContent = 'Loading…';
+    api('/api/swaps?op=passimg&h=' + h).then(j => {
+      if (!j || !j.img) { lb.textContent = j && j.error ? 'Try later' : 'No graphic'; return; }
+      const im = new Image(); im.onload = () => { GIMG[h] = j.img; g.outerHTML = mini(p, Number(g.dataset.i)); }; im.onerror = () => { lb.textContent = 'No graphic'; }; im.src = j.img;
+    }).catch(() => { lb.textContent = 'Try later'; lb.disabled = false; });
+    return; }
+  if (g.classList.contains('gimg')) { if (p.u) location.href = p.u; return; }
+  card(p);
+});
 /* The pass as a card (2026-12-14): Real's own card background and the player's photo, with the level, progress,
    multiplier, rax, serial number and age from the pass scan. Real doesn't send a pass's custom art, so it isn't here. */
 function card(p){
@@ -215,10 +282,7 @@ function card(p){
     ${p.u ? `<a class="open" href="${esc(p.u)}">Open on Real ›</a>` : ''}</div>`;
   ov.onclick = e => { if (!e.target.closest('a')) ov.remove(); };
   document.body.appendChild(ov);
-  // Real's own picture of the card (custom art and all), in place of the built one once it loads.
-  const h = p.u && (/realapp\.com\/([A-Za-z0-9]+)/.exec(p.u) || [])[1];
-  if (h) api('/api/swaps?op=passimg&h=' + h).then(j => { if (!j || !j.img || !document.body.contains(ov)) return;
-    const im = new Image(); im.alt = p.n; im.className = 'pcimg'; im.onload = () => { const pc = ov.querySelector('.pc'); if (pc) pc.replaceWith(Object.assign(document.createElement('div'), { className: 'pcw', innerHTML: '' })); const w = ov.querySelector('.pcw'); if (w) { w.appendChild(im); if (p.u) w.insertAdjacentHTML('beforeend', `<a class="open" href="${esc(p.u)}">Open on Real ›</a>`); } }; im.src = j.img; });
+  // Real's card picture loads only from the grid's "Load graphic" button (one request per card).
 }
 ['#f-sp'].forEach(id => $(id).addEventListener('change', () => { fillSeasons(''); drawPasses(); }));
 ['#f-se', '#f-ra', '#f-so'].forEach(id => $(id).addEventListener('change', drawPasses));
@@ -805,33 +869,57 @@ async function packAvg(sp, se, id){
   const rows = await RC_ST.pk.get(pair).catch(() => []); const r = rows.find(x => Number(x.playerId) === Number(id));
   return r && r.avgRating != null ? Number(r.avgRating) : null;
 }
+const RSV_K = () => 'rb_rate_saved:' + ((D && (D.rsUser || D.who)) || 'me');
+const rsv = { get: () => ls.get(RSV_K(), []), set: v => ls.set(RSV_K(), v) };
 NATIVE['/rating'] = w => {
   const mine = ((D && D.passes) || []).filter(p => p.k !== 't' && p.id);
-  w.innerHTML = `<div class="card"><label class="flab">Player you own <input id="rq" placeholder="Start typing a player" autocomplete="off"></label><div id="rl" class="rlist"></div>
-    <label class="flab" style="margin-top:10px">Target rarity <select id="rt"></select></label></div><div id="rres"></div>`;
-  const list = () => { const q = w.querySelector('#rq').value.trim().toLowerCase();
-    const L = mine.filter(p => !q || String(p.n).toLowerCase().includes(q)).sort((a, b) => (b.r || 0) - (a.r || 0)).slice(0, q ? 12 : 6);
-    w.querySelector('#rl').innerHTML = L.map((p, i) => `<button type="button" class="row" data-k="${i}" style="width:100%;background:none;border:0;border-top:1px solid var(--line);color:inherit;font:inherit;text-align:left"><span class="rb" style="background:${RC[p.ra] || '#888'};color:#141925">${esc(p.lv || RN[p.ra] || '-')}</span><div class="nm">${esc(p.n)}<small>${esc(SP[p.s] || p.s)} ${esc(seasonLabel(p.s, p.se))}</small></div><div class="rt">${n1(p.r)}<small>rating</small></div></button>`).join('') || '<p class="empty">No passes match.</p>';
-    w.querySelectorAll('#rl [data-k]').forEach(b => b.onclick = () => { RC_ST.p = L[Number(b.dataset.k)]; w.querySelector('#rq').value = RC_ST.p.n; w.querySelector('#rl').innerHTML = ''; tgts(); calc(); }); };
-  const tgts = () => { const p = RC_ST.p, sel = w.querySelector('#rt'); if (!p) { sel.innerHTML = ''; return; }
-    const opts = RLAD.filter(x => x[1] > (p.r || 0)); sel.innerHTML = opts.map(([n, t]) => `<option${n === RC_ST.tgt ? ' selected' : ''}>${n}</option>`).join(''); };
-  const calc = async () => { const p = RC_ST.p, out = w.querySelector('#rres'); if (!p) { out.innerHTML = ''; return; }
-    const tn = w.querySelector('#rt').value; RC_ST.tgt = tn; const tg = RLAD.find(x => x[0] === tn);
-    if (!tg) { out.innerHTML = '<div class="card"><p class="empty">This pass is already at the top rarity.</p></div>'; return; }
+  w.innerHTML = `<div class="card rcal"><div class="rqw"><input id="rq" placeholder="Search a player you own" autocomplete="off"><button type="button" id="rqx" class="rqx" hidden>×</button></div>
+    <div id="rl" class="rdd" hidden></div><div id="rtw" hidden><div class="rlab">Target</div><div id="rt" class="rchips"></div></div></div><div id="rres"></div><div id="rsaved"></div>`;
+  const q$ = s => w.querySelector(s);
+  const list = () => { const q = q$('#rq').value.trim().toLowerCase();
+    const L = mine.filter(p => !q || String(p.n).toLowerCase().includes(q)).sort((a, b) => (b.r || 0) - (a.r || 0)).slice(0, q ? 20 : 8);
+    q$('#rl').innerHTML = L.map((p, i) => `<button type="button" data-k="${i}"><i style="background:${RC[p.ra] || '#888'}"></i><span><b>${esc(p.n)}</b><small>${esc(SP[p.s] || p.s)} ${esc(seasonLabel(p.s, p.se))} · ${esc(p.lv || RN[p.ra] || 'General')}</small></span><em>${n1(p.r)}</em></button>`).join('')
+      || `<div class="rnone">${mine.length ? 'No pass of yours matches.' : 'No passes read yet - tap Scan at the top.'}</div>`;
+    q$('#rl').hidden = false;
+    q$('#rl').querySelectorAll('[data-k]').forEach(b => b.onclick = () => { RC_ST.p = L[Number(b.dataset.k)]; RC_ST.tgt = null; q$('#rq').value = RC_ST.p.n; q$('#rqx').hidden = false; q$('#rl').hidden = true; q$('#rq').blur(); tgts(); calc(); }); };
+  const tgts = () => { const p = RC_ST.p; if (!p) { q$('#rtw').hidden = true; return; }
+    const opts = RLAD.filter(x => x[1] > (p.r || 0)).slice(0, 10);
+    if (!RC_ST.tgt || !opts.some(o => o[0] === RC_ST.tgt)) RC_ST.tgt = opts[0] && opts[0][0];
+    q$('#rt').innerHTML = opts.map(([n]) => `<button type="button" class="rchip${n === RC_ST.tgt ? ' on' : ''}" data-t="${esc(n)}">${esc(n)}</button>`).join('') || '<span class="note">Already at the top rarity.</span>';
+    q$('#rtw').hidden = false;
+    q$('#rt').querySelectorAll('[data-t]').forEach(b => b.onclick = () => { RC_ST.tgt = b.dataset.t; tgts(); calc(); }); };
+  let last = null;
+  const calc = async () => { const p = RC_ST.p, out = q$('#rres'); if (!p) { out.innerHTML = ''; return; }
+    const tn = RC_ST.tgt, tg = RLAD.find(x => x[0] === tn); if (!tg) { out.innerHTML = ''; return; }
     const need = Math.max(0, tg[1] - (p.r || 0)), on = partsOn('/rating');
     out.innerHTML = `<div class="card"><p class="empty">Reading his pack data…</p></div>`;
-    const avg = await packAvg(p.s, p.se, p.id); if (RC_ST.p !== p) return;
+    const avg = await packAvg(p.s, p.se, p.id); if (RC_ST.p !== p || RC_ST.tgt !== tn) return;
     const head = `<div class="trust"><div class="tg"><b>${n1(need)}</b><span>rating needed for ${esc(tn)}</span></div><div class="note">${esc(p.n)} is ${esc(p.lv || 'General')} at ${n1(p.r)} rating.</div></div>`;
     if (avg == null) { out.innerHTML = head + '<div class="card"><p class="empty">No pack data for him this season, so no pack count.</p></div>'; return; }
     const per = Math.max(10, avg * 3), packs = Math.ceil(need / per);
+    last = { p, tn, need, packs };
     const done = new Date(Date.now() + (packs - 1) * 86400000).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    const sv = rsv.get();
     out.innerHTML = head + `<div class="stats" style="grid-template-columns:1fr 1fr"><div class="stat"><b>${packs.toLocaleString('en-US')}</b><span>packs</span></div><div class="stat"><b>${n1(per)}</b><span>rating a pack (${avg.toFixed(2)} avg × 3)</span></div></div>`
-      + (on.includes('ways') ? `<div class="card"><h2>What it costs</h2>${RWAYS.map(([l, c]) => `<div class="sw"><div class="t">${l}</div><div style="text-align:right;font-weight:800">${(packs * c).toLocaleString('en-US')} rax</div></div>`).join('')}</div>` : '')
-      + (on.includes('date') ? `<p class="note" style="margin:0 2px 14px">At one pack a day: done ${esc(done)}.</p>` : ''); };
-  w.querySelector('#rq').addEventListener('input', list); w.querySelector('#rq').addEventListener('focus', list);
-  w.querySelector('#rt').onchange = calc;
-  if (RC_ST.p) { w.querySelector('#rq').value = RC_ST.p.n; tgts(); calc(); } else list();
-  if (!mine.length) w.querySelector('#rl').innerHTML = '<p class="empty">No passes read yet - tap Scan at the top.</p>';
+      + (on.includes('ways') ? `<div class="card"><h2>What it costs</h2><p class="note" style="margin:-4px 0 6px">Tap a price to save it.</p>${RWAYS.map(([l, c]) => { const isOn = sv.some(x => x.pk === p.s + ':' + p.se + ':' + p.id && x.t === tn && x.w === l);
+          return `<button type="button" class="sw rway${isOn ? ' on' : ''}" data-w="${esc(l)}" data-c="${c}"><div class="t">${l}</div><div style="text-align:right;font-weight:800">${(packs * c).toLocaleString('en-US')} rax${isOn ? ' <span class="rsvd">✓ Saved</span>' : ''}</div></button>`; }).join('')}</div>` : '')
+      + (on.includes('date') ? `<p class="note" style="margin:0 2px 14px">At one pack a day: done ${esc(done)}.</p>` : '');
+    out.querySelectorAll('.rway').forEach(b => b.onclick = () => { if (!last) return; const L = last, k = L.p.s + ':' + L.p.se + ':' + L.p.id;
+      let v = rsv.get(); const hit = v.find(x => x.pk === k && x.t === L.tn && x.w === b.dataset.w);
+      v = hit ? v.filter(x => x !== hit) : v.concat({ pk: k, n: L.p.n, s: L.p.s, se: L.p.se, lv: L.p.lv || 'General', r: L.p.r, t: L.tn, w: b.dataset.w, c: Number(b.dataset.c), packs: L.packs, cost: L.packs * Number(b.dataset.c), at: Date.now() });
+      rsv.set(v); calc(); saved(); }); };
+  const saved = () => { const v = rsv.get(), el = q$('#rsaved');
+    if (!v.length) { el.innerHTML = ''; return; }
+    const tot = v.reduce((a, x) => a + x.cost, 0);
+    el.innerHTML = `<div class="card"><h2>Saved</h2>${v.map((x, i) => `<div class="sw"><div class="t">${esc(x.n)} → ${esc(x.t)}<small>${esc(x.w)} · ${x.packs} pack${x.packs === 1 ? '' : 's'} · ${esc(SP[x.s] || x.s)} ${esc(seasonLabel(x.s, x.se))}</small></div><div style="text-align:right;font-weight:800">${x.cost.toLocaleString('en-US')} rax<button type="button" class="rdel" data-i="${i}">Remove</button></div></div>`).join('')}
+      ${v.length > 1 ? `<div class="sw"><div class="t"><b>Total</b></div><div style="text-align:right;font-weight:800">${tot.toLocaleString('en-US')} rax</div></div>` : ''}</div>`;
+    el.querySelectorAll('.rdel').forEach(b => b.onclick = () => { const v2 = rsv.get(); v2.splice(Number(b.dataset.i), 1); rsv.set(v2); saved(); calc(); }); };
+  q$('#rq').addEventListener('input', () => { q$('#rqx').hidden = !q$('#rq').value; list(); });
+  q$('#rq').addEventListener('focus', list);
+  q$('#rqx').onclick = () => { q$('#rq').value = ''; q$('#rqx').hidden = true; RC_ST.p = null; tgts(); calc(); q$('#rq').focus(); };
+  w.addEventListener('click', e => { if (!e.target.closest('.rqw') && !e.target.closest('.rdd')) q$('#rl').hidden = true; });
+  if (RC_ST.p) { q$('#rq').value = RC_ST.p.n; q$('#rqx').hidden = false; tgts(); calc(); }
+  saved();
 };
 window.rbEdit = (only, picking) => {
   const ov = document.createElement('div'); ov.className = 'ov'; const prevTabs = [...TABS];
