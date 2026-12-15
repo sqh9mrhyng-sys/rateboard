@@ -54,11 +54,11 @@
   .gc{position:relative;aspect-ratio:684/900;border-radius:14px;padding:16px 10px 10px;color:#fff;overflow:hidden;cursor:pointer;display:flex;flex-direction:column;align-items:center;text-align:center;box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--rc) 85%,#fff),0 0 12px color-mix(in srgb,var(--rc) 30%,transparent)}
   .gc.gimg{padding:0;aspect-ratio:auto;background:none;box-shadow:none}.gc.gimg img{width:100%;display:block;border-radius:14px}
   .rtab{position:absolute;top:0;left:50%;transform:translateX(-50%);background:var(--rc);color:#fff;font-size:9px;font-weight:800;letter-spacing:.06em;padding:2px 7px 3px;border-radius:0 0 5px 5px;white-space:nowrap}
-  .rhd{width:100%;display:flex;justify-content:space-between;align-items:baseline;font-size:11px}.rhd b{font-size:13px}
+  .rhd{width:100%;display:flex;justify-content:space-between;align-items:flex-start;font-size:11px;text-align:left}.rhd small{display:block;font-size:7.5px;font-weight:700;opacity:.9;margin-top:-1px}.rhd b{font-size:13px}
   .gph{flex:1;min-height:0;width:100%;display:flex;align-items:center;justify-content:center;margin:2px 0}
   .gph img{max-width:82%;max-height:100%;object-fit:contain;filter:drop-shadow(0 3px 6px rgba(0,0,0,.4))}
   /* Real's headshot pane: a see-through blue circle the photo sits in, cut off at the bottom. */
-  .hsw{height:100%;max-height:100%;aspect-ratio:1;border-radius:50%;overflow:hidden;display:flex;align-items:flex-end;justify-content:center;background:color-mix(in srgb,color-mix(in srgb,var(--tc,#7890eb) 70%,#fff) 30%,transparent);box-shadow:inset 0 0 0 1px rgba(255,255,255,.14);-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px)}
+  .hsw{height:100%;max-height:100%;aspect-ratio:1;border-radius:50%;overflow:hidden;display:flex;align-items:flex-end;justify-content:center;background:rgba(110,115,70,.5);box-shadow:inset 0 0 0 1px rgba(255,255,255,.14);-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px)}
   .gph .hsw{height:100%;width:auto;flex:none}
   .gph .hsw img,.pc .ph .hsw img{max-width:none;max-height:none;width:100%;height:100%;object-fit:cover;object-position:center top;filter:none}
   .pc .ph .hsw{height:86%;width:auto;flex:none}
@@ -68,7 +68,7 @@
   .gpos{font-size:10px;text-transform:uppercase;opacity:.9;margin-top:1px;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .grow{width:100%;display:flex;justify-content:space-between;font-size:11px;font-weight:700;margin-top:4px}.grow b{font-weight:800}
   .gpb{width:100%;height:4px;border-radius:3px;background:rgba(255,255,255,.25);margin-top:7px;overflow:hidden}.gpb i{display:block;height:100%;background:color-mix(in srgb,var(--rc) 40%,#fff)}
-  .gprog{font-size:10px;font-weight:700;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+  .gprog{font-size:10px;font-weight:500;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
   .gft{display:flex;gap:8px;justify-content:center;font-size:11px;font-weight:800;margin-top:2px}
   .grow span:first-child{display:inline-flex;align-items:center;gap:4px;min-width:0}.gpfp{width:14px;height:14px;border-radius:50%;flex:none}
   .gft span{display:inline-flex;align-items:center;gap:3px}.rxi{width:12px;height:12px;flex:none}
@@ -278,16 +278,17 @@ function drawPasses(){
 // Loaded graphics stay loaded on this device until "Hide graphic" is tapped.
 const GIMG = ls.get('rb_gimg_v2', {}); const gimgSave = () => ls.set('rb_gimg_v2', GIMG);
 // Card colors: Real's own card art when the scan has it, else Real's Iconic/Mystic art, else the site's rarity color.
-// Legendary and below have no Real art we can use, so they're built the way Real draws them: dark at the top,
-// the rarity's color glowing up from the bottom, with Real's camo laid softly over it. Colors read off Real's cards.
-const CARD_TINT = { 0: ['#1c1f24', '#25292f', '#5b616c'], 1: ['#0d1a30', '#112546', '#2d68bd'], 2: ['#0c2716', '#10331e', '#2b8748'],
-  3: ['#2c1206', '#391707', '#b8530f'], 4: ['#370c0c', '#481010', '#b4252a'], 5: ['#150f2c', '#211848', '#3c2b8c'] };
+// Legendary and below: Real's own black camo card art (bw2, what General cards use) tinted to the rarity the way
+// Real's cards look - dark, with the rarity's color glowing up from the bottom. Tints worked out from Real's cards.
+const CARD_TINT = { 1: ['#33658d', '#3a8096', '#87a7de'], 2: ['#2c834c', '#338959', '#85c195'], 3: ['#874a20', '#8d5720', '#d49b40'],
+  4: ['#8e3633', '#943c39', '#c88179'], 5: ['#6d5e96', '#806b9c', '#9479b5'] };
 // The tab and edge color for each rarity, as on Real's cards.
 const CARD_RC = { 0: '#8a909b', 1: '#3d8ae0', 2: '#33b35a', 3: '#e0731a', 4: '#e0353b', 5: '#5a49dc', 6: '#d9ad2b', 7: '#d42f86' };
 const cardBg = p => { const art = p.bg || (p.ra === 7 ? 'assets/cards/bg/pi2.png' : p.ra === 6 ? 'assets/cards/bg/ye2.png' : '');
   if (art) return `url(https://media.realapp.com/${esc(art)}) center/cover`;
-  const t = CARD_TINT[p.ra] || CARD_TINT[0];
-  return `url(/img/camo-overlay.png) center/cover, linear-gradient(180deg,${t[0]} 0%,${t[1]} 55%,${t[2]} 100%)`; };
+  const t = CARD_TINT[p.ra], bw = 'url(https://media.realapp.com/assets/cards/bg/bw2.png) center/cover';
+  if (!t) return bw + ', #232628';
+  return `${bw}, radial-gradient(ellipse 90% 45% at 25% 100%,${t[2]},transparent 70%), linear-gradient(180deg,${t[0]},${t[1]}); background-blend-mode: hard-light, normal, normal`; };
 const RAX_ICO = '<svg class="rxi" viewBox="0 0 24 24" aria-hidden="true"><defs><mask id="rxm"><circle cx="12" cy="12" r="10" fill="#fff"/><g stroke="#000" stroke-width="1.5" stroke-linecap="butt" fill="none"><path d="M5.59 8.3H21.4"/><path d="M18.41 8.3 10.56 21.89"/><path d="M12 19.4 4.15 5.81"/></g></mask></defs><circle cx="12" cy="12" r="10" fill="currentColor" mask="url(#rxm)"/></svg>';
 // Team logos (2026-12-14): Real's team pictures are poor, so pro teams use their logo by team code.
 const LOGO_AL = { nba: { GSW: 'gs', NYK: 'ny', SAS: 'sa', NOP: 'no', UTA: 'utah', WAS: 'wsh', BRK: 'bkn' }, nfl: { WAS: 'wsh', JAC: 'jax', LA: 'lar' },
@@ -325,11 +326,11 @@ function mini(p, i){
   // Built like Real's card: rarity tab, Player/Team and season, picture, name, position, owner/age/serial, bar, progress, multiplier and rax.
   const pct = p.q ? Math.max(0, Math.min(100, ((p.q - (p.nx || 0)) / p.q) * 100)) : 100;
   const age = p.cr ? (d => d < 30 ? d + 'd' : d < 365 ? Math.round(d / 30) + 'mo' : Math.round(d / 365) + 'y')(Math.max(0, Math.round((Date.now() - p.cr) / 86400000))) : '';
-  const prog = p.q ? `${n1(p.q - (p.nx || 0))}/${n1(p.q)} ${p.tw ? esc(p.tw) : 'to next level'}` : p.nx === 0 ? 'Top level' : `${n1(p.r)} rating`;
+  const prog = p.q ? `<b>${n1(p.q - (p.nx || 0))}/${n1(p.q)}</b> ${p.tw ? esc(p.tw) : 'to next level'}` : p.nx === 0 ? 'Top level' : `${n1(p.r)} rating`;
   const sub = p.k === 't' ? (p.tnm && p.tnm !== p.n ? p.tnm : '') : (p.pos || '');
   return `<div class="gw" data-i="${i}"><div class="gc" style="background:${cardBg(p)};--rc:${c}">
     <div class="rtab">${esc(String(p.lv || RN[p.ra] || 'General').toUpperCase())}</div>
-    <div class="rhd"><span>${p.k === 't' ? 'Team' : 'Player'}</span><b>${esc(p.sd || seasonLabel(p.s, p.se))}</b></div>
+    <div class="rhd"><span>${p.k === 't' ? 'Team' : 'Player'}<small>realapp.com</small></span><b>${esc(p.sd || seasonLabel(p.s, p.se))}</b></div>
     <div class="gph">${facePic(p, 'medium')}</div>
     <div class="gnm">${esc(p.n)}</div><div class="gpos">${esc(sub) || esc(SP[p.s] || p.s)}</div>
     <div class="grow"><span>${!VIEW && PFP() ? `<img class="gpfp" src="${PFP()}" alt="">` : ''}${esc(OWN())}</span><span>${age ? esc(age) + ' ' : ''}${p.sn != null ? '<b>#' + p.sn + '</b>' : ''}</span></div>
