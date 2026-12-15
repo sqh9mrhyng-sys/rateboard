@@ -75,7 +75,7 @@ function draw(){
 }
 async function load(){
   $('#kind').querySelectorAll('[data-k]').forEach(x => x.setAttribute('aria-pressed', x.dataset.k === KIND));
-  $('#h1').textContent = KIND === 'team' ? 'Top 500 team passes' : 'Top 500 passes'; document.title = $('#h1').textContent;
+  $('#h1').textContent = KIND === 'team' ? 'Top 500 team passes' : 'Top 500 passes'; document.title = $('#h1').textContent; $('#q').placeholder = KIND === 'team' ? 'Search a team or owner' : 'Search a player or owner';
   SPF = ''; SHOW = 100; ALL = []; $('#list').innerHTML = '<p class="empty">Loading…</p>'; $('#sp').innerHTML = '';
   let j = null; try { j = await (await fetch('/api/swaps?op=passlb' + (KIND === 'team' ? '&kind=team' : ''))).json(); } catch (e) {}
   if (!j || !j.items || !j.items.length) { $('#list').innerHTML = '<p class="empty">The leaderboard is being built from Real - check back in a few minutes.</p>'; return; }
