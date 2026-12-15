@@ -60,6 +60,8 @@
   /* Real's headshot pane: a see-through blue circle the photo sits in, cut off at the bottom. */
   .hsw{height:100%;max-height:100%;aspect-ratio:1;border-radius:50%;overflow:hidden;display:flex;align-items:flex-end;justify-content:center;background:rgba(110,115,70,.5);box-shadow:inset 0 0 0 1px rgba(255,255,255,.14);-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px)}
   .gph .hsw{height:100%;width:auto;flex:none}
+  .hsw.jn{background:#16325c;align-items:center;container-type:size;box-shadow:inset 0 0 0 1px rgba(255,255,255,.1)}
+  .hsw.jn b{font-size:40cqh;font-weight:800;line-height:1;color:#e6e8ee;letter-spacing:-.02em}
   .gph .hsw img,.pc .ph .hsw img{max-width:none;max-height:none;width:100%;height:100%;object-fit:cover;object-position:center top;filter:none}
   .pc .ph .hsw{height:86%;width:auto;flex:none}
   .hsw .ini{width:100%;height:100%;border-radius:0;background:none;display:flex;align-items:center;justify-content:center}
@@ -329,7 +331,11 @@ const facePic = (p, size, cls) => { const ini = esc(String(p.n || '?').split(' '
   // Players: Real's photo, else ESPN's (CBB by number, CFB by the number CollegeFootballData gives).
   const real = p.av ? `https://media.realapp.com/assets/players/default/${size}/${esc(p.av)}.webp`
     : p.eh ? `https://a.espncdn.com/i/headshots/college-football/players/full/${esc(p.eh)}.png` : espnHead(p.s, p.id);
-  return real ? `<span class="hsw"${paneCol(p) ? ` style="background:${esc(paneCol(p))}"` : ''}><img loading="lazy" crossorigin="anonymous" class="${cls || ''}" src="${real}" alt="" onload="hsCompose(this)" onerror="this.outerHTML='<span class=ini>${ini}</span>'"></span>` : `<span class="ini">${ini}</span>`; };
+  const lab = p.jn != null ? '#' + esc(p.jn) : ini;
+  return real ? `<span class="hsw"${paneCol(p) ? ` style="background:${esc(paneCol(p))}"` : ''} data-lab="${lab}"><img loading="lazy" crossorigin="anonymous" class="${cls || ''}" src="${real}" alt="" onload="hsCompose(this)" onerror="faceFail(this)"></span>` : noFace(lab); };
+/* No photo: Real's own look - a navy circle with his jersey number (or his initials) big in the middle (2026-12-15). */
+const noFace = lab => `<span class="hsw jn"><b>${lab}</b></span>`;
+function faceFail(img) { const w = img.closest('.hsw'); if (!w) return; w.className = 'hsw jn'; w.removeAttribute('style'); w.innerHTML = `<b>${w.dataset.lab || '?'}</b>`; }
 /* Hold a face to save it (2026-12-15): once a photo loads it's redrawn with its see-through circle into one picture,
    so a long-press saves the photo as it looks on the card instead of Real's plain image. */
 function hsCompose(img){

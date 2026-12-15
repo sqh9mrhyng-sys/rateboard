@@ -2419,12 +2419,12 @@ function shortPass(p0) { return { s: p0.sport, se: p0.season, n: p0.name, k: p0.
       e: p0.earned != null ? Math.round(Number(p0.earned) * 10) / 10 : null, c: p0.count || 1, id: p0.id, av: p0.av || null, bg: p0.bg || null, tk: p0.tk || null, tnm: p0.tnm || null, tm: p0.tm || null, tcol: p0.tcol || null, lg: p0.kind === 'team' ? teamLogoUrl(p0) : undefined, bo: p0.boosted ? 1 : undefined, bl: p0.bl || undefined, sn: p0.sn ?? null, pos: p0.pos || null, sd: p0.sd || null, cr: p0.cr || null, col: p0.color || null, q: p0.required != null ? Number(p0.required) : null, tw: p0.toward || null, pd: p0.progress || null, u: p0.passId ? `https://www.realapp.com/${routeId([18, 0, 0, Number(p0.passId)])}` : null }; }
 // Each player's team from his latest logged game, for the colored pane behind his headshot (2026-12-14).
 async function fillTeams(db, passes) {
-  try { const by = new Map(); for (const x of passes) if (x.k === 'p' && !x.tm && x.id) { const k = x.s + ':' + x.se; if (!by.has(k)) by.set(k, new Set()); by.get(k).add(Number(x.id)); }
-      const tmOf = new Map();
+  try { const by = new Map(); for (const x of passes) if (x.k === 'p' && x.id && (!x.tm || x.jn == null)) { const k = x.s + ':' + x.se; if (!by.has(k)) by.set(k, new Set()); by.get(k).add(Number(x.id)); }
+      const tmOf = new Map(), jnOf = new Map();
       await Promise.all([...by].slice(0, 40).map(async ([k, ids]) => { const [sp, se] = k.split(':'); const L = [...ids].filter(Number.isFinite).slice(0, 400); if (!L.length) return;
-        const r = await db.prepare(`SELECT playerId AS i, team AS t, MAX(day) AS d FROM gamelog WHERE sport=? AND season=? AND playerId IN (${L.join(',')}) GROUP BY playerId`).bind(sp, Number(se)).all();
-        for (const row of (r.results || [])) if (row.t) tmOf.set(k + ':' + row.i, String(row.t).slice(0, 8)); }));
-      for (const x of passes) if (x.k === 'p' && !x.tm) { const t = tmOf.get(x.s + ':' + x.se + ':' + x.id); if (t) x.tm = t; } } catch (e) {}
+        const r = await db.prepare(`SELECT playerId AS i, team AS t, jersey AS j, MAX(day) AS d FROM gamelog WHERE sport=? AND season=? AND playerId IN (${L.join(',')}) GROUP BY playerId`).bind(sp, Number(se)).all();
+        for (const row of (r.results || [])) { if (row.t) tmOf.set(k + ':' + row.i, String(row.t).slice(0, 8)); if (row.j != null && /^\d{1,3}$/.test(String(row.j).trim())) jnOf.set(k + ':' + row.i, String(row.j).trim()); } }));
+      for (const x of passes) if (x.k === 'p') { const kk = x.s + ':' + x.se + ':' + x.id; const t = tmOf.get(kk); if (t && !x.tm) x.tm = t; const j = jnOf.get(kk); if (j != null && x.jn == null) x.jn = j; } } catch (e) {}
 }
 /* Top 500 player passes of all time (2026-12-15, Dennis): Real's own pass leaderboard (sorted by rating, 20 a page)
    read for every collectible sport and season on the bot account, merged, best 500 kept. A season's next page is only
