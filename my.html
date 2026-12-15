@@ -52,6 +52,12 @@
   .rhd{width:100%;display:flex;justify-content:space-between;align-items:baseline;font-size:11px}.rhd b{font-size:13px}
   .gph{flex:1;min-height:0;width:100%;display:flex;align-items:center;justify-content:center;margin:2px 0}
   .gph img{max-width:82%;max-height:100%;object-fit:contain;filter:drop-shadow(0 3px 6px rgba(0,0,0,.4))}
+  /* Real's headshot pane: a see-through blue circle the photo sits in, cut off at the bottom. */
+  .hsw{height:100%;max-height:100%;aspect-ratio:1;border-radius:50%;overflow:hidden;display:flex;align-items:flex-end;justify-content:center;background:rgba(120,140,235,.3);box-shadow:inset 0 0 0 1px rgba(255,255,255,.14);-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px)}
+  .gph .hsw{max-width:76%;height:auto;width:76%}
+  .gph .hsw img,.pc .ph .hsw img{max-width:none;max-height:none;width:100%;height:100%;object-fit:cover;object-position:center top;filter:none}
+  .pc .ph .hsw{width:70%;height:auto}
+  .hsw .ini{width:100%;height:100%;border-radius:0;background:none;display:flex;align-items:center;justify-content:center}
   .gph .ini{width:56px;height:56px;border-radius:50%;background:rgba(0,0,0,.28);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:20px}
   .gnm{font-weight:800;font-size:14px;line-height:1.1;text-shadow:0 1px 3px rgba(0,0,0,.5);max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .gpos{font-size:10px;text-transform:uppercase;opacity:.9;margin-top:1px;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -259,7 +265,7 @@ const teamLogo = p => { if (p.k !== 't' || !TEAM_AB[p.s]) return ''; let ab = ''
 const facePic = (p, size, cls) => { const ini = esc(String(p.n || '?').split(' ').map(w => w[0]).join('').slice(0, 2));
   const real = p.av ? `https://media.realapp.com/assets/players/default/${size}/${esc(p.av)}.webp` : '', lg = teamLogo(p);
   const fb = real ? `this.onerror=function(){this.outerHTML='<span class=ini>${ini}</span>'};this.src='${real}'` : `this.outerHTML='<span class=ini>${ini}</span>'`;
-  return lg ? `<img loading="lazy" class="${cls || ''} tlogo" src="${lg}" alt="" onerror="${fb}">` : real ? `<img loading="lazy" class="${cls || ''}" src="${real}" alt="" onerror="this.outerHTML='<span class=ini>${ini}</span>'">` : `<span class="ini">${ini}</span>`; };
+  return lg ? `<img loading="lazy" class="${cls || ''} tlogo" src="${lg}" alt="" onerror="${fb}">` : real ? `<span class="hsw"><img loading="lazy" class="${cls || ''}" src="${real}" alt="" onerror="this.outerHTML='<span class=ini>${ini}</span>'"></span>` : `<span class="ini">${ini}</span>`; };
 const passHash = p => p && p.u && (/realapp\.com\/([A-Za-z0-9]+)/.exec(p.u) || [])[1];
 function mini(p, i){
   const c = RC[p.ra] || '#8a94a8', h = passHash(p);
