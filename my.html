@@ -280,15 +280,14 @@ const GIMG = ls.get('rb_gimg_v2', {}); const gimgSave = () => ls.set('rb_gimg_v2
 // Card colors: Real's own card art when the scan has it, else Real's Iconic/Mystic art, else the site's rarity color.
 // Legendary and below: Real's own black camo card art (bw2, what General cards use) tinted to the rarity the way
 // Real's cards look - dark, with the rarity's color glowing up from the bottom. Tints worked out from Real's cards.
-const CARD_TINT = { 1: ['#33658d', '#3a8096', '#87a7de'], 2: ['#2c834c', '#338959', '#85c195'], 3: ['#874a20', '#8d5720', '#d49b40'],
-  4: ['#8e3633', '#943c39', '#c88179'], 5: ['#6d5e96', '#806b9c', '#9479b5'] };
+const CARD_TINT = { 1: ['#1f4580', '#3d8ae0'], 2: ['#1d5a33', '#34a85a'], 3: ['#6a3412', '#d0701a'], 4: ['#7a1c1c', '#c0302c'], 5: ['#3d3a8a', '#6a3aa0'] };
 // The tab and edge color for each rarity, as on Real's cards.
 const CARD_RC = { 0: '#8a909b', 1: '#3d8ae0', 2: '#33b35a', 3: '#e0731a', 4: '#e0353b', 5: '#5a49dc', 6: '#d9ad2b', 7: '#d42f86' };
 const cardBg = p => { const art = p.bg || (p.ra === 7 ? 'assets/cards/bg/pi2.png' : p.ra === 6 ? 'assets/cards/bg/ye2.png' : '');
   if (art) return `url(https://media.realapp.com/${esc(art)}) center/cover`;
   const t = CARD_TINT[p.ra], bw = 'url(https://media.realapp.com/assets/cards/bg/bw2.png) center/cover';
   if (!t) return bw + ', #232628';
-  return `${bw}, radial-gradient(ellipse 90% 45% at 25% 100%,${t[2]},transparent 70%), linear-gradient(180deg,${t[0]},${t[1]}); background-blend-mode: hard-light, normal, normal`; };
+  return `radial-gradient(ellipse 95% 40% at 25% 100%,color-mix(in srgb,${t[1]} 45%,transparent),transparent 75%), ${bw}, ${t[0]}; background-blend-mode: normal, luminosity, normal`; };
 const RAX_ICO = '<svg class="rxi" viewBox="0 0 24 24" aria-hidden="true"><defs><mask id="rxm"><circle cx="12" cy="12" r="10" fill="#fff"/><g stroke="#000" stroke-width="1.5" stroke-linecap="butt" fill="none"><path d="M5.59 8.3H21.4"/><path d="M18.41 8.3 10.56 21.89"/><path d="M12 19.4 4.15 5.81"/></g></mask></defs><circle cx="12" cy="12" r="10" fill="currentColor" mask="url(#rxm)"/></svg>';
 // Team logos (2026-12-14): Real's team pictures are poor, so pro teams use their logo by team code.
 const LOGO_AL = { nba: { GSW: 'gs', NYK: 'ny', SAS: 'sa', NOP: 'no', UTA: 'utah', WAS: 'wsh', BRK: 'bkn' }, nfl: { WAS: 'wsh', JAC: 'jax', LA: 'lar' },
