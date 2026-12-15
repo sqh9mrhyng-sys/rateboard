@@ -8322,7 +8322,7 @@ async function handle({ request, env, waitUntil }) {
       if (String(acc.who || '').toLowerCase() !== 'dennis') return json({ error: 'Only Dennis can change this.' }, 403);
       let b = {}; try { b = await request.json(); } catch (e) {}
       const ok = u => typeof u === 'string' && /^https:\/\/(buy\.stripe\.com|donate\.stripe\.com|checkout\.stripe\.com|www\.paypal\.com|paypal\.me|ko-fi\.com|www\.buymeacoffee\.com)\//i.test(u.trim()) && u.length < 300;
-      const links = {}; for (const k of ['3', '5', '10', '25', '50', 'custom']) { const u = b.links && b.links[k]; if (u && ok(u)) links[k] = u.trim(); else if (u) return json({ error: 'That link for ' + (k === 'custom' ? 'Other amount' : '$' + k) + " isn't a Stripe, PayPal, Ko-fi or Buy Me a Coffee link." }, 400); }
+      const links = {}; for (const k of ['1.5', '3', '5', '8', 'custom']) { const u = b.links && b.links[k]; if (u && ok(u)) links[k] = u.trim(); else if (u) return json({ error: 'That link for ' + (k === 'custom' ? 'Other amount' : '$' + (k === '1.5' ? '1.50' : k)) + " isn't a Stripe, PayPal, Ko-fi or Buy Me a Coffee link." }, 400); }
       c = { links, at: Date.now() }; await env.RATEBOARD_KV.put(K, JSON.stringify(c));
     }
     return json({ links: c.links || {}, owner: String(acc.who || '').toLowerCase() === 'dennis' || undefined });

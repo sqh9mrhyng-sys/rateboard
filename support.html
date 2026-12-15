@@ -13,15 +13,18 @@
   body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow-x:hidden}
   a{color:var(--gold)}
   /* Hero */
-  .hero{min-height:calc(100svh - 64px);display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:28px 18px 40px;position:relative}
-  .hero::before{content:"";position:absolute;inset:-10% -20% auto;height:70%;background:radial-gradient(50% 60% at 50% 40%,rgba(232,163,61,.22),transparent 70%);pointer-events:none}
+  .hero{min-height:100svh;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:28px 18px 40px;position:sticky;overflow:hidden}
+  .pane.hero{box-shadow:none;border-top:0}
+  .hero::before{z-index:0;content:"";position:absolute;inset:-10% -20% auto;height:70%;background:radial-gradient(50% 60% at 50% 40%,rgba(232,163,61,.22),transparent 70%);pointer-events:none}
   .kick{font-size:12px;letter-spacing:.22em;font-weight:800;color:var(--gold);text-transform:uppercase}
-  .hero h1{font-size:clamp(38px,10vw,64px);line-height:1.02;margin:12px 0 14px;font-weight:900;letter-spacing:-.02em}
+  .hero h1{letter-spacing:.06em!important;font-size:clamp(44px,13vw,76px);line-height:1.02;margin:12px 0 14px;font-weight:900;letter-spacing:-.02em}
   .hero h1 span{background:linear-gradient(90deg,var(--gold2),var(--gold));-webkit-background-clip:text;background-clip:text;color:transparent}
-  .hero p.lead{max-width:520px;color:var(--mute);font-size:17px;margin:0 auto 26px}
+  .hero p.lead{max-width:520px;color:#c9ccd4;font-size:17px;margin:0 auto 26px}
+  .hero>*{position:relative;z-index:1}
   .amts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;width:min(420px,100%)}
   .amts button{font:inherit;font-weight:800;font-size:20px;padding:16px 8px;border-radius:16px!important;border:1px solid var(--line)!important;background:rgba(255,255,255,.04)!important;color:var(--ink)!important;cursor:pointer;transition:transform .15s,border-color .15s,background .15s}
   .amts button:active{transform:scale(.97)}
+  .amts .wide{grid-column:span 2}
   .amts button[aria-pressed="true"]{border-color:var(--gold)!important;background:rgba(232,163,61,.14)!important;box-shadow:0 0 0 1px var(--gold) inset}
   .amts button small{display:block;font-size:11px;font-weight:700;color:var(--mute);letter-spacing:.04em}
   .other{display:none;width:min(420px,100%);margin-top:10px;position:relative}
@@ -75,27 +78,24 @@
 <body>
 <div id="gate" style="padding:80px 20px;text-align:center;color:#9aa3b5">This page isn't open yet.</div>
 <div id="sp" hidden>
-<section class="hero">
-  <div class="kick">Support Rax Academy</div>
-  <h1>Keep the data <span>flowing.</span></h1>
-  <p class="lead">Every tool here is free. Behind them are paid data feeds and a server running around the clock. If the site helps you, chip in - every dollar goes straight back into it.</p>
+<div class="stack" id="where">
+  <section class="pane hero vis">
+  <h1>SUPPORT</h1>
+  <p class="lead">Every tool on the site is free, producing the data is not.<br>There is nothing behind a paywall, but if you want to support the site it is greatly appreciated ❤️</p>
   <div class="amts" id="amts">
-    <button type="button" data-a="3" aria-pressed="false">$3<small>a coffee</small></button>
-    <button type="button" data-a="5" aria-pressed="true">$5<small>a pack</small></button>
-    <button type="button" data-a="10" aria-pressed="false">$10<small>a week of odds</small></button>
-    <button type="button" data-a="25" aria-pressed="false">$25<small>big supporter</small></button>
-    <button type="button" data-a="50" aria-pressed="false">$50<small>legend</small></button>
-    <button type="button" data-a="custom" aria-pressed="false">Other<small>you pick</small></button>
+    <button type="button" data-a="1.5" aria-pressed="false">$1.50</button>
+    <button type="button" data-a="3" aria-pressed="true">$3</button>
+    <button type="button" data-a="5" aria-pressed="false">$5</button>
+    <button type="button" data-a="8" aria-pressed="false">$8</button>
+    <button type="button" data-a="custom" aria-pressed="false" class="wide">Other</button>
   </div>
   <div class="other" id="other"><span>$</span><input id="oamt" type="number" inputmode="decimal" min="1" step="1" placeholder="Any amount"></div>
-  <button type="button" class="give" id="give">Donate $5</button>
+  <button type="button" class="give" id="give">Donate $3</button>
   <p class="safe">Secure checkout on Stripe. Rax Academy never sees your card.</p>
   <p class="msg" id="msg"></p>
-  <a class="down" href="#where">Where it goes<i></i></a>
-</section>
-
-<div class="stack" id="where">
-  <section class="pane">
+  <a class="down" href="#odds">Where it goes<i></i></a>
+  </section>
+  <section class="pane" id="odds">
     <div class="in">
       <div class="num">01 · Live odds</div>
       <h2>The Odds API</h2>
@@ -114,7 +114,7 @@
       <div class="num">Thank you</div>
       <h2>Every bit helps</h2>
       <p>Support keeps the feeds paid and the site free for everyone. More of where it goes is coming to this page soon.</p>
-      <button type="button" class="give" id="give2">Donate $5</button>
+      <button type="button" class="give" id="give2">Donate $3</button>
     </div>
   </section>
 </div>
@@ -123,11 +123,10 @@
   <p style="margin:0 0 12px;padding:10px 12px;border-radius:12px;background:rgba(232,163,61,.12);color:#f6dc98;font-size:14px;font-weight:700">Before opening this to everyone: get a virtual mailbox and put it as Stripe's customer support address (and a Google Voice number for the phone).</p>
   <h3>Payment links (only you see this)</h3>
   <p style="color:var(--mute);font-size:14px;margin:0 0 8px">In Stripe: Payment links → New → a product like "Support Rax Academy" at each price, then paste each link here. For "Other", choose "Customers choose what to pay". PayPal, Ko-fi or Buy Me a Coffee links work too.</p>
+  <label>$1.50 <input data-l="1.5" placeholder="https://buy.stripe.com/..."></label>
   <label>$3 <input data-l="3" placeholder="https://buy.stripe.com/..."></label>
   <label>$5 <input data-l="5" placeholder="https://buy.stripe.com/..."></label>
-  <label>$10 <input data-l="10" placeholder="https://buy.stripe.com/..."></label>
-  <label>$25 <input data-l="25" placeholder="https://buy.stripe.com/..."></label>
-  <label>$50 <input data-l="50" placeholder="https://buy.stripe.com/..."></label>
+  <label>$8 <input data-l="8" placeholder="https://buy.stripe.com/..."></label>
   <label>Other <input data-l="custom" placeholder="https://buy.stripe.com/... (customer picks)"></label>
   <button type="button" class="give" id="lsave" style="font-size:16px;padding:12px">Save links</button>
   <p class="msg" id="smsg"></p>
@@ -137,11 +136,12 @@
 <script>
 const $ = s => document.querySelector(s);
 const tok = () => { try { return localStorage.getItem('ratebrd_token_v1') || ''; } catch (e) { return ''; } };
-let LINKS = {}, AMT = '5';
+let LINKS = {}, AMT = '3';
 function paint(){
   document.querySelectorAll('#amts button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.a === AMT)));
   $('#other').classList.toggle('on', AMT === 'custom');
-  const v = AMT === 'custom' ? (Number($('#oamt').value) > 0 ? '$' + Math.round(Number($('#oamt').value)) : '') : '$' + AMT;
+  const money = n => '$' + (Number(n) % 1 ? Number(n).toFixed(2) : Number(n));
+  const v = AMT === 'custom' ? (Number($('#oamt').value) > 0 ? money($('#oamt').value) : '') : money(AMT);
   ['#give', '#give2'].forEach(id => $(id).textContent = v ? 'Donate ' + v : 'Donate');
 }
 document.querySelectorAll('#amts button').forEach(b => b.onclick = () => { AMT = b.dataset.a; paint(); if (AMT === 'custom') $('#oamt').focus(); });
