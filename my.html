@@ -672,7 +672,8 @@ async function boostsLoad(w){
   if (ask !== BST.ask) return;
   const slim = res.map(x => ({ sp: x.sp, date: x.date, err: x.err, season: x.j && x.j.season, rows: (x.rows || []).filter(r => (r.boost && r.best && !r.belowCut) || r.opp || r.at).map(r => ({ id: r.id, name: r.name, boost: r.boost, best: r.best ? { label: r.best.label } : null, belowCut: r.belowCut || undefined,
     opp: r.opp, home: r.home, at: r.at, proj: r.proj, withBoost: r.withBoost, passId: r.passId, season: r.season })) }));
-  if (!(cached && slim.every(x => x.err))) ls.set(CK(bkey), slim);
+  // Saved for the next visit without the error notes: a hiccup shouldn't greet you next time (2026-12-15).
+  if (!(cached && slim.every(x => x.err))) ls.set(CK(bkey), slim.map(x => x.err ? { ...x, err: undefined, rows: [] } : x));
   boostsDraw(w, slim, false);
 }
 function boostsDraw(w, res, cached){

@@ -4962,18 +4962,25 @@ const US_NAMES = {
 /* A day's games from Real's own team schedules (2026-12-15): Real's team codes are the ones players carry, so
    nothing has to be matched by name (the Odds stand-in mixed up college teams - "Kansas State" read as "Kansas",
    so a player could show a game his team didn't have). Each team that plays on the day (Eastern), plus its opponent. */
-async function boostScheduleReal(env, sp, day) {
-  if (!RS_SPORTS[sp]) return null;
+// Every team's schedule read once and grouped by day, kept in memory 30 minutes (hundreds of saved schedules per sport).
+const RS_DAYS = {};
+async function realDays(env, sp) {
+  const m = RS_DAYS[sp]; if (m && Date.now() - m.at < 30 * 60000) return m;
   const c = await realTeamsFor(env, sp, 0), T = Object.values(c.t); if (!T.length) return null;
   const dayOf = t => new Date(t).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
-  const teams = {}; let have = 0;
-  for (const t of T) { let r = null; try { r = JSON.parse((await env.RATEBOARD_KV.get(`real_sched_v1_${sp}_${t.id}`)) || 'null'); } catch (e) {}
-    if (!r || !r.g) continue; have++;
-    for (const g of r.g) { if (!g[0] || dayOf(g[0]) !== day) continue;
+  const byDay = {}; let have = 0;
+  const rs = await Promise.all(T.map(t => env.RATEBOARD_KV.get(`real_sched_v1_${sp}_${t.id}`).then(v => { try { return [t, JSON.parse(v || 'null')]; } catch (e) { return [t, null]; } }).catch(() => [t, null])));
+  for (const [t, r] of rs) { if (!r || !r.g) continue; have++;
+    for (const g of r.g) { if (!g[0]) continue; const d = dayOf(g[0]), teams = byDay[d] = byDay[d] || {};
       const home = g[3] !== 'away', opp = g[1] || '';
       teams[t.k] = { id: null, opp, oppAb: opp, home, at: g[0], gid: g[4] || null };
       if (opp && !teams[opp]) teams[opp] = { id: null, opp: t.k, oppAb: t.k, home: !home, at: g[0], gid: g[4] || null }; } }
-  if (have < T.length * 0.6) return null;   // too few schedules read yet to trust a quiet day
+  return (RS_DAYS[sp] = { at: Date.now(), byDay, ok: have >= T.length * 0.6 });
+}
+async function boostScheduleReal(env, sp, day) {
+  if (!RS_SPORTS[sp]) return null;
+  const m = await realDays(env, sp); if (!m || !m.ok) return null;   // too few schedules read yet to trust a quiet day
+  const teams = JSON.parse(JSON.stringify(m.byDay[day] || {}));
   const games = Math.round(Object.keys(teams).length / 2);
   const out = { at: Date.now(), games, teams, src: 'real' };
   try { await env.RATEBOARD_KV.put(`boostsched_v2_${sp}_${day}`, JSON.stringify(out), { expirationTtl: 6 * 3600 }); } catch (e) {}
@@ -4999,7 +5006,7 @@ async function boostScheduleOdds(env, sp, day) {
     let best = null, bl = 0; for (const c of cand) for (const x of c.n) if (x.length > bl && (n.startsWith(x + ' ') || x.startsWith(n + ' '))) { best = c; bl = x.length; }
     return best; };
   const from = new Date(t0 - 12 * 3600000).toISOString().replace(/\.\d+Z$/, 'Z'), to = new Date(t0 + 24 * 3600000).toISOString().replace(/\.\d+Z$/, 'Z');
-  let evs = []; try { const r = await fetch(`https://api.the-odds-api.com/v4/sports/${sk}/events?apiKey=${encodeURIComponent(env.ODDS_API_KEY)}&commenceTimeFrom=${from}&commenceTimeTo=${to}`); if (r.ok) evs = await r.json(); } catch (e) {}
+  let evs = [], okRead = false; try { const r = await fetch(`https://api.the-odds-api.com/v4/sports/${sk}/events?apiKey=${encodeURIComponent(env.ODDS_API_KEY)}&commenceTimeFrom=${from}&commenceTimeTo=${to}`); if (r.ok) { evs = await r.json(); okRead = Array.isArray(evs); } } catch (e) {}
   const teams = {}, miss = []; let games = 0;
   const dayOf = t => new Date(t).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
   for (const ev of (Array.isArray(evs) ? evs : [])) { if (dayOf(ev.commence_time) !== day) continue;
@@ -5009,7 +5016,8 @@ async function boostScheduleOdds(env, sp, day) {
     const short = (c, raw) => (names[c.ab] || [])[1] || raw;
     teams[h.ab] = { id: null, opp: short(a, ev.away_team), oppAb: a.ab, home: true, at: ev.commence_time };
     teams[a.ab] = { id: null, opp: short(h, ev.home_team), oppAb: h.ab, home: false, at: ev.commence_time }; }
-  if (!games) return null;
+  // The fixture list came back and nobody plays that day (2026-12-15: NFL on a Wednesday): an empty day, not an error.
+  if (!games && !(okRead && !miss.length)) return null;
   const out = { at: Date.now(), games, teams, src: 'odds', miss: miss.slice(0, 30) };
   try { await env.RATEBOARD_KV.put(`boostsched_v2_${sp}_${day}`, JSON.stringify(out), { expirationTtl: 6 * 3600 }); } catch (e) {}
   return out;
@@ -6581,7 +6589,7 @@ async function projSchedule(env, sp) {
       for (const x of g.games) if (x.type === 'REG') { (teams[x.home] = teams[x.home] || []).push([x.start, x.away, x.done ? 1 : 0, 'home']); (teams[x.away] = teams[x.away] || []).push([x.start, x.home, x.done ? 1 : 0, 'away']); }
       for (const k of Object.keys(teams)) teams[k].sort((a, b) => Date.parse(a[0]) - Date.parse(b[0]));
       if (Object.keys(teams).length === 32) { const nt = { at: Date.now(), teams, ids: {}, pages: 32, of: 32, src: 'nflverse', stale: !!g.stale }; try { await env.RATEBOARD_KV.put(key, JSON.stringify(nt), { expirationTtl: 6 * 3600 }); } catch (e) {} return nt; } } } catch (e) {} }
-    if (RS_SPORTS[sp]) { try { const rt = await realSeasonEspnShape(env, sp); if (rt) { try { await env.RATEBOARD_KV.put(key, JSON.stringify(rt), { expirationTtl: 6 * 3600 }); } catch (e) {} return rt; } } catch (e) {} }
+    if (sp === 'nba' || sp === 'ncaam') { try { const rt = await realSeasonEspnShape(env, sp); if (rt) { try { await env.RATEBOARD_KV.put(key, JSON.stringify(rt), { expirationTtl: 6 * 3600 }); } catch (e) {} return rt; } } catch (e) {} }
     if (sp === 'nhl') { try { const nt = await nhlSeasonEspnShape(env); if (nt) { try { await env.RATEBOARD_KV.put(key, JSON.stringify(nt), { expirationTtl: 12 * 3600 }); } catch (e) {} return nt; } } catch (e) {} }
     try { const c = JSON.parse((await env.RATEBOARD_KV.get(key)) || 'null') || JSON.parse((await env.RATEBOARD_KV.get(`projsched_last_${sp}`)) || 'null'); if (c) return c; } catch (e) {} }
   return out;
@@ -6591,7 +6599,9 @@ async function projSchedule(env, sp) {
    schedule page on Real (teams/<id>/sport/<sp>/schedule) lists all its games - played and to come - so games left and
    next opponents are exact again for NBA and CBB while ESPN refuses. Real's team ids come from recent games in our game
    log; both lists fill in a few calls a minute (game-data bot account) and are kept. */
-const RS_SPORTS = { nba: { minTeams: 30, age: 24 * 3600000 }, ncaam: { minTeams: 340, age: 3 * 86400000 } };
+// nfl, nhl, ncaaf added 2026-12-15: their Boosts schedules come from Real too (the Odds stand-in can't tell an empty day).
+const RS_SPORTS = { nba: { minTeams: 30, age: 24 * 3600000 }, ncaam: { minTeams: 340, age: 3 * 86400000 },
+  nfl: { minTeams: 30, age: 24 * 3600000 }, nhl: { minTeams: 30, age: 24 * 3600000 }, ncaaf: { minTeams: 120, age: 2 * 86400000 } };
 async function realTeamsFor(env, sp, step) {
   const key = 'real_teams_v1_' + sp; let c = null; try { c = JSON.parse((await env.RATEBOARD_KV.get(key)) || 'null'); } catch (e) {}
   if (!c) c = { at: Date.now(), t: {}, done: [] };
