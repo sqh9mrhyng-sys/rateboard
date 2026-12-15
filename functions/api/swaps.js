@@ -5944,6 +5944,21 @@ async function fcLineupFetchAF(env, ev) {
   try { await env.RATEBOARD_KV.put(fcLineupKey(ev.id), JSON.stringify(out), { expirationTtl: 4 * 86400 }); } catch (e) {}
   return out;
 }
+// ONE-OFF check (2026-12-14): do our FC fixtures match API-Football's, and do lineups map to our two clubs? Remove after.
+export async function afProbe(env) {
+  const out = {};
+  for (const day of ['2026-12-13', '2026-12-14', '2026-12-15', '2026-12-16']) {
+    let sc = null; try { sc = JSON.parse((await env.RATEBOARD_KV.get('boostsched_v2_soccer_' + day)) || 'null'); } catch (e) {}
+    if (!sc || !sc.events) { try { sc = await fcSchedule(env, day, false); } catch (e) {} }
+    const ev = (sc && sc.events) || []; let hit = 0; const miss = [], ok = [];
+    for (const e of ev) { const fx = await afFixtureFor(env, e); if (fx) { hit++; if (ok.length < 3) ok.push(`${e.h.nm} v ${e.a.nm} = ${fx.h} v ${fx.a} (${fx.lg})`); } else if (miss.length < 8) miss.push(`${e.h.nm} v ${e.a.nm} ${e.at}`); }
+    out[day] = { events: ev.length, matched: hit, ok, miss };
+    if (day <= '2026-12-14' && ev.length) { const e = ev.find(x => /tottenham|manchester|hull|palace/i.test(x.h.nm + x.a.nm)) || ev[0];
+      const r = await fcLineupFetchAF(env, e).catch(x => ({ err: String(x && x.message) }));
+      out[day].lineup = r ? { game: e.h.nm + ' v ' + e.a.nm, out: r.out, teams: Object.entries(r.teams || {}).map(([k, t]) => [k === e.h.id ? 'home' : k === e.a.id ? 'away' : '?', t.f, t.p.filter(p => p.s).length, t.p.length, t.p.slice(0, 2).map(p => p.n + ' #' + p.j)]) } : null; }
+  }
+  return out;
+}
 async function fcLineupFetch(env, ev) {
   // API-Football first (lineups before kickoff); ESPN, then Real's own match page, when it has nothing.
   if (await afKey(env)) { try { const a = await fcLineupFetchAF(env, ev); if (a && a.out) return a; } catch (e) {} }
