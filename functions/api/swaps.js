@@ -10846,6 +10846,16 @@ async function handle({ request, env, waitUntil }) {
          and the game logs run behind after Real limits us. CFB keeps it (no injury list there).
          2026-11-29 (jainam1: McCaffrey flagged "missed his team's last game" while the game-log catch-up hadn't reached
          him yet): only call it a missed game when his own game log has been read since that game came in. */
+      /* CBB has no real injury list (Real's misses most - 2026-12-15, JT Toppin was still listed rehabbing a torn
+         ACL). Each team's game days this season, so a player who hasn't played while his team has is treated as out. */
+      let teamDays = {};
+      if (sp === 'ncaam') {
+        const tk = `boostteamdays_v1_${sp}_${se}`;
+        try { const c = JSON.parse((await env.RATEBOARD_KV.get(tk)) || 'null'); if (c && Date.now() - c.at < 30 * 60000) teamDays = c.m; else throw 0; }
+        catch (e) { try { const r = await db.prepare(`SELECT team, GROUP_CONCAT(DISTINCT day) AS ds FROM gamelog WHERE sport=? AND season=? AND team IS NOT NULL GROUP BY team`).bind(sp, se).all();
+          teamDays = {}; for (const x of (r.results || [])) teamDays[x.team] = String(x.ds || '').split(',').filter(Boolean).sort();
+          await env.RATEBOARD_KV.put(tk, JSON.stringify({ at: Date.now(), m: teamDays }), { expirationTtl: 3600 }); } catch (e2) {} }
+      }
       let glDone = null;
       if (sp === 'ncaaf' || sp === 'nfl') { try { const o = JSON.parse((await env.RATEBOARD_KV.get(`gamelog_done_${sp}_${se}`)) || 'null'); glDone = (o && o.done) || null; } catch (e) {} }
       rows = []; idle = [];
@@ -10921,6 +10931,12 @@ async function handle({ request, env, waitUntil }) {
           skip = true; flags.push(`Missed his team's last game (${teamLast[lastG.team]}) - likely hurt`);
         }
         if (sp !== 'ncaam' && !cg && o) { k *= 0.6; flags.push('No games this season yet'); }
+        // CBB: hasn't played while his team has (4+ games in), or sat out his team's last 3 - out (injured or not playing).
+        if (sp === 'ncaam' && !skip && team) {
+          const td = (teamDays[team] || []).filter(d => d < day);
+          if (!cg && td.length >= 4) { skip = true; flags.push(`Hasn't played this season (team has played ${td.length}) - likely injured`); }
+          else if (cg && lastG && td.length >= 3) { const after = td.filter(d => d > lastG.day); if (after.length >= 3) { skip = true; flags.push(`Missed his team's last ${after.length} games - likely injured`); } }
+        }
         // Basketball minutes: recent ones if there are any, else last season's.
         if (sp === 'ncaam' || sp === 'nba') {
           const m3 = gs.slice(-3).map(x => Number(x.min)).filter(Number.isFinite);
