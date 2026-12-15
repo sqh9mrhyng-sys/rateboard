@@ -59,6 +59,7 @@
   .gpb{width:100%;height:4px;border-radius:3px;background:rgba(255,255,255,.25);margin-top:7px;overflow:hidden}.gpb i{display:block;height:100%;background:color-mix(in srgb,var(--rc) 40%,#fff)}
   .gprog{font-size:10px;font-weight:700;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
   .gft{display:flex;gap:8px;justify-content:center;font-size:11px;font-weight:800;margin-top:2px}
+  .grow span:first-child{display:inline-flex;align-items:center;gap:4px;min-width:0}.gpfp{width:14px;height:14px;border-radius:50%;flex:none}
   .gft span{display:inline-flex;align-items:center;gap:3px}.rxi{width:12px;height:12px;flex:none}
   .gbtn{width:100%;border:0;border-radius:999px;padding:7px 0;font:inherit;font-size:12px;font-weight:700;background:rgba(255,255,255,.08);color:var(--ink);cursor:pointer}
   .gbtn:disabled{opacity:.6}
@@ -277,7 +278,7 @@ function mini(p, i){
     <div class="rhd"><span>${p.k === 't' ? 'Team' : 'Player'}</span><b>${esc(p.sd || seasonLabel(p.s, p.se))}</b></div>
     <div class="gph">${facePic(p, 'medium')}</div>
     <div class="gnm">${esc(p.n)}</div><div class="gpos">${esc(sub) || esc(SP[p.s] || p.s)}</div>
-    <div class="grow"><span>${esc((D && (D.rsUser || D.who)) || '')}</span><span>${age ? esc(age) + ' ' : ''}${p.sn != null ? '<b>#' + p.sn + '</b>' : ''}</span></div>
+    <div class="grow"><span>${PFP() ? `<img class="gpfp" src="${PFP()}" alt="">` : ''}${esc((D && (D.rsUser || D.who)) || '')}</span><span>${age ? esc(age) + ' ' : ''}${p.sn != null ? '<b>#' + p.sn + '</b>' : ''}</span></div>
     <div class="gpb"><i style="width:${pct.toFixed(1)}%"></i></div>
     <div class="gprog">${prog}</div>
     <div class="gft">${p.m ? esc(String(p.m).replace(/x$/i, '')) + 'x' : '1x'}<span>${RAX_ICO}${p.e != null ? Math.round(p.e).toLocaleString('en-US') : '-'}</span>${p.c > 1 ? `<span>×${p.c}</span>` : ''}</div>
@@ -286,10 +287,15 @@ function mini(p, i){
 }
 /* Real's picture can be weeks old. Read the rarity off its top tab (the tab's color) and, when it isn't the pass's
    rarity now, show the built card instead. Returns the rarity number, or null when unsure. */
+const PFP_K = () => 'rb_pfp:' + ((D && (D.rsUser || D.who)) || 'me'); const PFP = () => ls.get(PFP_K(), '');
 function picRarity(url){
   return new Promise(res => { const im = new Image(); im.crossOrigin = 'anonymous';
     im.onload = () => { try { const W = im.naturalWidth, H = im.naturalHeight, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
       const cx = cv.getContext('2d', { willReadFrequently: true }); cx.drawImage(im, 0, 0);
+      // Your Real profile picture sits in the same spot on every card: copy it once and use it on the built cards.
+      if (!PFP()) try { const pc = document.createElement('canvas'); pc.width = pc.height = 64; const px = pc.getContext('2d');
+        px.beginPath(); px.arc(32, 32, 32, 0, Math.PI * 2); px.clip(); px.drawImage(im, W * 0.0745, H * 0.6845, W * 0.061, W * 0.061, 0, 0, 64, 64);
+        ls.set(PFP_K(), pc.toDataURL('image/png')); } catch (e) {}
       const x0 = Math.round(W * 0.42), x1 = Math.round(W * 0.58), y0 = Math.round(H * 0.005), y1 = Math.round(H * 0.045);
       const d = cx.getImageData(x0, y0, x1 - x0, y1 - y0).data, bins = {};
       for (let k = 0; k < d.length; k += 4) { const r = d[k], g = d[k + 1], b = d[k + 2], mx = Math.max(r, g, b), mn = Math.min(r, g, b);
@@ -306,8 +312,10 @@ function picRarity(url){
 }
 // Pictures loaded before this check: read their rarity once, then redraw any that turn out old.
 async function checkPics(){
-  for (const [i, p] of (window.SHOWN || []).entries()) { const h = passHash(p), G = h && GIMG[h]; if (!G || typeof G === 'string' || G.ra !== undefined) continue;
+  for (const [i, p] of (window.SHOWN || []).entries()) { const h = passHash(p), G = h && GIMG[h]; if (!G || typeof G === 'string' || (G.ra !== undefined && PFP())) continue;
+    const hadPfp = !!PFP();
     G.ra = await picRarity(G.img); gimgSave();
+    if (!hadPfp && PFP()) { drawGrid(); return; }
     if (G.ra != null && G.ra !== (p.ra || 0)) { const el = document.querySelector(`#plist .gw[data-i="${i}"]`); if (el) el.outerHTML = mini(p, i); } }
 }
 function drawGrid(){
