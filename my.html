@@ -105,6 +105,7 @@
   .bdiv{display:flex;align-items:center;gap:10px;margin:14px 0 4px;color:var(--mute);font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em}
   .bdiv::before,.bdiv::after{content:"";flex:1;border-top:1px dashed var(--line)}
   .brow.bnr{opacity:.78}
+  .bwhy{display:block;font-size:12px;font-weight:600;color:var(--accent);margin-top:2px}
   .bhd{display:flex;flex-direction:column;align-items:center;gap:4px;flex:none;width:64px}.bhd .hsx{width:44px;height:44px;background:rgba(120,140,235,.22)}.bhd .hsx img{object-position:center top}
   .rb.bsm{font-size:10px;padding:2px 7px;min-width:0;line-height:1.3}
   .hsx{width:36px;height:36px;border-radius:50%;background:rgba(255,255,255,.06);flex:none;overflow:hidden;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;color:var(--mute)}.hsx img{width:100%;height:100%;object-fit:cover}
@@ -676,7 +677,7 @@ async function boostsLoad(w){
     return { sp, j, date, rows: (j && j.rows) || [], err: j && j.error };
   });
   if (ask !== BST.ask) return;
-  const slim = res.map(x => ({ sp: x.sp, date: x.date, err: x.err, season: x.j && x.j.season, rows: (x.rows || []).filter(r => (r.boost && r.best && !r.belowCut) || r.opp || r.at).map(r => ({ id: r.id, name: r.name, boost: r.boost, best: r.best ? { label: r.best.label } : null, belowCut: r.belowCut || undefined,
+  const slim = res.map(x => ({ sp: x.sp, date: x.date, err: x.err, season: x.j && x.j.season, rows: (x.rows || []).filter(r => (r.boost && r.best && !r.belowCut) || r.opp || r.at).map(r => ({ id: r.id, name: r.name, boost: r.boost, best: r.best ? { label: r.best.label } : null, belowCut: r.belowCut || undefined, noInv: r.noInv || (r.boost && !r.best) ? 1 : undefined,
     opp: r.opp, home: r.home, at: r.at, proj: r.proj, withBoost: r.withBoost, passId: r.passId, season: r.season })) }));
   // Saved for the next visit without the error notes: a hiccup shouldn't greet you next time (2026-12-15).
   if (!(cached && slim.every(x => x.err))) ls.set(CK(bkey), slim.map(x => x.err ? { ...x, err: undefined, rows: [] } : x));
@@ -703,7 +704,7 @@ function boostsDraw(w, res, cached){
       const div = i === nRec ? `<div class="bdiv"><span>Not recommended, but playing today</span></div>` : '';
       const pa = ((D && D.passes) || []).find(p => p.k === 'p' && p.s === x.sp && Number(p.id) === Number(r.id) && p.av), ini = esc(String(r.name || '?').split(' ').map(w => w[0]).join('').slice(0, 2));
       return div + `<div class="row brow${isOn ? ' bdn' : ''}${isRec ? '' : ' bnr'}" data-i="${i}"><span class="bhd"><span class="hsx" ${pa ? '' : `data-av="${esc(r.id)}"`}>${pa ? `<img src="https://media.realapp.com/assets/players/default/small/${esc(pa.av)}.webp" alt="">` : ini}</span>${isRec ? `<span class="rb bsm" style="background:${BC[r.boost]};color:#fff">${BL[r.boost]}</span>` : ''}</span>
-        <div class="nm">${esc(r.name)}<small>${BST.sp === 'all' ? esc(spl[x.sp] || x.sp) + ' · ' : ''}${isRec ? `<b style="color:var(--ink);font-weight:700">${esc(r.best.label)}</b>` : ''}${on.includes('game') && r.opp ? ` · ${x.sp === 'golf' ? esc(r.opp) : (r.home ? 'vs ' : '@ ') + esc(r.opp)}${r.at && x.sp !== 'golf' ? ' ' + esc(etTime(r.at)) : ''}` : ''}</small></div>
+        <div class="nm">${esc(r.name)}<small>${BST.sp === 'all' ? esc(spl[x.sp] || x.sp) + ' · ' : ''}${isRec ? `<b style="color:var(--ink);font-weight:700">${esc(r.best.label)}</b>` : ''}${on.includes('game') && r.opp ? ` · ${x.sp === 'golf' ? esc(r.opp) : (r.home ? 'vs ' : '@ ') + esc(r.opp)}${r.at && x.sp !== 'golf' ? ' ' + esc(etTime(r.at)) : ''}` : ''}</small>${!isRec && (r.noInv || r.belowCut) ? `<span class="bwhy">${r.noInv ? 'Not recommended - no boosters left' : 'Not recommended - past the daily limit'}</span>` : ''}</div>
         <div class="rt">${n1(val(r))}<small>proj rax</small>${isRec ? `<button type="button" class="bdone${isOn ? ' on' : ''}" aria-label="Mark boosted" title="Mark boosted"></button>` : ''}</div></div>`; }).join('')
     : `<p class="empty">No boosts recommended for this day.</p>`;
   { const sps = [...new Set(rec.map(x => x.sp))]; if (sps.length === 1) heads(L, sps[0]).catch(() => {}); else for (const sp of sps) headsFor(L, sp, rec).catch(() => {}); }

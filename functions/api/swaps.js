@@ -11061,7 +11061,10 @@ async function handle({ request, env, waitUntil }) {
         // Pinned players keep their spot in line, and outside Boost saver their minimum rarity too.
         const pin = pinOf(r); if (pin && mode !== 'saver' && !CUS && (!want || want < pin[1])) want = pin[1];
       }
+      const want0 = want;
       while (want && (left || capped) && own(want) <= 0) want = want > 3 ? want - 1 : null;
+      // Good enough for a booster but none left to give him (2026-12-15: said on the row).
+      if (want0 && !want) r.noInv = 1;
       r.boost = want ? NR[want] : null;
       r._r = want;
       if (want && (left || capped)) usedR[want]++;
