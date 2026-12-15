@@ -41,13 +41,40 @@
   .pill.ok{color:var(--good);border-color:var(--good)}.pill.no{color:var(--bad);border-color:var(--bad)}.pill.wait{color:var(--accent);border-color:var(--accent)}
   .empty{color:var(--mute);font-size:14px;padding:10px 2px}
   h2{font-size:17px;margin:4px 0 10px}
-  @media (max-width:620px){.filters{grid-template-columns:1fr 1fr}.stats{grid-template-columns:1fr 1fr}}
+  .top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:8px 0 2px}.top h1{margin:0}
+  .scan{font:inherit;font-weight:800;font-size:14px;background:var(--accent)!important;color:#1a1205!important;border:0!important;border-radius:999px;padding:9px 16px;cursor:pointer;white-space:nowrap}
+  .scan:disabled{opacity:.6}
+  .row{cursor:pointer}
+  .trust{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px;margin:0 0 14px}
+  .trust .tg{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap}
+  .trust .tg b{font-size:30px;font-weight:900}.trust .tg span{color:var(--mute);font-size:14px}
+  .bar{height:14px;border-radius:999px;background:rgba(255,255,255,.08);overflow:hidden;margin:12px 0 8px}
+  .bar i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,#d6a843,#f6dc98)}
+  .reqs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
+  .reqs div{background:rgba(255,255,255,.04);border-radius:10px;padding:8px 10px;font-size:13px;color:var(--mute)}.reqs b{display:block;color:var(--ink);font-size:15px}
+  .reqs .ok b{color:var(--good)}
+  .ov{position:fixed;inset:0;background:rgba(5,8,14,.72);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:20px;z-index:9999}
+  .pc{width:min(340px,100%);aspect-ratio:684/900;border-radius:22px;padding:16px 18px;color:#fff;position:relative;display:flex;flex-direction:column;box-shadow:0 20px 60px rgba(0,0,0,.5);overflow:hidden}
+  .pc::before{content:"";position:absolute;inset:0;background:radial-gradient(120% 70% at 50% 35%,rgba(255,255,255,.22),transparent 60%);pointer-events:none}
+  .pc .lab{align-self:center;background:rgba(0,0,0,.22);font-weight:900;font-size:13px;letter-spacing:.06em;padding:3px 12px;border-radius:0 0 10px 10px;margin:-16px 0 8px}
+  .pc .hd{display:flex;justify-content:space-between;font-weight:800;font-size:15px}.pc .hd small{display:block;font-weight:600;opacity:.8;font-size:11px}
+  .pc .ph{flex:1;display:flex;align-items:center;justify-content:center;min-height:0}
+  .pc .ph img{max-height:100%;max-width:80%;object-fit:contain;filter:drop-shadow(0 8px 18px rgba(0,0,0,.35))}
+  .pc .ph .ini{font-size:64px;font-weight:900;opacity:.55}
+  .pc .nm2{text-align:center;font-size:23px;font-weight:900;line-height:1.15;text-shadow:0 2px 8px rgba(0,0,0,.3)}
+  .pc .ps{text-align:center;opacity:.85;font-weight:700;font-size:13px;margin:2px 0 10px}
+  .pc .pb{height:9px;border-radius:999px;background:rgba(0,0,0,.25);overflow:hidden}.pc .pb i{display:block;height:100%;background:rgba(255,255,255,.85);border-radius:999px}
+  .pc .pt{text-align:center;font-weight:800;font-size:14px;margin:7px 0 4px}
+  .pc .ft{display:flex;justify-content:center;gap:18px;font-weight:900;font-size:15px}
+  .pc .open{position:absolute;right:14px;bottom:12px;font-size:12px;color:#fff;opacity:.85}
+  @media (max-width:620px){.filters{grid-template-columns:1fr 1fr}}
+  .stats{grid-template-columns:1fr 1fr}
 </style>
-<script src="/nav.js?v=17"></script>
+<script src="/nav.js?v=18"></script>
 </head>
 <body>
 <div class="wrap">
-  <h1>Your account</h1>
+  <div class="top"><h1>Your account</h1><button type="button" class="scan" id="scan" hidden>Scan passes</button></div>
   <p class="note" id="sub">Loading…</p>
   <div class="seg" role="tablist"><button type="button" data-t="passes" aria-pressed="true">Passes</button><button type="button" data-t="swaps" aria-pressed="false">Swaps</button></div>
 
@@ -66,6 +93,7 @@
   </div>
 
   <div id="t-swaps" hidden>
+    <div id="strust"></div>
     <div class="stats" id="sstats"></div>
     <div class="card"><h2>Coming up</h2><div id="sup"><p class="empty">Loading…</p></div></div>
     <div class="card"><h2>Last 14 days</h2><div id="spast"><p class="empty">Loading…</p></div></div>
@@ -86,6 +114,8 @@ const n1 = v => v == null ? '-' : (Math.round(v * 10) / 10).toLocaleString('en-U
 const ago = t => { if (!t) return 'never'; const m = Math.round((Date.now() - t) / 60000); return m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' days ago'; };
 const when = t => new Date(t).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 let D = null, rareSel = '';
+const TAG = { owner: 'Owner', goat: '🐐 #1', silver: '🥈 #2', bronze: '🥉 #3', legend: 'Legend', elite: 'Elite', vet: 'Vet', trusted: 'Trusted', rising: 'Rising', new: 'New' };
+const readAt = t => t ? new Date(t).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'never';
 const ls = { get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
 
 function tab(t){ document.querySelectorAll('.seg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.t === t))); $('#t-passes').hidden = t !== 'passes'; $('#t-swaps').hidden = t !== 'swaps'; ls.set('rb_my_tab', t); if(t === 'swaps') loadSwaps(); }
@@ -120,11 +150,29 @@ function drawPasses(){
     nx: (a, b) => (a.nx ?? 1e9) - (b.nx ?? 1e9), n: (a, b) => String(a.n).localeCompare(String(b.n)) }[so] || (() => 0);
   P.sort(by);
   const shown = P.slice(0, 600);
-  $('#plist').innerHTML = shown.length ? shown.map(p => `<div class="row"><span class="rb" style="background:${RC[p.ra] || '#888'}${p.ra === 5 || p.ra === 4 ? ';color:#fff' : ''}">${esc(p.lv || RN[p.ra] || '-')}</span>
-      <div class="nm">${p.u ? `<a href="${esc(p.u)}" target="_blank" rel="noopener">${esc(p.n)}</a>` : esc(p.n)}${p.c > 1 ? ` <span class="note">×${p.c}</span>` : ''}<small>${esc(SP[p.s] || p.s)} ${esc(seasonLabel(p.s, p.se))}${p.k === 't' ? ' · team' : ''}${p.m ? ' · ' + esc(p.m) + 'x' : ''}${p.nx != null ? ' · ' + n1(p.nx) + ' to next level' : ''}</small></div>
+  window.SHOWN = shown;
+  $('#plist').innerHTML = shown.length ? shown.map((p, i) => `<div class="row" data-i="${i}"><span class="rb" style="background:${RC[p.ra] || '#888'}${p.ra === 5 || p.ra === 4 ? ';color:#fff' : ''}">${esc(p.lv || RN[p.ra] || '-')}</span>
+      <div class="nm">${esc(p.n)}${p.c > 1 ? ` <span class="note">×${p.c}</span>` : ''}<small>${esc(SP[p.s] || p.s)} ${esc(seasonLabel(p.s, p.se))}${p.k === 't' ? ' · team' : ''}${p.m ? ' · ' + esc(p.m) + 'x' : ''}${p.nx != null ? ' · ' + n1(p.nx) + ' to next level' : ''}</small></div>
       <div class="rt">${n1(p.r)}<small>${p.e != null ? n1(p.e) + ' rax' : 'rating'}</small></div></div>`).join('')
     + (P.length > shown.length ? `<p class="note">Showing 600 of ${P.length.toLocaleString('en-US')} - narrow it with the filters.</p>` : '')
     : '<p class="empty">No passes match.</p>';
+}
+$('#plist').addEventListener('click', e => { const r = e.target.closest('.row'); if (r && window.SHOWN) card(window.SHOWN[Number(r.dataset.i)]); });
+function card(p){
+  if (!p) return; const c = RC[p.ra] || '#888';
+  const pct = p.q ? Math.max(0, Math.min(100, ((p.q - (p.nx || 0)) / p.q) * 100)) : (p.nx === 0 ? 100 : 0);
+  const ov = document.createElement('div'); ov.className = 'ov';
+  const img = p.av ? `<img src="https://media.realapp.com/assets/players/default/small/${esc(p.av)}.webp" alt="" onerror="this.outerHTML='<span class=ini>${esc(String(p.n || '?').split(' ').map(w => w[0]).join('').slice(0, 2))}</span>'">` : `<span class="ini">${esc(String(p.n || '?').split(' ').map(w => w[0]).join('').slice(0, 2))}</span>`;
+  ov.innerHTML = `<div class="pc" style="background:linear-gradient(160deg,${c},color-mix(in srgb,${c} 55%,#000))">
+    <div class="lab">${esc(String(p.lv || RN[p.ra] || '').toUpperCase())}</div>
+    <div class="hd"><span>${p.k === 't' ? 'Team' : 'Player'}<small>${esc(SP[p.s] || p.s)}</small></span><span>${esc(seasonLabel(p.s, p.se))}</span></div>
+    <div class="ph">${img}</div>
+    <div class="nm2">${esc(p.n)}</div><div class="ps">@${esc(D.rsUser || D.who)}${p.c > 1 ? ' · ×' + p.c : ''}</div>
+    ${p.q ? `<div class="pb"><i style="width:${pct.toFixed(1)}%"></i></div><div class="pt">${n1(p.q - (p.nx || 0))}/${n1(p.q)}${p.tw ? ' ' + esc(p.tw) : ' to next level'}</div>` : `<div class="pt">${p.nx === 0 ? 'Top level' : ''}</div>`}
+    <div class="ft">${p.m ? `<span>${esc(p.m)}x</span>` : ''}<span>${n1(p.r)} rating</span>${p.e != null ? `<span>${n1(p.e)} rax</span>` : ''}</div>
+    ${p.u ? `<a class="open" href="${esc(p.u)}" target="_blank" rel="noopener">Open on Real ›</a>` : ''}</div>`;
+  ov.onclick = e => { if (!e.target.closest('a')) ov.remove(); };
+  document.body.appendChild(ov);
 }
 ['#f-sp'].forEach(id => $(id).addEventListener('change', () => { fillSeasons(''); drawPasses(); }));
 ['#f-se', '#f-ra', '#f-so'].forEach(id => $(id).addEventListener('change', drawPasses));
@@ -134,8 +182,18 @@ let swapsLoaded = false;
 async function loadSwaps(){
   if (swapsLoaded || !D) return; swapsLoaded = true;
   const s = D.swaps || {};
-  const st = [[s.done || 0, 'swaps done'], [s.upcoming || 0, 'coming up'], [s.off || 0, `called off${s.offByMe ? ` (${s.offByMe} by you)` : ''}`], [s.rating != null ? '★ ' + s.rating.toFixed(2) : '-', s.ratings ? `rating from ${s.ratings} partner${s.ratings === 1 ? '' : 's'}` : 'no ratings yet']];
+  const st = [[(s.done || 0).toLocaleString('en-US'), 'swaps done'], [s.upcoming || 0, 'coming up']];
   $('#sstats').innerHTML = st.map(([v, t]) => `<div class="stat"><b>${esc(v)}</b><span>${esc(t)}</span></div>`).join('');
+  const T = D.trust;
+  if (T) {
+    const name = TAG[T.tag] || TAG[T.lvl] || 'New', nx = T.next;
+    const pct = nx ? Math.max(0, Math.min(100, Math.min(T.pts / nx.pts, (T.swaps || 0) / nx.swaps, nx.stars ? (T.stars || 0) / nx.stars : 1) * 100)) : 100;
+    const req = nx ? [[`${n1(T.pts)} / ${nx.pts}`, 'swap score', T.pts >= nx.pts], [`${(T.swaps || 0).toLocaleString('en-US')} / ${nx.swaps.toLocaleString('en-US')}`, 'swaps', T.swaps >= nx.swaps], [`${T.stars != null ? T.stars.toFixed(2) : '-'} / ${nx.stars || '-'}`, 'stars', !nx.stars || (T.stars || 0) >= nx.stars]] : [];
+    $('#strust').innerHTML = `<div class="trust"><div class="tg"><b>${esc(name)}</b><span>★ ${s.rating != null ? s.rating.toFixed(2) : '-'} from ${s.ratings || 0} partner${s.ratings === 1 ? '' : 's'}</span></div>
+      <div class="bar"><i style="width:${pct.toFixed(1)}%"></i></div>
+      <div class="note">${nx ? `Swap score ${n1(T.pts)} · next: <b>${esc(TAG[nx.lvl])}</b>` : `Swap score ${n1(T.pts)} · top level`}</div>
+      ${req.length ? `<div class="reqs">${req.map(([v, l, ok]) => `<div class="${ok ? 'ok' : ''}"><b>${esc(v)}</b>${esc(l)}</div>`).join('')}</div>` : ''}</div>`;
+  }
   if (!D.swapsAccess) { $('#sup').innerHTML = $('#spast').innerHTML = '<p class="empty">Swaps aren\'t turned on for this account. <a href="/swaps">Open Swaps</a> to get started.</p>'; return; }
   const j = await api('/api/swaps?op=myswaps');
   if (j.error) { $('#sup').innerHTML = $('#spast').innerHTML = `<p class="empty">${esc(j.error)}</p>`; return; }
@@ -149,13 +207,30 @@ async function loadSwaps(){
   $('#spast').innerHTML = past.length ? past.map(one).join('') : '<p class="empty">No swaps in the last 14 days.</p>';
 }
 
+// Same scan as Boosts and Swaps: one read of your Real passes, used by every page.
+$('#scan').onclick = async () => {
+  const b = $('#scan'); b.disabled = true; b.textContent = 'Scanning…';
+  let part = 0, j, waits = 0;
+  try {
+    for (let i = 0; i < 60; i++) {
+      j = await api(`/api/swaps?op=scan&page=my&part=${part}`);
+      if (j && j.queued) { b.textContent = `In line #${j.position}`; await new Promise(r => setTimeout(r, 4000)); i--; if (++waits > 900) break; continue; }
+      if (j && j.busy) { await new Promise(r => setTimeout(r, 3000)); i--; if (++waits > 900) break; continue; }
+      if (!j || j.error || j.done) break;
+      b.textContent = `Scanning… ${j.got || j.count || ''}`.trim(); part = j.next;
+    }
+    if (j && j.error) $('#sub').textContent = j.error;
+    else { const k = await api('/api/swaps?op=myaccount'); if (!k.error) { D = k; swapsLoaded = false; if (j && j.note) $('#sub').textContent = j.note; else $('#sub').textContent = `@${D.rsUser || D.who} · ${D.passes.reduce((a, p) => a + (p.c || 1), 0).toLocaleString('en-US')} passes, read ${readAt(D.scannedAt)}`; if (D.passes.length) { fillFilters(); drawPasses(); } if (!$('#t-swaps').hidden) loadSwaps(); } }
+  } finally { b.disabled = false; b.textContent = 'Scan passes'; }
+};
+
 (async () => {
   if (!tok()) { $('#sub').innerHTML = '<a href="/?next=/my">Sign in</a> to see your passes and swaps.'; $('#plist').innerHTML = '<p class="empty">Sign in first.</p>'; return; }
   D = await api('/api/swaps?op=myaccount');
   if (D.error) { $('#sub').textContent = D.error; $('#plist').innerHTML = `<p class="empty">${esc(D.error)}</p>`; D = null; return; }
-  $('#sub').innerHTML = `@${esc(D.rsUser || D.who)} · passes read ${esc(ago(D.scannedAt))}${D.passes.length ? '' : ''} · <a href="/swaps">Read them again on Swaps</a>`;
-  if (!D.passes.length) { $('#plist').innerHTML = '<p class="empty">No passes read yet. Open <a href="/swaps">Swaps</a> and read your passes once - they show here after that.</p>'; }
-  else { fillFilters(); drawPasses(); }
+  $('#scan').hidden = false;
+  $('#sub').textContent = `@${D.rsUser || D.who} · ${D.passes.length ? D.passes.reduce((a, p) => a + (p.c || 1), 0).toLocaleString('en-US') + ' passes, read ' + readAt(D.scannedAt) : 'no passes read yet - tap Scan passes'}`;
+  if (D.passes.length) { fillFilters(); drawPasses(); } else $('#plist').innerHTML = '<p class="empty">No passes read yet - tap Scan passes at the top.</p>';
   tab(ls.get('rb_my_tab', 'passes') === 'swaps' ? 'swaps' : 'passes');
 })();
 </script>

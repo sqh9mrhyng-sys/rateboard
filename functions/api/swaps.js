@@ -8190,7 +8190,7 @@ async function handle({ request, env, waitUntil }) {
     const u = await db.prepare('SELECT rsUser, hashId, passes, scannedAt FROM swap_users WHERE key=?').bind(me0).first().catch(() => null);
     const passes = parse(u && u.passes, []).map(p0 => ({ s: p0.sport, se: p0.season, n: p0.name, k: p0.kind === 'team' ? 't' : 'p', r: p0.rating != null ? Math.round(Number(p0.rating) * 10) / 10 : null,
       ra: p0.rarity != null ? Number(p0.rarity) : null, lv: p0.levelLabel || null, l: p0.level != null ? Number(p0.level) : null, m: p0.mult || null, nx: p0.needNext != null ? Math.round(Number(p0.needNext) * 10) / 10 : null,
-      e: p0.earned != null ? Math.round(Number(p0.earned) * 10) / 10 : null, c: p0.count || 1, u: p0.passId ? `https://www.realapp.com/${routeId([18, 0, 0, Number(p0.passId)])}` : null }));
+      e: p0.earned != null ? Math.round(Number(p0.earned) * 10) / 10 : null, c: p0.count || 1, av: p0.av || null, q: p0.required != null ? Number(p0.required) : null, tw: p0.toward || null, pd: p0.progress || null, u: p0.passId ? `https://www.realapp.com/${routeId([18, 0, 0, Number(p0.passId)])}` : null }));
     // Swap record, all time: done (this member's side confirmed), called off, still to come; and the stars others gave.
     const st = { done: 0, off: 0, offByMe: 0, upcoming: 0, total: 0, rating: null, ratings: 0, first: null };
     try { await matchCols(db);
@@ -8202,7 +8202,14 @@ async function handle({ request, env, waitUntil }) {
         else if (m['done' + side]) st.done++; else if (['pending', 'sending', 'warned'].includes(m.status)) st.upcoming++; } } catch (e) {}
     try { await db.prepare(RATE_DDL).run(); const r = await db.prepare('SELECT AVG(stars) AS a, COUNT(*) AS n FROM swap_ratings WHERE ratee=? AND stars > 0').bind(me0).first();
       if (r && r.n) { st.rating = Math.round(Number(r.a) * 100) / 100; st.ratings = Number(r.n); } } catch (e) {}
-    return json({ who: me0, rsUser: (u && u.rsUser) || null, scannedAt: (u && u.scannedAt) || null, passes, swaps: st, swapsAccess: !!(acc.swaps || acc.admin) });
+    // Swap tag and the climb to the next one (same ladder as trustOf).
+    let trust = null;
+    try { const tm = await trustMap(env, db), t0 = tm[me0] || Object.entries(tm).find(([k]) => k.toLowerCase() === String(me0).toLowerCase())?.[1];
+      const LAD = [['rising', 50, 40, 0], ['trusted', 65, 100, 4.3], ['vet', 75, 250, 4.5], ['elite', 78, 500, 4.6], ['legend', 82, 1000, 4.7]];
+      const lvl = (t0 && t0.lvl) || 'new', i = LAD.findIndex(x => x[0] === lvl), nx = LAD[i + 1] || null;
+      trust = { lvl, tag: (t0 && t0.lv) || lvl, pts: t0 ? t0.pts : 0, stars: t0 ? t0.s : null, swaps: t0 ? t0.t : 0, ratings: t0 ? t0.n : 0,
+        next: nx ? { lvl: nx[0], pts: nx[1], swaps: nx[2], stars: nx[3] } : null }; } catch (e) {}
+    return json({ who: me0, rsUser: (u && u.rsUser) || null, scannedAt: (u && u.scannedAt) || null, passes, swaps: st, trust, swapsAccess: !!(acc.swaps || acc.admin) });
   }
   /* Boosts without an account (Dennis, 2026-12-10: "you enter username ... you can do things without a login").
      A signed-out visitor types a Real username; that account's passes for the sport (Real profiles are public)
@@ -8223,7 +8230,7 @@ async function handle({ request, env, waitUntil }) {
   // Limited to Dennis (admins) while in beta: set BOOSTS_OPEN to open it to everyone signed in.
   const boostCall = BOOSTS_OPEN && url.searchParams.get('page') === 'boosts' && BOOST_OPS.has(op) && (!!acc.who || !!GUEST);
   // Pack data's rating calculator (open to everyone signed in): their passes and the site's one scan.
-  const packCall = url.searchParams.get('page') === 'packs' && ['me', 'scan', 'scanstatus'].includes(op) && !!acc.who;
+  const packCall = ['packs', 'my'].includes(url.searchParams.get('page')) && ['me', 'scan', 'scanstatus'].includes(op) && !!acc.who;   // 'my' = Your account (2026-12-14)
   // The 2016 golf page is open to every signed-in member (Dennis, 2026-12-05; a member was told his account didn't have it).
   const g16Call = ['g16', 'g16boost', 'avatars'].includes(op) && !!acc.who;
   /* Testers (2026-11-25): members Dennis added on the Testers page get what the OTD page needs, whatever else they

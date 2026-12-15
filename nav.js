@@ -113,7 +113,7 @@
     var dev = null; try { dev = JSON.parse(ls.get('ratebrd_device_v1') || 'null'); } catch (e) {}
     var who = tok && dev ? (dev.name || dev.key || '') : '';
     var nextQ = '/?login=1&next=' + encodeURIComponent(location.pathname + location.search + location.hash);
-    d.innerHTML = '<a class="rbbrand" href="/"><i>R</i><span class="rbbrand-t">Rax Academy<small class="rbwho">' + (tok ? (who ? '@' + esc(who) : 'Signed in') : 'Not signed in') + '</small></span></a><span class="rbbar-r">'
+    d.innerHTML = '<a class="rbbrand" href="/"><span class="rbbrand-t">Rax Academy<small class="rbwho">' + (tok ? (who ? '@' + esc(who) : 'Signed in') : 'Not signed in') + '</small></span></a><span class="rbbar-r">'
       + (scanPage && tok ? '<button type="button" class="rbnav-b rbscan" id="rbscan"><b>&#10227;</b>Scan</button>' : '')
       + (!tok ? '<a class="rbnav-b rbcta" href="' + esc(nextQ) + '">Sign up / Log in</a>' : '')
       + '<span class="rbnav"><button type="button" class="rbnav-b" aria-haspopup="menu" aria-expanded="false"><i></i>Menu &#9662;</button></span></span>'
