@@ -5904,7 +5904,7 @@ async function fcrTeams(env, step) {
     catch (e) { if (/429|high volume/i.test(String(e && e.message))) break; }
     c.done.push(g);
   }
-  c.done = c.done.slice(-400);
+  c.complete = todo.length === 0; c.done = c.done.slice(-400);
   try { await env.RATEBOARD_KV.put(FCR_TEAMS, JSON.stringify(c), { expirationTtl: 30 * 86400 }); } catch (e) {}
   return c;
 }
@@ -6046,7 +6046,7 @@ export async function fcLineupTick(env) {
     if (dn && dn.hashId) await boostInventoryAll(env, env.RS_AUTH_TOKEN, dn.hashId, true, true); } } catch (e) {}
   // Real's club list for the lineups above: three more games a minute until every club is known.
   try { const c = await fcrTeams(env, 0); const lastStep = Number(await env.RATEBOARD_KV.get('fc_real_teams_step')) || 0;
-    if (now - lastStep > 60000 && (Object.keys(c.t || {}).length < 160 || now - c.at > 7 * 86400000)) { await env.RATEBOARD_KV.put('fc_real_teams_step', String(now), { expirationTtl: 3600 }); await fcrTeams(env, 3); } } catch (e) {}
+    if (now - lastStep > 60000 && (!c.complete || now - (c.checkedAt || 0) > 86400000)) { await env.RATEBOARD_KV.put('fc_real_teams_step', String(now), { expirationTtl: 3600 }); const c2 = await fcrTeams(env, 4); if (c2.complete) { c2.checkedAt = now; try { await env.RATEBOARD_KV.put(FCR_TEAMS, JSON.stringify(c2), { expirationTtl: 30 * 86400 }); } catch (e) {} } } } catch (e) {}
   let sc = null; try { sc = JSON.parse((await env.RATEBOARD_KV.get(`boostsched_v2_soccer_${day}`)) || 'null'); } catch (e) {}
   if (!sc || now - sc.at > 2 * 3600000) {
     let tried = 0; try { tried = Number(await env.RATEBOARD_KV.get('fcsched_try_' + day)) || 0; } catch (e) {}
