@@ -570,6 +570,8 @@ function loadStatus(){
     fill('c-support', 'ok', kv({ 'Accounts that viewed it': Number(j.accounts).toLocaleString(), 'Last 24 hours': j.acc24, 'Last 7 days': j.acc7, 'Signed-out devices': Number(j.guests).toLocaleString(), 'Total visits': Number(j.views).toLocaleString() })
       + `<p style="margin:10px 0 4px"><b>Donations</b> <span class="note">${Number(j.donN || 0)} · $${Number(j.donTotal || 0).toFixed(2)} total (before Stripe's fee)</span></p>`
       + (j.donations && j.donations.length ? `<table>${j.donations.map(d => `<tr><td>${d.user ? '@' + esc(d.user) : '<span class="note">no username</span>'}</td><td>$${Number(d.amt).toFixed(2)}</td><td>${ago(new Date(d.ts).toISOString())}</td></tr>`).join('')}</table>` : '<p class="note">None logged yet - donations show here once the Stripe webhook is set up (Data keys, bottom of Admin).</p>')
+      + `<p style="margin:10px 0 4px"><b>Reached the thank-you screen</b> <span class="note">${(j.thanks || []).length}${(j.thanks || []).length >= 25 ? '+' : ''}</span></p>`
+      + ((j.thanks || []).length ? `<table>${j.thanks.map(t => `<tr><td>${t.who ? '@' + esc(t.who) : '<span class="note">signed out</span>'}</td><td>${ago(new Date(t.ts).toISOString())}</td></tr>`).join('')}</table>` : '<p class="note">Nobody yet (counted from Dec 15, 6:35 AM).</p>')
       + (j.recent && j.recent.length ? `<details><summary class="note">Latest accounts</summary><table>${j.recent.map(r => `<tr><td>@${esc(r.who)}</td><td>${ago(new Date(r.last).toISOString())}</td><td>${r.n}×</td></tr>`).join('')}</table></details>` : ''), j.__ms);
   });
   api('/api/swaps?op=chats').then(j => {

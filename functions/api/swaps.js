@@ -8643,6 +8643,9 @@ async function handle({ request, env, waitUntil }) {
     const who = acc.who ? 'a:' + String(acc.who).toLowerCase() : dev.length >= 8 ? 'g:' + dev : null;
     if (!who) return json({ ok: false });
     const ip = request.headers.get('cf-connecting-ip') || request.headers.get('x-forwarded-for') || '';
+    // Landed on the thank-you screen (Stripe sends donors there): who, if signed in, so Dennis can see who gave (2026-12-15).
+    if (b.thanks && (await allow(url.origin, 'supthx:' + (acc.who || ip), 5, 3600))) { try { await db.prepare('CREATE TABLE IF NOT EXISTS support_thanks (ts INTEGER, who TEXT)').run();
+      await db.prepare('INSERT INTO support_thanks (ts, who) VALUES (?, ?)').bind(Date.now(), acc.who ? String(acc.who) : null).run(); } catch (e) {} }
     if (!(await allow(url.origin, 'supview:' + (acc.who || ip), 20, 3600))) return json({ ok: true });
     try { await db.prepare(DDL).run();
       await db.prepare('INSERT INTO support_views (who, first, last, n, guest) VALUES (?, ?, ?, 1, ?) ON CONFLICT(who) DO UPDATE SET last=excluded.last, n=n+1').bind(who, Date.now(), Date.now(), acc.who ? 0 : 1).run(); } catch (e) {}
@@ -8658,7 +8661,8 @@ async function handle({ request, env, waitUntil }) {
     let dons = [], dsum = null; try { await db.prepare('CREATE TABLE IF NOT EXISTS donations (id TEXT PRIMARY KEY, ts INTEGER, amt REAL, cur TEXT, user TEXT)').run();
       dons = ((await db.prepare('SELECT ts, amt, cur, user FROM donations ORDER BY ts DESC LIMIT 25').all()).results) || [];
       dsum = await db.prepare('SELECT COUNT(*) AS n, SUM(amt) AS total FROM donations').first(); } catch (e) {}
-    return json({ accounts: (r && r.accounts) || 0, guests: (r && r.guests) || 0, acc24: (r && r.acc24) || 0, acc7: (r && r.acc7) || 0, views: (r && r.views) || 0, recent, donations: dons, donN: (dsum && dsum.n) || 0, donTotal: (dsum && dsum.total) || 0 });
+    let thx = []; try { await db.prepare('CREATE TABLE IF NOT EXISTS support_thanks (ts INTEGER, who TEXT)').run(); thx = ((await db.prepare('SELECT ts, who FROM support_thanks ORDER BY ts DESC LIMIT 25').all()).results) || []; } catch (e) {}
+    return json({ accounts: (r && r.accounts) || 0, guests: (r && r.guests) || 0, acc24: (r && r.acc24) || 0, acc7: (r && r.acc7) || 0, views: (r && r.views) || 0, recent, thanks: thx, donations: dons, donN: (dsum && dsum.n) || 0, donTotal: (dsum && dsum.total) || 0 });
   }
   // Top 500 passes page (open to everyone, unlisted).
   if (op === 'passlb') {
