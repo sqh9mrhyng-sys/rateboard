@@ -144,7 +144,7 @@
 (function(){ try{ var q = new URLSearchParams(location.search).get('glass'); if(q === '1') localStorage.removeItem('rb_glass_off'); if(q === '0') localStorage.setItem('rb_glass_off', '1');
   if(localStorage.getItem('rb_glass_off') !== '1' && !document.querySelector('link[href^="/glass.css"]')){ document.documentElement.classList.add('glass-on');
     var l = document.createElement('link'); l.rel = 'stylesheet'; l.href = '/glass.css?v=6'; document.head.appendChild(l);
-    var sc = document.createElement('script'); sc.src = '/glass.js?v=6'; sc.defer = true; document.head.appendChild(sc); } }catch(e){} })();
+    var sc = document.createElement('script'); sc.src = '/glass.js?v=7'; sc.defer = true; document.head.appendChild(sc); } }catch(e){} })();
 </script>
 </head>
 <body>
@@ -461,6 +461,7 @@ function openUI(){
     if(e.target.dataset.page){ const h = new Set(UI.hidden || []); e.target.checked ? h.delete(e.target.dataset.page) : h.add(e.target.dataset.page); saveUI({ hidden: [...h] }); } });
 }
 $('#uibtn').addEventListener('click', openUI);
+try { if (/[?&]ui=1/.test(location.search)) setTimeout(openUI, 400); } catch (e) {}   // from Your account's shortcuts
 (async () => {
   const signIn = 'Sign in first.';
   const showSign = () => { $('#lockmsg').hidden = true; $('#hsign').hidden = false; $('#hs-about').hidden = false; drawSaved();

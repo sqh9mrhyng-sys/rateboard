@@ -45,6 +45,13 @@
   .scan{font:inherit;font-weight:800;font-size:14px;background:var(--accent)!important;color:#1a1205!important;border:0!important;border-radius:999px;padding:9px 16px;cursor:pointer;white-space:nowrap}
   .scan:disabled{opacity:.6}
   .row{cursor:pointer}
+  .mine{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0 4px}
+  .mine a{display:flex;align-items:center;justify-content:center;text-align:center;min-height:48px;padding:8px;border-radius:12px;background:var(--panel);border:1px solid var(--line);color:var(--ink);text-decoration:none;font-weight:700;font-size:13.5px}
+  .sheet{width:min(460px,100%);max-height:85vh;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:18px}
+  .flist{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+  .flist label{display:flex;align-items:center;gap:8px;padding:9px 10px;border-radius:10px;background:rgba(255,255,255,.04);font-size:14px;font-weight:600;cursor:pointer}
+  .flist input{width:18px;height:18px;accent-color:var(--accent);flex:none}
+  .ghost{font:inherit;font-weight:700;font-size:14px;background:none;border:1px solid var(--line);color:var(--ink);border-radius:999px;padding:9px 16px;cursor:pointer}
   .trust{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px;margin:0 0 14px}
   .trust .tg{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap}
   .trust .tg b{font-size:30px;font-weight:900}.trust .tg span{color:var(--mute);font-size:14px}
@@ -70,11 +77,12 @@
   @media (max-width:620px){.filters{grid-template-columns:1fr 1fr}}
   .stats{grid-template-columns:1fr 1fr}
 </style>
-<script src="/nav.js?v=18"></script>
+<script src="/nav.js?v=19"></script>
 </head>
 <body>
 <div class="wrap">
-  <div class="top"><h1>Your account</h1><button type="button" class="scan" id="scan" hidden>Scan passes</button></div>
+  <div class="top"><h1>Your account</h1></div>
+  <div id="mine"></div>
   <p class="note" id="sub">Loading…</p>
   <div class="seg" role="tablist"><button type="button" data-t="passes" aria-pressed="true">Passes</button><button type="button" data-t="swaps" aria-pressed="false">Swaps</button></div>
 
@@ -157,7 +165,7 @@ function drawPasses(){
     + (P.length > shown.length ? `<p class="note">Showing 600 of ${P.length.toLocaleString('en-US')} - narrow it with the filters.</p>` : '')
     : '<p class="empty">No passes match.</p>';
 }
-$('#plist').addEventListener('click', e => { const r = e.target.closest('.row'); if (r && window.SHOWN) card(window.SHOWN[Number(r.dataset.i)]); });
+$('#plist').addEventListener('click', e => { const r = e.target.closest('.row'); const p = r && window.SHOWN && window.SHOWN[Number(r.dataset.i)]; if (p && p.u) window.open(p.u, '_blank', 'noopener'); });
 function card(p){
   if (!p) return; const c = RC[p.ra] || '#888';
   const pct = p.q ? Math.max(0, Math.min(100, ((p.q - (p.nx || 0)) / p.q) * 100)) : (p.nx === 0 ? 100 : 0);
@@ -188,11 +196,14 @@ async function loadSwaps(){
   if (T) {
     const name = TAG[T.tag] || TAG[T.lvl] || 'New', nx = T.next;
     const pct = nx ? Math.max(0, Math.min(100, Math.min(T.pts / nx.pts, (T.swaps || 0) / nx.swaps, nx.stars ? (T.stars || 0) / nx.stars : 1) * 100)) : 100;
-    const req = nx ? [[`${n1(T.pts)} / ${nx.pts}`, 'swap score', T.pts >= nx.pts], [`${(T.swaps || 0).toLocaleString('en-US')} / ${nx.swaps.toLocaleString('en-US')}`, 'swaps', T.swaps >= nx.swaps], [`${T.stars != null ? T.stars.toFixed(2) : '-'} / ${nx.stars || '-'}`, 'stars', !nx.stars || (T.stars || 0) >= nx.stars]] : [];
+    const req = nx ? [[n1(T.pts), `swap score · needs ${nx.pts}`, T.pts >= nx.pts], [(T.swaps || 0).toLocaleString('en-US'), `swaps · needs ${nx.swaps.toLocaleString('en-US')}`, T.swaps >= nx.swaps],
+      [T.stars != null ? T.stars.toFixed(2) : '-', `stars · needs ${nx.stars || '-'}`, !nx.stars || (T.stars || 0) >= nx.stars]] : [];
+    const own = TAG[T.lvl] || 'New';
     $('#strust').innerHTML = `<div class="trust"><div class="tg"><b>${esc(name)}</b><span>★ ${s.rating != null ? s.rating.toFixed(2) : '-'} from ${s.ratings || 0} partner${s.ratings === 1 ? '' : 's'}</span></div>
+      ${name !== own ? `<div class="note">Swap level: <b>${esc(own)}</b></div>` : ''}
       <div class="bar"><i style="width:${pct.toFixed(1)}%"></i></div>
-      <div class="note">${nx ? `Swap score ${n1(T.pts)} · next: <b>${esc(TAG[nx.lvl])}</b>` : `Swap score ${n1(T.pts)} · top level`}</div>
-      ${req.length ? `<div class="reqs">${req.map(([v, l, ok]) => `<div class="${ok ? 'ok' : ''}"><b>${esc(v)}</b>${esc(l)}</div>`).join('')}</div>` : ''}</div>`;
+      <div class="note">${nx ? `${pct.toFixed(0)}% of the way to <b>${esc(TAG[nx.lvl])}</b> - it needs all three:` : 'Top swap level.'}</div>
+      ${req.length ? `<div class="reqs">${req.map(([v, l, ok]) => `<div class="${ok ? 'ok' : ''}"><b>${ok ? '✓ ' : ''}${esc(v)}</b>${esc(l)}</div>`).join('')}</div>` : ''}</div>`;
   }
   if (!D.swapsAccess) { $('#sup').innerHTML = $('#spast').innerHTML = '<p class="empty">Swaps aren\'t turned on for this account. <a href="/swaps">Open Swaps</a> to get started.</p>'; return; }
   const j = await api('/api/swaps?op=myswaps');
@@ -207,30 +218,45 @@ async function loadSwaps(){
   $('#spast').innerHTML = past.length ? past.map(one).join('') : '<p class="empty">No swaps in the last 14 days.</p>';
 }
 
-// Same scan as Boosts and Swaps: one read of your Real passes, used by every page.
-$('#scan').onclick = async () => {
-  const b = $('#scan'); b.disabled = true; b.textContent = 'Scanning…';
-  let part = 0, j, waits = 0;
-  try {
-    for (let i = 0; i < 60; i++) {
-      j = await api(`/api/swaps?op=scan&page=my&part=${part}`);
-      if (j && j.queued) { b.textContent = `In line #${j.position}`; await new Promise(r => setTimeout(r, 4000)); i--; if (++waits > 900) break; continue; }
-      if (j && j.busy) { await new Promise(r => setTimeout(r, 3000)); i--; if (++waits > 900) break; continue; }
-      if (!j || j.error || j.done) break;
-      b.textContent = `Scanning… ${j.got || j.count || ''}`.trim(); part = j.next;
-    }
-    if (j && j.error) $('#sub').textContent = j.error;
-    else { const k = await api('/api/swaps?op=myaccount'); if (!k.error) { D = k; swapsLoaded = false; if (j && j.note) $('#sub').textContent = j.note; else $('#sub').textContent = `@${D.rsUser || D.who} · ${D.passes.reduce((a, p) => a + (p.c || 1), 0).toLocaleString('en-US')} passes, read ${readAt(D.scannedAt)}`; if (D.passes.length) { fillFilters(); drawPasses(); } if (!$('#t-swaps').hidden) loadSwaps(); } }
-  } finally { b.disabled = false; b.textContent = 'Scan passes'; }
+// The Scan button in the top bar runs the site's one scan; reload what this page shows after it.
+window.rbAfterScan = async () => { const k = await api('/api/swaps?op=myaccount'); if (k.error) return; D = k; swapsLoaded = false;
+  $('#sub').textContent = `@${D.rsUser || D.who} · ${D.passes.reduce((a, p) => a + (p.c || 1), 0).toLocaleString('en-US')} passes, read ${readAt(D.scannedAt)}`;
+  if (D.passes.length) { fillFilters(); drawPasses(); } if (!$('#t-swaps').hidden) loadSwaps(); };
+
+/* Your stuff (Dennis, 2026-12-14): each member picks the parts of the site they use; they show here as shortcuts.
+   Saved with the account's look settings, so it follows them to every device. */
+const FEATS = [['/boosts', 'Boosts'], ['/swaps', 'Swaps'], ['/hour', 'Your swaps page'], ['/predictions', 'Predictions'], ['/notifications', 'Notifications'], ['/?ui=1', 'UI / look'],
+  ['/projections', 'Projections'], ['/packs', 'Pack data'], ['/board', 'Board'], ['/board#otd', 'OTD'], ['/bulk', 'Bulk ratings'], ['/tags', 'Tag finder'], ['/graphics', 'Graphics'],
+  ['/golf2016', '2016 golf'], ['/leaders', 'Leaders'], ['/learn', 'Learn'], ['/reports', 'Reports'], ['/report', 'Report a user'], ['/feature', 'Request a feature'], ['/username', 'Connect Real account']];
+const MINE_DEF = ['/boosts', '/swaps', '/notifications', '/predictions'];
+let MINE = ls.get('rb_my_mine', null) || MINE_DEF;
+const kv = async body => { try { const r = await fetch('/api/kv', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-rb-token': tok() }, body: JSON.stringify(body) }); return await r.json(); } catch (e) { return {}; } };
+function drawMine(){
+  const L = MINE.map(h => FEATS.find(f => f[0] === h)).filter(Boolean);
+  $('#mine').innerHTML = L.length ? `<div class="mine">${L.map(([h, n]) => `<a href="${esc(h)}">${esc(n)}</a>`).join('')}</div>` : `<p class="note">Tap <b>Edit</b> at the top to put the parts of the site you use here.</p>`;
+}
+window.rbEdit = () => {
+  const ov = document.createElement('div'); ov.className = 'ov';
+  ov.innerHTML = `<div class="sheet"><h2>Edit your account</h2><p class="note" style="margin:0 0 10px">Pick what you use - it shows at the top of Your account, in this order.</p>
+    <div class="flist">${FEATS.map(([h, n]) => `<label><input type="checkbox" value="${esc(h)}"${MINE.includes(h) ? ' checked' : ''}> ${esc(n)}</label>`).join('')}</div>
+    <div style="display:flex;gap:8px;margin-top:14px"><button type="button" class="scan" id="msave">Save</button><button type="button" class="ghost" id="mcancel">Cancel</button></div></div>`;
+  ov.onclick = e => { if (e.target === ov) ov.remove(); };
+  document.body.appendChild(ov);
+  ov.querySelector('#mcancel').onclick = () => ov.remove();
+  ov.querySelector('#msave').onclick = async () => {
+    const on = [...ov.querySelectorAll('input:checked')].map(i => i.value);
+    MINE = [...MINE.filter(h => on.includes(h)), ...on.filter(h => !MINE.includes(h))];
+    ls.set('rb_my_mine', MINE); drawMine(); ov.remove(); kv({ op: 'uiPrefs', set: { mine: MINE } });
+  };
 };
 
 (async () => {
   if (!tok()) { $('#sub').innerHTML = '<a href="/?next=/my">Sign in</a> to see your passes and swaps.'; $('#plist').innerHTML = '<p class="empty">Sign in first.</p>'; return; }
+  drawMine(); kv({ op: 'uiPrefs' }).then(j => { if (j && j.prefs && Array.isArray(j.prefs.mine)) { MINE = j.prefs.mine; ls.set('rb_my_mine', MINE); drawMine(); } });
   D = await api('/api/swaps?op=myaccount');
   if (D.error) { $('#sub').textContent = D.error; $('#plist').innerHTML = `<p class="empty">${esc(D.error)}</p>`; D = null; return; }
-  $('#scan').hidden = false;
-  $('#sub').textContent = `@${D.rsUser || D.who} · ${D.passes.length ? D.passes.reduce((a, p) => a + (p.c || 1), 0).toLocaleString('en-US') + ' passes, read ' + readAt(D.scannedAt) : 'no passes read yet - tap Scan passes'}`;
-  if (D.passes.length) { fillFilters(); drawPasses(); } else $('#plist').innerHTML = '<p class="empty">No passes read yet - tap Scan passes at the top.</p>';
+  $('#sub').textContent = `@${D.rsUser || D.who} · ${D.passes.length ? D.passes.reduce((a, p) => a + (p.c || 1), 0).toLocaleString('en-US') + ' passes, read ' + readAt(D.scannedAt) : 'no passes read yet - tap Scan at the top'}`;
+  if (D.passes.length) { fillFilters(); drawPasses(); } else $('#plist').innerHTML = '<p class="empty">No passes read yet - tap Scan at the top.</p>';
   tab(ls.get('rb_my_tab', 'passes') === 'swaps' ? 'swaps' : 'passes');
 })();
 </script>

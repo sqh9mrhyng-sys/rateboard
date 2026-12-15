@@ -2,7 +2,7 @@
 (function(){ try{ var q = new URLSearchParams(location.search).get('glass'); if(q === '1') localStorage.removeItem('rb_glass_off'); if(q === '0') localStorage.setItem('rb_glass_off', '1');
   if(localStorage.getItem('rb_glass_off') !== '1' && !document.querySelector('link[href^="/glass.css"]')){ document.documentElement.classList.add('glass-on');
     var l = document.createElement('link'); l.rel = 'stylesheet'; l.href = '/glass.css?v=6'; document.head.appendChild(l);
-    var sc = document.createElement('script'); sc.src = '/glass.js?v=6'; sc.defer = true; document.head.appendChild(sc); } }catch(e){} })();
+    var sc = document.createElement('script'); sc.src = '/glass.js?v=7'; sc.defer = true; document.head.appendChild(sc); } }catch(e){} })();
 /* Page menu (Dennis, 2026-11-17): the dropdown at the top of every page, in place of the old Home links.
    Shows the pages this account can open, in the same order as the Home boxes, minus any the member
    hid under "Show in menu" on Home's UI panel. Drawn into each <span data-nav></span>. */
@@ -101,7 +101,7 @@
   /* Scan button beside the menu (Dennis, 2026-11-17) on Boosts, Pack data, Board (OTD), Projections and Bulk:
      the site's one scan of your passes. Swaps keeps its own. When it finishes the page refreshes what it shows
      (window.rbAfterScan) or reloads. */
-  var SCAN_PAGES = { '/boosts': 'boosts', '/packs': 'packs', '/board': 'board', '/projections': 'projections', '/bulk': 'bulk', '/otd': 'otd' };
+  var SCAN_PAGES = { '/boosts': 'boosts', '/packs': 'packs', '/board': 'board', '/projections': 'projections', '/bulk': 'bulk', '/otd': 'otd', '/my': 'my' };
   var path0 = location.pathname.replace(/\.html$/, '').replace(/\/$/, '') || '/';
   var scanPage = SCAN_PAGES[path0] || null;
   function draw() {
@@ -113,7 +113,8 @@
     var dev = null; try { dev = JSON.parse(ls.get('ratebrd_device_v1') || 'null'); } catch (e) {}
     var who = tok && dev ? (dev.name || dev.key || '') : '';
     var nextQ = '/?login=1&next=' + encodeURIComponent(location.pathname + location.search + location.hash);
-    d.innerHTML = '<a class="rbbrand" href="/"><span class="rbbrand-t">Rax Academy<small class="rbwho">' + (tok ? (who ? '@' + esc(who) : 'Signed in') : 'Not signed in') + '</small></span></a><span class="rbbar-r">'
+    d.innerHTML = (path0 === '/my' && tok ? '<button type="button" class="rbnav-b rbedit" id="rbedit">&#9998; Edit</button>'   // Your account: Edit in place of the brand (2026-12-14)
+      : '<a class="rbbrand" href="/"><span class="rbbrand-t">Rax Academy<small class="rbwho">' + (tok ? (who ? '@' + esc(who) : 'Signed in') : 'Not signed in') + '</small></span></a>') + '<span class="rbbar-r">'
       + (scanPage && tok ? '<button type="button" class="rbnav-b rbscan" id="rbscan"><b>&#10227;</b>Scan</button>' : '')
       + (!tok ? '<a class="rbnav-b rbcta" href="' + esc(nextQ) + '">Sign up / Log in</a>' : '')
       + '<span class="rbnav"><button type="button" class="rbnav-b" aria-haspopup="menu" aria-expanded="false"><i></i>Menu &#9662;</button></span></span>'
@@ -129,6 +130,7 @@
       window.RB_VIEWONLY = only;
     }
     var b = document.getElementById('rbscan'); if (b) b.addEventListener('click', function () { runScan(); });
+    var be = document.getElementById('rbedit'); if (be) be.addEventListener('click', function () { if (typeof window.rbEdit === 'function') window.rbEdit(); });
     if (scanPage && tok) setTimeout(function () { fetch('/api/swaps?op=scanstatus&page=' + scanPage, { headers: { 'x-rb-token': tok } }).then(function (r) { return r.json(); })
       .then(function (st) { if (st && (st.state === 'queued' || st.state === 'running')) runScan(); }).catch(function () {}); }, 400);
   }

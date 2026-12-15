@@ -22,8 +22,13 @@
   }).observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['aria-pressed', 'hidden'] });
   addEventListener('resize', function () { allSegs(false); });
   // A control drawn while hidden has no size yet: watch each one's size and place the pill when it appears.
-  var RO = window.ResizeObserver ? new ResizeObserver(function (es) { es.forEach(function (e) { placeKnob(e.target, false); }); }) : null;
-  var seen = new WeakSet(); setInterval(function () { document.querySelectorAll('.seg').forEach(function (s) { if (!seen.has(s)) { seen.add(s); if (RO) RO.observe(s); placeKnob(s, false); } }); }, 500);
+  var RO = window.ResizeObserver ? new ResizeObserver(function (es) { es.forEach(function (e) { var sg = e.target.classList && e.target.classList.contains('seg') ? e.target : e.target.closest && e.target.closest('.seg'); if (sg) placeKnob(sg, false); }); }) : null;
+  var seen = new WeakSet(); setInterval(function () { document.querySelectorAll('.seg').forEach(function (s) { if (!seen.has(s)) { seen.add(s); if (RO) RO.observe(s); placeKnob(s, false); }
+    // Each button too (2026-12-14: OTD's By player pill was sized before its button had its final width).
+    if (RO) s.querySelectorAll('button').forEach(function (b) { if (!seen.has(b)) { seen.add(b); RO.observe(b); } }); }); }, 500);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { allSegs(false); });
+  addEventListener('transitionend', function (e) { var sg = e.target && e.target.closest && e.target.closest('.seg'); if (sg && !(e.target.classList && e.target.classList.contains('gknob'))) placeKnob(sg, false); }, true);
+  addEventListener('hashchange', function () { setTimeout(function () { allSegs(false); }, 60); });
   addEventListener('load', function () { allSegs(false); heads(); });
 
   // Headshots from Real (media.realapp.com) for rows that carry a player id.
