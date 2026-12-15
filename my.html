@@ -51,7 +51,7 @@
   .mbars button[aria-pressed="true"] i{opacity:1}.mbars span{font-size:11px;color:var(--mute);font-weight:700}
   .upv{color:var(--good)!important;font-weight:800}.dnv{color:var(--bad)!important;font-weight:800}
   .hsx{width:36px;height:36px;border-radius:50%;background:rgba(255,255,255,.06);flex:none;overflow:hidden;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;color:var(--mute)}.hsx img{width:100%;height:100%;object-fit:cover}
-  .row.hs{grid-template-columns:auto auto 1fr auto}
+  .row.hsr{grid-template-columns:auto auto 1fr auto}
   .lv{color:var(--bad);font-weight:800}.nf{color:var(--accent)}
   .rk{width:26px;text-align:center;font-weight:800;color:var(--mute);font-variant-numeric:tabular-nums}
   .own{font-size:11px;font-weight:800;color:var(--good);border:1px solid var(--good);border-radius:999px;padding:0 6px;margin-left:4px;vertical-align:2px}
@@ -614,7 +614,7 @@ NATIVE['/otd'] = w => {
         // Every game opens his performance card from that game (or the game itself); By player opens his season.
         const u = mode === 'games' ? (r.boxId && k ? 'https://www.realapp.com/' + hashidsEncode('routing', 11, [14, k[1], 0, Number(r.boxId)]) : r.gameId && k ? 'https://www.realapp.com/' + hashidsEncode('routing', 11, [4, k[1], 0, Number(r.gameId)]) : null) : realPlayerUrl(sp, r.playerId, se);
         const ini = String(r.player || '?').split(' ').map(x => x[0]).join('').slice(0, 2);
-        return `<${u ? `a href="${esc(u)}"` : 'div'} class="row hs" style="text-decoration:none;color:inherit"><span class="rk">${i + 1}</span><span class="hsx" data-av="${esc(r.playerId)}">${esc(ini)}</span>
+        return `<${u ? `a href="${esc(u)}"` : 'div'} class="row hsr" style="text-decoration:none;color:inherit"><span class="rk">${i + 1}</span><span class="hsx" data-av="${esc(r.playerId)}">${esc(ini)}</span>
           <div class="nm">${esc(r.player)}${mine ? ' <span class="own">yours</span>' : ''}<small>${mode === 'games' ? esc([r.team, (r.homeAway === 'away' ? '@ ' : 'vs ') + (r.opponent || ''), r.day].filter(Boolean).join(' · ')) : esc([r.team, r.games != null ? r.games + ' games' : ''].filter(Boolean).join(' · '))}</small></div>
           <div class="rt">${n1(r.rax)}<small>${mode === 'games' ? 'rax' : (r.raxPerGame != null ? n1(r.raxPerGame) + ' / game' : 'rax')}</small></div></${u ? 'a' : 'div'}>`; }).join('') || '<p class="empty">No games logged.</p>';
           heads(el, sp);
