@@ -53,7 +53,7 @@
   .gph{flex:1;min-height:0;width:100%;display:flex;align-items:center;justify-content:center;margin:2px 0}
   .gph img{max-width:82%;max-height:100%;object-fit:contain;filter:drop-shadow(0 3px 6px rgba(0,0,0,.4))}
   /* Real's headshot pane: a see-through blue circle the photo sits in, cut off at the bottom. */
-  .hsw{height:100%;max-height:100%;aspect-ratio:1;border-radius:50%;overflow:hidden;display:flex;align-items:flex-end;justify-content:center;background:color-mix(in srgb,var(--tc,#7890eb) 55%,transparent);box-shadow:inset 0 0 0 1px rgba(255,255,255,.14);-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px)}
+  .hsw{height:100%;max-height:100%;aspect-ratio:1;border-radius:50%;overflow:hidden;display:flex;align-items:flex-end;justify-content:center;background:color-mix(in srgb,color-mix(in srgb,var(--tc,#7890eb) 70%,#fff) 30%,transparent);box-shadow:inset 0 0 0 1px rgba(255,255,255,.14);-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px)}
   .gph .hsw{height:100%;width:auto;flex:none}
   .gph .hsw img,.pc .ph .hsw img{max-width:none;max-height:none;width:100%;height:100%;object-fit:cover;object-position:center top;filter:none}
   .pc .ph .hsw{height:86%;width:auto;flex:none}
@@ -252,7 +252,7 @@ const CARD_RC = { 0: '#8a909b', 1: '#3d8ae0', 2: '#33b35a', 3: '#e0731a', 4: '#e
 const cardBg = p => { const art = p.bg || (p.ra === 7 ? 'assets/cards/bg/pi2.png' : p.ra === 6 ? 'assets/cards/bg/ye2.png' : '');
   if (art) return `url(https://media.realapp.com/${esc(art)}) center/cover`;
   const t = CARD_TINT[p.ra] || CARD_TINT[0];
-  return `url(https://media.realapp.com/assets/cards/bg/pi2.png) center/cover, linear-gradient(180deg,${t[0]} 0%,${t[1]} 55%,${t[2]} 100%); background-blend-mode: soft-light, normal`; };
+  return `url(/img/camo-overlay.png) center/cover, linear-gradient(180deg,${t[0]} 0%,${t[1]} 55%,${t[2]} 100%)`; };
 const RAX_ICO = '<svg class="rxi" viewBox="0 0 24 24" aria-hidden="true"><defs><mask id="rxm"><circle cx="12" cy="12" r="10" fill="#fff"/><g stroke="#000" stroke-width="1.5" stroke-linecap="butt" fill="none"><path d="M5.59 8.3H21.4"/><path d="M18.41 8.3 10.56 21.89"/><path d="M12 19.4 4.15 5.81"/></g></mask></defs><circle cx="12" cy="12" r="10" fill="currentColor" mask="url(#rxm)"/></svg>';
 // Team logos (2026-12-14): Real's team pictures are poor, so pro teams use their logo by team code.
 const LOGO_AL = { nba: { GSW: 'gs', NYK: 'ny', SAS: 'sa', NOP: 'no', UTA: 'utah', WAS: 'wsh', BRK: 'bkn' }, nfl: { WAS: 'wsh', JAC: 'jax', LA: 'lar' },
