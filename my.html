@@ -229,7 +229,7 @@ function drawPasses(){
 /* Passes as a 2-wide grid of small cards (2026-12-14): the player's headshot on Real's card background by default;
    "Load graphic" swaps that one card for Real's own picture of it (one request, only when tapped). */
 // Loaded graphics stay loaded on this device until "Hide graphic" is tapped.
-const GIMG = ls.get('rb_gimg_v1', {}); const gimgSave = () => ls.set('rb_gimg_v1', GIMG);
+const GIMG = ls.get('rb_gimg_v2', {}); const gimgSave = () => ls.set('rb_gimg_v2', GIMG);
 // Card colors: Real's own card art when the scan has it, else Real's Iconic/Mystic art, else the site's rarity color.
 const cardBg = p => { const c = RC[p.ra] || '#8a94a8', art = p.bg || (p.ra === 7 ? 'assets/cards/bg/pi2.png' : p.ra === 6 ? 'assets/cards/bg/ye2.png' : '');
   return (art ? `url(https://media.realapp.com/${esc(art)}) center/cover,` : '') + `linear-gradient(160deg,${c},color-mix(in srgb,${c} 50%,#000))`; };
