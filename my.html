@@ -262,7 +262,9 @@ const facePic = (p, size, cls) => { const ini = esc(String(p.n || '?').split(' '
 const passHash = p => p && p.u && (/realapp\.com\/([A-Za-z0-9]+)/.exec(p.u) || [])[1];
 function mini(p, i){
   const c = RC[p.ra] || '#8a94a8', h = passHash(p);
-  if (h && GIMG[h]) { const G = typeof GIMG[h] === 'string' ? { img: GIMG[h] } : GIMG[h], old = G.lm && Date.now() - G.lm > 3 * 86400000;
+  const G0 = h && GIMG[h] ? (typeof GIMG[h] === 'string' ? { img: GIMG[h] } : GIMG[h]) : null;
+  const stale = G0 && G0.ra != null && G0.ra !== (p.ra || 0);
+  if (G0 && !stale) { const G = G0, old = G.lm && Date.now() - G.lm > 3 * 86400000;
     const when = G.lm ? new Date(G.lm).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '';
     return `<div class="gw" data-i="${i}"><div class="gc gimg"><img src="${esc(G.img)}" alt="${esc(p.n)}"></div>${when ? `<div class="gwhen${old ? ' old' : ''}">Real's picture from ${esc(when)}${old ? ' - may be out of date' : ''}</div>` : ''}<button class="gbtn ghide" type="button">Hide graphic</button></div>`; }
   // Built like Real's card: rarity tab, Player/Team and season, picture, name, position, owner/age/serial, bar, progress, multiplier and rax.
@@ -279,7 +281,34 @@ function mini(p, i){
     <div class="gpb"><i style="width:${pct.toFixed(1)}%"></i></div>
     <div class="gprog">${prog}</div>
     <div class="gft">${p.m ? esc(String(p.m).replace(/x$/i, '')) + 'x' : '1x'}<span>${RAX_ICO}${p.e != null ? Math.round(p.e).toLocaleString('en-US') : '-'}</span>${p.c > 1 ? `<span>×${p.c}</span>` : ''}</div>
-  </div>${h ? `<button class="gbtn gload" type="button">Load graphic</button>` : ''}</div>`;
+  </div>${stale ? `<div class="gwhen old">Card is a new rarity since Real's last picture${G0.lm ? ' (' + esc(new Date(G0.lm).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })) + ')' : ''}</div><button class="gbtn gretry" type="button">Check again</button>`
+    : h ? `<button class="gbtn gload" type="button">Load graphic</button>` : ''}</div>`;
+}
+/* Real's picture can be weeks old. Read the rarity off its top tab (the tab's color) and, when it isn't the pass's
+   rarity now, show the built card instead. Returns the rarity number, or null when unsure. */
+function picRarity(url){
+  return new Promise(res => { const im = new Image(); im.crossOrigin = 'anonymous';
+    im.onload = () => { try { const W = im.naturalWidth, H = im.naturalHeight, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+      const cx = cv.getContext('2d', { willReadFrequently: true }); cx.drawImage(im, 0, 0);
+      const x0 = Math.round(W * 0.42), x1 = Math.round(W * 0.58), y0 = Math.round(H * 0.005), y1 = Math.round(H * 0.045);
+      const d = cx.getImageData(x0, y0, x1 - x0, y1 - y0).data, bins = {};
+      for (let k = 0; k < d.length; k += 4) { const r = d[k], g = d[k + 1], b = d[k + 2], mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+        if (mx > 235 && mn > 200) continue;   // the tab's white letters
+        const key = (r >> 4) + ',' + (g >> 4) + ',' + (b >> 4); bins[key] = (bins[key] || 0) + 1; }
+      const top = Object.entries(bins).sort((a, b) => b[1] - a[1])[0]; if (!top) return res(null);
+      const [r, g, b] = top[0].split(',').map(v => v * 16 + 8), mx = Math.max(r, g, b) / 255, mn = Math.min(r, g, b) / 255, sat = mx ? (mx - mn) / mx : 0;
+      if (sat < 0.2) return res(0);
+      let hue; const R = r / 255, Gg = g / 255, B = b / 255, dl = mx - mn;
+      if (mx === R) hue = 60 * (((Gg - B) / dl) % 6); else if (mx === Gg) hue = 60 * ((B - R) / dl + 2); else hue = 60 * ((R - Gg) / dl + 4); if (hue < 0) hue += 360;
+      res(hue >= 290 && hue < 348 ? 7 : hue >= 230 ? (hue < 290 ? 5 : 4) : hue >= 185 ? 1 : hue >= 75 ? 2 : hue >= 40 ? 6 : hue >= 18 ? 3 : 4);
+    } catch (e) { res(null); } };
+    im.onerror = () => res(null); im.src = url; });
+}
+// Pictures loaded before this check: read their rarity once, then redraw any that turn out old.
+async function checkPics(){
+  for (const [i, p] of (window.SHOWN || []).entries()) { const h = passHash(p), G = h && GIMG[h]; if (!G || typeof G === 'string' || G.ra !== undefined) continue;
+    G.ra = await picRarity(G.img); gimgSave();
+    if (G.ra != null && G.ra !== (p.ra || 0)) { const el = document.querySelector(`#plist .gw[data-i="${i}"]`); if (el) el.outerHTML = mini(p, i); } }
 }
 function drawGrid(){
   const P = window.PALL || [], shown = P.slice(0, window.PSHOW || 40);
@@ -287,16 +316,18 @@ function drawGrid(){
   $('#plist').innerHTML = shown.length ? `<div class="pgrid">${shown.map(mini).join('')}</div>`
     + (P.length > shown.length ? `<button class="gmore" type="button">Show more (${(P.length - shown.length).toLocaleString('en-US')} left)</button>` : '')
     : '<p class="empty">No passes match.</p>';
+  checkPics();
 }
 $('#plist').addEventListener('click', e => {
   if (e.target.closest('.gmore')) { window.PSHOW = (window.PSHOW || 40) + 40; drawGrid(); return; }
   const g = e.target.closest('.gw'); const p = g && window.SHOWN && window.SHOWN[Number(g.dataset.i)]; if (!p) return;
+  if (e.target.closest('.gretry')) { const h = passHash(p); delete GIMG[h]; gimgSave(); g.outerHTML = mini(p, Number(g.dataset.i)); const nb = document.querySelector(`#plist .gw[data-i="${g.dataset.i}"] .gload`); if (nb) nb.click(); return; }
   if (e.target.closest('.ghide')) { const h = passHash(p); delete GIMG[h]; gimgSave(); g.outerHTML = mini(p, Number(g.dataset.i)); return; }
   const lb = e.target.closest('.gload');
   if (lb) { const h = passHash(p); lb.disabled = true; lb.textContent = 'Loading…';
     api('/api/swaps?op=passimg&h=' + h).then(j => {
       if (!j || !j.img) { lb.textContent = j && j.error ? 'Try later' : 'No graphic on Real'; return; }
-      const im = new Image(); im.onload = () => { GIMG[h] = { img: j.img, lm: j.lm || null }; gimgSave(); g.outerHTML = mini(p, Number(g.dataset.i)); }; im.onerror = () => { lb.textContent = 'No graphic on Real'; }; im.src = j.img;
+      const im = new Image(); im.onload = async () => { const ra = await picRarity(j.img); GIMG[h] = { img: j.img, lm: j.lm || null, ra }; gimgSave(); g.outerHTML = mini(p, Number(g.dataset.i)); }; im.onerror = () => { lb.textContent = 'No graphic on Real'; }; im.src = j.img;
     }).catch(() => { lb.textContent = 'Try later'; lb.disabled = false; });
     return; }
   if (e.target.closest('.gimg')) { if (p.u) location.href = p.u; return; }
