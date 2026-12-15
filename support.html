@@ -206,7 +206,7 @@ document.querySelectorAll('.pane').forEach(p => io ? io.observe(p) : p.classList
 // Stripe sends donors back here with ?thanks=1 (set as each payment link's "after payment" page).
 if (/[?&]thanks=1\b/.test(location.search)) {
   const ty = document.createElement('div'); ty.className = 'ty';
-  ty.innerHTML = '<div class="box"><div class="heart">&#9829;</div><h2>Thank you!</h2><p>Your support goes straight back into Rax Academy - keeping the data flowing, the site running and new features coming. It means a lot.</p><button type="button">Back to the site</button></div>';
+  ty.innerHTML = '<div class="box"><div class="heart">&#9829;</div><h2>Thank you!</h2><p>Your support goes straight back into Rax Academy, keeping the data flowing, the site running and new features coming. It means a lot.</p><button type="button">Back to the site</button></div>';
   document.body.appendChild(ty);
   ty.querySelector('button').onclick = () => { ty.remove(); history.replaceState(null, '', '/support'); };
 }
