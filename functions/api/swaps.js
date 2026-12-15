@@ -6456,7 +6456,7 @@ async function realSeasonEspnShape(env, sp) {
   return { at: Date.now(), teams, ids: {}, pages: got, of: T.length, src: 'real', schedAt: oldest };
 }
 export async function realSchedStatus(env) { const o = {}; for (const sp of Object.keys(RS_SPORTS)) { const c = await realTeamsFor(env, sp, 0); let idx = {}; try { idx = JSON.parse((await env.RATEBOARD_KV.get('real_sched_idx_' + sp)) || '{}') || {}; } catch (e) {}
-  o[sp] = { teams: Object.keys(c.t).length, complete: !!c.complete, schedules: Object.keys(idx).length }; } return o; }
+  o[sp] = { teams: Object.keys(c.t).length, complete: !!c.complete, schedules: Object.keys(idx).length, keys: Object.values(c.t).map(t => t.k).sort().join(' ') }; } return o; }
 /* NHL's own codes are the ones Real uses (LAK, NJD, UTA...), so they're kept as they are. */
 const nhlAb = a => a;
 async function nhlSeasonEspnShape(env) {
