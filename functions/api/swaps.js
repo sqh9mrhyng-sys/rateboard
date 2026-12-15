@@ -2377,13 +2377,16 @@ async function fillTeams(db, passes) {
         for (const row of (r.results || [])) if (row.t) tmOf.set(k + ':' + row.i, String(row.t).slice(0, 8)); }));
       for (const x of passes) if (x.k === 'p' && !x.tm) { const t = tmOf.get(x.s + ':' + x.se + ':' + x.id); if (t) x.tm = t; } } catch (e) {}
 }
-/* ONE-OFF probe (2026-12-15): the shape of Real's pass leaderboard. */
+/* ONE-OFF probe (2026-12-15): how Real's pass leaderboard pages. */
 export async function lbProbe(env) {
-  try { if (await env.RATEBOARD_KV.get('probe_lb_done2')) return; await env.RATEBOARD_KV.put('probe_lb_done2', '1', { expirationTtl: 86400 });
-    const d = await rsGetJson('https://web.realapp.com/userpasses/golf/type/player/leaderboard?before=0&rarity=all&season=2026&sort=boostvalue', scanTok(env));
-    const rows = (d && d.feedItems) || []; const f = rows[0] || {};
-    const out = { keys: Object.keys(d || {}), n: rows.length, rowKeys: Object.keys(f), sample: JSON.stringify(f).slice(0, 1800), more: JSON.stringify({ rank: d.rankDisplay, sort: d.sortOptions, rar: d.rarityOptions, last: rows.length ? JSON.stringify(rows[rows.length - 1]).slice(0, 400) : null }).slice(0, 1500) };
-    await env.RATEBOARD_KV.put('probe_lb', JSON.stringify(out), { expirationTtl: 86400 });
+  try { if (await env.RATEBOARD_KV.get('probe_lb_done3')) return; await env.RATEBOARD_KV.put('probe_lb_done3', '1', { expirationTtl: 86400 });
+    const U = b => `https://web.realapp.com/userpasses/golf/type/player/leaderboard?before=${b}&rarity=all&season=2026&sort=boostvalue`, tok = scanTok(env);
+    const p1 = (await rsGetJson(U(0), tok)).feedItems || []; const sm = r => r.map(x => x.label + ' ' + x.boostValue + ' ' + x.primaryDisplay);
+    const last = p1[p1.length - 1] || {};
+    const pA = ((await rsGetJson(U(20), tok)) || {}).feedItems || [];
+    const pB = ((await rsGetJson(U(last.id), tok)) || {}).feedItems || [];
+    const pC = ((await rsGetJson(U(1), tok)) || {}).feedItems || [];
+    await env.RATEBOARD_KV.put('probe_lb', JSON.stringify({ p1: sm(p1).slice(-3), b20: sm(pA).slice(0, 3), bId: sm(pB).slice(0, 3), b1: sm(pC).slice(0, 3), lastId: last.id }), { expirationTtl: 86400 });
   } catch (e) { await env.RATEBOARD_KV.put('probe_lb', JSON.stringify({ err: String(e.message || e) }), { expirationTtl: 86400 }); }
 }
 export function routeId(numbers) {
