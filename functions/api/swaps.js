@@ -2377,6 +2377,15 @@ async function fillTeams(db, passes) {
         for (const row of (r.results || [])) if (row.t) tmOf.set(k + ':' + row.i, String(row.t).slice(0, 8)); }));
       for (const x of passes) if (x.k === 'p' && !x.tm) { const t = tmOf.get(x.s + ':' + x.se + ':' + x.id); if (t) x.tm = t; } } catch (e) {}
 }
+/* ONE-OFF probe (2026-12-15): the shape of Real's pass leaderboard. */
+export async function lbProbe(env) {
+  try { if (await env.RATEBOARD_KV.get('probe_lb_done')) return; await env.RATEBOARD_KV.put('probe_lb_done', '1', { expirationTtl: 86400 });
+    const d = await rsGetJson('https://web.realapp.com/userpasses/golf/type/player/leaderboard?before=0&rarity=all&season=2026&sort=boostvalue', scanTok(env));
+    const rows = rowsOf(d); const f = rows[0] || {};
+    const out = { keys: Object.keys(d || {}), n: rows.length, rowKeys: Object.keys(f), sample: JSON.stringify(f).slice(0, 1800), more: JSON.stringify(Object.fromEntries(Object.entries(d || {}).filter(([k, v]) => typeof v !== 'object'))).slice(0, 300) };
+    await env.RATEBOARD_KV.put('probe_lb', JSON.stringify(out), { expirationTtl: 86400 });
+  } catch (e) { await env.RATEBOARD_KV.put('probe_lb', JSON.stringify({ err: String(e.message || e) }), { expirationTtl: 86400 }); }
+}
 export function routeId(numbers) {
   const ALPHA0 = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890', SEPS0 = 'cfhistuCFHISTU';
   const salt = Array.from('routing'), minLength = 11;
