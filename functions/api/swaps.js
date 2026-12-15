@@ -8500,6 +8500,7 @@ async function handle({ request, env, waitUntil }) {
   if (op === 'supportviews') {
     if (!acc.admin) return json({ error: 'Admins only.' }, 403);
     try { await db.prepare('CREATE TABLE IF NOT EXISTS support_views (who TEXT PRIMARY KEY, first INTEGER, last INTEGER, n INTEGER, guest INTEGER)').run(); } catch (e) {}
+    try { await db.prepare("DELETE FROM support_views WHERE who='g:testdeviceclaude1'").run(); } catch (e) {}   // the one test visit from setting this up
     const day = Date.now() - 86400000, wk = Date.now() - 7 * 86400000;
     const r = await db.prepare(`SELECT SUM(guest=0) AS accounts, SUM(guest=1) AS guests, SUM(guest=0 AND last>=?) AS acc24, SUM(guest=0 AND last>=?) AS acc7, SUM(n) AS views FROM support_views`).bind(day, wk).first().catch(() => null);
     const recent = ((await db.prepare("SELECT who, last, n FROM support_views WHERE guest=0 ORDER BY last DESC LIMIT 15").all().catch(() => ({}))).results || []).map(x => ({ who: String(x.who).slice(2), last: x.last, n: x.n }));
