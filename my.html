@@ -46,6 +46,7 @@
   .scan:disabled{opacity:.6}
   .row{cursor:pointer}
   .ofr{display:block;width:100%;border:0;min-height:400px;background:transparent}
+  .lv{color:var(--bad);font-weight:800}.nf{color:var(--accent)}
   .rk{width:26px;text-align:center;font-weight:800;color:var(--mute);font-variant-numeric:tabular-nums}
   .own{font-size:11px;font-weight:800;color:var(--good);border:1px solid var(--good);border-radius:999px;padding:0 6px;margin-left:4px;vertical-align:2px}
   .strk{display:flex;gap:6px}.strk i{width:14px;height:14px;border-radius:50%;border:2px solid var(--line)}.strk i.on{background:var(--bad);border-color:var(--bad)}
@@ -481,8 +482,8 @@ const PST = { sp: 'all', J: null, bets: null };
 const pct = x => x == null ? '-' : Math.round(x * 100) + '%';
 NATIVE['/predictions'] = w => {
   if (!PST.J) w.innerHTML = '<div class="card"><p class="empty">Loading markets…</p></div>'; else predDraw(w);
-  const slimJ = j => j.error ? j : { games: (j.games || []).map(g => ({ sport: g.sport, game: g.game, link: g.link, locked: g.locked, live: g.live, start: g.start, sides: (g.sides || []).map(x => ({ label: x.label, key: x.key, logo: x.logo, price: x.price, fair: x.fair, ev: x.ev })) })) };
-  swr('pred', '/api/swaps?op=predev', j => { PST.J = j.games && j.games[0] && j.games[0].sources ? slimJ(j) : j; predDraw(w); }, slimJ);
+  const slimJ = j => j.error ? j : { games: (j.games || []).map(g => ({ id: g.id, sport: g.sport, game: g.game, link: g.link, locked: g.locked, live: g.live, start: g.start, sides: (g.sides || []).map(x => ({ label: x.label, key: x.key, logo: x.logo, price: x.price, fair: x.fair, ev: x.ev })) })) };
+  swr('pred2', '/api/swaps?op=predev', j => { PST.J = j.games && j.games[0] && j.games[0].sources ? slimJ(j) : j; predDraw(w); }, slimJ);
   if (partsOn('/predictions').includes('bets')) swr('pbets', '/api/swaps?op=predbets', j => { PST.bets = j.bets ? j.bets.filter(b => !b.res) : null; if (PST.J) predDraw(w); });
 };
 // The cached copy goes stale fast: Predictions keeps itself fresh while it's open.
@@ -498,15 +499,26 @@ function predDraw(w){
   if (on.includes('evonly')) G = G.filter(g => best(g) > 0);
   G.sort((a, b) => best(b) - best(a));
   const chips = on.includes('chips') && sps.length > 1 ? `<div class="sum" style="margin:0 0 10px">${['all', ...sps].map(sp => `<button type="button" class="chip" data-ps="${sp}" aria-pressed="${String(PST.sp === sp)}">${sp === 'all' ? 'All' : esc(PSP[sp] || sp)}</button>`).join('')}</div>` : '';
-  const bets = PST.bets && PST.bets.length ? `<div class="card"><h2>My open bets <span class="note">${PST.bets.length}</span></h2>${PST.bets.slice(0, 20).map(b => `<a class="sw" href="${esc(b.link || '/predictions')}" style="text-decoration:none;color:inherit">
-      <div><div class="t">${esc(b.side || b.name || '')}</div><div class="d">${esc(b.game || '')}${b.price != null ? ' · at ' + pct(b.price) : ''}</div></div><div style="text-align:right;font-weight:800">${b.amt != null ? Math.round(b.amt).toLocaleString('en-US') : ''}<div class="d">${b.ev != null ? (b.ev >= 0 ? '+' : '') + Math.round(b.ev * 100) + '% EV' : ''}</div></div></a>`).join('')}</div>` : '';
+  // Open bets: live and upcoming first, then ones waiting on a result; five shown until "Show all".
+  const gmap = new Map((J.games || []).map(g => [g.id, g]));
+  const bst = b => { const g = gmap.get(b.gid); return b.stuck ? [3, 'Result not found', 'no'] : !g ? [2, 'Waiting for result', ''] : g.live ? [0, '● LIVE', 'live'] : [1, g.start ? new Date(g.start).toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : 'Upcoming', '']; };
+  const BL2 = (PST.bets || []).map(b => ({ b, s: bst(b) })).sort((x, y) => x.s[0] - y.s[0]);
+  const shownB = PST.allBets ? BL2 : BL2.slice(0, 5);
+  const bets = BL2.length ? `<div class="card"><h2>My open bets <span class="note">${BL2.length}</span></h2>${shownB.map(({ b, s: st }) => {
+      const pays = b.pay != null ? b.pay : b.price > 0 ? (b.amt || 0) / b.price : null;
+      return `<a class="sw" href="${esc(b.link || '/predictions')}" style="text-decoration:none;color:inherit">
+      <div style="display:flex;gap:10px;align-items:center;min-width:0">${b.logo ? `<img src="${esc(b.logo)}" alt="" style="width:26px;height:26px;object-fit:contain;flex:none">` : ''}<div style="min-width:0"><div class="t">${esc(b.name || '')}</div>
+        <div class="d">${esc(b.game || '')} · <span class="${st[2] === 'live' ? 'lv' : st[2] === 'no' ? 'nf' : ''}">${esc(st[1])}</span></div></div></div>
+      <div style="text-align:right;white-space:nowrap"><b>${Math.round(b.amt || 0).toLocaleString('en-US')}</b><div class="d">at ${pct(b.price)}${pays != null ? ' · pays ' + Math.round(pays).toLocaleString('en-US') : ''}</div></div></a>`; }).join('')}
+      ${BL2.length > 5 ? `<button type="button" class="chip" id="ball" style="margin-top:10px">${PST.allBets ? 'Show fewer' : `Show all ${BL2.length}`}</button>` : ''}</div>` : '';
   const side = s => `<div class="ps"><span class="pl">${s.logo ? `<img src="${esc(s.logo)}" alt="" loading="lazy">` : ''}${esc(s.label || s.key || '')}</span>
       ${on.includes('fair') ? `<span class="pv">${pct(s.price)}<small>Real</small></span><span class="pv">${pct(s.fair)}<small>fair</small></span>` : ''}
       <span class="pe ${s.ev > 0 ? 'up' : ''}">${s.ev == null ? '-' : (s.ev > 0 ? '+' : '') + Math.round(s.ev * 100) + '%'}<small>EV</small></span></div>`;
-  w.innerHTML = chips + bets + `<div class="card">${G.length ? G.map(g => `<a class="pg" href="${esc(g.link || '/predictions')}">
+  w.innerHTML = chips + `<div class="card">${G.length ? G.map(g => `<a class="pg" href="${esc(g.link || '/predictions')}">
       <div class="ph"><b>${esc(g.game)}</b><span class="note">${esc(PSP[g.sport] || g.sport)} · ${g.live ? '<span style="color:var(--bad);font-weight:800">● LIVE</span>' : esc(g.start ? new Date(g.start).toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : '')}</span></div>
-      ${(g.sides || []).map(side).join('')}</a>`).join('') : '<p class="empty">No open markets right now.</p>'}</div>`;
+      ${(g.sides || []).map(side).join('')}</a>`).join('') : '<p class="empty">No open markets right now.</p>'}</div>` + bets;
   w.querySelectorAll('[data-ps]').forEach(b => b.onclick = () => { PST.sp = b.dataset.ps; predDraw(w); });
+  const ba = w.querySelector('#ball'); if (ba) ba.onclick = () => { PST.allBets = !PST.allBets; predDraw(w); };
 }
 
 /* Top players: the day's best players to boost (the Boosts page's Top players list), owned ones marked. */
