@@ -643,31 +643,36 @@ NATIVE['/boosts'] = w => {
   w.innerHTML = (sel.length || has('reads') ? `<div class="card">${sel.length ? `<div class="filters" style="grid-template-columns:repeat(${Math.min(sel.length, 3)},minmax(0,1fr))">${sel.join('')}</div>` : ''}
       ${has('reads') ? `<div class="bstr" id="binv"><span class="note">Your boosters</span><button type="button" class="chip" id="bread">Read</button></div>` : ''}</div>` : '')
     + `<div class="sum" id="bsum" style="margin:0 0 10px"></div><div class="card"><div class="list" id="blist"><p class="empty">Working out your boosts…</p></div></div>`;
-  w.querySelectorAll('select[data-b]').forEach(x => x.onchange = () => { const k = x.dataset.b; if (k === 'day') BST.day = x.value; if (k === 'sp') { BST.sp = x.value; ls.set('rb_my_bsp', x.value); } if (k === 'mode') BST.mode = x.value || null; BST.rows = null; boostsLoad(w); });
+  w.querySelectorAll('select[data-b]').forEach(x => x.onchange = () => { const k = x.dataset.b; if (k === 'day') BST.day = x.value; if (k === 'sp') { BST.sp = x.value; ls.set('rb_my_bsp', x.value); } if (k === 'mode') BST.mode = x.value || null; BST.rows = null; if (k === 'sp' && BST.inv) boostInv(w, false); boostsLoad(w); });
   if (has('reads')) { const br = w.querySelector('#bread'); br.onclick = () => boostInv(w, true); boostInv(w, false); }
   boostsLoad(w);
 };
 async function boostInv(w, fresh){
   const el = w.querySelector('#binv'); if (!el) return; const btn = w.querySelector('#bread'); if (fresh) { btn.disabled = true; btn.textContent = 'Reading…'; }
-  const j = await api('/api/swaps?op=boostinv&page=boosts&sport=nfl' + (fresh ? '&fresh=1' : ''));
+  // Read once and kept; the counts follow the sport picked (all sports = everything, CBB = CBB's boosters).
+  const j = fresh || !BST.inv ? await api('/api/swaps?op=boostinv&page=boosts&sport=nfl' + (fresh ? '&fresh=1' : '')) : BST.inv;
   if (btn) { btn.disabled = false; btn.textContent = 'Read'; }
   if (j.error) { el.querySelector('.note').textContent = j.error; return; }
-  const all = Object.values(j.sports || {}).flat(), by = { 5: 0, 4: 0, 3: 0 }; for (const b of all) if (by[b.rarity] != null) by[b.rarity] += b.count || 0;
+  BST.inv = j;
+  const SPS = j.sports || {}, pick = BST.sp && BST.sp !== 'all' ? (SPS[BST.sp] || []) : Object.values(SPS).flat();
+  const all = pick, by = { 5: 0, 4: 0, 3: 0 }; for (const b of all) if (by[b.rarity] != null) by[b.rarity] += b.count || 0;
   el.querySelector('.note').innerHTML = `<b style="color:${BC.legendary}">${by[5]}</b> Legendary · <b style="color:${BC.epic}">${by[4]}</b> Epic · <b style="color:${BC.rare}">${by[3]}</b> Rare <span style="opacity:.75">· read ${esc(readAt(j.at))}</span>`;
 }
 async function boostsLoad(w){
   const ask = ++BST.ask, day = BST.day, sps = BST.sp === 'all' ? BSP.slice(1).map(x => x[0]).filter(sp => !(lsj('boosts_allhide_v1', []) || []).includes(sp)) : [BST.sp];
   const L = w.querySelector('#blist'); if (!L.querySelector('.row')) L.innerHTML = '<p class="empty">Working out your boosts…</p>';
   const wd = new Date(day + 'T12:00:00Z').getUTCDay();
-  const bkey = 'b_' + day + '_' + sps.map(sp => sp + modeOf(sp)).join(',');
-  const cached = ls.get(CK(bkey), null); if (cached) boostsDraw(w, cached, true);
+  const bkey = 'b2_' + day + '_' + sps.map(sp => sp + modeOf(sp)).join(',');
+  const cached = ls.get(CK(bkey), null); if (cached) boostsDraw(w, cached.map(x => ({ ...x, err: undefined })), true);
   // Three sports at a time, so a big All-sports load doesn't trip Real's limits.
   const pool = async (list, n, fn) => { const out = new Array(list.length); let i = 0; await Promise.all([...Array(Math.min(n, list.length))].map(async () => { while (i < list.length) { const k = i++; out[k] = await fn(list[k]); } })); return out; };
-  const res = await pool(sps, 3, async sp => {
+  const res = await pool(sps, 2, async sp => {
     if (sp === 'nfl' && wd === 2) return { sp, rows: [] };
     let date = day;
     if (sp === 'golf') { const g = await api('/api/swaps?op=boostdays&page=boosts&sport=golf'); const ev = ((g && g.days) || []).find(d => d.day <= day && (Date.parse(day) - Date.parse(d.day)) / 86400000 <= 3); if (!ev) return { sp, rows: [] }; date = ev.day; }
-    const j = await api(`/api/swaps?op=boostplan&page=boosts&sport=${sp}&date=${date}&mode=${modeOf(sp)}`);
+    // "Busy" means the server's queue of big reads is full for a moment - wait and ask again rather than show it.
+    let j = null; for (let t = 0; t < 5; t++) { j = await api(`/api/swaps?op=boostplan&page=boosts&sport=${sp}&date=${date}&mode=${modeOf(sp)}`);
+      if (!(j && /^Busy/.test(j.error || ''))) break; if (ask !== BST.ask) return { sp, rows: [] }; await new Promise(r => setTimeout(r, 2500 + t * 1500)); }
     return { sp, j, date, rows: (j && j.rows) || [], err: j && j.error };
   });
   if (ask !== BST.ask) return;
