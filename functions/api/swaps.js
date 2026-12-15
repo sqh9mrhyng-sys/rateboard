@@ -2381,21 +2381,21 @@ async function fillTeams(db, passes) {
 /* Top 500 player passes of all time (2026-12-15, Dennis): Real's own pass leaderboard (sorted by rating, 20 a page)
    read for every collectible sport and season on the bot account, merged, best 500 kept. A season's next page is only
    read while its last page could still reach the top 500, so a full build is a couple of hundred calls. Once a day. */
-const PLB_K = 'passlb_v1';
-export async function passLbBuild(env, force) {
-  const kv = env.RATEBOARD_KV;
+// kind 'team' (2026-12-15): the same for team passes.
+export async function passLbBuild(env, force, kind = 'player') {
+  const kv = env.RATEBOARD_KV, PLB_K = kind === 'team' ? 'passlb_team_v1' : 'passlb_v1', LOCK = 'passlb_lock_' + kind;
   try { const c = JSON.parse((await kv.get(PLB_K)) || 'null'); if (!force && c && Date.now() - c.at < 22 * 3600000) return; } catch (e) {}
-  try { if (await kv.get('passlb_lock')) return; await kv.put('passlb_lock', '1', { expirationTtl: 3600 }); } catch (e) { return; }
+  try { if (await kv.get(LOCK)) return; await kv.put(LOCK, '1', { expirationTtl: 3600 }); } catch (e) { return; }
   const tok = scanTok(env), pool = [], seen = new Set(), st = {};
-  const list = Object.entries(SWAP_SEASONS).filter(([sp]) => sp !== 'ufc').flatMap(([sp, v]) => v.map(se => [sp, se]));
+  const list = Object.entries(SWAP_SEASONS).filter(([sp]) => kind === 'team' ? !['ufc', 'golf'].includes(sp) : sp !== 'ufc').flatMap(([sp, v]) => v.map(se => [sp, se]));
   let calls = 0;
   const page = async (sp, se, off) => { calls++;
-    let d = null; try { d = await rsGetJson(`https://web.realapp.com/userpasses/${sp}/type/player/leaderboard?before=${off}&rarity=all&season=${se}&sort=boostvalue`, tok); } catch (e) {}
+    let d = null; try { d = await rsGetJson(`https://web.realapp.com/userpasses/${sp}/type/${kind}/leaderboard?before=${off}&rarity=all&season=${se}&sort=boostvalue`, tok); } catch (e) {}
     await sleep(700);
     const rows = (d && d.feedItems) || []; let min = Infinity;
     for (const x of rows) { const bv = parseFloat(x.boostValue); if (!Number.isFinite(bv)) continue; min = Math.min(min, bv);
       if (seen.has(x.id)) continue; seen.add(x.id); const e = x.entity || {}, b = x.boostInfo || {}, u = x.user || {};
-      pool.push({ s: sp, se: Number(x.season) || se, n: x.label || `${e.firstName || ''} ${e.lastName || ''}`.trim(), id: x.entityId, av: e.avatar || null, tc: e.backgroundColor || null,
+      pool.push({ s: sp, se: Number(x.season) || se, n: x.label || `${e.firstName || ''} ${e.lastName || ''}`.trim(), id: x.entityId, av: e.avatar || null, tc: e.backgroundColor || null, tk: e.key || e.abbreviation || null, tn: e.name || e.displayName || null,
         r: bv, lv: b.rarityLabel || null, ra: b.baseRarity != null ? Number(b.baseRarity) : null, m: b.multiplier || null, e: x.earned != null ? Number(x.earned) : null,
         o: u.userName || null, oa: u.avatarKey || null, sn: x.serialNumber ?? null, pos: x.infoDetail || null, sd: x.seasonDisplay || null, bg: x.backgroundSource || null,
         u: x.id ? `https://www.realapp.com/${routeId([18, 0, 0, Number(x.id)])}` : null }); }
@@ -2409,7 +2409,7 @@ export async function passLbBuild(env, force) {
   }
   const items = pool.sort((a, b) => b.r - a.r || (b.e || 0) - (a.e || 0)).slice(0, 500);
   try { await kv.put(PLB_K, JSON.stringify({ at: Date.now(), calls, seasons: list.length, items })); } catch (e) {}
-  try { await kv.delete('passlb_lock'); } catch (e) {}
+  try { await kv.delete(LOCK); } catch (e) {}
 }
 export function routeId(numbers) {
   const ALPHA0 = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890', SEPS0 = 'cfhistuCFHISTU';
@@ -8543,8 +8543,9 @@ async function handle({ request, env, waitUntil }) {
   }
   // Top 500 passes page (open to everyone, unlisted).
   if (op === 'passlb') {
-    let c = null; try { c = JSON.parse((await env.RATEBOARD_KV.get('passlb_v1')) || 'null'); } catch (e) {}
-    if (url.searchParams.get('rebuild') === '1' && String(acc.who || '').toLowerCase() === 'dennis') { const job = passLbBuild(env, true); try { waitUntil(job.catch(() => {})); } catch (e) {} return json({ ok: true, building: true }); }
+    const kind = url.searchParams.get('kind') === 'team' ? 'team' : 'player';
+    let c = null; try { c = JSON.parse((await env.RATEBOARD_KV.get(kind === 'team' ? 'passlb_team_v1' : 'passlb_v1')) || 'null'); } catch (e) {}
+    if (url.searchParams.get('rebuild') === '1' && String(acc.who || '').toLowerCase() === 'dennis') { const job = passLbBuild(env, true, kind); try { waitUntil(job.catch(() => {})); } catch (e) {} return json({ ok: true, building: true }); }
     return json(c ? { at: c.at, items: c.items } : { building: true, items: [] });
   }
   if (op === 'supportcfg') {
