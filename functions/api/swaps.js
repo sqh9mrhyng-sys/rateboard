@@ -10854,7 +10854,7 @@ async function handle({ request, env, waitUntil }) {
         try { const c = JSON.parse((await env.RATEBOARD_KV.get(tk)) || 'null'); if (c && Date.now() - c.at < 30 * 60000) teamDays = c.m; else throw 0; }
         catch (e) { try { const r = await db.prepare(`SELECT team, GROUP_CONCAT(DISTINCT day) AS ds FROM gamelog WHERE sport=? AND season=? AND team IS NOT NULL GROUP BY team`).bind(sp, se).all();
           teamDays = {}; for (const x of (r.results || [])) teamDays[x.team] = String(x.ds || '').split(',').filter(Boolean).sort();
-          await env.RATEBOARD_KV.put(tk, JSON.stringify({ at: Date.now(), m: teamDays }), { expirationTtl: 3600 }); } catch (e2) { try { await env.RATEBOARD_KV.put('dbg_teamdays', String(e2 && e2.message || e2), { expirationTtl: 3600 }); } catch (e3) {} } }
+          await env.RATEBOARD_KV.put(tk, JSON.stringify({ at: Date.now(), m: teamDays }), { expirationTtl: 3600 }); } catch (e2) {} }
       }
       let glDone = null;
       if (sp === 'ncaaf' || sp === 'nfl') { try { const o = JSON.parse((await env.RATEBOARD_KV.get(`gamelog_done_${sp}_${se}`)) || 'null'); glDone = (o && o.done) || null; } catch (e) {} }
@@ -10932,7 +10932,6 @@ async function handle({ request, env, waitUntil }) {
         }
         if (sp !== 'ncaam' && !cg && o) { k *= 0.6; flags.push('No games this season yet'); }
         // CBB: hasn't played while his team has (4+ games in), or sat out his team's last 3 - out (injured or not playing).
-        if (sp === 'ncaam' && name === 'JT Toppin') { try { await env.RATEBOARD_KV.put('dbg_teamdays', JSON.stringify({ team, skip, cg, n: Object.keys(teamDays).length, td: (teamDays[team] || []).length, day }), { expirationTtl: 3600 }); } catch (e) {} }
         if (sp === 'ncaam' && !skip && team) {
           const td = (teamDays[team] || []).filter(d => d < day);
           if (!cg && td.length >= 4) { skip = true; flags.push(`Hasn't played this season (team has played ${td.length}) - likely injured`); }
