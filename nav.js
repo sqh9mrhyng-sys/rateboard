@@ -1,7 +1,7 @@
 /* Glass look (2026-12-10: on for everyone). ?glass=0 turns it off on this device, ?glass=1 back on. */
 (function(){ try{ var q = new URLSearchParams(location.search).get('glass'); if(q === '1') localStorage.removeItem('rb_glass_off'); if(q === '0') localStorage.setItem('rb_glass_off', '1');
   if(localStorage.getItem('rb_glass_off') !== '1' && !document.querySelector('link[href^="/glass.css"]')){ document.documentElement.classList.add('glass-on');
-    var l = document.createElement('link'); l.rel = 'stylesheet'; l.href = '/glass.css?v=6'; document.head.appendChild(l);
+    var l = document.createElement('link'); l.rel = 'stylesheet'; l.href = '/glass.css?v=7'; document.head.appendChild(l);
     var sc = document.createElement('script'); sc.src = '/glass.js?v=7'; sc.defer = true; document.head.appendChild(sc); } }catch(e){} })();
 /* Page menu (Dennis, 2026-11-17): the dropdown at the top of every page, in place of the old Home links.
    Shows the pages this account can open, in the same order as the Home boxes, minus any the member
@@ -70,7 +70,7 @@
     + '.rbcta{background:var(--accent,#E8A33D)!important;color:#141925!important;border-color:transparent!important;text-decoration:none;font-weight:800}'
     + '.rbsignin{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;margin:10px 12px 0;padding:10px 14px;border-radius:14px;border:1px solid var(--line,#2a3346);background:var(--panel2,#1d2433);font:600 14px system-ui,-apple-system,sans-serif;color:var(--ink,#e8ecf3);text-align:center}'
     + '.rbsignin a{background:var(--accent,#E8A33D);color:#141925;border-radius:999px;padding:6px 14px;text-decoration:none;font-weight:800}.rbsignin.only{border-color:var(--accent,#E8A33D)}'
-    + '.rbnav-top{gap:8px;flex-wrap:wrap;align-items:center}.rbsup.ic .t{display:none}@media (max-width:430px){.rbsup.ic{display:none!important}}.rbsup{color:#E8A33D!important;border-color:rgba(232,163,61,.5)!important;text-decoration:none;display:inline-flex;align-items:center;gap:4px}.rbscan b{font-size:15px;line-height:1}.rbscan.on b{display:inline-block;animation:rbspin 1s linear infinite}.rbscan:disabled{opacity:.8;cursor:default}@keyframes rbspin{to{transform:rotate(360deg)}}'
+    + '.rbnav-top{gap:8px;flex-wrap:wrap;align-items:center}.rbsup.ic .t{display:none}@media (max-width:430px){.rbsup.ic{display:none!important}}.rbsup{color:var(--accent,#E8A33D)!important;border-color:color-mix(in srgb,var(--accent,#E8A33D) 50%,transparent)!important;text-decoration:none;display:inline-flex;align-items:center;gap:4px}.rbscan b{font-size:15px;line-height:1}.rbscan.on b{display:inline-block;animation:rbspin 1s linear infinite}.rbscan:disabled{opacity:.8;cursor:default}@keyframes rbspin{to{transform:rotate(360deg)}}'
     + '.rbnav-top.even{display:grid!important;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px}.rbnav-top.even .rbbar-r,.rbnav-top.even .rbnav{display:contents}.rbnav-top.even .rbscan-m{grid-row:2;grid-column:1/-1}'
     + '.rbnav-top.even .rbnav-b{width:100%;min-width:0;justify-content:center;white-space:nowrap;padding-left:4px!important;padding-right:4px!important;display:inline-flex;align-items:center;gap:5px}.rbnav-top.even .rbnav-b i{flex:none}'
     + '.rbscan-m{flex-basis:100%;text-align:center;font:600 13px system-ui,-apple-system,sans-serif;color:var(--mute,#9aa3b5);min-height:0;padding:0 8px}.rbscan-m:empty{display:none}'

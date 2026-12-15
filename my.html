@@ -99,7 +99,7 @@
   .row{cursor:pointer}
   .mbars{display:grid;grid-template-columns:repeat(12,1fr);gap:4px;height:90px;margin-top:12px}
   .mbars button{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:4px;background:none!important;border:0!important;padding:0;cursor:pointer;border-radius:6px!important;min-width:0}
-  .mbars i{display:block;width:100%;border-radius:4px;background:linear-gradient(180deg,#f6dc98,#d6a843);opacity:.55}
+  .mbars i{display:block;width:100%;border-radius:4px;background:linear-gradient(180deg,color-mix(in srgb,var(--accent) 55%,#fff),var(--accent));opacity:.55}
   .mbars button[aria-pressed="true"] i{opacity:1}.mbars span{font-size:11px;color:var(--mute);font-weight:700}
   .upv{color:var(--good)!important;font-weight:800}.dnv{color:var(--bad)!important;font-weight:800}
   .bhd{display:flex;flex-direction:column;align-items:center;gap:4px;flex:none;width:64px}.bhd .hsx{width:44px;height:44px;background:rgba(120,140,235,.22)}.bhd .hsx img{object-position:center top}
@@ -138,7 +138,7 @@
   .trust .tg{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap}
   .trust .tg b{font-size:30px;font-weight:900}.trust .tg span{color:var(--mute);font-size:14px}
   .bar{height:14px;border-radius:999px;background:rgba(255,255,255,.08);overflow:hidden;margin:12px 0 8px}
-  .bar i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,#d6a843,#f6dc98)}
+  .bar i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,var(--accent),color-mix(in srgb,var(--accent) 55%,#fff))}
   .reqs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
   .reqs div{background:rgba(255,255,255,.04);border-radius:10px;padding:8px 10px;font-size:13px;color:var(--mute)}.reqs b{display:block;color:var(--ink);font-size:15px}
   .reqs .ok b{color:var(--good)}
@@ -162,7 +162,7 @@
   @media (max-width:620px){.filters{grid-template-columns:1fr 1fr}}
   .stats{grid-template-columns:1fr 1fr}
 </style>
-<script src="/nav.js?v=29"></script>
+<script src="/nav.js?v=30"></script>
 </head>
 <body>
 <div class="wrap">
