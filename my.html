@@ -102,6 +102,9 @@
   .mbars i{display:block;width:100%;border-radius:4px;background:linear-gradient(180deg,color-mix(in srgb,var(--accent) 55%,#fff),var(--accent));opacity:.55}
   .mbars button[aria-pressed="true"] i{opacity:1}.mbars span{font-size:11px;color:var(--mute);font-weight:700}
   .upv{color:var(--good)!important;font-weight:800}.dnv{color:var(--bad)!important;font-weight:800}
+  .bdiv{display:flex;align-items:center;gap:10px;margin:14px 0 4px;color:var(--mute);font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em}
+  .bdiv::before,.bdiv::after{content:"";flex:1;border-top:1px dashed var(--line)}
+  .brow.bnr{opacity:.78}
   .bhd{display:flex;flex-direction:column;align-items:center;gap:4px;flex:none;width:64px}.bhd .hsx{width:44px;height:44px;background:rgba(120,140,235,.22)}.bhd .hsx img{object-position:center top}
   .rb.bsm{font-size:10px;padding:2px 7px;min-width:0;line-height:1.3}
   .hsx{width:36px;height:36px;border-radius:50%;background:rgba(255,255,255,.06);flex:none;overflow:hidden;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:800;color:var(--mute)}.hsx img{width:100%;height:100%;object-fit:cover}
@@ -477,7 +480,7 @@ const FEATS = [['/boosts', 'Boosts'], ['/top', 'Top players'], ['/predictions', 
 const OWNER = () => { try { return !!JSON.parse(sessionStorage.getItem('rb_nav_acc_v1') || '{}').acc.owner; } catch (e) { return false; } };
 // Pieces of a tab that can be kept or hidden: [key, label, default on].
 const PARTS = {
-  '/boosts': { list: [['reads', 'Your boosters', 1], ['day', 'Day picker', 1], ['sports', 'Sport picker', 0], ['setting', 'Setting picker', 0], ['copy', 'Copy boosts button', 0], ['game', 'Game and time on each row', 1]] },
+  '/boosts': { list: [['reads', 'Your boosters', 1], ['day', 'Day picker', 1], ['sports', 'Sport picker', 0], ['setting', 'Setting picker', 0], ['copy', 'Copy boosts button', 0], ['game', 'Game and time on each row', 1], ['others', 'Players playing today but not recommended', 1]] },
   '/top': { list: [['day', 'Day picker', 1], ['chips', 'Sport filter', 1], ['owned', 'Mark players you own', 1], ['game', 'Game and time', 1], ['avg', 'Season average', 1]] },
   '/predictions': { list: [['chips', 'Sport filter', 1], ['evonly', 'Only +EV sides', 0], ['livegames', 'Live games', 1], ['fair', 'Fair % and Real %', 1], ['bets', 'My open bets', 1]] },
   '/projections': { list: [['chips', 'Sport filter', 1], ['mine', 'Only players you own', 0], ['sofar', 'Rax so far', 1], ['left', 'Games left', 1]] },
@@ -667,7 +670,7 @@ async function boostsLoad(w){
     return { sp, j, date, rows: (j && j.rows) || [], err: j && j.error };
   });
   if (ask !== BST.ask) return;
-  const slim = res.map(x => ({ sp: x.sp, date: x.date, err: x.err, season: x.j && x.j.season, rows: (x.rows || []).filter(r => r.boost && r.best && !r.belowCut).map(r => ({ id: r.id, name: r.name, boost: r.boost, best: { label: r.best.label },
+  const slim = res.map(x => ({ sp: x.sp, date: x.date, err: x.err, season: x.j && x.j.season, rows: (x.rows || []).filter(r => (r.boost && r.best && !r.belowCut) || r.opp || r.at).map(r => ({ id: r.id, name: r.name, boost: r.boost, best: r.best ? { label: r.best.label } : null, belowCut: r.belowCut || undefined,
     opp: r.opp, home: r.home, at: r.at, proj: r.proj, withBoost: r.withBoost, passId: r.passId, season: r.season })) }));
   if (!(cached && slim.every(x => x.err))) ls.set(CK(bkey), slim);
   boostsDraw(w, slim, false);
@@ -675,20 +678,26 @@ async function boostsLoad(w){
 function boostsDraw(w, res, cached){
   const L = w.querySelector('#blist');
   const rec = []; let err = null;
-  for (const x of res) { if (x.err) err = err || x.err; for (const r of x.rows) if (r.boost && r.best && !r.belowCut) rec.push({ sp: x.sp, r, season: x.season, dk: x.sp + ':' + x.date }); }
+  // Recommended boosts first, then (Dennis, 2026-12-15) everyone else who plays that day, below a divider.
+  const rest = [];
+  for (const x of res) { if (x.err) err = err || x.err; for (const r of x.rows) (r.boost && r.best && !r.belowCut ? rec : rest).push({ sp: x.sp, r, season: x.season, dk: x.sp + ':' + x.date }); }
   const val = r => Number(r.proj != null ? r.proj : r.withBoost) || 0;   // base rax projection (Dennis, 2026-12-15)
   rec.sort((a, b) => BR[a.r.boost] - BR[b.r.boost] || val(b.r) - val(a.r));
+  rest.sort((a, b) => val(b.r) - val(a.r));
+  const nRec = rec.length;
+  if (partsOn('/boosts').includes('others')) rec.push(...rest);
   BST.rows = rec;
-  const tot = { legendary: 0, epic: 0, rare: 0 }; rec.forEach(x => tot[x.r.boost]++);
+  const tot = { legendary: 0, epic: 0, rare: 0 }; rec.slice(0, nRec).forEach(x => tot[x.r.boost]++);
   const on = partsOn('/boosts'), spl = Object.fromEntries(BSP);
   w.querySelector('#bsum').innerHTML = rec.length ? Object.entries(tot).filter(([, n]) => n).map(([k, n]) => `<span class="chip" style="cursor:default"><i class="dot" style="background:${BC[k]}"></i>${BL[k]} ${n}</span>`).join('')
     + (on.includes('copy') ? `<button type="button" class="chip" id="bcopy" style="margin-left:auto">Copy boosts</button>` : '') : '';
   const done = k => { try { return new Set(JSON.parse(localStorage.getItem('boost_done_' + k) || '[]')); } catch (e) { return new Set(); } };
-  L.innerHTML = rec.length ? rec.map((x, i) => { const r = x.r, u = passLink(x.sp, r, x.season), dk = `${r.id || r.name}|${r.boost}`, isOn = done(x.dk).has(dk);
+  L.innerHTML = rec.length ? (nRec ? '' : `<p class="empty" style="padding:6px 2px 10px">No boosts recommended for this day.</p>`) + rec.map((x, i) => { const r = x.r, u = passLink(x.sp, r, x.season), dk = `${r.id || r.name}|${r.boost}`, isOn = done(x.dk).has(dk), isRec = i < nRec;
+      const div = i === nRec ? `<div class="bdiv"><span>Not recommended, but playing today</span></div>` : '';
       const pa = ((D && D.passes) || []).find(p => p.k === 'p' && p.s === x.sp && Number(p.id) === Number(r.id) && p.av), ini = esc(String(r.name || '?').split(' ').map(w => w[0]).join('').slice(0, 2));
-      return `<div class="row brow${isOn ? ' bdn' : ''}" data-i="${i}"><span class="bhd"><span class="hsx" ${pa ? '' : `data-av="${esc(r.id)}"`}>${pa ? `<img src="https://media.realapp.com/assets/players/default/small/${esc(pa.av)}.webp" alt="">` : ini}</span><span class="rb bsm" style="background:${BC[r.boost]};color:#fff">${BL[r.boost]}</span></span>
-        <div class="nm">${esc(r.name)}<small>${BST.sp === 'all' ? esc(spl[x.sp] || x.sp) + ' · ' : ''}<b style="color:var(--ink);font-weight:700">${esc(r.best.label)}</b>${on.includes('game') && r.opp ? ` · ${x.sp === 'golf' ? esc(r.opp) : (r.home ? 'vs ' : '@ ') + esc(r.opp)}${r.at && x.sp !== 'golf' ? ' ' + esc(etTime(r.at)) : ''}` : ''}</small></div>
-        <div class="rt">${n1(val(r))}<small>proj rax</small><button type="button" class="bdone${isOn ? ' on' : ''}" aria-label="Mark boosted" title="Mark boosted"></button></div></div>`; }).join('')
+      return div + `<div class="row brow${isOn ? ' bdn' : ''}${isRec ? '' : ' bnr'}" data-i="${i}"><span class="bhd"><span class="hsx" ${pa ? '' : `data-av="${esc(r.id)}"`}>${pa ? `<img src="https://media.realapp.com/assets/players/default/small/${esc(pa.av)}.webp" alt="">` : ini}</span>${isRec ? `<span class="rb bsm" style="background:${BC[r.boost]};color:#fff">${BL[r.boost]}</span>` : ''}</span>
+        <div class="nm">${esc(r.name)}<small>${BST.sp === 'all' ? esc(spl[x.sp] || x.sp) + ' · ' : ''}${isRec ? `<b style="color:var(--ink);font-weight:700">${esc(r.best.label)}</b>` : ''}${on.includes('game') && r.opp ? ` · ${x.sp === 'golf' ? esc(r.opp) : (r.home ? 'vs ' : '@ ') + esc(r.opp)}${r.at && x.sp !== 'golf' ? ' ' + esc(etTime(r.at)) : ''}` : ''}</small></div>
+        <div class="rt">${n1(val(r))}<small>proj rax</small>${isRec ? `<button type="button" class="bdone${isOn ? ' on' : ''}" aria-label="Mark boosted" title="Mark boosted"></button>` : ''}</div></div>`; }).join('')
     : `<p class="empty">No boosts recommended for this day.</p>`;
   { const sps = [...new Set(rec.map(x => x.sp))]; if (sps.length === 1) heads(L, sps[0]).catch(() => {}); else for (const sp of sps) headsFor(L, sp, rec).catch(() => {}); }
   const spl2 = Object.fromEntries(BSP), quiet = res.filter(x => x.err).map(x => `${spl2[x.sp] || x.sp}: ${x.err}`);
@@ -697,7 +706,7 @@ function boostsDraw(w, res, cached){
     if (e.target.closest('.bdone')) { const set = done(x.dk), k = `${x.r.id || x.r.name}|${x.r.boost}`, now = !set.has(k); now ? set.add(k) : set.delete(k);
       try { localStorage.setItem('boost_done_' + x.dk, JSON.stringify([...set])); } catch (er) {} row.classList.toggle('bdn', now); e.target.closest('.bdone').classList.toggle('on', now); return; }
     const u = passLink(x.sp, x.r, x.season); if (u) location.href = u; };
-  const cb = w.querySelector('#bcopy'); if (cb) cb.onclick = async () => { const t = 'JOIN RAX ACADEMY ON REAL https://www.realapp.com/ngWcxFRF4E8\n\n' + rec.map((x, i) => `${i + 1}. ${passLink(x.sp, x.r, x.season) || x.r.name} | ${({ legendary: '💜', epic: '❤️', rare: '🧡' })[x.r.boost]} | ${x.r.best.label}`).join('\n\n');
+  const cb = w.querySelector('#bcopy'); if (cb) cb.onclick = async () => { const t = 'JOIN RAX ACADEMY ON REAL https://www.realapp.com/ngWcxFRF4E8\n\n' + rec.slice(0, nRec).map((x, i) => `${i + 1}. ${passLink(x.sp, x.r, x.season) || x.r.name} | ${({ legendary: '💜', epic: '❤️', rare: '🧡' })[x.r.boost]} | ${x.r.best.label}`).join('\n\n');
     try { await navigator.clipboard.writeText(t); cb.textContent = '✓ Copied'; } catch (er) { cb.textContent = 'Copy failed'; } setTimeout(() => cb.textContent = 'Copy boosts', 1600); };
 }
 const PSP = { nfl: 'NFL', ncaaf: 'CFB', nba: 'NBA', ncaam: 'CBB', nhl: 'NHL', mlb: 'MLB', soccer: 'FC', ufc: 'UFC', golf: 'Golf', wnba: 'WNBA' };
