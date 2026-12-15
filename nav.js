@@ -24,6 +24,7 @@
     ['/market', 'CBB market', 'admin'],
     ['/graphics', 'Graphics'],   // everyone (2026-11-21)
     ['/tags', 'Tag finder'],
+    ['/my', 'Your account'],
     ['/notifications', 'Notifications'],
     ['/reports', 'Reports'],   // 2026-11-29: Dennis's report desk; members see their own reports and his replies
     ['/admin', 'Admin', 'admin'],

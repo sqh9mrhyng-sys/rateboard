@@ -8182,6 +8182,28 @@ async function handle({ request, env, waitUntil }) {
     try { await pushTo(env, db, 'dennis', { title: 'New contact message', body: line.slice(0, 180), url: '/notifications', tag: 'contact' }); } catch (e) {}
     return json({ ok: true });
   }
+  /* "Your account" page (2026-12-14): the member's own passes (from their last read) and their swap record. */
+  if (op === 'myaccount') {
+    if (!acc.who) return json({ error: 'Sign in first.' }, 401);
+    const me0 = acc.who;
+    if (!(await allow(url.origin, 'myaccount:' + String(me0).toLowerCase(), 30, 600))) return json({ error: 'Wait a few minutes and try again.' }, 429);
+    const u = await db.prepare('SELECT rsUser, hashId, passes, scannedAt FROM swap_users WHERE key=?').bind(me0).first().catch(() => null);
+    const passes = parse(u && u.passes, []).map(p0 => ({ s: p0.sport, se: p0.season, n: p0.name, k: p0.kind === 'team' ? 't' : 'p', r: p0.rating != null ? Math.round(Number(p0.rating) * 10) / 10 : null,
+      ra: p0.rarity != null ? Number(p0.rarity) : null, lv: p0.levelLabel || null, l: p0.level != null ? Number(p0.level) : null, m: p0.mult || null, nx: p0.needNext != null ? Math.round(Number(p0.needNext) * 10) / 10 : null,
+      e: p0.earned != null ? Math.round(Number(p0.earned) * 10) / 10 : null, c: p0.count || 1, u: p0.passId ? `https://www.realapp.com/${routeId([18, 0, 0, Number(p0.passId)])}` : null }));
+    // Swap record, all time: done (this member's side confirmed), called off, still to come; and the stars others gave.
+    const st = { done: 0, off: 0, offByMe: 0, upcoming: 0, total: 0, rating: null, ratings: 0, first: null };
+    try { await matchCols(db);
+      const rows = ((await db.prepare('SELECT a, b, status, note, doneA, doneB, createdAt FROM swap_matches WHERE (a=? OR b=?) AND status <> \'cleared\'').bind(me0, me0).all()).results) || [];
+      const meTags = [me0, u && u.rsUser].filter(Boolean).map(x => 'called off: @' + String(x).toLowerCase());
+      for (const m of rows) { st.total++; if (!st.first || m.createdAt < st.first) st.first = m.createdAt;
+        const side = m.a === me0 ? 'A' : 'B', off = m.status === 'cancelled' || m.status === 'cancelling';
+        if (off) { st.off++; if (meTags.some(t => String(m.note || '').toLowerCase().includes(t))) st.offByMe++; }
+        else if (m['done' + side]) st.done++; else if (['pending', 'sending', 'warned'].includes(m.status)) st.upcoming++; } } catch (e) {}
+    try { await db.prepare(RATE_DDL).run(); const r = await db.prepare('SELECT AVG(stars) AS a, COUNT(*) AS n FROM swap_ratings WHERE ratee=? AND stars > 0').bind(me0).first();
+      if (r && r.n) { st.rating = Math.round(Number(r.a) * 100) / 100; st.ratings = Number(r.n); } } catch (e) {}
+    return json({ who: me0, rsUser: (u && u.rsUser) || null, scannedAt: (u && u.scannedAt) || null, passes, swaps: st, swapsAccess: !!(acc.swaps || acc.admin) });
+  }
   /* Boosts without an account (Dennis, 2026-12-10: "you enter username ... you can do things without a login").
      A signed-out visitor types a Real username; that account's passes for the sport (Real profiles are public)
      and boosters are read and the plan is built the same way as a member's. Nothing is saved to any member's

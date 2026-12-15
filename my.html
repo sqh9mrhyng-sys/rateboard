@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Your account - Rax Academy</title>
+<style>
+  :root{--bg:#141925;--panel:#1d2433;--panel2:#222a3b;--line:#2c3549;--ink:#e9e7e1;--mute:#9aa3b5;--accent:#E8A33D;--good:#3fbf7f;--bad:#e5534b}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+  .wrap{max-width:820px;margin:0 auto;padding:20px 16px 48px}
+  a{color:var(--accent)}
+  h1{font-size:26px;margin:8px 0 2px}
+  .note{color:var(--mute);font-size:14px}
+  .seg{display:flex;gap:4px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:4px;margin:16px 0}
+  .seg button{flex:1;font:inherit;font-weight:700;font-size:15px;color:var(--mute);background:none;border:0;border-radius:9px;padding:9px 6px;cursor:pointer}
+  .seg button[aria-pressed="true"]{background:var(--accent);color:#1a1205}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px;margin:0 0 14px}
+  .filters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+  .filters label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--mute);font-weight:600}
+  select,input{width:100%;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:9px;padding:8px 9px;font:inherit;font-size:15px}
+  .sum{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 0}
+  .chip{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;border:1px solid var(--line);font-size:13px;font-weight:700;cursor:pointer;background:none;color:var(--ink);font-family:inherit}
+  .chip[aria-pressed="true"]{border-color:var(--accent);background:rgba(232,163,61,.12)}
+  .dot{width:9px;height:9px;border-radius:50%;display:inline-block}
+  .list{display:flex;flex-direction:column}
+  .row{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;padding:10px 2px;border-top:1px solid var(--line)}
+  .row:first-child{border-top:0}
+  .rb{font-size:11.5px;font-weight:800;padding:3px 8px;border-radius:7px;color:#141925;min-width:72px;text-align:center}
+  .nm{font-weight:700;line-height:1.25}.nm small{display:block;color:var(--mute);font-weight:500;font-size:12.5px}
+  .rt{text-align:right;font-weight:800;font-variant-numeric:tabular-nums}.rt small{display:block;color:var(--mute);font-weight:500;font-size:12px}
+  .nm a{color:var(--ink);text-decoration:none}.nm a:hover{color:var(--accent)}
+  .stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:0 0 14px}
+  .stat{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px}
+  .stat b{display:block;font-size:26px;font-weight:900;font-variant-numeric:tabular-nums}.stat span{color:var(--mute);font-size:13px}
+  .sw{display:grid;grid-template-columns:1fr auto;gap:10px;padding:11px 2px;border-top:1px solid var(--line);align-items:center}
+  .sw:first-child{border-top:0}
+  .sw .t{font-weight:700}.sw .d{color:var(--mute);font-size:13px}
+  .pill{display:inline-block;font-size:12px;font-weight:800;padding:2px 9px;border-radius:999px;border:1px solid var(--line);white-space:nowrap}
+  .pill.ok{color:var(--good);border-color:var(--good)}.pill.no{color:var(--bad);border-color:var(--bad)}.pill.wait{color:var(--accent);border-color:var(--accent)}
+  .empty{color:var(--mute);font-size:14px;padding:10px 2px}
+  h2{font-size:17px;margin:4px 0 10px}
+  @media (max-width:620px){.filters{grid-template-columns:1fr 1fr}.stats{grid-template-columns:1fr 1fr}}
+</style>
+<script src="/nav.js?v=17"></script>
+</head>
+<body>
+<div class="wrap">
+  <h1>Your account</h1>
+  <p class="note" id="sub">Loading…</p>
+  <div class="seg" role="tablist"><button type="button" data-t="passes" aria-pressed="true">Passes</button><button type="button" data-t="swaps" aria-pressed="false">Swaps</button></div>
+
+  <section id="t-passes">
+    <div class="card">
+      <div class="filters">
+        <label>Sport <select id="f-sp"><option value="">All sports</option></select></label>
+        <label>Season <select id="f-se"><option value="">All seasons</option></select></label>
+        <label>Rarity <select id="f-ra"><option value="">All rarities</option></select></label>
+        <label>Sort by <select id="f-so"><option value="r">Rating</option><option value="ra">Rarity</option><option value="e">Rax earned</option><option value="nx">Closest to next level</option><option value="n">Name</option></select></label>
+      </div>
+      <input id="f-q" placeholder="Search a player or team" style="margin-top:10px">
+      <div class="sum" id="sum"></div>
+    </div>
+    <div class="card"><div class="list" id="plist"><p class="empty">Loading your passes…</p></div></div>
+  </section>
+
+  <section id="t-swaps" hidden>
+    <div class="stats" id="sstats"></div>
+    <div class="card"><h2>Coming up</h2><div id="sup"><p class="empty">Loading…</p></div></div>
+    <div class="card"><h2>Last 14 days</h2><div id="spast"><p class="empty">Loading…</p></div></div>
+    <p class="note">Each swap time has its own page with both sides' cards - tap "Swap page". Set up what you want and won't give on <a href="/swaps">Swaps</a>.</p>
+  </section>
+</div>
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const tok = () => { try { return localStorage.getItem('ratebrd_token_v1') || ''; } catch (e) { return ''; } };
+const api = async u => { try { const r = await fetch(u, { headers: tok() ? { 'x-rb-token': tok() } : {} }); return await r.json(); } catch (e) { return { error: 'Could not reach the site - try again.' }; } };
+const SP = { nfl: 'NFL', ncaaf: 'CFB', nba: 'NBA', ncaam: 'CBB', nhl: 'NHL', mlb: 'MLB', wnba: 'WNBA', golf: 'Golf', soccer: 'FC', ufc: 'UFC' };
+// Rarity colors used across the site: general grey, common blue, uncommon green, rare orange, epic red, legendary purple, mystic gold, iconic pink.
+const RN = { 0: 'General', 1: 'Common', 2: 'Uncommon', 3: 'Rare', 4: 'Epic', 5: 'Legendary', 6: 'Mystic', 7: 'Iconic' };
+const RC = { 0: '#8a94a8', 1: '#5AA9FF', 2: '#3ccf6e', 3: '#f0923a', 4: '#ef4b4b', 5: '#a06bff', 6: '#e8c547', 7: '#ff5fb3' };
+const seasonLabel = (sp, se) => /^(nfl|nhl)$/.test(sp) ? `${se}-${String(se + 1).slice(2)}` : /^(nba|ncaam)$/.test(sp) ? `${se - 1}-${String(se).slice(2)}` : String(se);
+const n1 = v => v == null ? '-' : (Math.round(v * 10) / 10).toLocaleString('en-US');
+const ago = t => { if (!t) return 'never'; const m = Math.round((Date.now() - t) / 60000); return m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' days ago'; };
+const when = t => new Date(t).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+let D = null, rareSel = '';
+const ls = { get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
+
+function tab(t){ document.querySelectorAll('.seg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.t === t))); $('#t-passes').hidden = t !== 'passes'; $('#t-swaps').hidden = t !== 'swaps'; ls.set('rb_my_tab', t); if(t === 'swaps') loadSwaps(); }
+document.querySelectorAll('.seg button').forEach(b => b.onclick = () => tab(b.dataset.t));
+
+function fillFilters(){
+  const P = D.passes, sps = [...new Set(P.map(p => p.s))].sort((a, b) => (SP[a] || a).localeCompare(SP[b] || b));
+  $('#f-sp').innerHTML = '<option value="">All sports</option>' + sps.map(s => `<option value="${esc(s)}">${esc(SP[s] || s)}</option>`).join('');
+  const ras = [...new Set(P.map(p => p.ra).filter(r => r != null))].sort((a, b) => b - a);
+  $('#f-ra').innerHTML = '<option value="">All rarities</option>' + ras.map(r => `<option value="${r}">${RN[r] || r}</option>`).join('');
+  const f = ls.get('rb_my_f', {}); for (const [id, k] of [['#f-sp', 'sp'], ['#f-ra', 'ra'], ['#f-so', 'so']]) if (f[k] != null && [...$(id).options].some(o => o.value === String(f[k]))) $(id).value = f[k];
+  fillSeasons(f.se);
+}
+function fillSeasons(keep){
+  const sp = $('#f-sp').value, P = D.passes.filter(p => !sp || p.s === sp);
+  const ses = [...new Set(P.map(p => p.s + ':' + p.se))].sort((a, b) => Number(b.split(':')[1]) - Number(a.split(':')[1]));
+  $('#f-se').innerHTML = '<option value="">All seasons</option>' + ses.map(k => { const [s, se] = k.split(':'); return `<option value="${esc(k)}">${esc((sp ? '' : (SP[s] || s) + ' ') + seasonLabel(s, Number(se)))}</option>`; }).join('');
+  if (keep && [...$('#f-se').options].some(o => o.value === keep)) $('#f-se').value = keep;
+}
+function drawPasses(){
+  if (!D) return;
+  const sp = $('#f-sp').value, se = $('#f-se').value, ra = $('#f-ra').value, so = $('#f-so').value, q = $('#f-q').value.trim().toLowerCase();
+  ls.set('rb_my_f', { sp, se, ra, so });
+  let P = D.passes.filter(p => (!sp || p.s === sp) && (!se || p.s + ':' + p.se === se) && (!q || String(p.n || '').toLowerCase().includes(q)));
+  // Counts by rarity for what's showing (tap one to filter).
+  const cnt = {}; for (const p of P) cnt[p.ra] = (cnt[p.ra] || 0) + (p.c || 1);
+  $('#sum').innerHTML = `<span class="note" style="align-self:center;margin-right:4px">${P.reduce((a, p) => a + (p.c || 1), 0).toLocaleString('en-US')} passes</span>` + Object.keys(cnt).map(Number).filter(r => !Number.isNaN(r)).sort((a, b) => b - a)
+    .map(r => `<button type="button" class="chip" data-ra="${r}" aria-pressed="${String(ra === String(r))}"><i class="dot" style="background:${RC[r] || '#888'}"></i>${RN[r] || r} ${cnt[r]}</button>`).join('');
+  document.querySelectorAll('#sum .chip').forEach(b => b.onclick = () => { $('#f-ra').value = $('#f-ra').value === b.dataset.ra ? '' : b.dataset.ra; drawPasses(); });
+  if (ra !== '') P = P.filter(p => String(p.ra) === ra);
+  const by = { r: (a, b) => (b.r ?? -1) - (a.r ?? -1), ra: (a, b) => (b.ra ?? -1) - (a.ra ?? -1) || (b.r ?? -1) - (a.r ?? -1), e: (a, b) => (b.e ?? -1) - (a.e ?? -1),
+    nx: (a, b) => (a.nx ?? 1e9) - (b.nx ?? 1e9), n: (a, b) => String(a.n).localeCompare(String(b.n)) }[so] || (() => 0);
+  P.sort(by);
+  const shown = P.slice(0, 600);
+  $('#plist').innerHTML = shown.length ? shown.map(p => `<div class="row"><span class="rb" style="background:${RC[p.ra] || '#888'}${p.ra === 5 || p.ra === 4 ? ';color:#fff' : ''}">${esc(p.lv || RN[p.ra] || '-')}</span>
+      <div class="nm">${p.u ? `<a href="${esc(p.u)}" target="_blank" rel="noopener">${esc(p.n)}</a>` : esc(p.n)}${p.c > 1 ? ` <span class="note">×${p.c}</span>` : ''}<small>${esc(SP[p.s] || p.s)} ${esc(seasonLabel(p.s, p.se))}${p.k === 't' ? ' · team' : ''}${p.m ? ' · ' + esc(p.m) + 'x' : ''}${p.nx != null ? ' · ' + n1(p.nx) + ' to next level' : ''}</small></div>
+      <div class="rt">${n1(p.r)}<small>${p.e != null ? n1(p.e) + ' rax' : 'rating'}</small></div></div>`).join('')
+    + (P.length > shown.length ? `<p class="note">Showing 600 of ${P.length.toLocaleString('en-US')} - narrow it with the filters.</p>` : '')
+    : '<p class="empty">No passes match.</p>';
+}
+['#f-sp'].forEach(id => $(id).addEventListener('change', () => { fillSeasons(''); drawPasses(); }));
+['#f-se', '#f-ra', '#f-so'].forEach(id => $(id).addEventListener('change', drawPasses));
+$('#f-q').addEventListener('input', drawPasses);
+
+let swapsLoaded = false;
+async function loadSwaps(){
+  if (swapsLoaded || !D) return; swapsLoaded = true;
+  const s = D.swaps || {};
+  const st = [[s.done || 0, 'swaps done'], [s.upcoming || 0, 'coming up'], [s.off || 0, `called off${s.offByMe ? ` (${s.offByMe} by you)` : ''}`], [s.rating != null ? '★ ' + s.rating.toFixed(2) : '-', s.ratings ? `rating from ${s.ratings} partner${s.ratings === 1 ? '' : 's'}` : 'no ratings yet']];
+  $('#sstats').innerHTML = st.map(([v, t]) => `<div class="stat"><b>${esc(v)}</b><span>${esc(t)}</span></div>`).join('');
+  if (!D.swapsAccess) { $('#sup').innerHTML = $('#spast').innerHTML = '<p class="empty">Swaps aren\'t turned on for this account. <a href="/swaps">Open Swaps</a> to get started.</p>'; return; }
+  const j = await api('/api/swaps?op=myswaps');
+  if (j.error) { $('#sup').innerHTML = $('#spast').innerHTML = `<p class="empty">${esc(j.error)}</p>`; return; }
+  const rows = j.swaps || j.rows || j.matches || [];
+  const one = x => { const pill = x.state === 'done' ? '<span class="pill ok">done</span>' : x.state === 'off' ? `<span class="pill no">called off</span>` : x.state === 'warned' ? '<span class="pill wait">reminded</span>' : '<span class="pill wait">scheduled</span>';
+    return `<div class="sw"><div><div class="t">${x.giveCard ? `<a href="${esc(x.giveCard)}" target="_blank" rel="noopener">${esc(x.give)}</a>` : esc(x.give || '?')} for ${x.getCard ? `<a href="${esc(x.getCard)}" target="_blank" rel="noopener">${esc(x.get)}</a>` : esc(x.get || '?')}</div>
+      <div class="d">with ${x.partnerUrl ? `<a href="${esc(x.partnerUrl)}" target="_blank" rel="noopener">@${esc(x.partner)}</a>` : '@' + esc(x.partner || '?')} · ${x.due ? esc(when(x.due)) : ''}${x.note ? ' · ' + esc(x.note) : ''}</div></div>
+      <div style="text-align:right">${pill}${x.hourUrl ? `<div><a href="${esc(x.hourUrl)}" style="font-size:13px">Swap page</a></div>` : ''}</div></div>`; };
+  const up = rows.filter(x => x.upcoming).sort((a, b) => (a.due || 0) - (b.due || 0)), past = rows.filter(x => !x.upcoming);
+  $('#sup').innerHTML = up.length ? up.map(one).join('') : '<p class="empty">No swaps scheduled right now.</p>';
+  $('#spast').innerHTML = past.length ? past.map(one).join('') : '<p class="empty">No swaps in the last 14 days.</p>';
+}
+
+(async () => {
+  if (!tok()) { $('#sub').innerHTML = '<a href="/?next=/my">Sign in</a> to see your passes and swaps.'; $('#plist').innerHTML = '<p class="empty">Sign in first.</p>'; return; }
+  D = await api('/api/swaps?op=myaccount');
+  if (D.error) { $('#sub').textContent = D.error; $('#plist').innerHTML = `<p class="empty">${esc(D.error)}</p>`; D = null; return; }
+  $('#sub').innerHTML = `@${esc(D.rsUser || D.who)} · passes read ${esc(ago(D.scannedAt))}${D.passes.length ? '' : ''} · <a href="/swaps">Read them again on Swaps</a>`;
+  if (!D.passes.length) { $('#plist').innerHTML = '<p class="empty">No passes read yet. Open <a href="/swaps">Swaps</a> and read your passes once - they show here after that.</p>'; }
+  else { fillFilters(); drawPasses(); }
+  tab(ls.get('rb_my_tab', 'passes') === 'swaps' ? 'swaps' : 'passes');
+})();
+</script>
+</body>
+</html>
