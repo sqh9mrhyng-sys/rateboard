@@ -11029,8 +11029,10 @@ async function handle({ request, env, waitUntil }) {
         // CBB: hasn't played while his team has (4+ games in), or sat out his team's last 3 - out (injured or not playing).
         if (sp === 'ncaam' && !skip && team) {
           const td = (teamDays[team] || []).filter(d => d < day);
-          if (!cg && td.length >= 4) { skip = true; flags.push(`Hasn't played this season (team has played ${td.length}) - likely injured`); }
-          else if (cg && lastG && td.length >= 3) { const after = td.filter(d => d > lastG.day); if (after.length >= 3) { skip = true; flags.push(`Missed his team's last ${after.length} games - likely injured`); } }
+          const fmt = d => { try { return new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: d.slice(0, 4) !== day.slice(0, 4) ? 'numeric' : undefined, timeZone: 'UTC' }); } catch (e) { return d; } };
+          if (!cg && td.length >= 4) { skip = true; let ld = null; try { const q = await db.prepare("SELECT MAX(day) AS d FROM gamelog WHERE sport='ncaam' AND playerId=? AND day<?").bind(p.id, day).first(); ld = q && q.d; } catch (e) {}
+            flags.push(ld ? `Hasn't played since ${fmt(ld)} - likely injured` : `Hasn't played this season (team has played ${td.length}) - likely injured`); }
+          else if (cg && lastG && td.length >= 3) { const after = td.filter(d => d > lastG.day); if (after.length >= 3) { skip = true; flags.push(`Hasn't played since ${fmt(lastG.day)} - likely injured`); } }
         }
         // Basketball minutes: recent ones if there are any, else last season's.
         if (sp === 'ncaam' || sp === 'nba') {
