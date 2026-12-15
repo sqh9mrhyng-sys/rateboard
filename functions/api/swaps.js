@@ -6349,14 +6349,18 @@ async function realInjuries(env, sp, ids) {
   await Promise.all([...new Set(ids.map(Number).filter(Number.isFinite))].map(async id => {
     try { const c = JSON.parse((await env.RATEBOARD_KV.get(`rinj_v1_${sp}_${id}`)) || 'null'); if (c) { if (c.s) out[id] = c; return; } } catch (e) {}
     need.push(id); }));
-  // At most ~8 seconds on this: whatever isn't read in time is picked up on a later run (2026-11-28, Real busy).
-  const tok = scanTok(env), q = need.slice(0, 80), until = Date.now() + 8000;
-  const work = async () => { while (q.length && Date.now() < until) { const id = q.shift();
-    try { const d = await rsGetJson(`https://web.realapp.com/players/${id}/sport/${sp}`, tok), p = (d && d.player) || {};
-      const c = { s: p.injuryStatus || null, b: p.injuryBodyPart || null, n: p.injuryNotes || null };
-      await env.RATEBOARD_KV.put(`rinj_v1_${sp}_${id}`, JSON.stringify(c), { expirationTtl: 7200 }); if (c.s) out[id] = c;
-    } catch (e) {} } };
-  await Promise.race([Promise.all([work(), work(), work(), work(), work()]), sleep(9000)]);
+  /* The missing ones are read in the background now (2026-12-15): waiting up to 9 seconds for them made every
+     boost list that slow - and with Real busy, nothing got saved, so the next one waited again. The list uses what's
+     saved; one background read per sport at a time fills the rest for the next look. */
+  if (need.length) { let busy = false; try { busy = !!(await env.RATEBOARD_KV.get('rinj_lock_' + sp)); } catch (e) {}
+    if (!busy) { try { await env.RATEBOARD_KV.put('rinj_lock_' + sp, '1', { expirationTtl: 300 }); } catch (e) {}
+      const tok = scanTok(env), q = need.slice(0, 80);
+      const work = async () => { while (q.length) { const id = q.shift();
+        try { const d = await rsGetJson(`https://web.realapp.com/players/${id}/sport/${sp}`, tok), p = (d && d.player) || {};
+          const c = { s: p.injuryStatus || null, b: p.injuryBodyPart || null, n: p.injuryNotes || null };
+          await env.RATEBOARD_KV.put(`rinj_v1_${sp}_${id}`, JSON.stringify(c), { expirationTtl: 7200 });
+        } catch (e) { q.length = 0; } await sleep(300); } };   // Real refusing: stop and try on a later look
+      Promise.all([work(), work()]).finally(() => env.RATEBOARD_KV.delete('rinj_lock_' + sp).catch(() => {})); } }
   return out;
 }
 /* One row per FC pass the member holds whose team plays that day.
@@ -10719,7 +10723,6 @@ async function handle({ request, env, waitUntil }) {
     return json({ days, passes: ids.length });
   }
   if (op === 'boostplan') {
-    const T0 = Date.now(), TM = {}; const tm = k => { TM[k] = Date.now() - T0; };
     const sp = String(url.searchParams.get('sport') || '');
     if (!BOOST_SEASON[sp] && sp !== 'golf' && sp !== 'soccer') return json({ error: 'Pick CBB, CFB, NFL, NBA, NHL, Golf or FC.' }, 400);
     const day = String(url.searchParams.get('date') || '');
@@ -10740,7 +10743,7 @@ async function handle({ request, env, waitUntil }) {
     // What they own: the passes from their last scan (the same read Swaps
     // uses). Rarity and pass level are not counted.
     const u = await urow('passes, scannedAt, rsUser');
-    tm('user'); if (!u || !u.passes) return json({ error: 'Scan your passes first.' }, 400);
+    if (!u || !u.passes) return json({ error: 'Scan your passes first.' }, 400);
     const cards = { at: u.scannedAt || null, players: parse(u.passes, [])
       .filter(p => p.sport === sp && (Number(p.season) === se || (sp === 'soccer' && Number(p.season) === FC_MLS_SEASON)) && p.kind !== 'team')   // FC: 2025 cards for MLS
       .map(p => ({ id: Number(p.id), name: p.name || '', passId: p.passId || null, season: Number(p.season),
@@ -10764,10 +10767,10 @@ async function handle({ request, env, waitUntil }) {
       // "Hide games that already started" (Dennis, 2026-11-07): those players come off before boosters are handed out, so they go to games still to come.
       if (url.searchParams.get('upcoming') === '1') { const now = Date.now(), gone = rows.filter(r => r.at && Date.parse(r.at) <= now); rows = rows.filter(r => !gone.includes(r)); sched.started = gone.length; }
     } else {
-      sched = await boostSchedule(env, sp, day); tm('sched');
+      sched = await boostSchedule(env, sp, day);
       if (sched.error) return json({ error: sched.error }, 502);
-      const inj = await boostInjuries(env, sp); tm('inj');
-      try { await injWithReal(env, sp, inj, cards.players.map(p => ({ id: p.id, name: p.name }))); } catch (e) {} tm('injReal');
+      const inj = await boostInjuries(env, sp);
+      try { await injWithReal(env, sp, inj, cards.players.map(p => ({ id: p.id, name: p.name }))); } catch (e) {}
       // The hand list wins over ESPN's (college lists are nearly empty).
       try { Object.assign(inj, await boostManualOut(env, sp, day)); } catch (e) {}
       // Game-by-game for this season and averages for last, from the game log.
@@ -10800,7 +10803,7 @@ async function handle({ request, env, waitUntil }) {
           avg: rs.reduce((t, x) => t + Number(x.rax || 0), 0) / rs.length,
           min: rs.some(x => x.min != null) ? rs.reduce((t, x) => t + Number(x.min || 0), 0) / rs.length : null });
       }
-      tm('log'); depth = sp === 'nfl' ? await boostDepth(env, sched) : null;
+      depth = sp === 'nfl' ? await boostDepth(env, sched) : null;
       // The member's boosters, if Real will give them.
       try { const uu = await urow('hashId');
         let force = url.searchParams.get('binv') === '1';
@@ -10815,8 +10818,7 @@ async function handle({ request, env, waitUntil }) {
       if (sp === 'nfl') { try { nflRos = JSON.parse((await env.RATEBOARD_KV.get('boostrostermap_v1_nfl')) || 'null'); } catch (e) {}
         if (!nflRos || Date.now() - nflRos.at > 12 * 3600000) { try { await nflRosters(env); nflRos = JSON.parse((await env.RATEBOARD_KV.get('boostrostermap_v1_nfl')) || 'null'); } catch (e) {} } }
       try { match = (JSON.parse((await env.RATEBOARD_KV.get('boostmatch_v1_' + sp)) || 'null') || {}).f || {}; } catch (e) {}
-      tm('inv'); const FM = await footMatchLoad(env, sp); tm('fm');
-      try { if (Date.now() - T0 > 3000) await env.RATEBOARD_KV.put('bp_timing_' + sp, JSON.stringify({ at: Date.now(), TM }), { expirationTtl: 86400 }); } catch (e) {}
+      const FM = await footMatchLoad(env, sp);
       // Freshmen and anyone new: Real's owner counts stand in for hype.
       const ownersBy = new Map();
       const noGames = ids.filter(id => !games.has(id) && !old.has(id));
@@ -11128,8 +11130,8 @@ async function handle({ request, env, waitUntil }) {
     for (const k of Object.keys(totals)) totals[k] = Math.round(totals[k]);
     if (inv) used = inv.map((b, i) => ({ ...b, used: b.count - left[i].count }));
 
-    return (async () => { tm('end'); try { if (TM.end > 3000) await env.RATEBOARD_KV.put('bp_timing_' + sp, JSON.stringify({ at: Date.now(), TM }), { expirationTtl: 86400 }); } catch (e) {} })().then(() => json({ sport: sp, season: se, date: day, mode, binvMsg: binvMsg || undefined, bars: bars.map(x => Number.isFinite(x) ? x : null), cutAt, totals, lineups: sched.lineups ?? null, lineupsAt: sched.lineupsAt || null, started: sched.started ?? null, legCap: inv && Number.isFinite(dayCap[5]) ? dayCap[5] : null, inv: used, statMode: !!used, rsUser: u.rsUser, cardsAt: cards.at, invAt, games: sched.games, event: sched.event || null, course: sched.course || null, field: sched.field ?? null, depth: !!depth,
-      rows, notPlaying: idle.length, players: cards.players.length }));
+    return json({ sport: sp, season: se, date: day, mode, binvMsg: binvMsg || undefined, bars: bars.map(x => Number.isFinite(x) ? x : null), cutAt, totals, lineups: sched.lineups ?? null, lineupsAt: sched.lineupsAt || null, started: sched.started ?? null, legCap: inv && Number.isFinite(dayCap[5]) ? dayCap[5] : null, inv: used, statMode: !!used, rsUser: u.rsUser, cardsAt: cards.at, invAt, games: sched.games, event: sched.event || null, course: sched.course || null, field: sched.field ?? null, depth: !!depth,
+      rows, notPlaying: idle.length, players: cards.players.length });
   }
 
   if (op === 'matches') {
