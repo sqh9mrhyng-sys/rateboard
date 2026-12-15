@@ -218,7 +218,8 @@ function passOf(p, sport, season, kind = 'player') {
     // Set "untouchable" on Real (2026-11-05): never given in a swap.
     // A player's team and Real's team color, for the pane behind his headshot (2026-12-14).
     ...(!team && e.team && (e.team.key || e.team.abbreviation) ? { tm: String(e.team.key || e.team.abbreviation).slice(0, 8) } : (!team && e.teamKey ? { tm: String(e.teamKey).slice(0, 8) } : {})),
-    ...(!team && e.team && /^#?[0-9a-f]{6}$/i.test(String(e.team.backgroundColor || e.team.primaryColor || e.team.color || '')) ? { tcol: '#' + String(e.team.backgroundColor || e.team.primaryColor || e.team.color).replace('#', '') } : {}),
+    // Real's own tint for the circle behind a player's photo (entity.backgroundColor, e.g. #E31C2544), 2026-12-15.
+    ...(!team && /^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(String(e.backgroundColor || '')) ? { tcol: String(e.backgroundColor) } : {}),
     // Team passes: the team's code (SEA) and real name, for its logo (2026-12-14).
     ...(team && (e.key || e.abbreviation) ? { tk: String(e.key || e.abbreviation).slice(0, 8) } : {}),
     ...(team && (e.name || e.displayName) ? { tnm: String(e.displayName || e.name).slice(0, 40) } : {}),
@@ -2377,17 +2378,38 @@ async function fillTeams(db, passes) {
         for (const row of (r.results || [])) if (row.t) tmOf.set(k + ':' + row.i, String(row.t).slice(0, 8)); }));
       for (const x of passes) if (x.k === 'p' && !x.tm) { const t = tmOf.get(x.s + ':' + x.se + ':' + x.id); if (t) x.tm = t; } } catch (e) {}
 }
-/* ONE-OFF probe (2026-12-15): how Real's pass leaderboard pages. */
-export async function lbProbe(env) {
-  try { if (await env.RATEBOARD_KV.get('probe_lb_done3')) return; await env.RATEBOARD_KV.put('probe_lb_done3', '1', { expirationTtl: 86400 });
-    const U = b => `https://web.realapp.com/userpasses/golf/type/player/leaderboard?before=${b}&rarity=all&season=2026&sort=boostvalue`, tok = scanTok(env);
-    const p1 = (await rsGetJson(U(0), tok)).feedItems || []; const sm = r => r.map(x => x.label + ' ' + x.boostValue + ' ' + x.primaryDisplay);
-    const last = p1[p1.length - 1] || {};
-    const pA = ((await rsGetJson(U(20), tok)) || {}).feedItems || [];
-    const pB = ((await rsGetJson(U(last.id), tok)) || {}).feedItems || [];
-    const pC = ((await rsGetJson(U(1), tok)) || {}).feedItems || [];
-    await env.RATEBOARD_KV.put('probe_lb', JSON.stringify({ p1: sm(p1).slice(-3), b20: sm(pA).slice(0, 3), bId: sm(pB).slice(0, 3), b1: sm(pC).slice(0, 3), lastId: last.id }), { expirationTtl: 86400 });
-  } catch (e) { await env.RATEBOARD_KV.put('probe_lb', JSON.stringify({ err: String(e.message || e) }), { expirationTtl: 86400 }); }
+/* Top 500 player passes of all time (2026-12-15, Dennis): Real's own pass leaderboard (sorted by rating, 20 a page)
+   read for every collectible sport and season on the bot account, merged, best 500 kept. A season's next page is only
+   read while its last page could still reach the top 500, so a full build is a couple of hundred calls. Once a day. */
+const PLB_K = 'passlb_v1';
+export async function passLbBuild(env, force) {
+  const kv = env.RATEBOARD_KV;
+  try { const c = JSON.parse((await kv.get(PLB_K)) || 'null'); if (!force && c && Date.now() - c.at < 22 * 3600000) return; } catch (e) {}
+  try { if (await kv.get('passlb_lock')) return; await kv.put('passlb_lock', '1', { expirationTtl: 3600 }); } catch (e) { return; }
+  const tok = scanTok(env), pool = [], seen = new Set(), st = {};
+  const list = Object.entries(SWAP_SEASONS).filter(([sp]) => sp !== 'ufc').flatMap(([sp, v]) => v.map(se => [sp, se]));
+  let calls = 0;
+  const page = async (sp, se, off) => { calls++;
+    let d = null; try { d = await rsGetJson(`https://web.realapp.com/userpasses/${sp}/type/player/leaderboard?before=${off}&rarity=all&season=${se}&sort=boostvalue`, tok); } catch (e) {}
+    await sleep(700);
+    const rows = (d && d.feedItems) || []; let min = Infinity;
+    for (const x of rows) { const bv = parseFloat(x.boostValue); if (!Number.isFinite(bv)) continue; min = Math.min(min, bv);
+      if (seen.has(x.id)) continue; seen.add(x.id); const e = x.entity || {}, b = x.boostInfo || {}, u = x.user || {};
+      pool.push({ s: sp, se: Number(x.season) || se, n: x.label || `${e.firstName || ''} ${e.lastName || ''}`.trim(), id: x.entityId, av: e.avatar || null, tc: e.backgroundColor || null,
+        r: bv, lv: b.rarityLabel || null, ra: b.baseRarity != null ? Number(b.baseRarity) : null, m: b.multiplier || null, e: x.earned != null ? Number(x.earned) : null,
+        o: u.userName || null, oa: u.avatarKey || null, sn: x.serialNumber ?? null, pos: x.infoDetail || null, sd: x.seasonDisplay || null, bg: x.backgroundSource || null,
+        u: x.id ? `https://www.realapp.com/${routeId([18, 0, 0, Number(x.id)])}` : null }); }
+    st[sp + ':' + se] = { off: off + 20, min: rows.length ? min : -1, full: rows.length >= 20 }; };
+  for (const [sp, se] of list) await page(sp, se, 0);
+  for (let round = 0; round < 40 && calls < 600; round++) {
+    const top = pool.map(x => x.r).sort((a, b) => b - a), cut = top.length >= 500 ? top[499] : -Infinity;
+    const next = Object.entries(st).filter(([, v]) => v.full && v.min >= cut);
+    if (!next.length) break;
+    for (const [k, v] of next) { const [sp, se] = k.split(':'); await page(sp, Number(se), v.off); }
+  }
+  const items = pool.sort((a, b) => b.r - a.r || (b.e || 0) - (a.e || 0)).slice(0, 500);
+  try { await kv.put(PLB_K, JSON.stringify({ at: Date.now(), calls, seasons: list.length, items })); } catch (e) {}
+  try { await kv.delete('passlb_lock'); } catch (e) {}
 }
 export function routeId(numbers) {
   const ALPHA0 = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890', SEPS0 = 'cfhistuCFHISTU';
@@ -4490,7 +4512,7 @@ export async function swapAccess(env, request) {
 const MEMBER_OPS = new Set(['savewants', 'confirm', 'recbuys', 'myhour', 'me', 'save', 'keep', 'touch', 'giveprefs', 'packstoday', 'scan', 'scanstatus', 'search', 'connect', 'whynot', 'hourcounts', 'wantcounts', 'ownercounts', 'usersearch', 'report', 'myswaps', 'dropwant', 'pause', 'endall', 'saveslots']);
 const OTD_OPS = new Set(['me', 'scan', 'scanstatus', 'games', 'boostplan', 'search', 'otdpool']);
 // Open to every signed-in member: OTD's page, and the Rate Board's Exclude owned list (2026-11-25: members without Swaps got a 403 and "0 passes left out").
-const PUBLIC_OPS = new Set(['projections', 'boardtop', 'swapwall', 'tagview', 'g16']);   // tagview, g16: signed-out visitors too (2026-12-10)
+const PUBLIC_OPS = new Set(['projections', 'boardtop', 'swapwall', 'tagview', 'g16', 'passlb']);   // tagview, g16: signed-out visitors too (2026-12-10)
 const PRED_PUB_MEMO = { at: 0, text: '' };   // the EV page for signed-out visitors   // signed-out visitors (2026-11-27); grows as pages open up
 const TEST_OTD_OPS = new Set(['rplist', 'rpthread', 'rpsend', 'rpseen', 'swapcopy', 'swapremind', 'swapwall', 'swapback', 'swapwallset', 'swapbacksend', 'boardtop', 'me', 'scan', 'scanstatus', 'games', 'search', 'otdpool', 'otdloadouts', 'mypassnames', 'myboardpasses', 'myboardall', 'bulkwatch', 'bulkplayers']);
 
@@ -8518,6 +8540,12 @@ async function handle({ request, env, waitUntil }) {
     const r = await db.prepare(`SELECT SUM(guest=0) AS accounts, SUM(guest=1) AS guests, SUM(guest=0 AND last>=?) AS acc24, SUM(guest=0 AND last>=?) AS acc7, SUM(n) AS views FROM support_views`).bind(day, wk).first().catch(() => null);
     const recent = ((await db.prepare("SELECT who, last, n FROM support_views WHERE guest=0 ORDER BY last DESC LIMIT 15").all().catch(() => ({}))).results || []).map(x => ({ who: String(x.who).slice(2), last: x.last, n: x.n }));
     return json({ accounts: (r && r.accounts) || 0, guests: (r && r.guests) || 0, acc24: (r && r.acc24) || 0, acc7: (r && r.acc7) || 0, views: (r && r.views) || 0, recent });
+  }
+  // Top 500 passes page (open to everyone, unlisted).
+  if (op === 'passlb') {
+    let c = null; try { c = JSON.parse((await env.RATEBOARD_KV.get('passlb_v1')) || 'null'); } catch (e) {}
+    if (url.searchParams.get('rebuild') === '1' && String(acc.who || '').toLowerCase() === 'dennis') { const job = passLbBuild(env, true); try { waitUntil(job.catch(() => {})); } catch (e) {} return json({ ok: true, building: true }); }
+    return json(c ? { at: c.at, items: c.items } : { building: true, items: [] });
   }
   if (op === 'supportcfg') {
     const K = 'support_cfg_v1'; let c = {}; try { c = JSON.parse((await env.RATEBOARD_KV.get(K)) || '{}') || {}; } catch (e) {}

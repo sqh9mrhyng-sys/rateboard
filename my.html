@@ -309,11 +309,11 @@ const TCOL = {
   mlb: 'ARI A71930|ATL CE1141|BAL DF4601|BOS BD3039|CHC 0E3386|CIN C6011F|CLE 00385D|COL 33006F|CWS 27251F|DET 0C2340|HOU EB6E1F|KC 004687|LAA BA0021|LAD 005A9C|MIA 00A3E0|MIL FFC52F|MIN 002B5C|NYM FF5910|NYY 0C2340|OAK 003831|ATH 003831|PHI E81828|PIT FDB827|SD 2F241D|SEA 005C5C|SF FD5A1E|STL C41E3A|TB 8FBCE6|TEX 003278|TOR 134A8E|WSH AB0003',
   nhl: 'ANA F47A38|BOS FFB81C|BUF 003087|CAR CE1126|CBJ 002654|CGY D2001C|CHI CF0A2C|COL 6F263D|DAL 006847|DET CE1126|EDM FF4C00|FLA C8102E|LAK 111111|MIN 154734|MTL AF1E2D|NSH FFB81C|NJD CE1126|NYI 00539B|NYR 0038A8|OTT C52032|PHI F74902|PIT FCB514|SEA 99D9D9|SJS 006D75|STL 002F87|TBL 002868|TOR 00205B|UTA 71AFE5|VAN 00205B|VGK B4975A|WPG 041E42|WSH C8102E' };
 const TCOLS = {}; for (const [lg, str] of Object.entries(TCOL)) { TCOLS[lg] = {}; for (const x of str.split('|')) { const [k, v] = x.split(' '); TCOLS[lg][k] = '#' + v; } }
-const paneCol = p => p.tcol || (p.tm && TCOLS[p.s] && TCOLS[p.s][String(p.tm).toUpperCase()]) || '';
+const paneCol = p => p.tcol || '';   // Real's own tint for the photo circle, from the scan
 const facePic = (p, size, cls) => { const ini = esc(String(p.n || '?').split(' ').map(w => w[0]).join('').slice(0, 2));
   const real = p.av ? `https://media.realapp.com/assets/players/default/${size}/${esc(p.av)}.webp` : '', lg = teamLogo(p);
   const fb = real ? `this.onerror=function(){this.outerHTML='<span class=ini>${ini}</span>'};this.src='${real}'` : `this.outerHTML='<span class=ini>${ini}</span>'`;
-  return lg ? `<img loading="lazy" class="${cls || ''} tlogo" src="${lg}" alt="" onerror="${fb}">` : real ? `<span class="hsw"${paneCol(p) ? ` style="--tc:${paneCol(p)}"` : ''}><img loading="lazy" class="${cls || ''}" src="${real}" alt="" onerror="this.outerHTML='<span class=ini>${ini}</span>'"></span>` : `<span class="ini">${ini}</span>`; };
+  return lg ? `<img loading="lazy" class="${cls || ''} tlogo" src="${lg}" alt="" onerror="${fb}">` : real ? `<span class="hsw"${paneCol(p) ? ` style="background:${esc(paneCol(p))}"` : ''}><img loading="lazy" class="${cls || ''}" src="${real}" alt="" onerror="this.outerHTML='<span class=ini>${ini}</span>'"></span>` : `<span class="ini">${ini}</span>`; };
 const passHash = p => p && p.u && (/realapp\.com\/([A-Za-z0-9]+)/.exec(p.u) || [])[1];
 function mini(p, i){
   const c = CARD_RC[p.ra] || RC[p.ra] || '#8a94a8', h = passHash(p);

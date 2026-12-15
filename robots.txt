@@ -6,6 +6,7 @@ Disallow: /grpdm
 Disallow: /bulk
 Disallow: /market
 Disallow: /home-preview
+Disallow: /top500
 Disallow: /learn-preview
 Disallow: /preview/
 Allow: /
