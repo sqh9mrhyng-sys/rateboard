@@ -216,6 +216,9 @@ function passOf(p, sport, season, kind = 'player') {
     ...(p.seasonDisplay ? { sd: String(p.seasonDisplay).slice(0, 12) } : {}), ...(p.createdAt ? { cr: Date.parse(p.createdAt) || null } : {}),
     ...(typeof p.entityAvatar === 'string' && /^[0-9a-f]{8,64}$/i.test(p.entityAvatar) ? { ea: p.entityAvatar } : {}),
     // Set "untouchable" on Real (2026-11-05): never given in a swap.
+    // Team passes: the team's code (SEA) and real name, for its logo (2026-12-14).
+    ...(team && (e.key || e.abbreviation) ? { tk: String(e.key || e.abbreviation).slice(0, 8) } : {}),
+    ...(team && (e.name || e.displayName) ? { tnm: String(e.displayName || e.name).slice(0, 40) } : {}),
     ...(p.untouchable === true ? { untouchable: 1 } : {}),
     passId: Number.isFinite(passId) ? passId : null } : null;
 }
@@ -8497,7 +8500,7 @@ async function handle({ request, env, waitUntil }) {
     const u = await db.prepare('SELECT rsUser, hashId, passes, scannedAt FROM swap_users WHERE key=?').bind(me0).first().catch(() => null);
     const passes = parse(u && u.passes, []).map(p0 => ({ s: p0.sport, se: p0.season, n: p0.name, k: p0.kind === 'team' ? 't' : 'p', r: p0.rating != null ? Math.round(Number(p0.rating) * 10) / 10 : null,
       ra: p0.rarity != null ? Number(p0.rarity) : null, lv: p0.levelLabel || null, l: p0.level != null ? Number(p0.level) : null, m: p0.mult || null, nx: p0.needNext != null ? Math.round(Number(p0.needNext) * 10) / 10 : null,
-      e: p0.earned != null ? Math.round(Number(p0.earned) * 10) / 10 : null, c: p0.count || 1, id: p0.id, av: p0.av || null, bg: p0.bg || null, sn: p0.sn ?? null, pos: p0.pos || null, sd: p0.sd || null, cr: p0.cr || null, col: p0.color || null, q: p0.required != null ? Number(p0.required) : null, tw: p0.toward || null, pd: p0.progress || null, u: p0.passId ? `https://www.realapp.com/${routeId([18, 0, 0, Number(p0.passId)])}` : null }));
+      e: p0.earned != null ? Math.round(Number(p0.earned) * 10) / 10 : null, c: p0.count || 1, id: p0.id, av: p0.av || null, bg: p0.bg || null, tk: p0.tk || null, tnm: p0.tnm || null, sn: p0.sn ?? null, pos: p0.pos || null, sd: p0.sd || null, cr: p0.cr || null, col: p0.color || null, q: p0.required != null ? Number(p0.required) : null, tw: p0.toward || null, pd: p0.progress || null, u: p0.passId ? `https://www.realapp.com/${routeId([18, 0, 0, Number(p0.passId)])}` : null }));
     // Passes only (the Passes tab, fast): skip the swap record (2026-12-14).
     if (url.searchParams.get('part') === 'passes') return json({ who: me0, rsUser: (u && u.rsUser) || null, scannedAt: (u && u.scannedAt) || null, passes, swapsAccess: !!(acc.swaps || acc.admin) });
     // Swap record, all time: done (this member's side confirmed), called off, still to come; and the stars others gave.

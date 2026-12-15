@@ -47,6 +47,8 @@
   .pgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px}
   .gc{position:relative;border-radius:14px;padding:10px 10px 8px;color:#fff;overflow:hidden;cursor:pointer;min-height:220px;display:flex;flex-direction:column;align-items:center;text-align:center;box-shadow:0 2px 10px rgba(0,0,0,.25)}
   .gc.gimg{padding:0;min-height:0;background:none;box-shadow:none}.gc.gimg img{width:100%;display:block;border-radius:14px}
+  .gc.gimg .ghide{margin-top:6px;background:rgba(255,255,255,.08);color:var(--mute)}
+  img.tlogo{object-fit:contain!important;filter:drop-shadow(0 3px 8px rgba(0,0,0,.45))}
   .glab{align-self:flex-start;font-size:10px;font-weight:800;letter-spacing:.04em;padding:2px 7px;border-radius:6px;box-shadow:0 0 0 1px rgba(255,255,255,.35) inset}
   .gph{width:84px;height:84px;margin:6px 0 4px;display:flex;align-items:center;justify-content:center}
   .gph img{width:84px;height:84px;object-fit:contain;filter:drop-shadow(0 3px 6px rgba(0,0,0,.4))}
@@ -225,19 +227,30 @@ function drawPasses(){
 }
 /* Passes as a 2-wide grid of small cards (2026-12-14): the player's headshot on Real's card background by default;
    "Load graphic" swaps that one card for Real's own picture of it (one request, only when tapped). */
-const GIMG = {};
+// Loaded graphics stay loaded on this device until "Hide graphic" is tapped.
+const GIMG = ls.get('rb_gimg_v1', {}); const gimgSave = () => ls.set('rb_gimg_v1', GIMG);
+// Card colors: Real's own card art when the scan has it, else Real's Iconic/Mystic art, else the site's rarity color.
+const cardBg = p => { const c = RC[p.ra] || '#8a94a8', art = p.bg || (p.ra === 7 ? 'assets/cards/bg/pi2.png' : p.ra === 6 ? 'assets/cards/bg/ye2.png' : '');
+  return (art ? `url(https://media.realapp.com/${esc(art)}) center/cover,` : '') + `linear-gradient(160deg,${c},color-mix(in srgb,${c} 50%,#000))`; };
+// Team logos (2026-12-14): Real's team pictures are poor, so pro teams use their logo by team code.
+const LOGO_AL = { nba: { GSW: 'gs', NYK: 'ny', SAS: 'sa', NOP: 'no', UTA: 'utah', WAS: 'wsh', BRK: 'bkn' }, nfl: { WAS: 'wsh', JAC: 'jax', LA: 'lar' },
+  mlb: { CWS: 'chw', WSN: 'wsh', WAS: 'wsh', KCR: 'kc', SDP: 'sd', SFG: 'sf', TBR: 'tb', AZ: 'ari', ATH: 'oak' }, nhl: { LAK: 'la', NJD: 'nj', SJS: 'sj', TBL: 'tb', UTA: 'utah' }, wnba: { LVA: 'lv', NYL: 'ny', GSV: 'gs' } };
+const teamLogo = p => { if (p.k !== 't' || !p.tk || !LOGO_AL[p.s]) return ''; const k = String(p.tk).toUpperCase();
+  return `https://a.espncdn.com/i/teamlogos/${p.s}/500/${(LOGO_AL[p.s][k] || k).toLowerCase()}.png`; };
+const facePic = (p, size, cls) => { const ini = esc(String(p.n || '?').split(' ').map(w => w[0]).join('').slice(0, 2));
+  const real = p.av ? `https://media.realapp.com/assets/players/default/${size}/${esc(p.av)}.webp` : '', lg = teamLogo(p);
+  const fb = real ? `this.onerror=function(){this.outerHTML='<span class=ini>${ini}</span>'};this.src='${real}'` : `this.outerHTML='<span class=ini>${ini}</span>'`;
+  return lg ? `<img loading="lazy" class="${cls || ''} tlogo" src="${lg}" alt="" onerror="${fb}">` : real ? `<img loading="lazy" class="${cls || ''}" src="${real}" alt="" onerror="this.outerHTML='<span class=ini>${ini}</span>'">` : `<span class="ini">${ini}</span>`; };
 const passHash = p => p && p.u && (/realapp\.com\/([A-Za-z0-9]+)/.exec(p.u) || [])[1];
 function mini(p, i){
-  const c = p.col || RC[p.ra] || '#888', h = passHash(p);
-  if (h && GIMG[h]) return `<div class="gc gimg" data-i="${i}"><img src="${esc(GIMG[h])}" alt="${esc(p.n)}"></div>`;
-  const ini = esc(String(p.n || '?').split(' ').map(w => w[0]).join('').slice(0, 2));
+  const c = RC[p.ra] || '#8a94a8', h = passHash(p);
+  if (h && GIMG[h]) return `<div class="gc gimg" data-i="${i}"><img src="${esc(GIMG[h])}" alt="${esc(p.n)}"><button class="gload ghide" type="button">Hide graphic</button></div>`;
   const pct = p.q ? Math.max(0, Math.min(100, ((p.q - (p.nx || 0)) / p.q) * 100)) : (p.nx === 0 ? 100 : 0);
-  const bg = p.bg ? `url(https://media.realapp.com/${esc(p.bg)}) center/cover,` : '';
-  return `<div class="gc" data-i="${i}" style="background:${bg}linear-gradient(160deg,${c},color-mix(in srgb,${c} 50%,#000))">
+  return `<div class="gc" data-i="${i}" style="background:${cardBg(p)}">
     <div class="glab" style="background:${c}">${esc(String(p.lv || RN[p.ra] || '-').toUpperCase())}</div>
-    <div class="gph">${p.av ? `<img loading="lazy" src="https://media.realapp.com/assets/players/default/medium/${esc(p.av)}.webp" alt="" onerror="this.outerHTML='<span class=ini>${ini}</span>'">` : `<span class="ini">${ini}</span>`}</div>
+    <div class="gph">${facePic(p, 'medium')}</div>
     <div class="gnm">${esc(p.n)}</div>
-    <div class="gsub">${esc(SP[p.s] || p.s)} ${esc(p.sd || seasonLabel(p.s, p.se))}${p.sn != null ? ' · #' + p.sn : ''}${p.c > 1 ? ' · ×' + p.c : ''}</div>
+    <div class="gsub">${p.tnm && p.tnm !== p.n ? esc(p.tnm) + ' · ' : ''}${esc(SP[p.s] || p.s)} ${esc(p.sd || seasonLabel(p.s, p.se))}${p.sn != null ? ' · #' + p.sn : ''}${p.c > 1 ? ' · ×' + p.c : ''}</div>
     ${p.q ? `<div class="gpb"><i style="width:${pct.toFixed(1)}%"></i></div>` : ''}
     <div class="gft"><span>${p.m ? esc(String(p.m).replace(/x$/i, '')) + 'x' : n1(p.r)}</span><span>${p.e != null ? n1(p.e) + ' rax' : n1(p.r) + ' rtg'}</span></div>
     ${h ? `<button class="gload" type="button">Load graphic</button>` : ''}</div>`;
@@ -252,11 +265,12 @@ function drawGrid(){
 $('#plist').addEventListener('click', e => {
   if (e.target.closest('.gmore')) { window.PSHOW = (window.PSHOW || 40) + 40; drawGrid(); return; }
   const g = e.target.closest('.gc'); const p = g && window.SHOWN && window.SHOWN[Number(g.dataset.i)]; if (!p) return;
+  if (e.target.closest('.ghide')) { const h = passHash(p); delete GIMG[h]; gimgSave(); g.outerHTML = mini(p, Number(g.dataset.i)); return; }
   const lb = e.target.closest('.gload');
   if (lb) { const h = passHash(p); lb.disabled = true; lb.textContent = 'Loading…';
     api('/api/swaps?op=passimg&h=' + h).then(j => {
       if (!j || !j.img) { lb.textContent = j && j.error ? 'Try later' : 'No graphic'; return; }
-      const im = new Image(); im.onload = () => { GIMG[h] = j.img; g.outerHTML = mini(p, Number(g.dataset.i)); }; im.onerror = () => { lb.textContent = 'No graphic'; }; im.src = j.img;
+      const im = new Image(); im.onload = () => { GIMG[h] = j.img; gimgSave(); g.outerHTML = mini(p, Number(g.dataset.i)); }; im.onerror = () => { lb.textContent = 'No graphic'; }; im.src = j.img;
     }).catch(() => { lb.textContent = 'Try later'; lb.disabled = false; });
     return; }
   if (g.classList.contains('gimg')) { if (p.u) location.href = p.u; return; }
@@ -265,16 +279,16 @@ $('#plist').addEventListener('click', e => {
 /* The pass as a card (2026-12-14): Real's own card background and the player's photo, with the level, progress,
    multiplier, rax, serial number and age from the pass scan. Real doesn't send a pass's custom art, so it isn't here. */
 function card(p){
-  if (!p) return; const c = p.col || RC[p.ra] || '#888';
+  if (!p) return; const c = RC[p.ra] || '#8a94a8';
   const pct = p.q ? Math.max(0, Math.min(100, ((p.q - (p.nx || 0)) / p.q) * 100)) : (p.nx === 0 ? 100 : 0);
   const ini = esc(String(p.n || '?').split(' ').map(w => w[0]).join('').slice(0, 2));
   const age = p.cr ? (d => d < 30 ? d + 'd' : d < 365 ? Math.round(d / 30) + 'mo' : Math.round(d / 365) + 'y')(Math.max(0, Math.round((Date.now() - p.cr) / 86400000))) : '';
   const bg = p.bg ? `url(https://media.realapp.com/${esc(p.bg)}) center/cover,` : '';
   const ov = document.createElement('div'); ov.className = 'ov';
-  ov.innerHTML = `<div class="pc" style="background:${bg}linear-gradient(160deg,${c},color-mix(in srgb,${c} 55%,#000))">
+  ov.innerHTML = `<div class="pc" style="background:${cardBg(p)}">
     <div class="lab" style="background:${c}">${esc(String(p.lv || RN[p.ra] || '').toUpperCase())}</div>
     <div class="hd"><span>${p.k === 't' ? 'Team' : 'Player'}<small>${esc(SP[p.s] || p.s)}</small></span><span>${esc(p.sd || seasonLabel(p.s, p.se))}</span></div>
-    <div class="ph">${p.av ? `<img src="https://media.realapp.com/assets/players/default/large/${esc(p.av)}.webp" alt="" onerror="this.outerHTML='<span class=ini>${ini}</span>'">` : `<span class="ini">${ini}</span>`}</div>
+    <div class="ph">${facePic(p, 'large')}</div>
     <div class="nm2">${esc(p.n)}</div>${p.pos ? `<div class="pp">${esc(p.pos)}</div>` : ''}
     <div class="ow"><span>@${esc(D.rsUser || D.who)}</span><span>${age ? esc(age) + ' ' : ''}${p.sn != null ? '#' + p.sn : ''}${p.c > 1 ? ' ×' + p.c : ''}</span></div>
     ${p.q ? `<div class="pb"><i style="width:${pct.toFixed(1)}%"></i></div><div class="pt">${n1(p.q - (p.nx || 0))}/${n1(p.q)}${p.tw ? ' ' + esc(p.tw) : ' to next level'}</div>` : `<div class="pt">${p.nx === 0 ? 'Top level' : ''}</div>`}
