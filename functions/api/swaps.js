@@ -8191,6 +8191,8 @@ async function handle({ request, env, waitUntil }) {
     const passes = parse(u && u.passes, []).map(p0 => ({ s: p0.sport, se: p0.season, n: p0.name, k: p0.kind === 'team' ? 't' : 'p', r: p0.rating != null ? Math.round(Number(p0.rating) * 10) / 10 : null,
       ra: p0.rarity != null ? Number(p0.rarity) : null, lv: p0.levelLabel || null, l: p0.level != null ? Number(p0.level) : null, m: p0.mult || null, nx: p0.needNext != null ? Math.round(Number(p0.needNext) * 10) / 10 : null,
       e: p0.earned != null ? Math.round(Number(p0.earned) * 10) / 10 : null, c: p0.count || 1, av: p0.av || null, q: p0.required != null ? Number(p0.required) : null, tw: p0.toward || null, pd: p0.progress || null, u: p0.passId ? `https://www.realapp.com/${routeId([18, 0, 0, Number(p0.passId)])}` : null }));
+    // Passes only (the Passes tab, fast): skip the swap record (2026-12-14).
+    if (url.searchParams.get('part') === 'passes') return json({ who: me0, rsUser: (u && u.rsUser) || null, scannedAt: (u && u.scannedAt) || null, passes, swapsAccess: !!(acc.swaps || acc.admin) });
     // Swap record, all time: done (this member's side confirmed), called off, still to come; and the stars others gave.
     const st = { done: 0, off: 0, offByMe: 0, upcoming: 0, total: 0, rating: null, ratings: 0, first: null };
     try { await matchCols(db);
