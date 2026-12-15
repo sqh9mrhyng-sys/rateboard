@@ -71,7 +71,7 @@
     + '.rbsignin{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;margin:10px 12px 0;padding:10px 14px;border-radius:14px;border:1px solid var(--line,#2a3346);background:var(--panel2,#1d2433);font:600 14px system-ui,-apple-system,sans-serif;color:var(--ink,#e8ecf3);text-align:center}'
     + '.rbsignin a{background:var(--accent,#E8A33D);color:#141925;border-radius:999px;padding:6px 14px;text-decoration:none;font-weight:800}.rbsignin.only{border-color:var(--accent,#E8A33D)}'
     + '.rbnav-top{gap:8px;flex-wrap:wrap;align-items:center}.rbsup.ic .t{display:none}@media (max-width:430px){.rbsup.ic{display:none!important}.rbsup.ic2 .t{display:none}.rbsup.ic2{padding-left:12px!important;padding-right:12px!important}}.rbsup{color:var(--accent,#E8A33D)!important;border-color:color-mix(in srgb,var(--accent,#E8A33D) 50%,transparent)!important;text-decoration:none;display:inline-flex;align-items:center;gap:4px}.rbscan b{font-size:15px;line-height:1}.rbscan.on b{display:inline-block;animation:rbspin 1s linear infinite}.rbscan:disabled{opacity:.8;cursor:default}@keyframes rbspin{to{transform:rotate(360deg)}}'
-    + '.rbnav-top.even{display:grid!important;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px}.rbnav-top.even .rbbar-r,.rbnav-top.even .rbnav{display:contents}.rbnav-top.even .rbscan-m{grid-row:2;grid-column:1/-1}'
+    + '.rbnav-top.even{display:grid!important;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px}.rbnav-top.even .rbbar-r,.rbnav-top.even .rbnav{display:contents}.rbnav-top.even{grid-template-rows:auto}.rbnav-top.even .rbscan-m{position:absolute;left:12px;right:12px;top:calc(100% + 6px);background:var(--panel,#1d2433);border:1px solid var(--line,#2c3549);border-radius:12px;padding:8px 12px;z-index:5}'
     + '.rbnav-top.even .rbnav-b{width:100%;min-width:0;justify-content:center;white-space:nowrap;padding-left:4px!important;padding-right:4px!important;display:inline-flex;align-items:center;gap:5px}.rbnav-top.even .rbnav-b i{flex:none}'
     + '.rbscan-m{flex-basis:100%;text-align:center;font:600 13px system-ui,-apple-system,sans-serif;color:var(--mute,#9aa3b5);min-height:0;padding:0 8px}.rbscan-m:empty{display:none}'
     + '.rbnav-m a.cur{color:var(--accent,#E8A33D);font-weight:800}.rbnav-m a.cur .d{background:var(--accent,#E8A33D)}.rbnav-m .s{height:1px;background:var(--line,#2a3346);margin:6px 4px}.rbnav-m a.cz{font-size:13px;color:var(--mute,#9aa3b5)}.rbnav-m a.sub{padding:7px 12px 7px 30px;font-size:14px;color:var(--mute,#9aa3b5)}.rbnav-m a.sub .d{width:5px;height:5px}.rbnav-m a.sub.cur{color:var(--accent,#E8A33D)}';
@@ -138,7 +138,10 @@
       .then(function (st) { if (st && (st.state === 'queued' || st.state === 'running')) runScan(); }).catch(function () {}); }, 400);
   }
   var scanning = false;
-  function say(t) { var m = document.getElementById('rbscanmsg'); if (m) m.textContent = t || ''; }
+  var sayT = null;
+  function say(t) { var m = document.getElementById('rbscanmsg'); if (!m) return; m.textContent = t || ''; clearTimeout(sayT);
+    // A finished scan's message clears itself so it doesn't sit over the page (2026-12-15).
+    if (t && !/^Scanning|scan line/.test(t)) sayT = setTimeout(function () { if (m.textContent === t) m.textContent = ''; }, 8000); }
   function api(u) { return fetch(u, { headers: { 'x-rb-token': tok } }).then(function (r) { return r.json().catch(function () { return { error: 'Could not reach the site.' }; }); }, function () { return { error: 'Could not reach the site.' }; }); }
   var wait = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
   async function runScan() {
