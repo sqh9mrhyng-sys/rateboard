@@ -8313,6 +8313,20 @@ async function handle({ request, env, waitUntil }) {
   }
   if (op === 'procheck') return proCheck(env, db, url, acc);
   if (op === 'rnstatus' || op === 'rnstart' || op === 'rncheck') return renameFlow(env, db, url, acc, op, waitUntil);
+  /* Support page (Dennis, 2026-12-14): where the Donate button sends people. The site never handles card details or
+     keeps payment keys - each amount is a payment link Dennis makes on Stripe (or PayPal / Ko-fi) and pastes here.
+     Anyone can read the links; only Dennis can change them. */
+  if (op === 'supportcfg') {
+    const K = 'support_cfg_v1'; let c = {}; try { c = JSON.parse((await env.RATEBOARD_KV.get(K)) || '{}') || {}; } catch (e) {}
+    if (request.method === 'POST') {
+      if (String(acc.who || '').toLowerCase() !== 'dennis') return json({ error: 'Only Dennis can change this.' }, 403);
+      let b = {}; try { b = await request.json(); } catch (e) {}
+      const ok = u => typeof u === 'string' && /^https:\/\/(buy\.stripe\.com|donate\.stripe\.com|checkout\.stripe\.com|www\.paypal\.com|paypal\.me|ko-fi\.com|www\.buymeacoffee\.com)\//i.test(u.trim()) && u.length < 300;
+      const links = {}; for (const k of ['3', '5', '10', '25', '50', 'custom']) { const u = b.links && b.links[k]; if (u && ok(u)) links[k] = u.trim(); else if (u) return json({ error: 'That link for ' + (k === 'custom' ? 'Other amount' : '$' + k) + " isn't a Stripe, PayPal, Ko-fi or Buy Me a Coffee link." }, 400); }
+      c = { links, at: Date.now() }; await env.RATEBOARD_KV.put(K, JSON.stringify(c));
+    }
+    return json({ links: c.links || {}, owner: String(acc.who || '').toLowerCase() === 'dennis' || undefined });
+  }
   /* Contact form (2026-12-10): the public Contact page. Anyone can write; each message is saved and lands on
      Dennis's Notifications page with a push. Limited per address and per day; a hidden field catches bots. */
   if (op === 'contact' && request.method === 'POST') {

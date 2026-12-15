@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Support - Rax Academy</title>
+<meta name="description" content="Rax Academy is free. Support keeps its data feeds and server running - here is exactly where the money goes.">
+<style>
+  :root{--bg:#0f131d;--panel:#1a2130;--line:#2c3549;--ink:#ecebe6;--mute:#9aa3b5;--gold:#E8A33D;--gold2:#f6dc98;--good:#3fbf7f}
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;overflow-x:hidden}
+  a{color:var(--gold)}
+  /* Hero */
+  .hero{min-height:calc(100svh - 64px);display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:28px 18px 40px;position:relative}
+  .hero::before{content:"";position:absolute;inset:-10% -20% auto;height:70%;background:radial-gradient(50% 60% at 50% 40%,rgba(232,163,61,.22),transparent 70%);pointer-events:none}
+  .kick{font-size:12px;letter-spacing:.22em;font-weight:800;color:var(--gold);text-transform:uppercase}
+  .hero h1{font-size:clamp(38px,10vw,64px);line-height:1.02;margin:12px 0 14px;font-weight:900;letter-spacing:-.02em}
+  .hero h1 span{background:linear-gradient(90deg,var(--gold2),var(--gold));-webkit-background-clip:text;background-clip:text;color:transparent}
+  .hero p.lead{max-width:520px;color:var(--mute);font-size:17px;margin:0 auto 26px}
+  .amts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;width:min(420px,100%)}
+  .amts button{font:inherit;font-weight:800;font-size:20px;padding:16px 8px;border-radius:16px!important;border:1px solid var(--line)!important;background:rgba(255,255,255,.04)!important;color:var(--ink)!important;cursor:pointer;transition:transform .15s,border-color .15s,background .15s}
+  .amts button:active{transform:scale(.97)}
+  .amts button[aria-pressed="true"]{border-color:var(--gold)!important;background:rgba(232,163,61,.14)!important;box-shadow:0 0 0 1px var(--gold) inset}
+  .amts button small{display:block;font-size:11px;font-weight:700;color:var(--mute);letter-spacing:.04em}
+  .other{display:none;width:min(420px,100%);margin-top:10px;position:relative}
+  .other.on{display:block}
+  .other span{position:absolute;left:16px;top:50%;transform:translateY(-50%);font-weight:800;font-size:20px;color:var(--mute)}
+  .other input{width:100%;font:inherit;font-size:20px;font-weight:800;padding:14px 16px 14px 34px;border-radius:14px;border:1px solid var(--line);background:rgba(255,255,255,.04);color:var(--ink)}
+  .give{margin-top:16px;width:min(420px,100%);font:inherit;font-size:19px;font-weight:900;padding:18px;border-radius:999px!important;border:0!important;cursor:pointer;color:#1a1205!important;
+    background:linear-gradient(180deg,var(--gold2),var(--gold) 60%,#d6922f)!important;box-shadow:0 10px 30px rgba(232,163,61,.35);transition:transform .15s}
+  .give:active{transform:scale(.98)}
+  .safe{margin:12px 0 0;font-size:13px;color:var(--mute)}
+  .msg{min-height:20px;margin:8px 0 0;font-size:14px;color:var(--gold)}
+  .down{margin-top:34px;color:var(--mute);font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;text-decoration:none;display:flex;flex-direction:column;align-items:center;gap:6px}
+  .down i{width:22px;height:22px;border-right:2px solid var(--mute);border-bottom:2px solid var(--mute);transform:rotate(45deg);animation:bob 1.6s ease-in-out infinite}
+  @keyframes bob{50%{transform:translateY(6px) rotate(45deg)}}
+  /* Where it goes: panels stack as you scroll, each one dropping in over the last */
+  .stack{position:relative}
+  .pane{position:sticky;top:0;min-height:100svh;display:flex;align-items:center;justify-content:center;padding:70px 20px;background:var(--bg);border-top:1px solid rgba(255,255,255,.06);box-shadow:0 -30px 60px rgba(0,0,0,.45)}
+  .pane:nth-child(2n){background:#121827}
+  .pane .in{width:min(640px,100%);opacity:0;transform:translateY(-60px);transition:opacity .8s ease,transform .8s cubic-bezier(.2,.8,.2,1)}
+  .pane.vis .in{opacity:1;transform:none}
+  .num{font-size:12px;font-weight:800;letter-spacing:.2em;color:var(--mute);text-transform:uppercase}
+  .pane h2{font-size:clamp(34px,9vw,58px);line-height:1.05;margin:10px 0 18px;font-weight:900;display:inline-block;position:relative}
+  .pane h2::after{content:"";position:absolute;left:0;bottom:-6px;height:5px;width:100%;border-radius:3px;background:linear-gradient(90deg,var(--gold),var(--gold2));transform:scaleX(0);transform-origin:left;transition:transform .9s .35s cubic-bezier(.2,.8,.2,1)}
+  .pane.vis h2::after{transform:scaleX(1)}
+  .pane p{color:#c9ccd4;font-size:17px;margin:0 0 14px}
+  .uses{display:grid;gap:10px;margin:20px 0}
+  .use{display:grid;grid-template-columns:auto 1fr;gap:14px;align-items:start;padding:14px 16px;border-radius:16px;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.07);opacity:0;transform:translateY(-18px);transition:opacity .6s,transform .6s}
+  .pane.vis .use{opacity:1;transform:none}
+  .pane.vis .use:nth-child(2){transition-delay:.12s}.pane.vis .use:nth-child(3){transition-delay:.24s}.pane.vis .use:nth-child(4){transition-delay:.36s}
+  .use b{display:block;font-size:16px}.use span{color:var(--mute);font-size:14.5px}
+  .use .ic{width:38px;height:38px;border-radius:12px;display:flex;align-items:center;justify-content:center;background:rgba(232,163,61,.14);color:var(--gold);font-size:18px}
+  .figs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:20px}
+  .fig{padding:14px 10px;border-radius:16px;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.07);text-align:center}
+  .fig b{display:block;font-size:clamp(18px,5vw,26px);font-weight:900;color:var(--gold2)}.fig span{font-size:12px;color:var(--mute);font-weight:700}
+  .end .give{width:min(360px,100%)}
+  .setup{max-width:520px;margin:30px auto 60px;padding:18px;border-radius:16px;background:var(--panel);border:1px solid var(--line)}
+  .setup h3{margin:0 0 6px}.setup label{display:grid;grid-template-columns:70px 1fr;gap:8px;align-items:center;margin:8px 0;font-size:14px;font-weight:700}
+  .setup input{font:inherit;font-size:14px;padding:9px 10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);width:100%}
+  @media (prefers-reduced-motion:reduce){.pane .in,.use,.pane h2::after{transition:none!important;opacity:1!important;transform:none!important}.down i{animation:none}}
+</style>
+<script src="/theme.js?v=2"></script>
+<script src="/nav.js?v=22"></script>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/img/favicon-48.png">
+<link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Rax Academy">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="theme-color" content="#0f131d">
+</head>
+<body>
+<section class="hero">
+  <div class="kick">Support Rax Academy</div>
+  <h1>Keep the data <span>flowing.</span></h1>
+  <p class="lead">Every tool here is free. Behind them are paid data feeds and a server running around the clock. If the site helps you, chip in - every dollar goes straight back into it.</p>
+  <div class="amts" id="amts">
+    <button type="button" data-a="3" aria-pressed="false">$3<small>a coffee</small></button>
+    <button type="button" data-a="5" aria-pressed="true">$5<small>a pack</small></button>
+    <button type="button" data-a="10" aria-pressed="false">$10<small>a week of odds</small></button>
+    <button type="button" data-a="25" aria-pressed="false">$25<small>big supporter</small></button>
+    <button type="button" data-a="50" aria-pressed="false">$50<small>legend</small></button>
+    <button type="button" data-a="custom" aria-pressed="false">Other<small>you pick</small></button>
+  </div>
+  <div class="other" id="other"><span>$</span><input id="oamt" type="number" inputmode="decimal" min="1" step="1" placeholder="Any amount"></div>
+  <button type="button" class="give" id="give">Donate $5</button>
+  <p class="safe">Secure checkout on Stripe. Rax Academy never sees your card.</p>
+  <p class="msg" id="msg"></p>
+  <a class="down" href="#where">Where it goes<i></i></a>
+</section>
+
+<div class="stack" id="where">
+  <section class="pane">
+    <div class="in">
+      <div class="num">01 · Live odds</div>
+      <h2>The Odds API</h2>
+      <p>The Odds API streams prices from more than a dozen sportsbooks - FanDuel, Caesars, BetMGM, Pinnacle, Kalshi and more. It's the single biggest bill the site has, and a lot of Rax Academy runs on it.</p>
+      <div class="uses">
+        <div class="use"><div class="ic">%</div><div><b>Predictions</b><span>Every Real prediction market is lined up against the books. Their margin is taken out to get the fair %, and that's how each side's EV is worked out - refreshed all day.</span></div></div>
+        <div class="use"><div class="ic">🏈</div><div><b>Football projections</b><span>Each NFL and college game's spread and total go into the projections, so a likely shootout scores higher than a defensive slog.</span></div></div>
+        <div class="use"><div class="ic">📅</div><div><b>Schedules that don't go dark</b><span>When other feeds go down, its fixture lists keep Boosts and Top players working for FC, NBA, NHL and football.</span></div></div>
+        <div class="use"><div class="ic">✓</div><div><b>Settling bets</b><span>Final scores settle your logged Predictions bets automatically.</span></div></div>
+      </div>
+      <div class="figs"><div class="fig"><b>$119</b><span>a month</span></div><div class="fig"><b>5M</b><span>credits a month</span></div><div class="fig"><b>~13K</b><span>calls a day</span></div></div>
+    </div>
+  </section>
+  <section class="pane end">
+    <div class="in" style="text-align:center">
+      <div class="num">Thank you</div>
+      <h2>Every bit helps</h2>
+      <p>Support keeps the feeds paid and the site free for everyone. More of where it goes is coming to this page soon.</p>
+      <button type="button" class="give" id="give2">Donate $5</button>
+    </div>
+  </section>
+</div>
+
+<div class="setup" id="setup" hidden>
+  <h3>Payment links (only you see this)</h3>
+  <p style="color:var(--mute);font-size:14px;margin:0 0 8px">In Stripe: Payment links → New → a product like "Support Rax Academy" at each price, then paste each link here. For "Other", choose "Customers choose what to pay". PayPal, Ko-fi or Buy Me a Coffee links work too.</p>
+  <label>$3 <input data-l="3" placeholder="https://buy.stripe.com/..."></label>
+  <label>$5 <input data-l="5" placeholder="https://buy.stripe.com/..."></label>
+  <label>$10 <input data-l="10" placeholder="https://buy.stripe.com/..."></label>
+  <label>$25 <input data-l="25" placeholder="https://buy.stripe.com/..."></label>
+  <label>$50 <input data-l="50" placeholder="https://buy.stripe.com/..."></label>
+  <label>Other <input data-l="custom" placeholder="https://buy.stripe.com/... (customer picks)"></label>
+  <button type="button" class="give" id="lsave" style="font-size:16px;padding:12px">Save links</button>
+  <p class="msg" id="smsg"></p>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+const tok = () => { try { return localStorage.getItem('ratebrd_token_v1') || ''; } catch (e) { return ''; } };
+let LINKS = {}, AMT = '5';
+function paint(){
+  document.querySelectorAll('#amts button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.a === AMT)));
+  $('#other').classList.toggle('on', AMT === 'custom');
+  const v = AMT === 'custom' ? (Number($('#oamt').value) > 0 ? '$' + Math.round(Number($('#oamt').value)) : '') : '$' + AMT;
+  ['#give', '#give2'].forEach(id => $(id).textContent = v ? 'Donate ' + v : 'Donate');
+}
+document.querySelectorAll('#amts button').forEach(b => b.onclick = () => { AMT = b.dataset.a; paint(); if (AMT === 'custom') $('#oamt').focus(); });
+$('#oamt').addEventListener('input', paint);
+function give(){
+  // A preset amount uses its own link; "Other" (or a missing preset) uses the pick-your-amount link.
+  const u = (AMT !== 'custom' && LINKS[AMT]) || LINKS.custom;
+  if (!u) { $('#msg').textContent = 'Donations open very soon - thank you for wanting to help!'; return; }
+  location.href = u;
+}
+$('#give').onclick = give; $('#give2').onclick = () => { scrollTo({ top: 0, behavior: 'smooth' }); setTimeout(give, 350); };
+paint();
+// Panels drop in as they come into view.
+const io = 'IntersectionObserver' in window ? new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) e.target.classList.add('vis'); }), { threshold: 0.25 }) : null;
+document.querySelectorAll('.pane').forEach(p => io ? io.observe(p) : p.classList.add('vis'));
+(async () => {
+  let j = {}; try { j = await (await fetch('/api/swaps?op=supportcfg', { headers: tok() ? { 'x-rb-token': tok() } : {} })).json(); } catch (e) {}
+  LINKS = j.links || {};
+  if (j.owner) { const s = $('#setup'); s.hidden = false; s.querySelectorAll('input[data-l]').forEach(i => i.value = LINKS[i.dataset.l] || '');
+    $('#lsave').onclick = async () => { const links = {}; s.querySelectorAll('input[data-l]').forEach(i => { if (i.value.trim()) links[i.dataset.l] = i.value.trim(); });
+      let r = {}; try { r = await (await fetch('/api/swaps?op=supportcfg', { method: 'POST', headers: { 'content-type': 'application/json', 'x-rb-token': tok() }, body: JSON.stringify({ links }) })).json(); } catch (e) { r = { error: 'Could not reach the site.' }; }
+      $('#smsg').textContent = r.error || 'Saved - the Donate button uses these now.'; if (!r.error) LINKS = r.links || links; }; }
+})();
+</script>
+</body>
+</html>
