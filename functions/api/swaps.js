@@ -8458,7 +8458,7 @@ async function handle({ request, env, waitUntil }) {
   if (op === 'passimg') {
     if (!acc.who) return json({ error: 'Sign in first.' }, 401);
     const h = String(url.searchParams.get('h') || ''); if (!/^[A-Za-z0-9]{8,20}$/.test(h)) return json({ error: 'bad pass' }, 400);
-    const K = 'passimg_v1_' + h; try { const c = JSON.parse((await env.RATEBOARD_KV.get(K)) || 'null'); if (c && Date.now() - c.at < 2 * 3600000) return json({ img: c.img, lm: c.lm || null }); } catch (e) {}
+    const K = 'passimg_v1_' + h; try { const c = JSON.parse((await env.RATEBOARD_KV.get(K)) || 'null'); if (c && Date.now() - c.at < 20 * 3600000) return json({ img: c.img, lm: c.lm || null }); } catch (e) {}
     if (!(await allow(url.origin, 'passimg:' + String(acc.who).toLowerCase(), 60, 600)) || !(await allow(url.origin, 'passimg-all', 300, 600))) return json({ error: 'Wait a minute.' }, 429);
     let img = null; try { const r = await fetch('https://www.realapp.com/' + h, { headers: { 'user-agent': 'Mozilla/5.0 (compatible; RaxAcademy/1.0; +https://raxacademy.app)' }, signal: AbortSignal.timeout(10000) });
       const t = await r.text(); const m = /property="og:image" content="(https:\/\/media\.realapp\.com\/assets\/metaimage\/[^"]+)"/.exec(t); if (m) img = m[1]; } catch (e) {}
