@@ -273,6 +273,8 @@ function drawPasses(){
     .map(r => `<button type="button" class="chip" data-ra="${r}" aria-pressed="${String(ra === String(r))}"><i class="dot" style="background:${RC[r] || '#888'}"></i>${RN[r] || r} ${cnt[r]}</button>`).join('');
   document.querySelectorAll('#sum .chip').forEach(b => b.onclick = () => { $('#f-ra').value = $('#f-ra').value === b.dataset.ra ? '' : b.dataset.ra; drawPasses(); });
   if (ra !== '') P = P.filter(p => String(p.ra) === ra);
+  // Boosters (2026-12-15): only the passes with a booster on them.
+  if (so === 'bo' && P.some(p => p.bo)) P = P.filter(p => p.bo);
   const by = { r: (a, b) => (b.r ?? -1) - (a.r ?? -1), ra: (a, b) => (b.ra ?? -1) - (a.ra ?? -1) || (b.r ?? -1) - (a.r ?? -1), e: (a, b) => (b.e ?? -1) - (a.e ?? -1),
     nx: (a, b) => (a.nx ?? 1e9) - (b.nx ?? 1e9), n: (a, b) => String(a.n).localeCompare(String(b.n)),
     // Boosted passes first (OTD cards too), lowest rarity first - a big booster on a low pass is the one to move.
