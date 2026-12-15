@@ -72,6 +72,7 @@
   .gft{display:flex;gap:8px;justify-content:center;font-size:11px;font-weight:800;margin-top:2px}
   .grow span:first-child{display:inline-flex;align-items:center;gap:4px;min-width:0}.gpfp{width:14px;height:14px;border-radius:50%;flex:none}
   .gft span{display:inline-flex;align-items:center;gap:3px}.rxi{width:12px;height:12px;flex:none}
+  .gbst{position:absolute;top:22px;right:8px;font-size:9.5px;font-weight:800;background:rgba(0,0,0,.45);padding:2px 6px;border-radius:999px;max-width:60%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .gbtn{width:100%;border:0;border-radius:999px;padding:7px 0;font:inherit;font-size:12px;font-weight:700;background:rgba(255,255,255,.08);color:var(--ink);cursor:pointer}
   .gbtn:disabled{opacity:.6}
   .gwhen{font-size:11px;color:var(--mute);line-height:1.25;text-align:center}.gwhen.old{color:#f0b35a}
@@ -185,7 +186,7 @@
         <label>Sport <select id="f-sp"><option value="">All sports</option></select></label>
         <label>Season <select id="f-se"><option value="">All seasons</option></select></label>
         <label>Rarity <select id="f-ra"><option value="">All rarities</option></select></label>
-        <label>Sort by <select id="f-so"><option value="r">Rating</option><option value="ra">Rarity</option><option value="e">Rax earned</option><option value="nx">Closest to next level</option><option value="n">Name</option></select></label>
+        <label>Sort by <select id="f-so"><option value="r">Rating</option><option value="ra">Rarity</option><option value="e">Rax earned</option><option value="nx">Closest to next level</option><option value="n">Name</option><option value="bo">Boosters</option></select></label>
       </div>
       <input id="f-q" placeholder="Search a player or team" style="margin-top:10px">
       <div class="sum" id="sum"></div>
@@ -273,7 +274,9 @@ function drawPasses(){
   document.querySelectorAll('#sum .chip').forEach(b => b.onclick = () => { $('#f-ra').value = $('#f-ra').value === b.dataset.ra ? '' : b.dataset.ra; drawPasses(); });
   if (ra !== '') P = P.filter(p => String(p.ra) === ra);
   const by = { r: (a, b) => (b.r ?? -1) - (a.r ?? -1), ra: (a, b) => (b.ra ?? -1) - (a.ra ?? -1) || (b.r ?? -1) - (a.r ?? -1), e: (a, b) => (b.e ?? -1) - (a.e ?? -1),
-    nx: (a, b) => (a.nx ?? 1e9) - (b.nx ?? 1e9), n: (a, b) => String(a.n).localeCompare(String(b.n)) }[so] || (() => 0);
+    nx: (a, b) => (a.nx ?? 1e9) - (b.nx ?? 1e9), n: (a, b) => String(a.n).localeCompare(String(b.n)),
+    // Boosted passes first (OTD cards too), lowest rarity first - a big booster on a low pass is the one to move.
+    bo: (a, b) => (b.bo ? 1 : 0) - (a.bo ? 1 : 0) || (a.bo ? (a.ra ?? 0) - (b.ra ?? 0) : 0) || (b.r ?? -1) - (a.r ?? -1) }[so] || (() => 0);
   P.sort(by);
   window.PALL = P; window.PSHOW = Math.min(P.length, 40);
   drawGrid();
@@ -333,7 +336,7 @@ function mini(p, i){
   const prog = p.q ? `<b>${n1(p.q - (p.nx || 0))}/${n1(p.q)}</b> ${p.tw ? esc(p.tw) : 'to next level'}` : p.nx === 0 ? 'Top level' : `${n1(p.r)} rating`;
   const sub = p.k === 't' ? (p.tnm && p.tnm !== p.n ? p.tnm : '') : (p.pos || '');
   return `<div class="gw" data-i="${i}"><div class="gc" style="background:${cardBg(p)};--rc:${c}">
-    <div class="rtab">${esc(String(p.lv || RN[p.ra] || 'General').toUpperCase())}</div>
+    <div class="rtab">${esc(String(p.lv || RN[p.ra] || 'General').toUpperCase())}</div>${p.bo ? `<div class="gbst" title="Has a booster on it">🚀${p.bl ? ' ' + esc(p.bl) : ''}</div>` : ''}
     <div class="rhd"><span>${p.k === 't' ? 'Team' : 'Player'}<small>realapp.com</small></span><b>${esc(p.sd || seasonLabel(p.s, p.se))}</b></div>
     <div class="gph">${facePic(p, 'medium')}</div>
     <div class="gnm">${esc(p.n)}</div><div class="gpos">${esc(sub) || esc(SP[p.s] || p.s)}</div>
@@ -399,6 +402,7 @@ $('#plist').addEventListener('click', e => {
     return; }
   if (e.target.closest('.gimg')) { if (p.u) location.href = p.u; return; }
   if (!e.target.closest('.gc')) return;
+  if (p.u) { location.href = p.u; return; }   // every card opens the pass on Real (2026-12-15)
   card(p);
 });
 /* The pass as a card (2026-12-14): Real's own card background and the player's photo, with the level, progress,

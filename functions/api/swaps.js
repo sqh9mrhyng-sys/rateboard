@@ -220,6 +220,9 @@ function passOf(p, sport, season, kind = 'player') {
     ...(!team && e.team && (e.team.key || e.team.abbreviation) ? { tm: String(e.team.key || e.team.abbreviation).slice(0, 8) } : (!team && e.teamKey ? { tm: String(e.teamKey).slice(0, 8) } : {})),
     // Real's own tint for the circle behind a player's photo (entity.backgroundColor, e.g. #E31C2544), 2026-12-15.
     ...(!team && /^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(String(e.backgroundColor || '')) ? { tcol: String(e.backgroundColor) } : {}),
+    // A booster card on the pass (2026-12-15: Your account groups boosted passes so a mismatched booster - a
+    // Rare booster sitting on an Uncommon pass - is easy to find and move).
+    ...(p.boosterCardId || b.isCardBoosted ? { boosted: 1, bl: String((p.boosterCardInfo && (p.boosterCardInfo.rarityLabel || p.boosterCardInfo.label || p.boosterCardInfo.title)) || b.boosterLabel || '').slice(0, 30) || null } : {}),
     // Team passes: the team's code (SEA) and real name, for its logo (2026-12-14).
     ...(team && (e.key || e.abbreviation) ? { tk: String(e.key || e.abbreviation).slice(0, 8) } : {}),
     ...(team && (e.name || e.displayName) ? { tnm: String(e.displayName || e.name).slice(0, 40) } : {}),
@@ -2368,7 +2371,7 @@ export async function otdReminders(env) {
 /* A pass in the short shape the Your account page reads (2026-12-15: shared with account lookups). */
 function shortPass(p0) { return { s: p0.sport, se: p0.season, n: p0.name, k: p0.kind === 'team' ? 't' : 'p', r: p0.rating != null ? Math.round(Number(p0.rating) * 10) / 10 : null,
       ra: p0.rarity != null ? Number(p0.rarity) : null, lv: p0.levelLabel || null, l: p0.level != null ? Number(p0.level) : null, m: p0.mult || null, nx: p0.needNext != null ? Math.round(Number(p0.needNext) * 10) / 10 : null,
-      e: p0.earned != null ? Math.round(Number(p0.earned) * 10) / 10 : null, c: p0.count || 1, id: p0.id, av: p0.av || null, bg: p0.bg || null, tk: p0.tk || null, tnm: p0.tnm || null, tm: p0.tm || null, tcol: p0.tcol || null, sn: p0.sn ?? null, pos: p0.pos || null, sd: p0.sd || null, cr: p0.cr || null, col: p0.color || null, q: p0.required != null ? Number(p0.required) : null, tw: p0.toward || null, pd: p0.progress || null, u: p0.passId ? `https://www.realapp.com/${routeId([18, 0, 0, Number(p0.passId)])}` : null }; }
+      e: p0.earned != null ? Math.round(Number(p0.earned) * 10) / 10 : null, c: p0.count || 1, id: p0.id, av: p0.av || null, bg: p0.bg || null, tk: p0.tk || null, tnm: p0.tnm || null, tm: p0.tm || null, tcol: p0.tcol || null, bo: p0.boosted ? 1 : undefined, bl: p0.bl || undefined, sn: p0.sn ?? null, pos: p0.pos || null, sd: p0.sd || null, cr: p0.cr || null, col: p0.color || null, q: p0.required != null ? Number(p0.required) : null, tw: p0.toward || null, pd: p0.progress || null, u: p0.passId ? `https://www.realapp.com/${routeId([18, 0, 0, Number(p0.passId)])}` : null }; }
 // Each player's team from his latest logged game, for the colored pane behind his headshot (2026-12-14).
 async function fillTeams(db, passes) {
   try { const by = new Map(); for (const x of passes) if (x.k === 'p' && !x.tm && x.id) { const k = x.s + ':' + x.se; if (!by.has(k)) by.set(k, new Set()); by.get(k).add(Number(x.id)); }
