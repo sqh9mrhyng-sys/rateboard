@@ -2368,10 +2368,38 @@ export async function otdReminders(env) {
   }
 }
 
+/* A team pass's logo (2026-12-15, Dennis: "team card logos for all sports"): FC clubs by their ESPN number (the
+   club list), college teams by Real's own team picture (good logos for college; the pro ones are poor, so pro teams
+   use their league logo on the page). */
+function teamLogoUrl(p) {
+  const tk = String(p.tk || '').toUpperCase();
+  if (p.sport === 'soccer' && tk && FC_CLUBS[tk] && FC_CLUBS[tk][0]) return `https://a.espncdn.com/i/teamlogos/soccer/500/${FC_CLUBS[tk][0]}.png`;
+  if ((p.sport === 'ncaaf' || p.sport === 'ncaam') && p.av) return `https://media.realapp.com/assets/teams/default/large/${p.av}.webp`;
+  return undefined;
+}
+/* College football headshots (2026-12-15): Real has no photo for many CFB players, and its CFB player numbers aren't
+   ESPN's. CollegeFootballData's roster carries each player's ESPN number, so one roster read a day (with the free key
+   saved on Admin) gives name -> ESPN number, and ESPN's public headshot by that. Names that two players share are left out. */
+async function cfbdKey(env) { return env.CFBD_KEY || (await env.RATEBOARD_KV.get('datakey_cfbd').catch(() => null)) || null; }
+export async function cfbHeadsBuild(env, force) {
+  const key = await cfbdKey(env); if (!key) return null;
+  const K = 'cfb_espn_v1'; let c = null; try { c = JSON.parse((await env.RATEBOARD_KV.get(K)) || 'null'); } catch (e) {}
+  if (!force && c && Date.now() - c.at < 7 * 86400000) return c;
+  try { if (await env.RATEBOARD_KV.get('cfbheads_lock')) return c; await env.RATEBOARD_KV.put('cfbheads_lock', '1', { expirationTtl: 1800 }); } catch (e) {}
+  let rows = null; try { const r = await fetch('https://api.collegefootballdata.com/roster?year=2026', { headers: { authorization: 'Bearer ' + key, accept: 'application/json' }, signal: AbortSignal.timeout(60000) }); if (r.ok) rows = await r.json(); } catch (e) {}
+  if (!Array.isArray(rows) || !rows.length) { try { await env.RATEBOARD_KV.delete('cfbheads_lock'); } catch (e) {} return c; }
+  const m = {}, dup = new Set();
+  for (const x of rows) { const n = boostName(`${x.firstName || x.first_name || ''} ${x.lastName || x.last_name || ''}`); const id = Number(x.id); if (!n || !Number.isFinite(id)) continue;
+    if (m[n] && m[n] !== id) dup.add(n); else m[n] = id; }
+  for (const n of dup) delete m[n];
+  c = { at: Date.now(), n: Object.keys(m).length, m };
+  try { await env.RATEBOARD_KV.put(K, JSON.stringify(c)); await env.RATEBOARD_KV.delete('cfbheads_lock'); } catch (e) {}
+  return c;
+}
 /* A pass in the short shape the Your account page reads (2026-12-15: shared with account lookups). */
 function shortPass(p0) { return { s: p0.sport, se: p0.season, n: p0.name, k: p0.kind === 'team' ? 't' : 'p', r: p0.rating != null ? Math.round(Number(p0.rating) * 10) / 10 : null,
       ra: p0.rarity != null ? Number(p0.rarity) : null, lv: p0.levelLabel || null, l: p0.level != null ? Number(p0.level) : null, m: p0.mult || null, nx: p0.needNext != null ? Math.round(Number(p0.needNext) * 10) / 10 : null,
-      e: p0.earned != null ? Math.round(Number(p0.earned) * 10) / 10 : null, c: p0.count || 1, id: p0.id, av: p0.av || null, bg: p0.bg || null, tk: p0.tk || null, tnm: p0.tnm || null, tm: p0.tm || null, tcol: p0.tcol || null, bo: p0.boosted ? 1 : undefined, bl: p0.bl || undefined, sn: p0.sn ?? null, pos: p0.pos || null, sd: p0.sd || null, cr: p0.cr || null, col: p0.color || null, q: p0.required != null ? Number(p0.required) : null, tw: p0.toward || null, pd: p0.progress || null, u: p0.passId ? `https://www.realapp.com/${routeId([18, 0, 0, Number(p0.passId)])}` : null }; }
+      e: p0.earned != null ? Math.round(Number(p0.earned) * 10) / 10 : null, c: p0.count || 1, id: p0.id, av: p0.av || null, bg: p0.bg || null, tk: p0.tk || null, tnm: p0.tnm || null, tm: p0.tm || null, tcol: p0.tcol || null, lg: p0.kind === 'team' ? teamLogoUrl(p0) : undefined, bo: p0.boosted ? 1 : undefined, bl: p0.bl || undefined, sn: p0.sn ?? null, pos: p0.pos || null, sd: p0.sd || null, cr: p0.cr || null, col: p0.color || null, q: p0.required != null ? Number(p0.required) : null, tw: p0.toward || null, pd: p0.progress || null, u: p0.passId ? `https://www.realapp.com/${routeId([18, 0, 0, Number(p0.passId)])}` : null }; }
 // Each player's team from his latest logged game, for the colored pane behind his headshot (2026-12-14).
 async function fillTeams(db, passes) {
   try { const by = new Map(); for (const x of passes) if (x.k === 'p' && !x.tm && x.id) { const k = x.s + ':' + x.se; if (!by.has(k)) by.set(k, new Set()); by.get(k).add(Number(x.id)); }
@@ -8535,11 +8563,16 @@ async function handle({ request, env, waitUntil }) {
   if (op === 'datakey') {
     if (String(acc.who || '').toLowerCase() !== 'dennis') return json({ error: 'Only Dennis can do this.' }, 403);
     if (request.method === 'POST') { let b = {}; try { b = await request.json(); } catch (e) {}
-      const v = String(b.value || '').trim(); if (b.name !== 'af' || !/^[a-f0-9]{24,64}$/i.test(v)) return json({ error: "That doesn't look like an API-Football key." }, 400);
+      const v = String(b.value || '').trim();
+      if (b.name === 'cfbd') { if (!/^[A-Za-z0-9+/=_-]{20,100}$/.test(v)) return json({ error: "That doesn't look like a CollegeFootballData key." }, 400);
+        const t = await fetch('https://api.collegefootballdata.com/teams/fbs?year=2026', { headers: { authorization: 'Bearer ' + v } }).catch(() => null);
+        if (!t || !t.ok) return json({ error: 'CollegeFootballData did not accept that key.' }, 400);
+        await env.RATEBOARD_KV.put('datakey_cfbd', v); cfbHeadsBuild(env, true).catch(() => {}); return json({ ok: true, plan: 'CollegeFootballData' }); }
+      if (b.name !== 'af' || !/^[a-f0-9]{24,64}$/i.test(v)) return json({ error: "That doesn't look like an API-Football key." }, 400);
       const t = await fetch('https://v3.football.api-sports.io/status', { headers: { 'x-apisports-key': v } }).then(r => r.json()).catch(() => null);
       const sub = t && t.response && t.response.subscription; if (!sub || !sub.active) return json({ error: 'API-Football did not accept that key.' }, 400);
       await env.RATEBOARD_KV.put('datakey_af', v); return json({ ok: true, plan: sub.plan, ends: sub.end }); }
-    return json({ af: !!(await afKey(env)), fromSettings: !!env.API_FOOTBALL_KEY });
+    return json({ af: !!(await afKey(env)), fromSettings: !!env.API_FOOTBALL_KEY, cfbd: !!(await cfbdKey(env)) });
   }
   /* A pass's real card picture (Dennis, 2026-12-14): every pass's share page on Real carries the card itself as its
      preview image (media.realapp.com/assets/metaimage/...). Read only when someone taps a pass, kept 6 hours. */
@@ -8668,6 +8701,8 @@ async function handle({ request, env, waitUntil }) {
     const passes = parse(u && u.passes, []).map(shortPass);
 
     await fillTeams(db, passes);
+    // CFB players without a Real photo: their ESPN number, for ESPN's headshot.
+    try { if (passes.some(x => x.s === 'ncaaf' && x.k === 'p' && !x.av)) { const cm = await cfbHeadsBuild(env); if (cm && cm.m) for (const x of passes) if (x.s === 'ncaaf' && x.k === 'p' && !x.av) { const id = cm.m[boostName(x.n || '')]; if (id) x.eh = id; } } } catch (e) {}
     // Passes only (the Passes tab, fast): skip the swap record (2026-12-14).
     if (url.searchParams.get('part') === 'passes') return json({ who: me0, rsUser: (u && u.rsUser) || null, scannedAt: (u && u.scannedAt) || null, passes, swapsAccess: !!(acc.swaps || acc.admin) });
     // Swap record, all time: done (this member's side confirmed), called off, still to come; and the stars others gave.
@@ -8908,7 +8943,11 @@ async function handle({ request, env, waitUntil }) {
       }
     }
     for (const k of Object.keys(av)) if (!av[k]) delete av[k];
-    return json({ av, more: Math.max(0, miss.length - read) });
+    // CFB players Real has no photo for: ESPN's, by name (the names come along as names=, same order as ids).
+    const eh = {};
+    if (sp === 'ncaaf') { try { const names = String(url.searchParams.get('names') || '').split('|'); const cm = await cfbHeadsBuild(env);
+      if (cm && cm.m) ids.forEach((id, i) => { if (!av[id] && names[i]) { const e = cm.m[boostName(names[i])]; if (e) eh[id] = e; } }); } catch (e) {} }
+    return json({ av, eh, more: Math.max(0, miss.length - read) });
   }
   if (op === 'g16') {
     // Open to every signed-in member (Dennis, 2026-12-05).
