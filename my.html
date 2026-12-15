@@ -102,6 +102,8 @@
   .pc .pb{height:9px;border-radius:999px;background:rgba(0,0,0,.25);overflow:hidden}.pc .pb i{display:block;height:100%;background:rgba(255,255,255,.85);border-radius:999px}
   .pc .pt{text-align:center;font-weight:800;font-size:14px;margin:7px 0 4px}
   .pc .ft{display:flex;justify-content:center;gap:18px;font-weight:900;font-size:15px}
+  .pcw{width:min(340px,100%);text-align:center}.pcimg{width:100%;height:auto;border-radius:22px;box-shadow:0 20px 60px rgba(0,0,0,.5);display:block}
+  .pcw .open{display:inline-block;margin-top:12px;color:#fff;font-weight:700;font-size:14px}
   .pc .open{display:block;text-align:center;margin-top:8px;font-size:13px;font-weight:700;color:#fff;opacity:.9}
   @media (max-width:620px){.filters{grid-template-columns:1fr 1fr}}
   .stats{grid-template-columns:1fr 1fr}
@@ -213,6 +215,10 @@ function card(p){
     ${p.u ? `<a class="open" href="${esc(p.u)}">Open on Real ›</a>` : ''}</div>`;
   ov.onclick = e => { if (!e.target.closest('a')) ov.remove(); };
   document.body.appendChild(ov);
+  // Real's own picture of the card (custom art and all), in place of the built one once it loads.
+  const h = p.u && (/realapp\.com\/([A-Za-z0-9]+)/.exec(p.u) || [])[1];
+  if (h) api('/api/swaps?op=passimg&h=' + h).then(j => { if (!j || !j.img || !document.body.contains(ov)) return;
+    const im = new Image(); im.alt = p.n; im.className = 'pcimg'; im.onload = () => { const pc = ov.querySelector('.pc'); if (pc) pc.replaceWith(Object.assign(document.createElement('div'), { className: 'pcw', innerHTML: '' })); const w = ov.querySelector('.pcw'); if (w) { w.appendChild(im); if (p.u) w.insertAdjacentHTML('beforeend', `<a class="open" href="${esc(p.u)}">Open on Real ›</a>`); } }; im.src = j.img; });
 }
 ['#f-sp'].forEach(id => $(id).addEventListener('change', () => { fillSeasons(''); drawPasses(); }));
 ['#f-se', '#f-ra', '#f-so'].forEach(id => $(id).addEventListener('change', drawPasses));

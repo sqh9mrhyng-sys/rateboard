@@ -8450,6 +8450,18 @@ async function handle({ request, env, waitUntil }) {
       await env.RATEBOARD_KV.put('datakey_af', v); return json({ ok: true, plan: sub.plan, ends: sub.end }); }
     return json({ af: !!(await afKey(env)), fromSettings: !!env.API_FOOTBALL_KEY });
   }
+  /* A pass's real card picture (Dennis, 2026-12-14): every pass's share page on Real carries the card itself as its
+     preview image (media.realapp.com/assets/metaimage/...). Read only when someone taps a pass, kept 6 hours. */
+  if (op === 'passimg') {
+    if (!acc.who) return json({ error: 'Sign in first.' }, 401);
+    const h = String(url.searchParams.get('h') || ''); if (!/^[A-Za-z0-9]{8,20}$/.test(h)) return json({ error: 'bad pass' }, 400);
+    const K = 'passimg_v1_' + h; try { const c = JSON.parse((await env.RATEBOARD_KV.get(K)) || 'null'); if (c && Date.now() - c.at < 6 * 3600000) return json({ img: c.img }); } catch (e) {}
+    if (!(await allow(url.origin, 'passimg:' + String(acc.who).toLowerCase(), 60, 600)) || !(await allow(url.origin, 'passimg-all', 300, 600))) return json({ error: 'Wait a minute.' }, 429);
+    let img = null; try { const r = await fetch('https://www.realapp.com/' + h, { headers: { 'user-agent': 'Mozilla/5.0 (compatible; RaxAcademy/1.0; +https://raxacademy.app)' }, signal: AbortSignal.timeout(10000) });
+      const t = await r.text(); const m = /property="og:image" content="(https:\/\/media\.realapp\.com\/assets\/metaimage\/[^"]+)"/.exec(t); if (m) img = m[1]; } catch (e) {}
+    try { await env.RATEBOARD_KV.put(K, JSON.stringify({ at: Date.now(), img }), { expirationTtl: 86400 }); } catch (e) {}
+    return json({ img });
+  }
   if (op === 'supportcfg') {
     const K = 'support_cfg_v1'; let c = {}; try { c = JSON.parse((await env.RATEBOARD_KV.get(K)) || '{}') || {}; } catch (e) {}
     if (request.method === 'POST') {
