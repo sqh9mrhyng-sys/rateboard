@@ -10932,6 +10932,7 @@ async function handle({ request, env, waitUntil }) {
         }
         if (sp !== 'ncaam' && !cg && o) { k *= 0.6; flags.push('No games this season yet'); }
         // CBB: hasn't played while his team has (4+ games in), or sat out his team's last 3 - out (injured or not playing).
+        if (sp === 'ncaam' && name === 'JT Toppin') { try { await env.RATEBOARD_KV.put('dbg_teamdays', JSON.stringify({ team, skip, cg, n: Object.keys(teamDays).length, td: (teamDays[team] || []).length, day }), { expirationTtl: 3600 }); } catch (e) {} }
         if (sp === 'ncaam' && !skip && team) {
           const td = (teamDays[team] || []).filter(d => d < day);
           if (!cg && td.length >= 4) { skip = true; flags.push(`Hasn't played this season (team has played ${td.length}) - likely injured`); }
