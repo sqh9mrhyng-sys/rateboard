@@ -5804,8 +5804,8 @@ async function fcScheduleAF(env, day) {
   if (!(await afKey(env))) return null;
   const T = (await fcrTeams(env, 0)).t || {}; if (Object.keys(T).length < 40) return null;
   const t0 = Date.parse(day + 'T12:00:00Z'), ds = [new Date(t0 - 86400000), new Date(t0), new Date(t0 + 86400000)].map(d => d.toISOString().slice(0, 10));
-  const events = [], miss = [];
-  for (const d of ds) for (const x of (await afFixtures(env, d)) || []) {
+  const events = [], miss = []; let gotAll = true;
+  for (const d of ds) { const fx = await afFixtures(env, d); if (!fx) gotAll = false; for (const x of fx || []) {
     if (etDayOf(x.at) !== day) continue; const lg = AF_LG[x.lgId]; if (!lg) continue;
     const natComp = /^(uefa\.nations|fifa\.)/.test(lg), TT = Object.fromEntries(Object.entries(T).filter(([, t]) => !!FC_NATS[t.k] === natComp));
     const cm = await afCodes(env, x.lgId), [h, hs] = fcrMatchScore(x.h, TT, cm[x.hid]), [a, as2] = fcrMatchScore(x.a, TT, cm[x.aid]);
@@ -5813,8 +5813,9 @@ async function fcScheduleAF(env, day) {
     const side = t => ({ id: String((FC_CLUBS[t.k] && FC_CLUBS[t.k][0]) || 'r' + t.id), ab: t.k, nm: t.n });
     if (events.some(e => e.afid === x.id)) continue;
     events.push({ id: 'af_' + x.id, afid: x.id, lg, at: x.at, state: '', h: side(h), a: side(a) });
-  }
-  if (!events.length) return null;
+  } }
+  // API-Football answered and there just aren't any games Real carries that day: an empty day, not an error.
+  if (!events.length) return gotAll ? { at: Date.now(), games: 0, events: [], teams: {}, lgs: FC_LEAGUES, src: 'api-football', miss: miss.slice(0, 20) } : null;
   const teams = {};
   for (const e of events) for (const [me, op, home] of [[e.h, e.a, true], [e.a, e.h, false]])
     teams[me.id] = { id: me.id, ab: me.ab, nm: me.nm, opp: op.nm, oppAb: op.ab, oppId: op.id, home, at: e.at, ev: e.id, lg: e.lg };
