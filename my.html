@@ -248,7 +248,8 @@ const cardBg = p => { const art = p.bg || (p.ra === 7 ? 'assets/cards/bg/pi2.png
   if (art) return `url(https://media.realapp.com/${esc(art)}) center/cover`;
   const t = CARD_TINT[p.ra] || CARD_TINT[0];
   return `url(https://media.realapp.com/assets/cards/bg/pi2.png) center/cover, linear-gradient(160deg,${t[0]},${t[1]}); background-blend-mode: luminosity, normal`; };
-const RAX_ICO = '<svg class="rxi" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3 6v6c0 5 3.8 8.6 9 10 5.2-1.4 9-5 9-10V6z" fill="currentColor"/><path d="M7.5 8.2 12 17l4.5-8.8H13.6L12 12.4 10.4 8.2z" fill="rgba(0,0,0,.45)"/></svg>';
+// Real's rax mark: a round coin with an upside-down triangle cut into it, each side running on to the rim.
+const RAX_ICO = '<svg class="rxi" viewBox="0 0 24 24" aria-hidden="true"><defs><mask id="rxm"><circle cx="12" cy="12" r="10" fill="#fff"/><g stroke="#000" stroke-width="1.5" stroke-linecap="butt" fill="none"><path d="M5.59 8.3H21.4"/><path d="M18.41 8.3 10.56 21.89"/><path d="M12 19.4 4.15 5.81"/></g></mask></defs><circle cx="12" cy="12" r="10" fill="currentColor" mask="url(#rxm)"/></svg>';
 // Team logos (2026-12-14): Real's team pictures are poor, so pro teams use their logo by team code.
 const LOGO_AL = { nba: { GSW: 'gs', NYK: 'ny', SAS: 'sa', NOP: 'no', UTA: 'utah', WAS: 'wsh', BRK: 'bkn' }, nfl: { WAS: 'wsh', JAC: 'jax', LA: 'lar' },
   mlb: { CWS: 'chw', WSN: 'wsh', WAS: 'wsh', KCR: 'kc', SDP: 'sd', SFG: 'sf', TBR: 'tb', AZ: 'ari', ATH: 'oak' }, nhl: { LAK: 'la', NJD: 'nj', SJS: 'sj', TBL: 'tb', UTA: 'utah' }, wnba: { LVA: 'lv', NYL: 'ny', GSV: 'gs' } };
