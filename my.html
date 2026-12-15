@@ -46,7 +46,7 @@
   .scan:disabled{opacity:.6}
   .pgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px}
   .gw{display:flex;flex-direction:column;gap:6px;min-width:0}
-  .gc{position:relative;aspect-ratio:684/900;border-radius:14px;padding:16px 10px 10px;color:#fff;overflow:hidden;cursor:pointer;display:flex;flex-direction:column;align-items:center;text-align:center;box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--rc) 70%,#fff),0 2px 10px rgba(0,0,0,.3)}
+  .gc{position:relative;aspect-ratio:684/900;border-radius:14px;padding:16px 10px 10px;color:#fff;overflow:hidden;cursor:pointer;display:flex;flex-direction:column;align-items:center;text-align:center;box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--rc) 85%,#fff),0 0 12px color-mix(in srgb,var(--rc) 30%,transparent)}
   .gc.gimg{padding:0;aspect-ratio:auto;background:none;box-shadow:none}.gc.gimg img{width:100%;display:block;border-radius:14px}
   .rtab{position:absolute;top:0;left:50%;transform:translateX(-50%);background:var(--rc);color:#fff;font-size:9px;font-weight:800;letter-spacing:.06em;padding:2px 7px 3px;border-radius:0 0 5px 5px;white-space:nowrap}
   .rhd{width:100%;display:flex;justify-content:space-between;align-items:baseline;font-size:11px}.rhd b{font-size:13px}
@@ -241,14 +241,16 @@ function drawPasses(){
 // Loaded graphics stay loaded on this device until "Hide graphic" is tapped.
 const GIMG = ls.get('rb_gimg_v2', {}); const gimgSave = () => ls.set('rb_gimg_v2', GIMG);
 // Card colors: Real's own card art when the scan has it, else Real's Iconic/Mystic art, else the site's rarity color.
-// Legendary and below have no Real art we can use, so they get Real's camo texture tinted to the rarity
-// (the texture's light and dark over the rarity's color).
-const CARD_TINT = { 0: ['#7b8394', '#4a505c'], 1: ['#3f86d6', '#1f4f8f'], 2: ['#3aa865', '#1d6b3d'], 3: ['#e58a2e', '#9a4f12'], 4: ['#d8443f', '#8a1f1c'], 5: ['#5b4fd6', '#2a1f7a'] };
+// Legendary and below have no Real art we can use, so they're built the way Real draws them: dark at the top,
+// the rarity's color glowing up from the bottom, with Real's camo laid softly over it. Colors read off Real's cards.
+const CARD_TINT = { 0: ['#1c1f24', '#25292f', '#5b616c'], 1: ['#0d1a30', '#112546', '#2d68bd'], 2: ['#0c2716', '#10331e', '#2b8748'],
+  3: ['#2c1206', '#391707', '#b8530f'], 4: ['#370c0c', '#481010', '#b4252a'], 5: ['#150f2c', '#211848', '#3c2b8c'] };
+// The tab and edge color for each rarity, as on Real's cards.
+const CARD_RC = { 0: '#8a909b', 1: '#3d8ae0', 2: '#33b35a', 3: '#e0731a', 4: '#e0353b', 5: '#5a49dc', 6: '#d9ad2b', 7: '#d42f86' };
 const cardBg = p => { const art = p.bg || (p.ra === 7 ? 'assets/cards/bg/pi2.png' : p.ra === 6 ? 'assets/cards/bg/ye2.png' : '');
   if (art) return `url(https://media.realapp.com/${esc(art)}) center/cover`;
   const t = CARD_TINT[p.ra] || CARD_TINT[0];
-  return `url(https://media.realapp.com/assets/cards/bg/pi2.png) center/cover, linear-gradient(160deg,${t[0]},${t[1]}); background-blend-mode: luminosity, normal`; };
-// Real's rax mark: a round coin with an upside-down triangle cut into it, each side running on to the rim.
+  return `url(https://media.realapp.com/assets/cards/bg/pi2.png) center/cover, linear-gradient(180deg,${t[0]} 0%,${t[1]} 55%,${t[2]} 100%); background-blend-mode: soft-light, normal`; };
 const RAX_ICO = '<svg class="rxi" viewBox="0 0 24 24" aria-hidden="true"><defs><mask id="rxm"><circle cx="12" cy="12" r="10" fill="#fff"/><g stroke="#000" stroke-width="1.5" stroke-linecap="butt" fill="none"><path d="M5.59 8.3H21.4"/><path d="M18.41 8.3 10.56 21.89"/><path d="M12 19.4 4.15 5.81"/></g></mask></defs><circle cx="12" cy="12" r="10" fill="currentColor" mask="url(#rxm)"/></svg>';
 // Team logos (2026-12-14): Real's team pictures are poor, so pro teams use their logo by team code.
 const LOGO_AL = { nba: { GSW: 'gs', NYK: 'ny', SAS: 'sa', NOP: 'no', UTA: 'utah', WAS: 'wsh', BRK: 'bkn' }, nfl: { WAS: 'wsh', JAC: 'jax', LA: 'lar' },
@@ -277,7 +279,7 @@ const facePic = (p, size, cls) => { const ini = esc(String(p.n || '?').split(' '
   return lg ? `<img loading="lazy" class="${cls || ''} tlogo" src="${lg}" alt="" onerror="${fb}">` : real ? `<span class="hsw"${paneCol(p) ? ` style="--tc:${paneCol(p)}"` : ''}><img loading="lazy" class="${cls || ''}" src="${real}" alt="" onerror="this.outerHTML='<span class=ini>${ini}</span>'"></span>` : `<span class="ini">${ini}</span>`; };
 const passHash = p => p && p.u && (/realapp\.com\/([A-Za-z0-9]+)/.exec(p.u) || [])[1];
 function mini(p, i){
-  const c = RC[p.ra] || '#8a94a8', h = passHash(p);
+  const c = CARD_RC[p.ra] || RC[p.ra] || '#8a94a8', h = passHash(p);
   const G0 = h && GIMG[h] ? (typeof GIMG[h] === 'string' ? { img: GIMG[h] } : GIMG[h]) : null;
   const stale = G0 && G0.ra != null && G0.ra !== (p.ra || 0);
   if (G0 && !stale) { const G = G0, old = G.lm && Date.now() - G.lm > 3 * 86400000;
