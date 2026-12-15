@@ -5899,7 +5899,54 @@ async function fcLineupFetchReal(env, ev) {
   try { await env.RATEBOARD_KV.put(fcLineupKey(ev.id), JSON.stringify(out), { expirationTtl: 4 * 86400 }); } catch (e) {}
   return out;
 }
+/* FC lineups before kickoff from API-Football (Dennis bought Pro, 2026-12-14: 7,500 calls a day). Its key lives only on
+   the server - the server's settings file, or saved by Dennis on the Admin page (kept in the server's own store, never
+   in the code). One fixture list per day (kept 3 hours), then each game's lineup polled from 85 minutes before kickoff
+   until it's out - a few dozen calls on a busy day. */
+async function afKey(env) { if (env.API_FOOTBALL_KEY) return env.API_FOOTBALL_KEY; try { return (await env.RATEBOARD_KV.get('datakey_af')) || null; } catch (e) { return null; } }
+async function afGet(env, path) {
+  const k = await afKey(env); if (!k) return null;
+  const r = await fetch('https://v3.football.api-sports.io/' + path, { headers: { 'x-apisports-key': k }, signal: AbortSignal.timeout(15000) });
+  if (!r.ok) return null; const j = await r.json().catch(() => null);
+  if (!j || (j.errors && Object.keys(j.errors).length)) return null;
+  try { const d = new Date().toISOString().slice(0, 10), u = Number(await env.RATEBOARD_KV.get('af_used_' + d)) || 0; await env.RATEBOARD_KV.put('af_used_' + d, String(u + 1), { expirationTtl: 3 * 86400 }); } catch (e) {}
+  return j.response || null;
+}
+async function afFixtures(env, ymd) {
+  const key = 'af_fix_v1_' + ymd; try { const c = JSON.parse((await env.RATEBOARD_KV.get(key)) || 'null'); if (c && Date.now() - c.at < 3 * 3600000) return c.f; } catch (e) {}
+  const r = await afGet(env, `fixtures?date=${ymd}&timezone=UTC`); if (!r) return null;
+  const f = r.map(x => ({ id: x.fixture.id, at: x.fixture.date, h: x.teams.home.name, a: x.teams.away.name, hid: x.teams.home.id, aid: x.teams.away.id, lg: x.league.name }));
+  try { await env.RATEBOARD_KV.put(key, JSON.stringify({ at: Date.now(), f }), { expirationTtl: 3 * 86400 }); } catch (e) {}
+  return f;
+}
+const afSame = (a, b) => { const A = fcrToks(a), B = fcrToks(b); if (!A.length || !B.length) return 0; let hit = 0;
+  for (const x of A) if (B.some(y => y === x || fcNear(x, y) || (x.length >= 4 && y.startsWith(x)) || (y.length >= 4 && x.startsWith(y)))) hit++;
+  return fcTokens(a).join('') === fcTokens(b).join('') ? 1.5 : hit / Math.max(A.length, B.length); };
+async function afFixtureFor(env, ev) {
+  const k = Date.parse(ev.at), days = [...new Set([new Date(k).toISOString().slice(0, 10), new Date(k - 6 * 3600000).toISOString().slice(0, 10), new Date(k + 6 * 3600000).toISOString().slice(0, 10)])];
+  let best = null, bs = 0;
+  for (const d of days) { const f = await afFixtures(env, d); for (const x of f || []) { if (Math.abs(Date.parse(x.at) - k) > 45 * 60000) continue;
+    const sc = Math.min(afSame(ev.h.nm, x.h), afSame(ev.a.nm, x.a)), sw = Math.min(afSame(ev.h.nm, x.a), afSame(ev.a.nm, x.h)), v = Math.max(sc, sw);
+    if (v > bs) { bs = v; best = { ...x, flip: sw > sc }; } } }
+  return bs >= 0.5 ? best : null;
+}
+async function fcLineupFetchAF(env, ev) {
+  const fx = await afFixtureFor(env, ev); if (!fx) return null;
+  const r = await afGet(env, `fixtures/lineups?fixture=${fx.id}`); if (!r) return null;
+  const teams = {};
+  for (const t of r) {
+    const isH = fx.flip ? t.team.id === fx.aid : t.team.id === fx.hid, espn = isH ? ev.h.id : ev.a.id;
+    const one = (x, st) => ({ n: (x.player && x.player.name) || '', j: x.player && x.player.number != null ? String(x.player.number) : null, s: st, pos: (x.player && x.player.pos) || '' });
+    const p = (t.startXI || []).map(x => one(x, 1)).concat((t.substitutes || []).map(x => one(x, 0)));
+    if (p.length) teams[espn] = { f: t.formation || null, p };
+  }
+  const out = { at: Date.now(), ev: ev.id, out: Object.keys(teams).length > 0, teams, kick: ev.at, final: Date.now() > Date.parse(ev.at) + 5 * 60000, src: 'api-football', af: fx.id };
+  try { await env.RATEBOARD_KV.put(fcLineupKey(ev.id), JSON.stringify(out), { expirationTtl: 4 * 86400 }); } catch (e) {}
+  return out;
+}
 async function fcLineupFetch(env, ev) {
+  // API-Football first (lineups before kickoff); ESPN, then Real's own match page, when it has nothing.
+  if (await afKey(env)) { try { const a = await fcLineupFetchAF(env, ev); if (a && a.out) return a; } catch (e) {} }
   let d;
   try { const r = await efetch(`https://site.api.espn.com/apis/site/v2/sports/soccer/${ev.lg}/summary?event=${ev.id}`); if (!r.ok) return fcLineupFetchReal(env, ev).catch(() => null); d = await r.json(); } catch (e) { return fcLineupFetchReal(env, ev).catch(() => null); }
   const teams = {};
@@ -8316,6 +8363,17 @@ async function handle({ request, env, waitUntil }) {
   /* Support page (Dennis, 2026-12-14): where the Donate button sends people. The site never handles card details or
      keeps payment keys - each amount is a payment link Dennis makes on Stripe (or PayPal / Ko-fi) and pastes here.
      Anyone can read the links; only Dennis can change them. */
+  /* Data keys (Dennis, 2026-12-14): a paid feed's key saved from the Admin page into the server's own store - for when
+     the server's settings file can't be edited from a phone. Never shown back, only whether it's set. */
+  if (op === 'datakey') {
+    if (String(acc.who || '').toLowerCase() !== 'dennis') return json({ error: 'Only Dennis can do this.' }, 403);
+    if (request.method === 'POST') { let b = {}; try { b = await request.json(); } catch (e) {}
+      const v = String(b.value || '').trim(); if (b.name !== 'af' || !/^[a-f0-9]{24,64}$/i.test(v)) return json({ error: "That doesn't look like an API-Football key." }, 400);
+      const t = await fetch('https://v3.football.api-sports.io/status', { headers: { 'x-apisports-key': v } }).then(r => r.json()).catch(() => null);
+      const sub = t && t.response && t.response.subscription; if (!sub || !sub.active) return json({ error: 'API-Football did not accept that key.' }, 400);
+      await env.RATEBOARD_KV.put('datakey_af', v); return json({ ok: true, plan: sub.plan, ends: sub.end }); }
+    return json({ af: !!(await afKey(env)), fromSettings: !!env.API_FOOTBALL_KEY });
+  }
   if (op === 'supportcfg') {
     const K = 'support_cfg_v1'; let c = {}; try { c = JSON.parse((await env.RATEBOARD_KV.get(K)) || '{}') || {}; } catch (e) {}
     if (request.method === 'POST') {

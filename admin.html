@@ -1434,5 +1434,22 @@ $('#sp-save').addEventListener('click', () => {
 })();
 
 </script>
+<!-- Data keys (Dennis, 2026-12-14): paste a paid feed's key here; it's saved on the server only. -->
+<div id="dk" hidden style="max-width:760px;margin:24px auto;padding:16px;border:1px solid var(--line,#2c3549);border-radius:14px">
+  <b>Data keys</b> <span class="note" id="dk-st"></span>
+  <p class="note" style="margin:6px 0 10px">API-Football (FC lineups). Saved on the server only, never shown again.</p>
+  <div style="display:flex;gap:8px"><input id="dk-v" placeholder="API-Football key" autocomplete="off" style="flex:1;min-width:0"><button type="button" id="dk-go">Save</button></div>
+  <p class="note" id="dk-msg"></p>
+</div>
+<script>
+(async () => { let t = ''; try { t = localStorage.getItem('ratebrd_token_v1') || ''; } catch (e) {} if (!t) return;
+  const H = { 'x-rb-token': t }, st = await fetch('/api/swaps?op=datakey', { headers: H }).then(r => r.json()).catch(() => ({}));
+  if (st.error) return; const el = document.getElementById('dk'); el.hidden = false;
+  document.getElementById('dk-st').textContent = st.af ? '· API-Football key is set' : '· no API-Football key yet';
+  document.getElementById('dk-go').onclick = async () => { const v = document.getElementById('dk-v').value.trim(); if (!v) return;
+    const r = await fetch('/api/swaps?op=datakey', { method: 'POST', headers: { ...H, 'content-type': 'application/json' }, body: JSON.stringify({ name: 'af', value: v }) }).then(r => r.json()).catch(() => ({ error: 'Could not reach the site.' }));
+    document.getElementById('dk-msg').textContent = r.error || `Saved - ${r.plan} plan, active until ${new Date(r.ends).toLocaleDateString()}.`; if (!r.error) { document.getElementById('dk-v').value = ''; document.getElementById('dk-st').textContent = '· API-Football key is set'; } };
+})();
+</script>
 </body>
 </html>
