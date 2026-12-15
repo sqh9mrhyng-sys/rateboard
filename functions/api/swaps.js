@@ -5871,6 +5871,14 @@ async function fcrSchedule(env, tid) {
   try { await env.RATEBOARD_KV.put(key, JSON.stringify({ at: Date.now(), g }), { expirationTtl: 3 * 86400 }); } catch (e) {}
   return g;
 }
+// Health: how many of today's FC fixtures map to both clubs on Real (and which names don't).
+export async function fcRealCheck(env) {
+  const day = etDayOf(new Date().toISOString()); let sc = null; try { sc = JSON.parse((await env.RATEBOARD_KV.get(`boostsched_v2_soccer_${day}`)) || 'null'); } catch (e) {}
+  const T = (await fcrTeams(env, 0)).t || {}, ev = (sc && sc.events) || [], miss = [];
+  let both = 0; for (const e of ev) { const h = fcrMatch(e.h.nm, T), a = fcrMatch(e.a.nm, T); if (h && a) both++; else miss.push(e.h.nm + ' v ' + e.a.nm); }
+  let lu = 0; for (const e of ev) { try { const l = JSON.parse((await env.RATEBOARD_KV.get(fcLineupKey(e.id))) || 'null'); if (l && l.out) lu++; } catch (x) {} }
+  return { day, clubs: Object.keys(T).length, fixtures: ev.length, bothMatched: both, lineupsOut: lu, unmatched: miss.slice(0, 12) };
+}
 async function fcLineupFetchReal(env, ev) {
   const T = (await fcrTeams(env, 0)).t || {}, h = fcrMatch(ev.h.nm, T), a = fcrMatch(ev.a.nm, T);
   const side = h || a; if (!side) return null;
