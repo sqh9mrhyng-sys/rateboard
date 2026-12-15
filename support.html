@@ -66,6 +66,14 @@
   .setup h3{margin:0 0 6px}.setup label{display:grid;grid-template-columns:70px 1fr;gap:8px;align-items:center;margin:8px 0;font-size:14px;font-weight:700}
   .setup input{font:inherit;font-size:14px;padding:9px 10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);width:100%}
   @media (prefers-reduced-motion:reduce){.pane .in,.use,.pane h2::after{transition:none!important;opacity:1!important;transform:none!important}.down i{animation:none}}
+  /* Thank-you screen after Stripe sends a donor back (?thanks=1). */
+  .ty{position:fixed;inset:0;z-index:200;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(8,11,18,.82);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);animation:tyin .5s ease}
+  .ty .box{width:min(420px,100%);text-align:center;padding:30px 22px 24px;border-radius:24px;background:linear-gradient(180deg,#1d2433,#141925);border:1px solid rgba(232,163,61,.35);box-shadow:0 20px 60px rgba(0,0,0,.5),0 0 40px rgba(232,163,61,.15)}
+  .ty .heart{font-size:54px;line-height:1;color:var(--gold);animation:typop .9s cubic-bezier(.2,1.6,.4,1) both}
+  .ty h2{font-size:34px;font-weight:900;margin:14px 0 8px;text-transform:uppercase;letter-spacing:.02em}
+  .ty p{color:#c9ccd4;font-size:15.5px;line-height:1.45;margin:0 0 20px}
+  .ty button{width:100%;border:0;border-radius:999px;padding:13px;font:inherit;font-weight:800;font-size:16px;background:linear-gradient(180deg,#f6dc98,#E9C46A 55%,#d6a843);color:#141925;cursor:pointer}
+  @keyframes tyin{from{opacity:0}to{opacity:1}}@keyframes typop{from{transform:scale(.3);opacity:0}to{transform:none;opacity:1}}
 </style>
 <script src="/theme.js?v=2"></script>
 <script src="/nav.js?v=29"></script>
@@ -195,6 +203,13 @@ paint();
 // Panels drop in as they come into view.
 const io = 'IntersectionObserver' in window ? new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) e.target.classList.add('vis'); }), { threshold: 0.25 }) : null;
 document.querySelectorAll('.pane').forEach(p => io ? io.observe(p) : p.classList.add('vis'));
+// Stripe sends donors back here with ?thanks=1 (set as each payment link's "after payment" page).
+if (/[?&]thanks=1\b/.test(location.search)) {
+  const ty = document.createElement('div'); ty.className = 'ty';
+  ty.innerHTML = '<div class="box"><div class="heart">&#9829;</div><h2>Thank you!</h2><p>Your support goes straight back into Rax Academy - keeping the data flowing, the site running and new features coming. It means a lot.</p><button type="button">Back to the site</button></div>';
+  document.body.appendChild(ty);
+  ty.querySelector('button').onclick = () => { ty.remove(); history.replaceState(null, '', '/support'); };
+}
 (async () => {
   let j = {}; try { j = await (await fetch('/api/swaps?op=supportcfg', { headers: tok() ? { 'x-rb-token': tok() } : {} })).json(); } catch (e) {}
   $('#gate').remove(); $('#sp').hidden = false; setTimeout(navH, 50); document.querySelectorAll('.pane').forEach(p => io ? io.observe(p) : p.classList.add('vis'));
