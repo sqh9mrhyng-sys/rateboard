@@ -6004,6 +6004,9 @@ export async function afProbe(env) {
       const r = await fcLineupFetchAF(env, e).catch(x => ({ err: String(x && x.message) }));
       out[day].lineup = r ? { game: e.h.nm + ' v ' + e.a.nm, out: r.out, teams: Object.entries(r.teams || {}).map(([k, t]) => [k === e.h.id ? 'home' : k === e.a.id ? 'away' : '?', t.f, t.p.filter(p => p.s).length, t.p.length, t.p.slice(0, 2).map(p => p.n + ' #' + p.j)]) } : null; }
   }
+  { const T = (await fcrTeams(env, 0)).t || {}; out.clubs = Object.keys(T).length; out.dbg = {};
+    for (const n of ['Barcelona', 'Newcastle', 'Brentford', 'AS Roma', 'Juventus', 'Eintracht Frankfurt', 'Bayer Leverkusen', 'Sheffield Utd', 'Villarreal', 'Osasuna', 'Stoke City', 'Wolves']) { const [b, sc] = fcrMatchScore(n, T); out.dbg[n] = b ? [b.k, b.n, b.sn, Math.round(sc * 100) / 100] : null; }
+    out.sample = Object.values(T).slice(0, 40).map(t => t.k + ':' + t.n + '/' + t.sn).join(' | '); }
   // A finished game, to see the lineup map onto our two clubs.
   const tev = { id: 'probe-hull-tot', lg: 'eng.1', at: '2026-12-14T20:00:00Z', h: { id: '306', nm: 'Hull City' }, a: { id: '367', nm: 'Tottenham Hotspur' } };
   const r = await fcLineupFetchAF(env, tev).catch(x => ({ err: String(x && x.message) }));
