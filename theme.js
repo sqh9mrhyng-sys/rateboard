@@ -16,8 +16,13 @@
   window.rbCustomTheme = function (c) { var bg = hex(c && c.bg) || '141925', ac = hex(c && c.accent) || 'E8A33D', tl = hex(c && c.tile) || '3d6fd6';
     return { bg: '#' + bg, panel: mix(bg, 'ffffff', 0.05), panel2: mix(bg, 'ffffff', 0.09), line: mix(bg, 'ffffff', 0.16), accent: '#' + ac, tile: '#' + tl }; };
   window.RB_THEMES = T;
+  /* A highlight too dark to read on the dark pages (a member's own colour, 2026-12-15) is lifted toward white,
+     keeping its hue, until text and buttons in it read clearly. */
+  var lum = function (h) { var n = parseInt(h.replace('#', ''), 16), c = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map(function (v) { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+  var readable = function (h) { var x = hex(h); if (!x) return h; for (var t = 0; t <= 1.001; t += 0.05) { var m = t ? mix(x, 'ffffff', t) : '#' + x; if (lum(m) >= 0.3) return m; } return '#ffffff'; };
   window.rbApplyTheme = function (name, custom) {
     var t = name === 'custom' ? window.rbCustomTheme(custom) : T[name], r = document.documentElement;
+    if (t && t.accent) t = Object.assign({}, t, { accent: readable(t.accent) });
     ['bg', 'panel', 'panel2', 'line', 'accent', 'tile'].forEach(function (k) { if (t) r.style.setProperty('--' + k, t[k]); else r.style.removeProperty('--' + k); });
     r.setAttribute('data-theme', t ? name : 'default');
   };

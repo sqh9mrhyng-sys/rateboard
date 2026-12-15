@@ -72,10 +72,11 @@
   .ty .heart{font-size:54px;line-height:1;color:var(--gold);animation:typop .9s cubic-bezier(.2,1.6,.4,1) both}
   .ty h2{font-size:34px;font-weight:900;margin:14px 0 8px;text-transform:uppercase;letter-spacing:.02em}
   .ty p{color:#c9ccd4;font-size:15.5px;line-height:1.45;margin:0 0 20px}
+  .ty p.tydm{font-size:14px;color:var(--mute,#9aa3b5);margin-top:-8px}
   .ty button{width:100%;border:0;border-radius:999px;padding:13px;font:inherit;font-weight:800;font-size:16px;background:linear-gradient(180deg,#f6dc98,#E9C46A 55%,#d6a843);color:#141925;cursor:pointer}
   @keyframes tyin{from{opacity:0}to{opacity:1}}@keyframes typop{from{transform:scale(.3);opacity:0}to{transform:none;opacity:1}}
 </style>
-<script src="/theme.js?v=2"></script>
+<script src="/theme.js?v=3"></script>
 <script src="/nav.js?v=30"></script>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/img/favicon-48.png">
@@ -206,7 +207,7 @@ document.querySelectorAll('.pane').forEach(p => io ? io.observe(p) : p.classList
 // Stripe sends donors back here with ?thanks=1 (set as each payment link's "after payment" page).
 if (/[?&]thanks=1\b/.test(location.search)) {
   const ty = document.createElement('div'); ty.className = 'ty';
-  ty.innerHTML = '<div class="box"><div class="heart">&#9829;</div><h2>Thank you!</h2><p>Your support goes straight back into the site, keeping the data flowing, the site running and new features coming. It means a lot.</p><button type="button">Back to the site</button></div>';
+  ty.innerHTML = '<div class="box"><div class="heart">&#9829;</div><h2>Thank you!</h2><p>Your support goes straight back into the site, keeping the data flowing, the site running and new features coming. It means a lot.</p><p class="tydm">Any feature requests or questions will be added and answered as fast as I can, so feel free to DM <b>@dennis</b>.</p><button type="button">Back to the site</button></div>';
   document.body.appendChild(ty);
   ty.querySelector('button').onclick = () => { ty.remove(); history.replaceState(null, '', '/support'); };
 }

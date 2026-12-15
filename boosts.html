@@ -237,7 +237,7 @@
   /* Passes box gone (Dennis, 2026-11-17): Scan is at the top now; Read my boosters takes the whole row. */
   .rdrow>.rd[hidden]{display:none} .rdrow{grid-template-columns:1fr !important} #scanmsg[hidden]{display:none !important}
   .bout{flex:none;margin-left:6px;border:1px solid var(--bad,#e5484d);color:var(--bad,#e5484d);background:none;border-radius:8px;padding:4px 8px;font-weight:800;font-size:12px}
-.rbearn{display:flex;flex:1 0 100%;order:5;flex-direction:row;align-items:baseline;justify-content:center;gap:8px;background:var(--panel2,#1d2433);border:1px solid var(--line,#2a3346);border-radius:999px;padding:5px 14px;line-height:1.15;margin-top:2px}.rbearn span{font:600 11px system-ui,-apple-system,sans-serif;color:var(--mute,#9aa3b5)}.rbearn b{font:800 15px system-ui,-apple-system,sans-serif;color:var(--accent,#e3c46f)}.rbearn[hidden]{display:none}
+.rbearn{display:flex;width:fit-content;max-width:calc(100% - 24px);margin:0 auto 10px;flex-direction:row;align-items:baseline;justify-content:center;gap:8px;background:var(--panel2,#1d2433);border:1px solid var(--line,#2a3346);border-radius:999px;padding:5px 14px;line-height:1.15}.rbearn span{font:600 11px system-ui,-apple-system,sans-serif;color:var(--mute,#9aa3b5)}.rbearn b{font:800 15px system-ui,-apple-system,sans-serif;color:var(--accent,#e3c46f)}.rbearn[hidden]{display:none}
   /* 2026-11-30 cleanup: sports as one row of chips, the read button calm, tabs as a segmented control. */
   .tabsrow{display:block!important}
   .tabsrow .sportcol{display:flex!important;flex-direction:row!important;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 12px;grid-template-columns:none!important}
@@ -272,7 +272,7 @@
   #bintro,#preboost{max-width:720px;margin:0 auto}
   #bintro p{line-height:1.6}
 </style>
-<script src="/theme.js?v=2"></script>
+<script src="/theme.js?v=3"></script>
 <script src="/nav.js?v=30"></script>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/img/favicon-48.png">
@@ -1394,7 +1394,7 @@ const EARN_LBL = { ncaam: 'CBB', ncaaf: 'CFB', nfl: 'NFL', nba: 'NBA', nhl: 'NHL
 let EARNED = null;
 function drawEarned(){
   const bar = document.querySelector('.rbnav-top'); if(!bar || !EARNED) return;
-  let el = document.getElementById('rbearn'); if(!el){ el = document.createElement('div'); el.id = 'rbearn'; el.className = 'rbearn'; const m = document.getElementById('rbscanmsg'); bar.insertBefore(el, m || null); }
+  let el = document.getElementById('rbearn'); if(!el){ el = document.createElement('div'); el.id = 'rbearn'; el.className = 'rbearn'; bar.after(el); }   // under the top bar, so it never pushes the buttons off screen
   const sp = $('#sport').value, sps = sp === 'all' ? Object.keys(EARN_SE) : EARN_SE[sp] ? [sp] : [];
   let n = 0; for(const s of sps) for(const se of EARN_SE[s]) n += Number(EARNED[`${s}:${se}`]) || 0;
   el.hidden = !sps.length;
