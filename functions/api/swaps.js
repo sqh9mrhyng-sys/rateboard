@@ -5819,7 +5819,7 @@ async function fcScheduleAF(env, day) {
   for (const e of events) for (const [me, op, home] of [[e.h, e.a, true], [e.a, e.h, false]])
     teams[me.id] = { id: me.id, ab: me.ab, nm: me.nm, opp: op.nm, oppAb: op.ab, oppId: op.id, home, at: e.at, ev: e.id, lg: e.lg };
   const out = { at: Date.now(), games: events.length, events, teams, lgs: FC_LEAGUES, src: 'api-football', miss: miss.slice(0, 20) };
-  try { await env.RATEBOARD_KV.put(`boostsched_v2_soccer_${day}`, JSON.stringify(out), { expirationTtl: 6 * 3600 }); } catch (e) {}
+  try { await env.RATEBOARD_KV.put(`boostsched_v2_soccer_${day}`, JSON.stringify(out), { expirationTtl: 3 * 86400 }); } catch (e) {}
   return out;
 }
 async function fcScheduleOdds(env, day) {
@@ -5858,7 +5858,7 @@ export async function fcSchedule(env, day, force) {
     catch (e) { return { lg, err: 'net' }; }
   }));
   const failed = new Set(got.filter(x => x.err).map(x => x.lg));
-  if (failed.size > FC_LEAGUES.length / 2) { if (old && old.src !== 'odds' && !((force || Date.now() - old.at > 2 * 3600000) && old.src === 'api-football')) return old; const alt = (await fcScheduleAF(env, day).catch(() => null)) || (await fcScheduleOdds(env, day).catch(() => null)); return alt || old || { error: 'Could not load the FC schedule from ESPN - try again in a minute.' }; }
+  if (failed.size > FC_LEAGUES.length / 2) { if (old && old.src !== 'odds' && !((force || Date.now() - old.at > 2 * 3600000) && old.src === 'api-football')) return old; const alt = (await fcScheduleAF(env, day).catch(() => null)) || (await fcScheduleOdds(env, day).catch(() => null)); return alt || old || { error: 'Could not load the FC schedule just now - try again in a minute.' }; }
   const events = [];
   for (const { lg, d } of got) if (d) for (const ev of (d.events || [])) {
     if (etDayOf(ev.date) !== day) continue;
