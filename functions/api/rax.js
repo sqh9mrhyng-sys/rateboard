@@ -10343,11 +10343,11 @@ export async function onRequestGet(ctx) {
     // FC Boosts: lineups near kickoff, and the game log after each game.
     ctx.waitUntil(fcLineupTick(env).catch(() => {}));
     // ONE-OFF probe (2026-12-14): does Real's own soccer game page carry lineups? Remove after.
-    ctx.waitUntil((async () => { try { if (await env.RATEBOARD_KV.get('probe_fcreal_1')) return; await env.RATEBOARD_KV.put('probe_fcreal_1', '1', { expirationTtl: 3600 });
+    ctx.waitUntil((async () => { try { if (await env.RATEBOARD_KV.get('probe_fcreal_2')) return; await env.RATEBOARD_KV.put('probe_fcreal_2', '1', { expirationTtl: 3600 });
       const tok = env.RS_SWAP_TOKEN || env.RS_AUTH_TOKEN, out = {};
       const walk = (o, path, hits, depth) => { if (!o || typeof o !== 'object' || depth > 6 || hits.length > 40) return; for (const [k, v] of Object.entries(o)) { const p2 = path + '.' + k;
-        if (/lineup|starter|starting|formation|bench|substitut|roster|squad|isStart/i.test(k)) hits.push([p2, JSON.stringify(v).slice(0, 300)]); if (v && typeof v === 'object') walk(Array.isArray(v) ? v[0] : v, p2, hits, depth + 1); } };
-      for (const tail of ['', '/stats']) { try { const d = await rsGet('https://web.realapp.com/games/60261/sport/soccer' + tail, tok); const hits = []; walk(d, '', hits, 0);
+        if (/next|upcoming|schedule|game(Id)?$|dateTime|status/i.test(k)) hits.push([p2, JSON.stringify(v).slice(0, 300)]); if (v && typeof v === 'object') walk(Array.isArray(v) ? v[0] : v, p2, hits, depth + 1); } };
+      for (const tail of ['players/120/sport/soccer', 'players/120/sport/soccer/seasonfeed?limit=3&season=2026&view=recent&viewFrame=default']) { try { const d = await rsGet('https://web.realapp.com/' + tail, tok); const hits = []; walk(d, '', hits, 0);
         out['g' + tail] = { keys: Object.keys(d || {}).slice(0, 40), game: d && d.game ? Object.keys(d.game).slice(0, 60) : null, hits, sample: JSON.stringify(d).slice(0, 1500) }; } catch (e) { out['g' + tail] = String(e && e.message).slice(0, 200); } }
       await env.RATEBOARD_KV.put('probe_fcreal_out', JSON.stringify(out), { expirationTtl: 86400 }); } catch (e) {} })());
     ctx.waitUntil((async () => { if (await env.RATEBOARD_KV.get('projforce_nba_1209')) return; await env.RATEBOARD_KV.put('proj_force_v1_nba', String(Date.now())); await env.RATEBOARD_KV.put('projforce_nba_1209', '1', { expirationTtl: 7 * 86400 }); })().catch(() => {}));
