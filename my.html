@@ -59,6 +59,7 @@
   .gpb{width:100%;height:4px;border-radius:3px;background:rgba(255,255,255,.25);margin-top:7px;overflow:hidden}.gpb i{display:block;height:100%;background:color-mix(in srgb,var(--rc) 40%,#fff)}
   .gprog{font-size:10px;font-weight:700;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
   .gft{display:flex;gap:8px;justify-content:center;font-size:11px;font-weight:800;margin-top:2px}
+  .gft span{display:inline-flex;align-items:center;gap:3px}.rxi{width:12px;height:12px;flex:none}
   .gbtn{width:100%;border:0;border-radius:999px;padding:7px 0;font:inherit;font-size:12px;font-weight:700;background:rgba(255,255,255,.08);color:var(--ink);cursor:pointer}
   .gbtn:disabled{opacity:.6}
   .gwhen{font-size:11px;color:var(--mute);line-height:1.25;text-align:center}.gwhen.old{color:#f0b35a}
@@ -233,8 +234,14 @@ function drawPasses(){
 // Loaded graphics stay loaded on this device until "Hide graphic" is tapped.
 const GIMG = ls.get('rb_gimg_v2', {}); const gimgSave = () => ls.set('rb_gimg_v2', GIMG);
 // Card colors: Real's own card art when the scan has it, else Real's Iconic/Mystic art, else the site's rarity color.
-const cardBg = p => { const c = RC[p.ra] || '#8a94a8', art = p.bg || (p.ra === 7 ? 'assets/cards/bg/pi2.png' : p.ra === 6 ? 'assets/cards/bg/ye2.png' : '');
-  return (art ? `url(https://media.realapp.com/${esc(art)}) center/cover,` : '') + `linear-gradient(160deg,${c},color-mix(in srgb,${c} 50%,#000))`; };
+// Legendary and below have no Real art we can use, so they get Real's camo texture tinted to the rarity
+// (the texture's light and dark over the rarity's color).
+const CARD_TINT = { 0: ['#7b8394', '#4a505c'], 1: ['#3f86d6', '#1f4f8f'], 2: ['#3aa865', '#1d6b3d'], 3: ['#e58a2e', '#9a4f12'], 4: ['#d8443f', '#8a1f1c'], 5: ['#5b4fd6', '#2a1f7a'] };
+const cardBg = p => { const art = p.bg || (p.ra === 7 ? 'assets/cards/bg/pi2.png' : p.ra === 6 ? 'assets/cards/bg/ye2.png' : '');
+  if (art) return `url(https://media.realapp.com/${esc(art)}) center/cover`;
+  const t = CARD_TINT[p.ra] || CARD_TINT[0];
+  return `url(https://media.realapp.com/assets/cards/bg/pi2.png) center/cover, linear-gradient(160deg,${t[0]},${t[1]}); background-blend-mode: luminosity, normal`; };
+const RAX_ICO = '<svg class="rxi" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3 6v6c0 5 3.8 8.6 9 10 5.2-1.4 9-5 9-10V6z" fill="currentColor"/><path d="M7.5 8.2 12 17l4.5-8.8H13.6L12 12.4 10.4 8.2z" fill="rgba(0,0,0,.45)"/></svg>';
 // Team logos (2026-12-14): Real's team pictures are poor, so pro teams use their logo by team code.
 const LOGO_AL = { nba: { GSW: 'gs', NYK: 'ny', SAS: 'sa', NOP: 'no', UTA: 'utah', WAS: 'wsh', BRK: 'bkn' }, nfl: { WAS: 'wsh', JAC: 'jax', LA: 'lar' },
   mlb: { CWS: 'chw', WSN: 'wsh', WAS: 'wsh', KCR: 'kc', SDP: 'sd', SFG: 'sf', TBR: 'tb', AZ: 'ari', ATH: 'oak' }, nhl: { LAK: 'la', NJD: 'nj', SJS: 'sj', TBL: 'tb', UTA: 'utah' }, wnba: { LVA: 'lv', NYL: 'ny', GSV: 'gs' } };
@@ -271,7 +278,7 @@ function mini(p, i){
     <div class="grow"><span>${esc((D && (D.rsUser || D.who)) || '')}</span><span>${age ? esc(age) + ' ' : ''}${p.sn != null ? '<b>#' + p.sn + '</b>' : ''}</span></div>
     <div class="gpb"><i style="width:${pct.toFixed(1)}%"></i></div>
     <div class="gprog">${prog}</div>
-    <div class="gft">${p.m ? esc(String(p.m).replace(/x$/i, '')) + 'x' : '1x'}<span>⬡ ${p.e != null ? Math.round(p.e).toLocaleString('en-US') : '-'}</span>${p.c > 1 ? `<span>×${p.c}</span>` : ''}</div>
+    <div class="gft">${p.m ? esc(String(p.m).replace(/x$/i, '')) + 'x' : '1x'}<span>${RAX_ICO}${p.e != null ? Math.round(p.e).toLocaleString('en-US') : '-'}</span>${p.c > 1 ? `<span>×${p.c}</span>` : ''}</div>
   </div>${h ? `<button class="gbtn gload" type="button">Load graphic</button>` : ''}</div>`;
 }
 function drawGrid(){
