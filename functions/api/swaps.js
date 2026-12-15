@@ -2383,18 +2383,35 @@ function teamLogoUrl(p) {
 async function cfbdKey(env) { return env.CFBD_KEY || (await env.RATEBOARD_KV.get('datakey_cfbd').catch(() => null)) || null; }
 export async function cfbHeadsBuild(env, force) {
   const key = await cfbdKey(env); if (!key) return null;
-  const K = 'cfb_espn_v1'; let c = null; try { c = JSON.parse((await env.RATEBOARD_KV.get(K)) || 'null'); } catch (e) {}
+  const K = 'cfb_espn_v2'; let c = null; try { c = JSON.parse((await env.RATEBOARD_KV.get(K)) || 'null'); } catch (e) {}
   if (!force && c && Date.now() - c.at < 7 * 86400000) return c;
   try { if (await env.RATEBOARD_KV.get('cfbheads_lock')) return c; await env.RATEBOARD_KV.put('cfbheads_lock', '1', { expirationTtl: 1800 }); } catch (e) {}
-  let rows = null; try { const r = await fetch('https://api.collegefootballdata.com/roster?year=2026', { headers: { authorization: 'Bearer ' + key, accept: 'application/json' }, signal: AbortSignal.timeout(60000) }); if (r.ok) rows = await r.json(); } catch (e) {}
+  const H = () => ({ headers: { authorization: 'Bearer ' + key, accept: 'application/json' }, signal: AbortSignal.timeout(60000) });
+  let rows = null, teams = null;
+  try { const r = await fetch('https://api.collegefootballdata.com/roster?year=2026', H()); if (r.ok) rows = await r.json(); } catch (e) {}
+  try { const r = await fetch('https://api.collegefootballdata.com/teams?year=2026', H()); if (r.ok) teams = await r.json(); } catch (e) {}
   if (!Array.isArray(rows) || !rows.length) { try { await env.RATEBOARD_KV.delete('cfbheads_lock'); } catch (e) {} return c; }
-  const m = {}, dup = new Set();
+  const ab = {}; for (const t of (Array.isArray(teams) ? teams : [])) if (t && t.school) ab[t.school] = String(t.abbreviation || '').toUpperCase();
+  // name -> [[espnId, team abbreviation, school]]: several players share names, so the team decides (2026-12-15).
+  const m = {};
   for (const x of rows) { const n = boostName(`${x.firstName || x.first_name || ''} ${x.lastName || x.last_name || ''}`); const id = Number(x.id); if (!n || !Number.isFinite(id)) continue;
-    if (m[n] && m[n] !== id) dup.add(n); else m[n] = id; }
-  for (const n of dup) delete m[n];
+    const sc = String(x.team || ''); (m[n] = m[n] || []).push([id, ab[sc] || '', sc]); }
   c = { at: Date.now(), n: Object.keys(m).length, m };
   try { await env.RATEBOARD_KV.put(K, JSON.stringify(c)); await env.RATEBOARD_KV.delete('cfbheads_lock'); } catch (e) {}
   return c;
+}
+/* ESPN headshot ids for CFB players Real has no photo for. The name AND his team (from his latest logged game) must
+   match the roster, so two players who share a name never swap faces. No team match = no photo. */
+export async function cfbHeadsFor(env, db, list) {
+  const out = {}; if (!list || !list.length) return out;
+  const cm = await cfbHeadsBuild(env); if (!cm || !cm.m) return out;
+  const ids = [...new Set(list.map(x => Number(x.id)).filter(Number.isFinite))].slice(0, 600); if (!ids.length) return out;
+  const tm = new Map();
+  try { const r = await db.prepare(`SELECT playerId AS i, team AS t, MAX(day) AS d FROM gamelog WHERE sport='ncaaf' AND playerId IN (${ids.join(',')}) GROUP BY playerId`).all();
+    for (const x of (r.results || [])) if (x.t) tm.set(Number(x.i), String(x.t).toUpperCase()); } catch (e) {}
+  for (const x of list) { const opts = cm.m[boostName(x.name || '')]; const t = tm.get(Number(x.id)); if (!opts || !t) continue;
+    const hit = opts.filter(o => o[1] && o[1] === t); if (hit.length === 1) out[x.id] = hit[0][0]; }
+  return out;
 }
 /* A pass in the short shape the Your account page reads (2026-12-15: shared with account lookups). */
 function shortPass(p0) { return { s: p0.sport, se: p0.season, n: p0.name, k: p0.kind === 'team' ? 't' : 'p', r: p0.rating != null ? Math.round(Number(p0.rating) * 10) / 10 : null,
@@ -8702,7 +8719,7 @@ async function handle({ request, env, waitUntil }) {
 
     await fillTeams(db, passes);
     // CFB players without a Real photo: their ESPN number, for ESPN's headshot.
-    try { if (passes.some(x => x.s === 'ncaaf' && x.k === 'p' && !x.av)) { const cm = await cfbHeadsBuild(env); if (cm && cm.m) for (const x of passes) if (x.s === 'ncaaf' && x.k === 'p' && !x.av) { const id = cm.m[boostName(x.n || '')]; if (id) x.eh = id; } } } catch (e) {}
+    try { if (passes.some(x => x.s === 'ncaaf' && x.k === 'p' && !x.av)) { const L = passes.filter(x => x.s === 'ncaaf' && x.k === 'p' && !x.av); const eh = await cfbHeadsFor(env, db, L.map(x => ({ id: x.id, name: x.n }))); for (const x of L) if (eh[x.id]) x.eh = eh[x.id]; } } catch (e) {}
     // Passes only (the Passes tab, fast): skip the swap record (2026-12-14).
     if (url.searchParams.get('part') === 'passes') return json({ who: me0, rsUser: (u && u.rsUser) || null, scannedAt: (u && u.scannedAt) || null, passes, swapsAccess: !!(acc.swaps || acc.admin) });
     // Swap record, all time: done (this member's side confirmed), called off, still to come; and the stars others gave.
@@ -8945,8 +8962,8 @@ async function handle({ request, env, waitUntil }) {
     for (const k of Object.keys(av)) if (!av[k]) delete av[k];
     // CFB players Real has no photo for: ESPN's, by name (the names come along as names=, same order as ids).
     const eh = {};
-    if (sp === 'ncaaf') { try { const names = String(url.searchParams.get('names') || '').split('|'); const cm = await cfbHeadsBuild(env);
-      if (cm && cm.m) ids.forEach((id, i) => { if (!av[id] && names[i]) { const e = cm.m[boostName(names[i])]; if (e) eh[id] = e; } }); } catch (e) {} }
+    if (sp === 'ncaaf') { try { const names = String(url.searchParams.get('names') || '').split('|'); const r0 = await cfbHeadsFor(env, db, ids.map((id, i) => ({ id, name: names[i] })).filter((x) => !av[x.id] && x.name));
+      Object.assign(eh, r0); } catch (e) {} }
     return json({ av, eh, more: Math.max(0, miss.length - read) });
   }
   if (op === 'g16') {
