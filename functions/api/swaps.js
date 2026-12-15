@@ -5765,6 +5765,31 @@ const FC_NAMED = {
 };
 const fcNamed = lg => { const pick = s => String(s || '').split('|').filter(Boolean).map(x => { const m = /^(\S+) (\d+) (.+)$/.exec(x); return { id: m[2], ab: m[1], nm: m[3] }; });
   return /^(uefa|fifa)/.test(lg) ? Object.values(FC_NAMED).flatMap(pick) : pick(FC_NAMED[lg]); };
+/* FC schedule from API-Football (2026-12-14): the Odds API stand-in was pairing the wrong Championship clubs (its
+   names matched against an incomplete list). API-Football's fixtures are matched to Real's own clubs (codes and names
+   from Real's match pages), so each game carries the Real code that players' passes use. */
+const AF_LG = { 39: 'eng.1', 40: 'eng.2', 140: 'esp.1', 135: 'ita.1', 78: 'ger.1', 61: 'fra.1', 262: 'mex.1', 2: 'uefa.champions', 3: 'uefa.europa', 5: 'uefa.nations', 32: 'fifa.worldq.uefa', 1: 'fifa.world', 253: 'usa.1' };
+async function fcScheduleAF(env, day) {
+  if (!(await afKey(env))) return null;
+  const T = (await fcrTeams(env, 0)).t || {}; if (Object.keys(T).length < 40) return null;
+  const t0 = Date.parse(day + 'T12:00:00Z'), ds = [new Date(t0 - 86400000), new Date(t0), new Date(t0 + 86400000)].map(d => d.toISOString().slice(0, 10));
+  const events = [], miss = [];
+  for (const d of ds) for (const x of (await afFixtures(env, d)) || []) {
+    if (etDayOf(x.at) !== day) continue; const lg = AF_LG[x.lgId]; if (!lg) continue;
+    const [h, hs] = fcrMatchScore(x.h, T), [a, as2] = fcrMatchScore(x.a, T);
+    if (!h || !a || h.id === a.id || hs < 0.75 || as2 < 0.75) { miss.push(`${lg}: ${x.h} v ${x.a}`); continue; }
+    const side = t => ({ id: String((FC_CLUBS[t.k] && FC_CLUBS[t.k][0]) || 'r' + t.id), ab: t.k, nm: t.n });
+    if (events.some(e => e.afid === x.id)) continue;
+    events.push({ id: 'af_' + x.id, afid: x.id, lg, at: x.at, state: '', h: side(h), a: side(a) });
+  }
+  if (!events.length) return null;
+  const teams = {};
+  for (const e of events) for (const [me, op, home] of [[e.h, e.a, true], [e.a, e.h, false]])
+    teams[me.id] = { id: me.id, ab: me.ab, nm: me.nm, opp: op.nm, oppAb: op.ab, oppId: op.id, home, at: e.at, ev: e.id, lg: e.lg };
+  const out = { at: Date.now(), games: events.length, events, teams, lgs: FC_LEAGUES, src: 'api-football', miss: miss.slice(0, 20) };
+  try { await env.RATEBOARD_KV.put(`boostsched_v2_soccer_${day}`, JSON.stringify(out), { expirationTtl: 6 * 3600 }); } catch (e) {}
+  return out;
+}
 async function fcScheduleOdds(env, day) {
   if (!env.ODDS_API_KEY) return null;
   // ESPN teams seen in saved copies of the 10 days around this one, by competition.
@@ -5794,14 +5819,14 @@ export async function fcSchedule(env, day, force) {
   const key = `boostsched_v2_soccer_${day}`;
   let old = null;
   try { old = JSON.parse((await env.RATEBOARD_KV.get(key)) || 'null'); } catch (e) {}
-  if (old && !force && (old.lgs || []).length === FC_LEAGUES.length && !(old.src === 'odds' && Date.now() - old.at > 2 * 3600000)) return old;   // a copy from before a competition was added is read again; an Odds API stand-in is retried on ESPN every 2 hours
+  if (old && !force && (old.lgs || []).length === FC_LEAGUES.length && old.src !== 'odds' && !(old.src === 'api-football' && Date.now() - old.at > 2 * 3600000)) return old;   // a copy from before a competition was added is read again; an Odds API stand-in is retried on ESPN every 2 hours
   const ymd = day.replace(/-/g, '');
   const got = await Promise.all(FC_LEAGUES.map(async lg => {
     try { const r = await efetch(`https://site.api.espn.com/apis/site/v2/sports/soccer/${lg}/scoreboard?dates=${ymd}`); return r.ok ? { lg, d: await r.json() } : { lg, err: r.status }; }
     catch (e) { return { lg, err: 'net' }; }
   }));
   const failed = new Set(got.filter(x => x.err).map(x => x.lg));
-  if (failed.size > FC_LEAGUES.length / 2) { if (old && !((force || Date.now() - old.at > 2 * 3600000) && old.src === 'odds')) return old; const alt = await fcScheduleOdds(env, day).catch(() => null); return alt || old || { error: 'Could not load the FC schedule from ESPN - try again in a minute.' }; }
+  if (failed.size > FC_LEAGUES.length / 2) { if (old && old.src !== 'odds' && !((force || Date.now() - old.at > 2 * 3600000) && old.src === 'api-football')) return old; const alt = (await fcScheduleAF(env, day).catch(() => null)) || (await fcScheduleOdds(env, day).catch(() => null)); return alt || old || { error: 'Could not load the FC schedule from ESPN - try again in a minute.' }; }
   const events = [];
   for (const { lg, d } of got) if (d) for (const ev of (d.events || [])) {
     if (etDayOf(ev.date) !== day) continue;
@@ -5831,8 +5856,9 @@ const fcLineupKey = id => `fclineup_v1_${id}`;
    for that day -> the match page. Uses the game-data bot account; every step is cached. */
 const FCR_TEAMS = 'fc_real_teams_v1';
 const fcrTok = env => env.RS_SWAP_TOKEN || env.RS_AUTH_TOKEN;
-const FCR_STOP = new Set(['fc', 'cf', 'sc', 'afc', 'ac', 'club', 'de', 'cd', 'ud', 'sd', 'rc', 'rcd', 'ss', 'as', 'us', 'vfb', 'vfl', 'tsg', 'sv', '1', '04', '05', '1899', '1909', 'calcio', 'football', 'futbol', 'the', 'city', 'united', 'town']);
-const fcrToks = n => fcTokens(n).filter(t => !FCR_STOP.has(t));
+const FCR_STOP = new Set(['fc', 'cf', 'sc', 'afc', 'ac', 'club', 'de', 'cd', 'ud', 'sd', 'rc', 'rcd', 'ss', 'as', 'us', 'vfb', 'vfl', 'tsg', 'sv', '1', '04', '05', '1899', '1909', 'calcio', 'football', 'futbol', 'the']);
+const FCR_SYN = { utd: 'united', munchen: 'munich', wolves: 'wolverhampton', spurs: 'tottenham', inter: 'internazionale', gladbach: 'monchengladbach', psg: 'paris' };
+const fcrToks = n => fcTokens(n).map(t => FCR_SYN[t] || t).filter(t => !FCR_STOP.has(t));
 function fcrMatch(name, teams) {
   const A = fcrToks(name), all = fcTokens(name).join(''); if (!A.length) return null; let best = null, bs = 0;
   for (const t of Object.values(teams)) {
@@ -5845,6 +5871,11 @@ function fcrMatch(name, teams) {
   }
   return bs >= 0.5 ? best : null;
 }
+function fcrMatchScore(name, teams) { const A = fcrToks(name); if (!A.length) return [null, 0]; let best = null, bs = 0;
+  for (const t of Object.values(teams)) for (const cand of [t.n, t.sn].filter(Boolean)) { const B = fcrToks(cand); if (!B.length) continue; let hit = 0;
+    for (const a of A) if (B.some(b => b === a || fcNear(a, b) || (a.length >= 4 && b.startsWith(a)) || (b.length >= 4 && a.startsWith(b)))) hit++;
+    let sc = hit / Math.max(A.length, B.length); if (fcTokens(cand).join('') === fcTokens(name).join('')) sc = 1.5; if (sc > bs) { bs = sc; best = t; } }
+  return [best, bs]; }
 // Club list: a few more recent games each call until every club in the game log is known.
 async function fcrTeams(env, step) {
   let c = null; try { c = JSON.parse((await env.RATEBOARD_KV.get(FCR_TEAMS)) || 'null'); } catch (e) {}
@@ -5913,9 +5944,9 @@ async function afGet(env, path) {
   return j.response || null;
 }
 async function afFixtures(env, ymd) {
-  const key = 'af_fix_v1_' + ymd; try { const c = JSON.parse((await env.RATEBOARD_KV.get(key)) || 'null'); if (c && Date.now() - c.at < 3 * 3600000) return c.f; } catch (e) {}
+  const key = 'af_fix_v2_' + ymd; try { const c = JSON.parse((await env.RATEBOARD_KV.get(key)) || 'null'); if (c && Date.now() - c.at < 3 * 3600000) return c.f; } catch (e) {}
   const r = await afGet(env, `fixtures?date=${ymd}&timezone=UTC`); if (!r) return null;
-  const f = r.map(x => ({ id: x.fixture.id, at: x.fixture.date, h: x.teams.home.name, a: x.teams.away.name, hid: x.teams.home.id, aid: x.teams.away.id, lg: x.league.name }));
+  const f = r.map(x => ({ id: x.fixture.id, at: x.fixture.date, h: x.teams.home.name, a: x.teams.away.name, hid: x.teams.home.id, aid: x.teams.away.id, lg: x.league.name, lgId: x.league.id }));
   try { await env.RATEBOARD_KV.put(key, JSON.stringify({ at: Date.now(), f }), { expirationTtl: 3 * 86400 }); } catch (e) {}
   return f;
 }
@@ -5931,7 +5962,9 @@ async function afFixtureFor(env, ev) {
   return bs >= 0.5 ? best : null;
 }
 async function fcLineupFetchAF(env, ev) {
-  const fx = await afFixtureFor(env, ev); if (!fx) return null;
+  let fx = null;
+  if (ev.afid) { for (const d of [new Date(Date.parse(ev.at)).toISOString().slice(0, 10)]) { const f = await afFixtures(env, d); const x = (f || []).find(y => y.id === ev.afid); if (x) fx = { ...x, flip: false }; } }
+  if (!fx) fx = await afFixtureFor(env, ev); if (!fx) return null;
   const r = await afGet(env, `fixtures/lineups?fixture=${fx.id}`); if (!r) return null;
   const teams = {};
   for (const t of r) {
@@ -5949,10 +5982,10 @@ export async function afProbe(env) {
   const out = {};
   for (const day of ['2026-12-18', '2026-12-19']) {
     let sc = null; try { sc = JSON.parse((await env.RATEBOARD_KV.get('boostsched_v2_soccer_' + day)) || 'null'); } catch (e) {}
-    if (!sc || !sc.events) { try { sc = await fcSchedule(env, day, false); } catch (e) {} }
+    try { sc = await fcSchedule(env, day, true); } catch (e) {}
     const ev = (sc && sc.events) || []; let hit = 0; const miss = [], ok = [];
     for (const e of ev) { const fx = await afFixtureFor(env, e); if (fx) { hit++; if (ok.length < 3) ok.push(`${e.h.nm} v ${e.a.nm} = ${fx.h} v ${fx.a} (${fx.lg})`); } else if (miss.length < 8) miss.push(`${e.h.nm} v ${e.a.nm} ${e.at}`); }
-    out[day] = { events: ev.length, matched: hit, ok, miss };
+    out[day] = { src: sc && sc.src, events: ev.length, matched: hit, ok, miss, schedMiss: sc && sc.miss, list: ev.map(e => `${e.lg} ${e.h.ab} ${e.h.nm} v ${e.a.ab} ${e.a.nm}`) };
     if (false) { const e = ev.find(x => /tottenham|manchester|hull|palace/i.test(x.h.nm + x.a.nm)) || ev[0];
       const r = await fcLineupFetchAF(env, e).catch(x => ({ err: String(x && x.message) }));
       out[day].lineup = r ? { game: e.h.nm + ' v ' + e.a.nm, out: r.out, teams: Object.entries(r.teams || {}).map(([k, t]) => [k === e.h.id ? 'home' : k === e.a.id ? 'away' : '?', t.f, t.p.filter(p => p.s).length, t.p.length, t.p.slice(0, 2).map(p => p.n + ' #' + p.j)]) } : null; }
