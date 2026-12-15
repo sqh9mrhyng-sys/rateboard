@@ -216,6 +216,9 @@ function passOf(p, sport, season, kind = 'player') {
     ...(p.seasonDisplay ? { sd: String(p.seasonDisplay).slice(0, 12) } : {}), ...(p.createdAt ? { cr: Date.parse(p.createdAt) || null } : {}),
     ...(typeof p.entityAvatar === 'string' && /^[0-9a-f]{8,64}$/i.test(p.entityAvatar) ? { ea: p.entityAvatar } : {}),
     // Set "untouchable" on Real (2026-11-05): never given in a swap.
+    // A player's team and Real's team color, for the pane behind his headshot (2026-12-14).
+    ...(!team && e.team && (e.team.key || e.team.abbreviation) ? { tm: String(e.team.key || e.team.abbreviation).slice(0, 8) } : (!team && e.teamKey ? { tm: String(e.teamKey).slice(0, 8) } : {})),
+    ...(!team && e.team && /^#?[0-9a-f]{6}$/i.test(String(e.team.backgroundColor || e.team.primaryColor || e.team.color || '')) ? { tcol: '#' + String(e.team.backgroundColor || e.team.primaryColor || e.team.color).replace('#', '') } : {}),
     // Team passes: the team's code (SEA) and real name, for its logo (2026-12-14).
     ...(team && (e.key || e.abbreviation) ? { tk: String(e.key || e.abbreviation).slice(0, 8) } : {}),
     ...(team && (e.name || e.displayName) ? { tnm: String(e.displayName || e.name).slice(0, 40) } : {}),
@@ -8502,7 +8505,14 @@ async function handle({ request, env, waitUntil }) {
     const u = await db.prepare('SELECT rsUser, hashId, passes, scannedAt FROM swap_users WHERE key=?').bind(me0).first().catch(() => null);
     const passes = parse(u && u.passes, []).map(p0 => ({ s: p0.sport, se: p0.season, n: p0.name, k: p0.kind === 'team' ? 't' : 'p', r: p0.rating != null ? Math.round(Number(p0.rating) * 10) / 10 : null,
       ra: p0.rarity != null ? Number(p0.rarity) : null, lv: p0.levelLabel || null, l: p0.level != null ? Number(p0.level) : null, m: p0.mult || null, nx: p0.needNext != null ? Math.round(Number(p0.needNext) * 10) / 10 : null,
-      e: p0.earned != null ? Math.round(Number(p0.earned) * 10) / 10 : null, c: p0.count || 1, id: p0.id, av: p0.av || null, bg: p0.bg || null, tk: p0.tk || null, tnm: p0.tnm || null, sn: p0.sn ?? null, pos: p0.pos || null, sd: p0.sd || null, cr: p0.cr || null, col: p0.color || null, q: p0.required != null ? Number(p0.required) : null, tw: p0.toward || null, pd: p0.progress || null, u: p0.passId ? `https://www.realapp.com/${routeId([18, 0, 0, Number(p0.passId)])}` : null }));
+      e: p0.earned != null ? Math.round(Number(p0.earned) * 10) / 10 : null, c: p0.count || 1, id: p0.id, av: p0.av || null, bg: p0.bg || null, tk: p0.tk || null, tnm: p0.tnm || null, tm: p0.tm || null, tcol: p0.tcol || null, sn: p0.sn ?? null, pos: p0.pos || null, sd: p0.sd || null, cr: p0.cr || null, col: p0.color || null, q: p0.required != null ? Number(p0.required) : null, tw: p0.toward || null, pd: p0.progress || null, u: p0.passId ? `https://www.realapp.com/${routeId([18, 0, 0, Number(p0.passId)])}` : null }));
+    // Each player's team from his latest logged game, for the colored pane behind his headshot (2026-12-14).
+    try { const by = new Map(); for (const x of passes) if (x.k === 'p' && !x.tm && x.id) { const k = x.s + ':' + x.se; if (!by.has(k)) by.set(k, new Set()); by.get(k).add(Number(x.id)); }
+      const tmOf = new Map();
+      await Promise.all([...by].slice(0, 40).map(async ([k, ids]) => { const [sp, se] = k.split(':'); const L = [...ids].filter(Number.isFinite).slice(0, 400); if (!L.length) return;
+        const r = await db.prepare(`SELECT playerId AS i, team AS t, MAX(day) AS d FROM gamelog WHERE sport=? AND season=? AND playerId IN (${L.join(',')}) GROUP BY playerId`).bind(sp, Number(se)).all();
+        for (const row of (r.results || [])) if (row.t) tmOf.set(k + ':' + row.i, String(row.t).slice(0, 8)); }));
+      for (const x of passes) if (x.k === 'p' && !x.tm) { const t = tmOf.get(x.s + ':' + x.se + ':' + x.id); if (t) x.tm = t; } } catch (e) {}
     // Passes only (the Passes tab, fast): skip the swap record (2026-12-14).
     if (url.searchParams.get('part') === 'passes') return json({ who: me0, rsUser: (u && u.rsUser) || null, scannedAt: (u && u.scannedAt) || null, passes, swapsAccess: !!(acc.swaps || acc.admin) });
     // Swap record, all time: done (this member's side confirmed), called off, still to come; and the stars others gave.

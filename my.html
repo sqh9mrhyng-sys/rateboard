@@ -53,7 +53,7 @@
   .gph{flex:1;min-height:0;width:100%;display:flex;align-items:center;justify-content:center;margin:2px 0}
   .gph img{max-width:82%;max-height:100%;object-fit:contain;filter:drop-shadow(0 3px 6px rgba(0,0,0,.4))}
   /* Real's headshot pane: a see-through blue circle the photo sits in, cut off at the bottom. */
-  .hsw{height:100%;max-height:100%;aspect-ratio:1;border-radius:50%;overflow:hidden;display:flex;align-items:flex-end;justify-content:center;background:rgba(120,140,235,.3);box-shadow:inset 0 0 0 1px rgba(255,255,255,.14);-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px)}
+  .hsw{height:100%;max-height:100%;aspect-ratio:1;border-radius:50%;overflow:hidden;display:flex;align-items:flex-end;justify-content:center;background:color-mix(in srgb,var(--tc,#7890eb) 55%,transparent);box-shadow:inset 0 0 0 1px rgba(255,255,255,.14);-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px)}
   .gph .hsw{height:100%;width:auto;flex:none}
   .gph .hsw img,.pc .ph .hsw img{max-width:none;max-height:none;width:100%;height:100%;object-fit:cover;object-position:center top;filter:none}
   .pc .ph .hsw{height:86%;width:auto;flex:none}
@@ -263,10 +263,18 @@ const teamLogo = p => { if (p.k !== 't' || !TEAM_AB[p.s]) return ''; let ab = ''
   if (p.tk) { const k = String(p.tk).toUpperCase(); ab = (LOGO_AL[p.s] && LOGO_AL[p.s][k]) || k; }
   if (!ab) { const nm = String(p.tnm || p.n || '').toLowerCase(); const hit = TEAM_AB[p.s].find(([n]) => nm.includes(n)); if (hit) ab = hit[1]; }
   return ab ? `https://a.espncdn.com/i/teamlogos/${p.s}/500/${ab.toLowerCase()}.png` : ''; };
+// Team colors for the pane behind a player's headshot (Real tints it with his team's color).
+const TCOL = {
+  nfl: 'ARI 97233F|ATL A71930|BAL 241773|BUF 00338D|CAR 0085CA|CHI 0B162A|CIN FB4F14|CLE FF3C00|DAL 003594|DEN FB4F14|DET 0076B6|GB 203731|HOU 03202F|IND 002C5F|JAX 006778|KC E31837|LAC 0080C6|LAR 003594|LV A5ACAF|MIA 008E97|MIN 4F2683|NE 002244|NO D3BC8D|NYG 0B2265|NYJ 125740|PHI 004C54|PIT FFB612|SEA 69BE28|SF AA0000|TB D50A0A|TEN 4B92DB|WAS 5A1414|WSH 5A1414',
+  nba: 'ATL E03A3E|BOS 007A33|BKN 777D84|CHA 00788C|CHI CE1141|CLE 860038|DAL 00538C|DEN 0E2240|DET C8102E|GSW 1D428A|HOU CE1141|IND 002D62|LAC C8102E|LAL 552583|MEM 5D76A9|MIA 98002E|MIL 00471B|MIN 236192|NOP 0C2340|NYK F58426|OKC 007AC1|ORL 0077C0|PHI 006BB6|PHX E56020|POR E03A3E|SAC 5A2D81|SAS C4CED4|TOR CE1141|UTA 002B5C|WAS 002B5C',
+  mlb: 'ARI A71930|ATL CE1141|BAL DF4601|BOS BD3039|CHC 0E3386|CIN C6011F|CLE 00385D|COL 33006F|CWS 27251F|DET 0C2340|HOU EB6E1F|KC 004687|LAA BA0021|LAD 005A9C|MIA 00A3E0|MIL FFC52F|MIN 002B5C|NYM FF5910|NYY 0C2340|OAK 003831|ATH 003831|PHI E81828|PIT FDB827|SD 2F241D|SEA 005C5C|SF FD5A1E|STL C41E3A|TB 8FBCE6|TEX 003278|TOR 134A8E|WSH AB0003',
+  nhl: 'ANA F47A38|BOS FFB81C|BUF 003087|CAR CE1126|CBJ 002654|CGY D2001C|CHI CF0A2C|COL 6F263D|DAL 006847|DET CE1126|EDM FF4C00|FLA C8102E|LAK 111111|MIN 154734|MTL AF1E2D|NSH FFB81C|NJD CE1126|NYI 00539B|NYR 0038A8|OTT C52032|PHI F74902|PIT FCB514|SEA 99D9D9|SJS 006D75|STL 002F87|TBL 002868|TOR 00205B|UTA 71AFE5|VAN 00205B|VGK B4975A|WPG 041E42|WSH C8102E' };
+const TCOLS = {}; for (const [lg, str] of Object.entries(TCOL)) { TCOLS[lg] = {}; for (const x of str.split('|')) { const [k, v] = x.split(' '); TCOLS[lg][k] = '#' + v; } }
+const paneCol = p => p.tcol || (p.tm && TCOLS[p.s] && TCOLS[p.s][String(p.tm).toUpperCase()]) || '';
 const facePic = (p, size, cls) => { const ini = esc(String(p.n || '?').split(' ').map(w => w[0]).join('').slice(0, 2));
   const real = p.av ? `https://media.realapp.com/assets/players/default/${size}/${esc(p.av)}.webp` : '', lg = teamLogo(p);
   const fb = real ? `this.onerror=function(){this.outerHTML='<span class=ini>${ini}</span>'};this.src='${real}'` : `this.outerHTML='<span class=ini>${ini}</span>'`;
-  return lg ? `<img loading="lazy" class="${cls || ''} tlogo" src="${lg}" alt="" onerror="${fb}">` : real ? `<span class="hsw"><img loading="lazy" class="${cls || ''}" src="${real}" alt="" onerror="this.outerHTML='<span class=ini>${ini}</span>'"></span>` : `<span class="ini">${ini}</span>`; };
+  return lg ? `<img loading="lazy" class="${cls || ''} tlogo" src="${lg}" alt="" onerror="${fb}">` : real ? `<span class="hsw"${paneCol(p) ? ` style="--tc:${paneCol(p)}"` : ''}><img loading="lazy" class="${cls || ''}" src="${real}" alt="" onerror="this.outerHTML='<span class=ini>${ini}</span>'"></span>` : `<span class="ini">${ini}</span>`; };
 const passHash = p => p && p.u && (/realapp\.com\/([A-Za-z0-9]+)/.exec(p.u) || [])[1];
 function mini(p, i){
   const c = RC[p.ra] || '#8a94a8', h = passHash(p);
