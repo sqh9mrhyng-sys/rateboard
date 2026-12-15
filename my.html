@@ -45,6 +45,10 @@
   .scan{font:inherit;font-weight:800;font-size:14px;background:var(--accent)!important;color:#1a1205!important;border:0!important;border-radius:999px;padding:9px 16px;cursor:pointer;white-space:nowrap}
   .scan:disabled{opacity:.6}
   .row{cursor:pointer}
+  .rk{width:26px;text-align:center;font-weight:800;color:var(--mute);font-variant-numeric:tabular-nums}
+  .own{font-size:11px;font-weight:800;color:var(--good);border:1px solid var(--good);border-radius:999px;padding:0 6px;margin-left:4px;vertical-align:2px}
+  .strk{display:flex;gap:6px}.strk i{width:14px;height:14px;border-radius:50%;border:2px solid var(--line)}.strk i.on{background:var(--bad);border-color:var(--bad)}
+  .card h2 .note{font-size:13px}
   .bstr{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px}.bstr:first-child{margin-top:0}
   .rt .bdone{display:block;margin:6px 0 0 auto;width:22px;height:22px;border-radius:50%;border:2px solid var(--line);background:none;padding:0;cursor:pointer}
   .rt .bdone.on{background:var(--good);border-color:var(--good)}
@@ -56,8 +60,6 @@
   .ps .pv,.ps .pe{text-align:right;font-weight:800;font-variant-numeric:tabular-nums;min-width:44px}.ps small{display:block;font-size:11px;color:var(--mute);font-weight:600}
   .ps .pe.up{color:var(--good)}
   .chip[aria-pressed="true"]{border-color:var(--accent);background:rgba(232,163,61,.12)}
-  .fr iframe{width:100%;border:0;display:block;min-height:300px;background:transparent}
-  .fr iframe{opacity:0;transition:opacity .2s}.fr.ok iframe{opacity:1}
   .frload{color:var(--mute);font-size:14px;padding:14px 2px}
   .sheet h3{font-size:15px;margin:14px 0 8px}
   .seg{flex-wrap:wrap}.seg button{flex:1 1 auto}
@@ -142,27 +144,121 @@ const TAG = { owner: 'Owner', goat: '🐐 #1', silver: '🥈 #2', bronze: '🥉 
 const readAt = t => t ? new Date(t).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'never';
 const ls = { get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
 
-window.rbAfterScan = async () => { const k = await api('/api/swaps?op=myaccount&part=passes'); if (k.error) return; D = k; swapsLoaded = false;
-  document.querySelectorAll('#t-frames .fr.nat').forEach(w => NATIVE[w.dataset.h](w));
-  $('#sub').textContent = `@${D.rsUser || D.who} · ${D.passes.reduce((a, p) => a + (p.c || 1), 0).toLocaleString('en-US')} passes, read ${readAt(D.scannedAt)}`;
-  if (D.passes.length) { fillFilters(); drawPasses(); } if (!$('#t-swaps').hidden) loadSwaps();
-  document.querySelectorAll('#t-frames iframe').forEach(f => { try { f.contentWindow.location.reload(); } catch (e) {} }); };
+
+function fillFilters(){
+  const P = D.passes, sps = [...new Set(P.map(p => p.s))].sort((a, b) => (SP[a] || a).localeCompare(SP[b] || b));
+  $('#f-sp').innerHTML = '<option value="">All sports</option>' + sps.map(s => `<option value="${esc(s)}">${esc(SP[s] || s)}</option>`).join('');
+  const ras = [...new Set(P.map(p => p.ra).filter(r => r != null))].sort((a, b) => b - a);
+  $('#f-ra').innerHTML = '<option value="">All rarities</option>' + ras.map(r => `<option value="${r}">${RN[r] || r}</option>`).join('');
+  const f = ls.get('rb_my_f', {}); for (const [id, k] of [['#f-sp', 'sp'], ['#f-ra', 'ra'], ['#f-so', 'so']]) if (f[k] != null && [...$(id).options].some(o => o.value === String(f[k]))) $(id).value = f[k];
+  fillSeasons(f.se);
+}
+function fillSeasons(keep){
+  const sp = $('#f-sp').value, P = D.passes.filter(p => !sp || p.s === sp);
+  const ses = [...new Set(P.map(p => p.s + ':' + p.se))].sort((a, b) => Number(b.split(':')[1]) - Number(a.split(':')[1]));
+  $('#f-se').innerHTML = '<option value="">All seasons</option>' + ses.map(k => { const [s, se] = k.split(':'); return `<option value="${esc(k)}">${esc((sp ? '' : (SP[s] || s) + ' ') + seasonLabel(s, Number(se)))}</option>`; }).join('');
+  if (keep && [...$('#f-se').options].some(o => o.value === keep)) $('#f-se').value = keep;
+}
+function drawPasses(){
+  if (!D) return;
+  const sp = $('#f-sp').value, se = $('#f-se').value, ra = $('#f-ra').value, so = $('#f-so').value, q = $('#f-q').value.trim().toLowerCase();
+  ls.set('rb_my_f', { sp, se, ra, so });
+  let P = D.passes.filter(p => (!sp || p.s === sp) && (!se || p.s + ':' + p.se === se) && (!q || String(p.n || '').toLowerCase().includes(q)));
+  // Counts by rarity for what's showing (tap one to filter).
+  const cnt = {}; for (const p of P) cnt[p.ra] = (cnt[p.ra] || 0) + (p.c || 1);
+  $('#sum').innerHTML = `<span class="note" style="align-self:center;margin-right:4px">${P.reduce((a, p) => a + (p.c || 1), 0).toLocaleString('en-US')} passes</span>` + Object.keys(cnt).map(Number).filter(r => !Number.isNaN(r)).sort((a, b) => b - a)
+    .map(r => `<button type="button" class="chip" data-ra="${r}" aria-pressed="${String(ra === String(r))}"><i class="dot" style="background:${RC[r] || '#888'}"></i>${RN[r] || r} ${cnt[r]}</button>`).join('');
+  document.querySelectorAll('#sum .chip').forEach(b => b.onclick = () => { $('#f-ra').value = $('#f-ra').value === b.dataset.ra ? '' : b.dataset.ra; drawPasses(); });
+  if (ra !== '') P = P.filter(p => String(p.ra) === ra);
+  const by = { r: (a, b) => (b.r ?? -1) - (a.r ?? -1), ra: (a, b) => (b.ra ?? -1) - (a.ra ?? -1) || (b.r ?? -1) - (a.r ?? -1), e: (a, b) => (b.e ?? -1) - (a.e ?? -1),
+    nx: (a, b) => (a.nx ?? 1e9) - (b.nx ?? 1e9), n: (a, b) => String(a.n).localeCompare(String(b.n)) }[so] || (() => 0);
+  P.sort(by);
+  const shown = P.slice(0, 600);
+  window.SHOWN = shown;
+  $('#plist').innerHTML = shown.length ? shown.map((p, i) => `<div class="row" data-i="${i}"><span class="rb" style="background:${RC[p.ra] || '#888'}${p.ra === 5 || p.ra === 4 ? ';color:#fff' : ''}">${esc(p.lv || RN[p.ra] || '-')}</span>
+      <div class="nm">${esc(p.n)}${p.c > 1 ? ` <span class="note">×${p.c}</span>` : ''}<small>${esc(SP[p.s] || p.s)} ${esc(seasonLabel(p.s, p.se))}${p.k === 't' ? ' · team' : ''}${p.m ? ' · ' + esc(p.m) + 'x' : ''}${p.nx != null ? ' · ' + n1(p.nx) + ' to next level' : ''}</small></div>
+      <div class="rt">${n1(p.r)}<small>${p.e != null ? n1(p.e) + ' rax' : 'rating'}</small></div></div>`).join('')
+    + (P.length > shown.length ? `<p class="note">Showing 600 of ${P.length.toLocaleString('en-US')} - narrow it with the filters.</p>` : '')
+    : '<p class="empty">No passes match.</p>';
+}
+$('#plist').addEventListener('click', e => { const r = e.target.closest('.row'); const p = r && window.SHOWN && window.SHOWN[Number(r.dataset.i)]; if (p && p.u) location.href = p.u; });
+function card(p){
+  if (!p) return; const c = RC[p.ra] || '#888';
+  const pct = p.q ? Math.max(0, Math.min(100, ((p.q - (p.nx || 0)) / p.q) * 100)) : (p.nx === 0 ? 100 : 0);
+  const ov = document.createElement('div'); ov.className = 'ov';
+  const img = p.av ? `<img src="https://media.realapp.com/assets/players/default/small/${esc(p.av)}.webp" alt="" onerror="this.outerHTML='<span class=ini>${esc(String(p.n || '?').split(' ').map(w => w[0]).join('').slice(0, 2))}</span>'">` : `<span class="ini">${esc(String(p.n || '?').split(' ').map(w => w[0]).join('').slice(0, 2))}</span>`;
+  ov.innerHTML = `<div class="pc" style="background:linear-gradient(160deg,${c},color-mix(in srgb,${c} 55%,#000))">
+    <div class="lab">${esc(String(p.lv || RN[p.ra] || '').toUpperCase())}</div>
+    <div class="hd"><span>${p.k === 't' ? 'Team' : 'Player'}<small>${esc(SP[p.s] || p.s)}</small></span><span>${esc(seasonLabel(p.s, p.se))}</span></div>
+    <div class="ph">${img}</div>
+    <div class="nm2">${esc(p.n)}</div><div class="ps">@${esc(D.rsUser || D.who)}${p.c > 1 ? ' · ×' + p.c : ''}</div>
+    ${p.q ? `<div class="pb"><i style="width:${pct.toFixed(1)}%"></i></div><div class="pt">${n1(p.q - (p.nx || 0))}/${n1(p.q)}${p.tw ? ' ' + esc(p.tw) : ' to next level'}</div>` : `<div class="pt">${p.nx === 0 ? 'Top level' : ''}</div>`}
+    <div class="ft">${p.m ? `<span>${esc(p.m)}x</span>` : ''}<span>${n1(p.r)} rating</span>${p.e != null ? `<span>${n1(p.e)} rax</span>` : ''}</div>
+    ${p.u ? `<a class="open" href="${esc(p.u)}" target="_blank" rel="noopener">Open on Real ›</a>` : ''}</div>`;
+  ov.onclick = e => { if (!e.target.closest('a')) ov.remove(); };
+  document.body.appendChild(ov);
+}
+['#f-sp'].forEach(id => $(id).addEventListener('change', () => { fillSeasons(''); drawPasses(); }));
+['#f-se', '#f-ra', '#f-so'].forEach(id => $(id).addEventListener('change', drawPasses));
+$('#f-q').addEventListener('input', drawPasses);
+
+/* Instant loads (Dennis, 2026-12-14): every tab draws from the last copy saved on this device straight away, then
+   quietly fetches a fresh one and redraws. Copies are per account. */
+const CK = k => 'rb_myc_' + k + '_' + tok().slice(-12);
+function swr(k, url, cb, slim){ const c = ls.get(CK(k), null); if (c) { try { cb(c, true); } catch (e) {} }
+  return api(url).then(j => { if (!j || j.error) { if (!c) cb(j || { error: 'Could not reach the site - try again.' }, false); return; } ls.set(CK(k), slim ? slim(j) : j); cb(j, false); }); }
+let swapsLoaded = false;
+function drawSwapStats(){
+  const s = D.swaps || {};
+  const st = [[(s.done || 0).toLocaleString('en-US'), 'swaps done'], [s.upcoming || 0, 'coming up']];
+  $('#sstats').innerHTML = st.map(([v, t]) => `<div class="stat"><b>${esc(v)}</b><span>${esc(t)}</span></div>`).join('');
+  const T = D.trust;
+  if (T) {
+    const name = TAG[T.tag] || TAG[T.lvl] || 'New', nx = T.next;
+    const pct = nx ? Math.max(0, Math.min(100, Math.min(T.pts / nx.pts, (T.swaps || 0) / nx.swaps, nx.stars ? (T.stars || 0) / nx.stars : 1) * 100)) : 100;
+    const req = nx ? [[n1(T.pts), `swap score · needs ${nx.pts}`, T.pts >= nx.pts], [(T.swaps || 0).toLocaleString('en-US'), `swaps · needs ${nx.swaps.toLocaleString('en-US')}`, T.swaps >= nx.swaps],
+      [T.stars != null ? T.stars.toFixed(2) : '-', `stars · needs ${nx.stars || '-'}`, !nx.stars || (T.stars || 0) >= nx.stars]] : [];
+    const own = TAG[T.lvl] || 'New';
+    $('#strust').innerHTML = `<div class="trust"><div class="tg"><b>${esc(name)}</b><span>★ ${s.rating != null ? s.rating.toFixed(2) : '-'} from ${s.ratings || 0} partner${s.ratings === 1 ? '' : 's'}</span></div>
+      ${name !== own ? `<div class="note">Swap level: <b>${esc(own)}</b></div>` : ''}
+      <div class="bar"><i style="width:${pct.toFixed(1)}%"></i></div>
+      <div class="note">${nx ? `${pct.toFixed(0)}% of the way to <b>${esc(TAG[nx.lvl])}</b> - it needs all three:` : 'Top swap level.'}</div>
+      ${req.length ? `<div class="reqs">${req.map(([v, l, ok]) => `<div class="${ok ? 'ok' : ''}"><b>${ok ? '✓ ' : ''}${esc(v)}</b>${esc(l)}</div>`).join('')}</div>` : ''}</div>`;
+  }
+}
+function drawSwapList(j){
+  if (j.error) { $('#sup').innerHTML = $('#spast').innerHTML = `<p class="empty">${esc(j.error)}</p>`; return; }
+  const rows = j.swaps || [];
+  const one = x => { const pill = x.state === 'done' ? '<span class="pill ok">done</span>' : x.state === 'off' ? `<span class="pill no">called off</span>` : x.state === 'warned' ? '<span class="pill wait">reminded</span>' : '<span class="pill wait">scheduled</span>';
+    return `<div class="sw"><div><div class="t">${x.giveCard ? `<a href="${esc(x.giveCard)}">${esc(x.give)}</a>` : esc(x.give || '?')} for ${x.getCard ? `<a href="${esc(x.getCard)}">${esc(x.get)}</a>` : esc(x.get || '?')}</div>
+      <div class="d">with ${x.partnerUrl ? `<a href="${esc(x.partnerUrl)}">@${esc(x.partner)}</a>` : '@' + esc(x.partner || '?')} · ${x.due ? esc(when(x.due)) : ''}${x.note ? ' · ' + esc(x.note) : ''}</div></div>
+      <div style="text-align:right">${pill}${x.hourUrl ? `<div><a href="${esc(x.hourUrl)}" style="font-size:13px">Swap page</a></div>` : ''}</div></div>`; };
+  const up = rows.filter(x => x.upcoming).sort((a, b) => (a.due || 0) - (b.due || 0)), past = rows.filter(x => !x.upcoming);
+  $('#sup').innerHTML = up.length ? up.map(one).join('') : '<p class="empty">No swaps scheduled right now.</p>';
+  $('#spast').innerHTML = past.length ? past.map(one).join('') : '<p class="empty">No swaps in the last 14 days.</p>';
+}
+function loadSwaps(force){
+  if ((swapsLoaded && !force) || !D) return; swapsLoaded = true;
+  swr('sw', '/api/swaps?op=myaccount', j => { if (j.error) return; D.swaps = j.swaps; D.trust = j.trust; D.swapsAccess = j.swapsAccess; drawSwapStats();
+    if (!D.swapsAccess) $('#sup').innerHTML = $('#spast').innerHTML = '<p class="empty">Swaps aren\'t turned on for this account. <a href="/swaps">Open Swaps</a> to get started.</p>'; });
+  swr('ms', '/api/swaps?op=myswaps', drawSwapList);
+}
+
+window.rbAfterScan = async () => { ls.set(CK('acc'), null); loadAcc(); swapsLoaded = false; if (CUR === 'swaps') loadSwaps(true);
+  document.querySelectorAll('#t-frames .fr').forEach(w => NATIVE[w.dataset.h] && NATIVE[w.dataset.h](w)); };
 
 /* Your account tabs (Dennis, 2026-12-14): Passes and Swaps, plus any part of the site the member adds. An added tab shows
    that page right here, trimmed to the pieces they pick - Boosts starts as just the boost list, the day and the boosters
    read; the sport picker, setting menu, toolbar, Buys and Top players can be turned on. Other pages list their own
    sections to keep or hide. Saved with the account's look settings, so it follows them to every device. */
-const FEATS = [['/boosts', 'Boosts'], ['/predictions', 'Predictions'], ['/notifications', 'Notifications'], ['/projections', 'Projections'], ['/packs', 'Pack data'],
-  ['/hour', 'Swap page'], ['/board#otd', 'OTD'], ['/bulk', 'Bulk ratings'], ['/tags', 'Tag finder'], ['/graphics', 'Graphics'], ['/golf2016', '2016 golf'], ['/leaders', 'Leaders'], ['/reports', 'Reports']];
-// Pieces of a page that can be kept or hidden: [key, label, default on, CSS to hide it]. 'always' CSS runs regardless.
+const FEATS = [['/boosts', 'Boosts'], ['/top', 'Top players'], ['/predictions', 'Predictions'], ['/projections', 'Projections'], ['/notifications', 'Notifications']];
+// Pieces of a tab that can be kept or hidden: [key, label, default on].
 const PARTS = {
-  '/boosts': { native: 1, list: [['reads', 'Your boosters', 1], ['day', 'Day picker', 1], ['sports', 'Sport picker', 0], ['setting', 'Setting picker', 0], ['copy', 'Copy boosts button', 0], ['game', 'Game and time on each row', 1]] },
-  '/predictions': { native: 1, list: [['chips', 'Sport filter', 1], ['evonly', 'Only +EV sides', 0], ['live', 'Live games', 1], ['fair', 'Fair % and Real %', 1], ['bets', 'My open bets', 1]] },
-  '/notifications': { always: '.wrap>h1{display:none!important}',
-    list: [['push', 'Push on/off for this phone', 1, '#push'], ['swaps', 'Swaps alerts', 1, '.ag[data-g="swaps"]'], ['boosts', 'Boost reminder', 1, '.ag[data-g="boosts"]'],
-      ['otd', 'OTD claim reminder', 1, '.ag[data-g="otd"]'], ['pw', 'Auction alerts', 1, '.ag[data-g="pw"]'], ['ev', 'Predictions EV alerts', 1, '.ag[data-g="ev"]'], ['bulk', 'Bulk deals', 1, '.ag[data-g="bulk"]'],
-      ['notesg', 'Messages switch', 1, '.ag[data-g="notes"]'], ['strikes', 'Your strikes', 0, '#body>h2:nth-of-type(1),#mod'], ['msgs', 'Messages to you', 1, '#body>h2:nth-of-type(2),#notes'],
-      ['reports', 'Your reports', 0, '#body>h2:nth-of-type(3),#reports'], ['features', 'Your feature requests', 0, '#body>h2:nth-of-type(4),#features']] }
+  '/boosts': { list: [['reads', 'Your boosters', 1], ['day', 'Day picker', 1], ['sports', 'Sport picker', 0], ['setting', 'Setting picker', 0], ['copy', 'Copy boosts button', 0], ['game', 'Game and time on each row', 1]] },
+  '/top': { list: [['chips', 'Sport filter', 1], ['owned', 'Mark players you own', 1], ['game', 'Game and time', 1], ['avg', 'Season average', 1]] },
+  '/predictions': { list: [['chips', 'Sport filter', 1], ['evonly', 'Only +EV sides', 0], ['live', 'Live games', 1], ['fair', 'Fair % and Real %', 1], ['bets', 'My open bets', 1]] },
+  '/projections': { list: [['chips', 'Sport filter', 1], ['mine', 'Only players you own', 0], ['sofar', 'Rax so far', 1], ['left', 'Games left', 1]] },
+  '/notifications': { list: [['msgs', 'Messages to you', 1], ['strikes', 'Swap strikes', 1], ['reports', 'Your reports', 0], ['features', 'Your feature requests', 0]] }
 };
 const ALL_TABS = [['passes', 'Passes'], ['swaps', 'Swaps'], ...FEATS];
 let TABS = ls.get('rb_my_tabs', null) || ['passes', 'swaps', '/boosts'];
@@ -192,39 +288,10 @@ function tab(t){
   if (t === 'swaps') loadSwaps();
   if (t.startsWith('/')) frame(t);
 }
-// A page shown inside Your account: same site, same sign-in; trimmed with a style sheet put into it.
 function frame(h){
+  if (!NATIVE[h]) return;
   let w = document.querySelector(`#t-frames .fr[data-h="${CSS.escape(h)}"]`);
-  if (PARTS[h] && PARTS[h].native) { if (!w) { w = document.createElement('div'); w.className = 'fr nat'; w.dataset.h = h; $('#t-frames').appendChild(w); NATIVE[h](w); } return; }
-  if (w) { trim(w); return; }
-  w = document.createElement('div'); w.className = 'fr'; w.dataset.h = h;
-  w.innerHTML = `<iframe title="${esc(h)}" src="${esc(h.replace(/(#|$)/, (h.includes('?') ? '&' : '?') + 'inmy=1$1'))}" loading="eager"></iframe>`;
-  $('#t-frames').appendChild(w);
-  const f = w.querySelector('iframe');
-  w.insertAdjacentHTML('afterbegin', '<p class="frload">Loading…</p>');
-  f.addEventListener('load', () => { trim(w); w.classList.add('ok'); const ld = w.querySelector('.frload'); if (ld) ld.remove(); const d = f.contentDocument; if (!d) return;
-    const fit = () => { try { f.style.height = Math.max(300, d.documentElement.scrollHeight) + 'px'; } catch (e) {} };
-    try { new ResizeObserver(fit).observe(d.body); } catch (e) {} setInterval(fit, 1500); fit();
-  });
-}
-function secKey(el){ const hd = el.querySelector('h2,h3,b.h,summary'); return hd ? hd.textContent.trim().slice(0, 40) : null; }
-function sections(d){ return [...d.querySelectorAll('section')].filter(x => !x.parentElement.closest('section')).map(x => [secKey(x), x]).filter(x => x[0]); }
-function trim(w){
-  const h = w.dataset.h, f = w.querySelector('iframe'); let d; try { d = f.contentDocument; } catch (e) {} if (!d || !d.head) return;
-  let st = d.getElementById('rbmycss'); if (!st) { st = d.createElement('style'); st.id = 'rbmycss'; d.head.appendChild(st); }
-  const P = PARTS[h]; let css = 'html,body{background:transparent!important;background-image:none!important}html::before,html::after,body::before,body::after{display:none!important}body{padding:0!important;margin:0!important}.rbnav-top,.rbsignin,footer,.gchip,#gchip{display:none!important}.wrap,#main{max-width:none!important;padding:0!important;margin:0!important}';
-  if (P) { const on = partsOn(h); css += P.always || ''; for (const [k, , , sel] of P.list) if (!on.includes(k)) css += sel + '{display:none!important}';
-    if (!on.includes('buys') && !on.includes('top') && h === '/boosts') css += '#tab{display:none!important}'; }
-  else { const off = PON[h] || []; sections(d).forEach(([k, el]) => { el.style.display = off.includes(k) ? 'none' : ''; }); css += 'h1:first-of-type{display:none!important}'; }
-  st.textContent = css;
-}
-// Boosts in a tab: All sports when the sport picker is hidden, and the list shown straight away.
-function autoBoosts(f){
-  let n = 0; const t = setInterval(() => { let d; try { d = f.contentDocument; } catch (e) {} if (!d || ++n > 40) return clearInterval(t);
-    const run = d.getElementById('run'), main = d.getElementById('main'); if (!run || !main || main.hidden || run.disabled) return;
-    clearInterval(t);
-    if (!partsOn('/boosts').includes('sports')) { const a = d.querySelector('#allseg button'); if (a && a.getAttribute('aria-pressed') !== 'true') a.click(); }
-    setTimeout(() => run.click(), 300); }, 400);
+  if (!w) { w = document.createElement('div'); w.className = 'fr'; w.dataset.h = h; $('#t-frames').appendChild(w); NATIVE[h](w); }
 }
 
 /* Native tabs (Dennis, 2026-12-14: "make the UIs look better like the original 2 tabs"): Boosts and Predictions are
@@ -355,8 +422,10 @@ async function boostInv(w, fresh){
 }
 async function boostsLoad(w){
   const ask = ++BST.ask, day = BST.day, sps = BST.sp === 'all' ? BSP.slice(1).map(x => x[0]).filter(sp => !(lsj('boosts_allhide_v1', []) || []).includes(sp)) : [BST.sp];
-  const L = w.querySelector('#blist'); L.innerHTML = '<p class="empty">Working out your boosts…</p>';
+  const L = w.querySelector('#blist'); if (!L.querySelector('.row')) L.innerHTML = '<p class="empty">Working out your boosts…</p>';
   const wd = new Date(day + 'T12:00:00Z').getUTCDay();
+  const bkey = 'b_' + day + '_' + sps.map(sp => sp + modeOf(sp)).join(',');
+  const cached = ls.get(CK(bkey), null); if (cached) boostsDraw(w, cached, true);
   const res = await Promise.all(sps.map(async sp => {
     if (sp === 'nfl' && wd === 2) return { sp, rows: [] };
     let date = day;
@@ -365,8 +434,15 @@ async function boostsLoad(w){
     return { sp, j, date, rows: (j && j.rows) || [], err: j && j.error };
   }));
   if (ask !== BST.ask) return;
+  const slim = res.map(x => ({ sp: x.sp, date: x.date, err: x.err, season: x.j && x.j.season, rows: (x.rows || []).filter(r => r.boost && r.best && !r.belowCut).map(r => ({ id: r.id, name: r.name, boost: r.boost, best: { label: r.best.label },
+    opp: r.opp, home: r.home, at: r.at, proj: r.proj, withBoost: r.withBoost, passId: r.passId, season: r.season })) }));
+  if (!(cached && slim.every(x => x.err))) ls.set(CK(bkey), slim);
+  boostsDraw(w, slim, false);
+}
+function boostsDraw(w, res, cached){
+  const L = w.querySelector('#blist');
   const rec = []; let err = null;
-  for (const x of res) { if (x.err) err = err || x.err; for (const r of x.rows) if (r.boost && r.best && !r.belowCut) rec.push({ sp: x.sp, r, season: x.j && x.j.season, dk: x.sp + ':' + x.date }); }
+  for (const x of res) { if (x.err) err = err || x.err; for (const r of x.rows) if (r.boost && r.best && !r.belowCut) rec.push({ sp: x.sp, r, season: x.season, dk: x.sp + ':' + x.date }); }
   const val = r => Number(r.withBoost != null ? r.withBoost : r.proj) || 0;
   rec.sort((a, b) => BR[a.r.boost] - BR[b.r.boost] || val(b.r) - val(a.r));
   BST.rows = rec;
@@ -390,11 +466,14 @@ async function boostsLoad(w){
 const PSP = { nfl: 'NFL', ncaaf: 'CFB', nba: 'NBA', ncaam: 'CBB', nhl: 'NHL', mlb: 'MLB', soccer: 'FC', ufc: 'UFC', golf: 'Golf', wnba: 'WNBA' };
 const PST = { sp: 'all', J: null, bets: null };
 const pct = x => x == null ? '-' : Math.round(x * 100) + '%';
-NATIVE['/predictions'] = async w => {
-  w.innerHTML = '<div class="card"><p class="empty">Loading markets…</p></div>';
-  const [J, B] = await Promise.all([api('/api/swaps?op=predev'), partsOn('/predictions').includes('bets') ? api('/api/swaps?op=predbets') : Promise.resolve(null)]);
-  PST.J = J; PST.bets = B && B.bets ? B.bets.filter(b => !b.res) : null; predDraw(w);
+NATIVE['/predictions'] = w => {
+  if (!PST.J) w.innerHTML = '<div class="card"><p class="empty">Loading markets…</p></div>'; else predDraw(w);
+  const slimJ = j => j.error ? j : { games: (j.games || []).map(g => ({ sport: g.sport, game: g.game, link: g.link, locked: g.locked, live: g.live, start: g.start, sides: (g.sides || []).map(x => ({ label: x.label, key: x.key, logo: x.logo, price: x.price, fair: x.fair, ev: x.ev })) })) };
+  swr('pred', '/api/swaps?op=predev', j => { PST.J = j.games && j.games[0] && j.games[0].sources ? slimJ(j) : j; predDraw(w); }, slimJ);
+  if (partsOn('/predictions').includes('bets')) swr('pbets', '/api/swaps?op=predbets', j => { PST.bets = j.bets ? j.bets.filter(b => !b.res) : null; if (PST.J) predDraw(w); });
 };
+// The cached copy goes stale fast: Predictions keeps itself fresh while it's open.
+setInterval(() => { const w = document.querySelector('#t-frames .fr[data-h="/predictions"]'); if (w && !w.hidden && CUR === '/predictions' && !document.hidden) NATIVE['/predictions'](w); }, 60000);
 function predDraw(w){
   const on = partsOn('/predictions'), J = PST.J || {};
   if (J.error) { w.innerHTML = `<div class="card"><p class="empty">${esc(J.error)}</p></div>`; return; }
@@ -416,14 +495,67 @@ function predDraw(w){
       ${(g.sides || []).map(side).join('')}</a>`).join('') : '<p class="empty">No open markets right now.</p>'}</div>`;
   w.querySelectorAll('[data-ps]').forEach(b => b.onclick = () => { PST.sp = b.dataset.ps; predDraw(w); });
 }
+
+/* Top players: the day's best players to boost (the Boosts page's Top players list), owned ones marked. */
+const TST = { sp: 'all' };
+const ownedSet = () => new Set(((D && D.passes) || []).map(p => p.s + '|' + String(p.n || '').toLowerCase()));
+NATIVE['/top'] = w => {
+  if (!w.innerHTML) w.innerHTML = '<div class="card"><p class="empty">Loading…</p></div>';
+  swr('top', '/api/swaps?op=boosttop&sport=nba', j => topDraw(w, j));
+};
+function topDraw(w, j){
+  if (j.error) { w.innerHTML = `<div class="card"><p class="empty">${esc(j.error)}</p></div>`; return; }
+  const on = partsOn('/top'), S = j.sports || {}, sps = Object.keys(S);
+  if (TST.sp !== 'all' && !sps.includes(TST.sp)) TST.sp = 'all';
+  const L = (TST.sp === 'all' ? j.all : (S[TST.sp] && (S[TST.sp].rows || S[TST.sp])) ) || [], own = ownedSet();
+  const chips = on.includes('chips') && sps.length > 1 ? `<div class="sum" style="margin:0 0 10px">${['all', ...sps].map(sp => `<button type="button" class="chip" data-ts="${sp}" aria-pressed="${String(TST.sp === sp)}">${sp === 'all' ? 'All' : esc(SP[sp] || sp)}</button>`).join('')}</div>` : '';
+  const dl = j.day ? dayLbl(j.day, j.day === etDay(0) ? 0 : j.day === etDay(1) ? 1 : 2) : '';
+  w.innerHTML = chips + `<div class="card"><h2>${esc(dl)}<span class="note" style="font-weight:500"> · projected rax</span></h2><div class="list">${(Array.isArray(L) ? L : []).slice(0, 50).map((r, i) => {
+      const mine = on.includes('owned') && own.has((r.sp || TST.sp) + '|' + String(r.n || '').toLowerCase());
+      return `<a class="row" href="${esc(r.u || '#')}" style="text-decoration:none;color:inherit"><span class="rk">${i + 1}</span>
+        <div class="nm">${esc(r.n)}${mine ? ' <span class="own">yours</span>' : ''}<small>${esc([TST.sp === 'all' ? SP[r.sp] : '', r.p, r.t].filter(Boolean).join(' · '))}${on.includes('game') && r.opp ? ` · ${r.h === 'home' ? 'vs' : '@'} ${esc(r.opp)} ${esc(etTime(r.at))}` : ''}</small></div>
+        <div class="rt">${n1(r.v)}<small>${on.includes('avg') && r.a != null ? 'avg ' + n1(r.a) : 'proj'}</small></div></a>`; }).join('') || '<p class="empty">No games today.</p>'}</div></div>`;
+  w.querySelectorAll('[data-ts]').forEach(b => b.onclick = () => { TST.sp = b.dataset.ts; topDraw(w, j); });
+}
+
+/* Projections: rest-of-season rax for every player (the Projections page), one sport at a time. */
+const PJS = [['nfl', 'NFL'], ['ncaaf', 'CFB'], ['nba', 'NBA'], ['ncaam', 'CBB'], ['nhl', 'NHL']];
+const PJT = { sp: ls.get('rb_my_pjsp', 'nba') };
+NATIVE['/projections'] = w => {
+  const on = partsOn('/projections');
+  w.innerHTML = (on.includes('chips') ? `<div class="sum" style="margin:0 0 10px">${PJS.map(([v, l]) => `<button type="button" class="chip" data-pj="${v}" aria-pressed="${String(PJT.sp === v)}">${l}</button>`).join('')}</div>` : '')
+    + '<div class="card"><div class="list" id="pjl"><p class="empty">Loading…</p></div></div>';
+  w.querySelectorAll('[data-pj]').forEach(b => b.onclick = () => { PJT.sp = b.dataset.pj; ls.set('rb_my_pjsp', PJT.sp); NATIVE['/projections'](w); });
+  const sp = PJT.sp;
+  swr('pj_' + sp, '/api/swaps?op=projections&sport=' + sp, j => { if (PJT.sp !== sp) return; const el = w.querySelector('#pjl');
+    if (j.error) { el.innerHTML = `<p class="empty">${esc(j.error)}</p>`; return; }
+    const own = ownedSet(); let R = j.rows || [];
+    if (on.includes('mine')) R = R.filter(r => own.has(sp + '|' + String(r.n || '').toLowerCase()));
+    el.innerHTML = R.slice(0, 60).map((r, i) => `<div class="row" style="cursor:default"><span class="rk">${i + 1}</span>
+      <div class="nm">${esc(r.n)}${!on.includes('mine') && own.has(sp + '|' + String(r.n || '').toLowerCase()) ? ' <span class="own">yours</span>' : ''}<small>${esc([r.p, r.t].filter(Boolean).join(' · '))}${on.includes('left') && r.l != null ? ` · ${r.l} games left` : ''}</small></div>
+      <div class="rt">${n1(r.pr)}<small>${on.includes('sofar') && r.r != null ? n1(r.r) + ' so far' : 'rest of season'}</small></div></div>`).join('') || '<p class="empty">No players.</p>'; }, j => j.error ? j : { rows: (j.rows || []).slice(0, 400) });
+};
+
+/* Notifications: what's been sent to you (the Notifications page); alerts are set up on that page. */
+NATIVE['/notifications'] = w => {
+  if (!w.innerHTML) w.innerHTML = '<div class="card"><p class="empty">Loading…</p></div>';
+  swr('notifs', '/api/swaps?op=notifs', j => {
+    if (j.error) { w.innerHTML = `<div class="card"><p class="empty">${esc(j.error)}</p></div>`; return; }
+    const on = partsOn('/notifications'), out = [];
+    const KN = { mod: 'Swaps moderation', dennis: 'From Dennis', contact: 'Contact form' };
+    if (on.includes('msgs')) out.push(`<div class="card"><h2>Messages</h2>${(j.notes || []).slice(0, 30).map(n => `<div class="sw"><div><div class="d">${esc(KN[n.kind] || 'From the site')} · ${esc(when(n.ts))}</div><div style="margin-top:3px">${esc(n.text)}</div></div></div>`).join('') || '<p class="empty">No messages yet.</p>'}</div>`);
+    if (on.includes('strikes') && j.mod) { const m = j.mod; out.push(`<div class="card"><h2>Swap strikes</h2><div class="sw"><div class="t">${m.banned ? 'Swaps access removed' : m.strikes ? `${m.strikes} of ${m.max} strikes` : 'No strikes'}</div><div class="strk">${[...Array(m.max || 3)].map((_, i) => `<i class="${i < m.strikes ? 'on' : ''}"></i>`).join('')}</div></div></div>`); }
+    if (on.includes('reports')) out.push(`<div class="card"><h2>Your reports</h2>${(j.reports || []).slice(0, 20).map(r => `<div class="sw"><div><div class="t">${esc(r.what || '')}${r.about ? ' about @' + esc(r.about) : ''}</div><div class="d">${esc(when(r.ts))}</div></div><span class="pill">${esc(r.status || '')}</span></div>`).join('') || '<p class="empty">No reports.</p>'}</div>`);
+    if (on.includes('features')) out.push(`<div class="card"><h2>Your feature requests</h2>${(j.features || []).slice(0, 20).map(f => `<div class="sw"><div><div class="t">${esc(f.title)}</div><div class="d">${esc(when(f.ts))}</div></div><span class="pill">${esc(f.status || '')}</span></div>`).join('') || '<p class="empty">No requests.</p>'}</div>`);
+    out.push('<p class="note">Turn alerts on or off on <a href="/notifications">Notifications</a>.</p>');
+    w.innerHTML = out.join('');
+  });
+};
 window.rbEdit = () => {
   const ov = document.createElement('div'); ov.className = 'ov';
   const cur = CUR, P = PARTS[cur]; let partsHtml = '';
   if (cur.startsWith('/')) {
-    let items = [];
-    if (P) { const on = partsOn(cur); items = P.list.map(([k, l]) => [k, l, on.includes(k)]); }
-    else { const fr = document.querySelector(`#t-frames .fr[data-h="${CSS.escape(cur)}"] iframe`); let d; try { d = fr && fr.contentDocument; } catch (e) {}
-      const off = PON[cur] || []; items = d ? sections(d).map(([k]) => [k, k, !off.includes(k)]) : []; }
+    const on = partsOn(cur), items = P ? P.list.map(([k, l]) => [k, l, on.includes(k)]) : [];
     const nm = (ALL_TABS.find(x => x[0] === cur) || [, cur])[1];
     partsHtml = `<h3>On the ${esc(nm)} tab</h3>${items.length ? `<div class="flist" id="plist2">${items.map(([k, l, on]) => `<label><input type="checkbox" value="${esc(k)}"${on ? ' checked' : ''}> ${esc(l)}</label>`).join('')}</div>` : '<p class="note">This page has no parts to hide.</p>'}`;
   }
@@ -438,24 +570,28 @@ window.rbEdit = () => {
     const on = [...ov.querySelectorAll('#tlist input:checked')].map(i => i.value);
     TABS = ['passes', 'swaps', ...TABS.filter(t => on.includes(t)), ...on.filter(t => !TABS.includes(t))];
     const pl = ov.querySelector('#plist2');
-    if (pl) { const vals = [...pl.querySelectorAll('input')]; PON[cur] = P ? vals.filter(i => i.checked).map(i => i.value) : vals.filter(i => !i.checked).map(i => i.value); }
+    if (pl) PON[cur] = [...pl.querySelectorAll('input')].filter(i => i.checked).map(i => i.value);
     save(); ov.remove(); drawTabs(); tab(TABS.includes(cur) ? cur : 'passes');
-    document.querySelectorAll('#t-frames .fr').forEach(w => { if (!TABS.includes(w.dataset.h)) w.remove(); else if (w.classList.contains('nat')) NATIVE[w.dataset.h](w); else trim(w); });
+    document.querySelectorAll('#t-frames .fr').forEach(w => { if (!TABS.includes(w.dataset.h)) w.remove(); else NATIVE[w.dataset.h](w); });
   };
 };
+
+function loadAcc(){
+  swr('acc', '/api/swaps?op=myaccount&part=passes', (j, cached) => {
+    if (j.error) { if (!D) { $('#sub').textContent = j.error; $('#plist').innerHTML = `<p class="empty">${esc(j.error)}</p>`; } return; }
+    const keep = D ? { swaps: D.swaps, trust: D.trust } : {}; D = { ...j, ...keep };
+    const n = D.passes.reduce((a, p) => a + (p.c || 1), 0);
+    $('#sub').textContent = `@${D.rsUser || D.who} · ${D.passes.length ? n.toLocaleString('en-US') + ' passes, read ' + readAt(D.scannedAt) : 'no passes read yet - tap Scan at the top'}`;
+    if (D.passes.length) { fillFilters(); drawPasses(); } else $('#plist').innerHTML = '<p class="empty">No passes read yet - tap Scan at the top.</p>';
+    if (CUR === 'swaps') loadSwaps();
+  });
+}
 
 (async () => {
   if (!tok()) { $('#sub').innerHTML = '<a href="/?next=/my">Sign in</a> to see your passes and swaps.'; $('#plist').innerHTML = '<p class="empty">Sign in first.</p>'; return; }
   drawTabs(); kv({ op: 'uiPrefs' }).then(j => { if (j && j.prefs) { const before = JSON.stringify([TABS, PON]); loadPrefs(j.prefs.mine); if (JSON.stringify([TABS, PON]) !== before) { drawTabs(); tab(CUR); } } });
-  D = await api('/api/swaps?op=myaccount&part=passes');
-  if (D.error) { $('#sub').textContent = D.error; $('#plist').innerHTML = `<p class="empty">${esc(D.error)}</p>`; D = null; return; }
-  $('#sub').textContent = `@${D.rsUser || D.who} · ${D.passes.length ? D.passes.reduce((a, p) => a + (p.c || 1), 0).toLocaleString('en-US') + ' passes, read ' + readAt(D.scannedAt) : 'no passes read yet - tap Scan at the top'}`;
-  if (D.passes.length) { fillFilters(); drawPasses(); } else $('#plist').innerHTML = '<p class="empty">No passes read yet - tap Scan at the top.</p>';
+  loadAcc();
   tab(CUR);
-  // The other added tabs load quietly in the background, one at a time, so switching to them is instant.
-  const rest = TABS.filter(t => t.startsWith('/') && t !== CUR && !(PARTS[t] && PARTS[t].native)); let i = 0;
-  const nxt = () => { if (i >= rest.length) return; const h = rest[i++]; frame(h); const w = document.querySelector(`#t-frames .fr[data-h="${CSS.escape(h)}"]`); if (w) { w.hidden = true; w.querySelector('iframe').addEventListener('load', () => setTimeout(nxt, 300), { once: true }); } else nxt(); };
-  setTimeout(nxt, 1500);
 })();
 </script>
 </body>
