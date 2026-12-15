@@ -46,7 +46,8 @@
   .scan:disabled{opacity:.6}
   .row{cursor:pointer}
   .fr iframe{width:100%;border:0;display:block;min-height:300px;background:transparent}
-  .frbar{text-align:right;font-size:13px;margin:-6px 0 6px}
+  .fr iframe{opacity:0;transition:opacity .2s}.fr.ok iframe{opacity:1}
+  .frload{color:var(--mute);font-size:14px;padding:14px 2px}
   .sheet h3{font-size:15px;margin:14px 0 8px}
   .seg{flex-wrap:wrap}.seg button{flex:1 1 auto}
   .mine{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0 4px}
@@ -81,7 +82,7 @@
   @media (max-width:620px){.filters{grid-template-columns:1fr 1fr}}
   .stats{grid-template-columns:1fr 1fr}
 </style>
-<script src="/nav.js?v=20"></script>
+<script src="/nav.js?v=21"></script>
 </head>
 <body>
 <div class="wrap">
@@ -146,7 +147,16 @@ const PARTS = {
   '/boosts': { always: 'header,#lock,#lockmsg,#signinbtn,#bintro,#preboost{display:none!important}', auto: 'boosts',
     list: [['reads', 'Read my boosters', 1, '.reads'], ['day', 'Day picker', 1, 'label:has(#day)'], ['sports', 'Sport picker', 0, '.sportcol'],
       ['setting', 'Setting menu', 0, 'label:has(#mode),#custom,#modenote,#setsplbl,#allctl'], ['tools', 'Copy / sort / view toolbar', 0, '.tb'],
-      ['buys', 'Buys tab', 0, '#tab [data-t="buys"]'], ['top', 'Top players tab', 0, '#tab [data-t="top"]'], ['how', '"How this is worked out"', 0, 'details.how']] }
+      ['buys', 'Buys tab', 0, '#tab [data-t="buys"]'], ['top', 'Top players tab', 0, '#tab [data-t="top"]'], ['how', '"How this is worked out"', 0, 'details.how']] },
+  '/predictions': { always: '.top h1{display:none!important}.top{justify-content:flex-end!important;margin:0!important}',
+    list: [['updated', 'Updated time / refresh', 1, '.top'], ['bets', 'My bets tab', 1, '#tabs [data-t="b"]'], ['report', 'Report tab', 0, '#tabs [data-t="f"]'], ['guide', 'Guide tab', 0, '#tabs [data-t="g"]'],
+      ['chips', 'Sport chips', 1, '#chips'], ['sum', 'Summary line', 1, '#sum'], ['rax', 'Your rax / unit size', 0, '#setbox'], ['books', 'Sportsbooks picker', 0, '#bkbtn,#bkbox'],
+      ['view', 'Card view options', 0, '#vbtn,#vpanel'], ['live', 'Live-game note', 0, '#livenote']] },
+  '/notifications': { always: '.wrap>h1{display:none!important}',
+    list: [['push', 'Push on/off for this phone', 1, '#push'], ['swaps', 'Swaps alerts', 1, '.ag[data-g="swaps"]'], ['boosts', 'Boost reminder', 1, '.ag[data-g="boosts"]'],
+      ['otd', 'OTD claim reminder', 1, '.ag[data-g="otd"]'], ['pw', 'Auction alerts', 1, '.ag[data-g="pw"]'], ['ev', 'Predictions EV alerts', 1, '.ag[data-g="ev"]'], ['bulk', 'Bulk deals', 1, '.ag[data-g="bulk"]'],
+      ['notesg', 'Messages switch', 1, '.ag[data-g="notes"]'], ['strikes', 'Your strikes', 0, '#body>h2:nth-of-type(1),#mod'], ['msgs', 'Messages to you', 1, '#body>h2:nth-of-type(2),#notes'],
+      ['reports', 'Your reports', 0, '#body>h2:nth-of-type(3),#reports'], ['features', 'Your feature requests', 0, '#body>h2:nth-of-type(4),#features']] }
 };
 const ALL_TABS = [['passes', 'Passes'], ['swaps', 'Swaps'], ...FEATS];
 let TABS = ls.get('rb_my_tabs', null) || ['passes', 'swaps', '/boosts'];
@@ -181,10 +191,11 @@ function frame(h){
   let w = document.querySelector(`#t-frames .fr[data-h="${CSS.escape(h)}"]`);
   if (w) { trim(w); return; }
   w = document.createElement('div'); w.className = 'fr'; w.dataset.h = h;
-  w.innerHTML = `<div class="frbar"><a href="${esc(h)}">Open full page ›</a></div><iframe title="${esc(h)}" src="${esc(h.replace(/(#|$)/, (h.includes('?') ? '&' : '?') + 'inmy=1$1'))}" loading="eager"></iframe>`;
+  w.innerHTML = `<iframe title="${esc(h)}" src="${esc(h.replace(/(#|$)/, (h.includes('?') ? '&' : '?') + 'inmy=1$1'))}" loading="eager"></iframe>`;
   $('#t-frames').appendChild(w);
   const f = w.querySelector('iframe');
-  f.addEventListener('load', () => { trim(w); const d = f.contentDocument; if (!d) return;
+  w.insertAdjacentHTML('afterbegin', '<p class="frload">Loading…</p>');
+  f.addEventListener('load', () => { trim(w); w.classList.add('ok'); const ld = w.querySelector('.frload'); if (ld) ld.remove(); const d = f.contentDocument; if (!d) return;
     const fit = () => { try { f.style.height = Math.max(300, d.documentElement.scrollHeight) + 'px'; } catch (e) {} };
     try { new ResizeObserver(fit).observe(d.body); } catch (e) {} setInterval(fit, 1500); fit();
     if (PARTS[h] && PARTS[h].auto === 'boosts') autoBoosts(f); });
@@ -194,7 +205,7 @@ function sections(d){ return [...d.querySelectorAll('section')].filter(x => !x.p
 function trim(w){
   const h = w.dataset.h, f = w.querySelector('iframe'); let d; try { d = f.contentDocument; } catch (e) {} if (!d || !d.head) return;
   let st = d.getElementById('rbmycss'); if (!st) { st = d.createElement('style'); st.id = 'rbmycss'; d.head.appendChild(st); }
-  const P = PARTS[h]; let css = 'html,body{background:transparent!important}body{padding-top:0!important}.rbnav-top,.rbsignin,footer{display:none!important}.wrap{padding-top:4px!important}';
+  const P = PARTS[h]; let css = 'html,body{background:transparent!important;background-image:none!important}html::before,html::after,body::before,body::after{display:none!important}body{padding:0!important;margin:0!important}.rbnav-top,.rbsignin,footer,.gchip,#gchip{display:none!important}.wrap,#main{max-width:none!important;padding:0!important;margin:0!important}';
   if (P) { const on = partsOn(h); css += P.always || ''; for (const [k, , , sel] of P.list) if (!on.includes(k)) css += sel + '{display:none!important}';
     if (!on.includes('buys') && !on.includes('top') && h === '/boosts') css += '#tab{display:none!important}'; }
   else { const off = PON[h] || []; sections(d).forEach(([k, el]) => { el.style.display = off.includes(k) ? 'none' : ''; }); css += 'h1:first-of-type{display:none!important}'; }
@@ -244,6 +255,10 @@ window.rbEdit = () => {
   $('#sub').textContent = `@${D.rsUser || D.who} · ${D.passes.length ? D.passes.reduce((a, p) => a + (p.c || 1), 0).toLocaleString('en-US') + ' passes, read ' + readAt(D.scannedAt) : 'no passes read yet - tap Scan at the top'}`;
   if (D.passes.length) { fillFilters(); drawPasses(); } else $('#plist').innerHTML = '<p class="empty">No passes read yet - tap Scan at the top.</p>';
   tab(CUR);
+  // The other added tabs load quietly in the background, one at a time, so switching to them is instant.
+  const rest = TABS.filter(t => t.startsWith('/') && t !== CUR); let i = 0;
+  const nxt = () => { if (i >= rest.length) return; const h = rest[i++]; frame(h); const w = document.querySelector(`#t-frames .fr[data-h="${CSS.escape(h)}"]`); if (w) { w.hidden = true; w.querySelector('iframe').addEventListener('load', () => setTimeout(nxt, 300), { once: true }); } else nxt(); };
+  setTimeout(nxt, 1500);
 })();
 </script>
 </body>

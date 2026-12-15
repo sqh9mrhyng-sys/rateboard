@@ -165,6 +165,20 @@
     else setTimeout(function () { location.reload(); }, 1200);
   }
   window.rbScan = runScan;
+  /* Links inside a frame (Your account's tabs, OTD on the board, 2016 golf's Buy/Sell) - 2026-12-14. A link that just
+     navigates the frame opens Real's website inside it ("Get Real") instead of the Real app, and our own pages end up
+     nested. So every link in a frame opens in the whole window, where the phone hands realapp.com links to the app;
+     links meant for a new tab keep doing that. */
+  if (window.top !== window) document.addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('a[href]'); if (!a || e.defaultPrevented) return;
+    var h = a.getAttribute('href') || ''; if (!h || h.charAt(0) === '#' || /^(javascript|mailto|tel|blob|data):/i.test(h)) return;
+    if (a.hasAttribute('download')) return;
+    var u; try { u = new URL(a.href, location.href); } catch (er) { return; }
+    var real = /(^|\.)realapp\.com$/i.test(u.hostname);
+    if (!real && a.target === '_blank') return;
+    e.preventDefault();
+    try { window.top.location.href = u.href; } catch (er) { window.open(u.href, '_blank', 'noopener'); }
+  }, true);
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', draw); else draw();
   window.rbNavDraw = draw;
 
