@@ -182,8 +182,8 @@
     var u; try { u = new URL(a.href, location.href); } catch (er) { return; }
     var real = /(^|\.)realapp\.com$/i.test(u.hostname);
     if (!real && a.target === '_blank') return;
-    e.preventDefault();
-    try { window.top.location.href = u.href; } catch (er) { window.open(u.href, '_blank', 'noopener'); }
+    // Let the tap itself open it (aimed at the whole window): only a real link tap makes an iPhone open the Real app.
+    a.setAttribute('target', '_top');
   }, true);
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', draw); else draw();
   window.rbNavDraw = draw;

@@ -55,6 +55,11 @@
   .gc.gimg{padding:0;aspect-ratio:auto;background:none;box-shadow:none}.gc.gimg img{width:100%;display:block;border-radius:14px}
   .rtab{position:absolute;top:0;left:50%;transform:translateX(-50%);background:var(--rc);color:#fff;font-size:9px;font-weight:800;letter-spacing:.06em;padding:2px 7px 3px;border-radius:0 0 5px 5px;white-space:nowrap}
   .rhd{width:100%;display:flex;justify-content:space-between;align-items:flex-start;font-size:11px;text-align:left}.rhd small{display:block;font-size:7.5px;font-weight:700;opacity:.9;margin-top:-1px}.rhd b{font-size:13px}
+  .glink{position:absolute;inset:0;z-index:1;border-radius:inherit}
+  .gc>*:not(.glink):not(.rtab){position:relative}
+  .gph,.gc .hsw{z-index:2}
+  .brow{position:relative}
+  .brow .bdone{position:relative;z-index:2}
   .gph{flex:1;min-height:0;width:100%;display:flex;align-items:center;justify-content:center;margin:2px 0}
   .gph img{max-width:82%;max-height:100%;object-fit:contain;filter:drop-shadow(0 3px 6px rgba(0,0,0,.4))}
   /* Real's headshot pane: a see-through blue circle the photo sits in, cut off at the bottom. */
@@ -170,7 +175,7 @@
   .stats{grid-template-columns:1fr 1fr}
 </style>
 <script src="/theme.js?v=3"></script>
-<script src="/nav.js?v=32"></script>
+<script src="/nav.js?v=33"></script>
 </head>
 <body>
 <div class="wrap">
@@ -355,13 +360,13 @@ function mini(p, i){
   const stale = G0 && G0.ra != null && G0.ra !== (p.ra || 0);
   if (G0 && !stale) { const G = G0, old = G.lm && Date.now() - G.lm > 3 * 86400000;
     const when = G.lm ? new Date(G.lm).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '';
-    return `<div class="gw" data-i="${i}"><div class="gc gimg"><img src="${esc(G.img)}" alt="${esc(p.n)}"></div>${when ? `<div class="gwhen${old ? ' old' : ''}">Real's picture from ${esc(when)}${old ? ' - may be out of date' : ''}</div>` : ''}<button class="gbtn ghide" type="button">Hide graphic</button></div>`; }
+    return `<div class="gw" data-i="${i}"><div class="gc gimg">${p.u ? `<a class="glink" href="${esc(p.u)}" aria-label="Open on Real"></a>` : ''}<img src="${esc(G.img)}" alt="${esc(p.n)}"></div>${when ? `<div class="gwhen${old ? ' old' : ''}">Real's picture from ${esc(when)}${old ? ' - may be out of date' : ''}</div>` : ''}<button class="gbtn ghide" type="button">Hide graphic</button></div>`; }
   // Built like Real's card: rarity tab, Player/Team and season, picture, name, position, owner/age/serial, bar, progress, multiplier and rax.
   const pct = p.q ? Math.max(0, Math.min(100, ((p.q - (p.nx || 0)) / p.q) * 100)) : 100;
   const age = p.cr ? (d => d < 30 ? d + 'd' : d < 365 ? Math.round(d / 30) + 'mo' : Math.round(d / 365) + 'y')(Math.max(0, Math.round((Date.now() - p.cr) / 86400000))) : '';
   const prog = p.q ? `<b>${n1(p.q - (p.nx || 0))}/${n1(p.q)}</b> ${p.tw ? esc(p.tw) : 'to next level'}` : p.nx === 0 ? 'Top level' : `${n1(p.r)} rating`;
   const sub = p.k === 't' ? (p.tnm && p.tnm !== p.n ? p.tnm : '') : (p.pos || '');
-  return `<div class="gw" data-i="${i}"><div class="gc" style="background:${cardBg(p)};--rc:${c}">
+  return `<div class="gw" data-i="${i}"><div class="gc" style="background:${cardBg(p)};--rc:${c}">${p.u ? `<a class="glink" href="${esc(p.u)}" aria-label="Open on Real"></a>` : ''}
     <div class="rtab">${esc(String(p.lv || RN[p.ra] || 'General').toUpperCase())}</div>
     <div class="rhd"><span>${p.k === 't' ? 'Team' : 'Player'}<small>realapp.com</small></span><b>${esc(p.sd || seasonLabel(p.s, p.se))}</b></div>
     <div class="gph">${facePic(p, 'medium')}</div>
@@ -426,6 +431,7 @@ $('#plist').addEventListener('click', e => {
       const im = new Image(); im.onload = async () => { const ra = await picRarity(j.img); GIMG[h] = { img: j.img, lm: j.lm || null, ra }; gimgSave(); g.outerHTML = mini(p, Number(g.dataset.i)); }; im.onerror = () => { lb.textContent = 'No graphic on Real'; }; im.src = j.img;
     }).catch(() => { lb.textContent = 'Try later'; lb.disabled = false; });
     return; }
+  if (e.target.closest('.glink')) return;
   if (e.target.closest('.gimg')) { if (p.u) location.href = p.u; return; }
   if (!e.target.closest('.gc')) return;
   if (p.u) { location.href = p.u; return; }   // every card opens the pass on Real (2026-12-15)
@@ -733,14 +739,15 @@ function boostsDraw(w, res, cached){
   L.innerHTML = rec.length ? (nRec ? '' : `<p class="empty" style="padding:6px 2px 10px">No boosts recommended for this day.</p>`) + rec.map((x, i) => { const r = x.r, u = passLink(x.sp, r, x.season), dk = `${r.id || r.name}|${r.boost}`, isOn = done(x.dk).has(dk), isRec = i < nRec;
       const div = i === nRec ? `<div class="bdiv"><span>Not recommended, but playing today</span></div>` : '';
       const pa = ((D && D.passes) || []).find(p => p.k === 'p' && p.s === x.sp && Number(p.id) === Number(r.id) && p.av), ini = esc(String(r.name || '?').split(' ').map(w => w[0]).join('').slice(0, 2));
-      return div + `<div class="row brow${isOn ? ' bdn' : ''}${isRec ? '' : ' bnr'}" data-i="${i}"><span class="bhd"><span class="hsx" ${pa ? '' : `data-av="${esc(r.id)}" data-nm="${esc(r.name)}"`}>${pa ? `<img src="https://media.realapp.com/assets/players/default/small/${esc(pa.av)}.webp" alt="">` : ini}</span>${isRec ? `<span class="rb bsm" style="background:${BC[r.boost]};color:#fff">${BL[r.boost]}</span>` : ''}</span>
+      const bu = passLink(x.sp, x.r, x.season);
+      return div + `<div class="row brow${isOn ? ' bdn' : ''}${isRec ? '' : ' bnr'}" data-i="${i}">${bu ? `<a class="glink" href="${esc(bu)}" aria-label="Open on Real"></a>` : ''}<span class="bhd"><span class="hsx" ${pa ? '' : `data-av="${esc(r.id)}" data-nm="${esc(r.name)}"`}>${pa ? `<img src="https://media.realapp.com/assets/players/default/small/${esc(pa.av)}.webp" alt="">` : ini}</span>${isRec ? `<span class="rb bsm" style="background:${BC[r.boost]};color:#fff">${BL[r.boost]}</span>` : ''}</span>
         <div class="nm">${esc(r.name)}<small>${BST.sp === 'all' ? esc(spl[x.sp] || x.sp) + ' · ' : ''}${isRec ? `<b style="color:var(--ink);font-weight:700">${esc(r.best.label)}</b>` : ''}${on.includes('game') && r.opp ? ` · ${x.sp === 'golf' ? esc(r.opp) : (r.home ? 'vs ' : '@ ') + esc(r.opp)}${r.at && x.sp !== 'golf' ? ' ' + esc(etTime(r.at)) : ''}` : ''}</small>${!isRec && r.out ? `<span class="bwhy" style="color:#e05252">${esc(r.out)}</span>` : !isRec && (r.noInv || r.belowCut) ? `<span class="bwhy">${r.noInv ? 'Not recommended - no boosters left' : 'Not recommended - past the daily limit'}</span>` : ''}</div>
         <div class="rt">${n1(val(r))}<small>proj rax</small>${isRec ? `<button type="button" class="bdone${isOn ? ' on' : ''}" aria-label="Mark boosted" title="Mark boosted"></button>` : ''}</div></div>`; }).join('')
     : `<p class="empty">No boosts recommended for this day.</p>`;
   { const sps = [...new Set(rec.map(x => x.sp))]; if (sps.length === 1) heads(L, sps[0]).catch(() => {}); else for (const sp of sps) headsFor(L, sp, rec).catch(() => {}); }
   const spl2 = Object.fromEntries(BSP), quiet = res.filter(x => x.err).map(x => `${spl2[x.sp] || x.sp}: ${x.err}`);
   if (quiet.length) L.insertAdjacentHTML('beforeend', `<p class="note" style="margin:10px 2px 0">${quiet.map(esc).join('<br>')}</p>`);
-  L.onclick = e => { const row = e.target.closest('.brow'); if (!row) return; const x = rec[Number(row.dataset.i)]; if (!x) return;
+  L.onclick = e => { if (e.target.closest('.glink')) return; const row = e.target.closest('.brow'); if (!row) return; const x = rec[Number(row.dataset.i)]; if (!x) return;
     if (e.target.closest('.bdone')) { const set = done(x.dk), k = `${x.r.id || x.r.name}|${x.r.boost}`, now = !set.has(k); now ? set.add(k) : set.delete(k);
       try { localStorage.setItem('boost_done_' + x.dk, JSON.stringify([...set])); } catch (er) {} row.classList.toggle('bdn', now); e.target.closest('.bdone').classList.toggle('on', now); return; }
     const u = passLink(x.sp, x.r, x.season); if (u) location.href = u; };
