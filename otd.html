@@ -441,7 +441,7 @@ const ls = { get: k => { try { return localStorage.getItem(k); } catch (e) { ret
 
 const SPORT = { nba: 'NBA', nfl: 'NFL', ncaaf: 'CFB', ncaam: 'CBB', mlb: 'MLB', nhl: 'NHL', soccer: 'FC', wnba: 'WNBA', golf: 'Golf', ufc: 'UFC' };
 const START = { nfl: 1, nhl: 1, ncaaf: 1, soccer: 1 };
-const seasonLbl = (sp, se) => { se = Number(se); return START[sp] ? `${se}-${String(se + 1).slice(2)}` : (sp === 'nba' || sp === 'ncaam') ? `${se - 1}-${String(se).slice(2)}` : String(se); };
+const seasonLbl = (sp, se) => { se = Number(se); if (sp === 'ufc') return 'All-time'; return START[sp] ? `${se}-${String(se + 1).slice(2)}` : (sp === 'nba' || sp === 'ncaam') ? `${se - 1}-${String(se).slice(2)}` : String(se); };
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 /* Levels, claim multipliers and all-time caps: the same tables as the OTD screen on the Board. */
@@ -979,7 +979,7 @@ const SHUT_KEY = 'otd_res_shut_v1';
 /* Header of the list: what it is and the collapse arrow. */
 const rhHtml = note => `<div class="rh"><span>${note}</span><button type="button" class="col" data-col aria-label="Show or hide these players" aria-expanded="${ls.get(SHUT_KEY) !== '1'}">&#9662;</button></div>`;
 function showRes(rows, note, body) { const el = $('#ed-res'); el.hidden = false; el._rows = rows; el.classList.toggle('shut', ls.get(SHUT_KEY) === '1');
-  el.innerHTML = rhHtml(note) + (body || (rows.length ? rows.map(resRow).join('') : `<div class="state note">No players found.${!HIDE.has('ufc') && SPF.filter(k => !HIDE.has(k)).length <= 2 ? '<br>UFC fighters can\'t be added to a loadout yet - the site doesn\'t log UFC fights, so there\'s nothing to work out what they\'d earn.' : ''}</div>`)); }
+  el.innerHTML = rhHtml(note) + (body || (rows.length ? rows.map(resRow).join('') : `<div class="state note">No players found.${!HIDE.has('ufc') && SPF.filter(k => !HIDE.has(k)).length <= 2 ? '<br>UFC fighters are still being collected from Real - more show up over the next day.' : ''}</div>`)); }
 // Pack data, FC offers or Bulk sales - whatever the price picked needs - for these players.
 async function loadPrices(list) { const mode = $('#ed-cost').value;
   if (mode === 'custom') return; if (mode === 'bulk') return void await loadBulk();
@@ -1021,15 +1021,17 @@ async function runSearch(q) { const n = ++qN;
   const j = await api('/api/swaps?op=search&q=' + encodeURIComponent(q)); if (n !== qN) return;
   if (j.error) return showRes([], esc(j.error));
   const rows = (j.rows || []).filter(r => shown(r)).map(r => ({ sport: r.sport, season: Number(r.season), id: Number(r.playerId), name: r.player, team: r.team || '' }));
+  if (shown({ sport: 'ufc' })) { try { const u = await api('/api/swaps?op=otdpool&sport=ufc&season=2023&q=' + encodeURIComponent(q)); if (n !== qN) return;
+    for (const [id, gm] of Object.entries(u.games || {})) { const k = `ufc:2023:${id}`; G[k] = G[k] || gm; const nm = (u.names || {})[id] || []; rows.push({ sport: 'ufc', season: 2023, id: Number(id), name: nm[0] || 'Fighter ' + id, team: nm[1] || '' }); } } catch (e) {} }
   await gamesFor(rows); if (n !== qN) return;
   const lv = edLv(), Y = edYear(); for (const r of rows) { const k = `${r.sport}:${r.season}:${r.id}`; r.gain = baseOf(ED).some(p => p.key === k) ? quickUp(k, lv) : quickGain(r.sport, r.season, G[k], lv); }
   finish(n, rows, 'Results'); }
 // Suggestions: the top players (by rax) of every season you hold plus this season's, weighed against this loadout.
 let POOL = null; const POOL_OK = new Set(), POOL_K = new Set(), POOL_P = new Map();
 async function ensurePool(prog) {
-  const CUR = { nba: 2027, ncaam: 2027, nfl: 2026, ncaaf: 2026, nhl: 2026, mlb: 2026, wnba: 2026, soccer: 2026, golf: 2026 };   // golf added 2026-11-25
+  const CUR = { nba: 2027, ncaam: 2027, nfl: 2026, ncaaf: 2026, nhl: 2026, mlb: 2026, wnba: 2026, soccer: 2026, golf: 2026, ufc: 2023 };   // UFC (2026-12-15): Real keeps every fighter on 2023   // golf added 2026-11-25
   // How many seasons back: four for most, golf all the way to 2014 (Dennis, 2026-11-25: "JT should be back to 2014").
-  const BACK = { golf: 13 };
+  const BACK = { golf: 13, ufc: 1 };
     const seasons = [...new Set(Object.entries(CUR).flatMap(([sp, c]) => Array.from({ length: BACK[sp] || 4 }, (_, i) => `${sp}|${c - i}`)).concat(ACCT.filter(p => p.kind !== 'team' && p.sport !== 'ufc').map(p => `${p.sport}|${p.season}`)))];
     const need = seasons.filter(g => !POOL_OK.has(g)); POOL = POOL || [];
     /* One load per season at a time, and each player once (2026-11-25: two lookups started together each filled the pool,

@@ -6688,23 +6688,39 @@ async function realTeamSched(env, sp, t, force) {
   return c;
 }
 // Every minute (collector tick): a few more team ids, then the oldest schedules read again.
-/* ONE-OFF probe (2026-12-15): how Real exposes UFC fighters and their fights. Remove after. */
-export async function ufcProbe(env) {
-  try { if (await env.RATEBOARD_KV.get('probe_ufc_done2')) return; await env.RATEBOARD_KV.put('probe_ufc_done2', '1', { expirationTtl: 3600 }); } catch (e) { return; }
-  const auth = scanTok(env), out = {}, strip = o => JSON.stringify(o, (k, v) => /user|owner|email/i.test(k) ? undefined : v);
-  const tryU = async (k, u) => { try { const d = await rsGetJson(u, auth); out[k] = strip(d).slice(0, 1800); return d; } catch (e) { out[k] = 'ERR ' + String(e.message || e).slice(0, 200); return null; } };
-  const L = await tryU('teamlist', 'https://web.realapp.com/userpassshop/ufc/season/2023/entity/team/section/earningstotal?before=0');
-  let id = null; try { const r = (L && (L.items || L.rows || L.feedItems || L.entities)) || []; const x = r[0] || {}; id = x.id || x.entityId || (x.entity && x.entity.id) || x.teamId; } catch (e) {}
-  if (!id) { const m = String(out.teamlist || '').match(/"(?:entityId|teamId|id)":(\d+)/); if (m) id = m[1]; }
-  out.id = id;
-  if (id) {
-    const F = await tryU('teamfeed', `https://web.realapp.com/teams/${id}/sport/ufc/seasonfeed?limit=20&season=2023&view=recent&viewFrame=default`);
-    if (F) { out.keys = Object.keys(F); for (const k of Object.keys(F)) { const v = F[k]; if (k !== 'games') out['k_' + k] = strip(Array.isArray(v) ? v.slice(0, 2) : v).slice(0, 1500); }
-      out.nGames = (F.games || []).length; const g0 = (F.games || [])[0]; if (g0) out.g0rest = strip(Object.fromEntries(Object.entries(g0).filter(([k]) => !/Moneyline|Timeouts|Bonus|series|Count|Rank|At$/.test(k)))).slice(1500, 3500); }
-    await tryU('playerfeed', `https://web.realapp.com/players/${id}/sport/ufc/seasonfeed?limit=20&season=2023&view=recent&viewFrame=default`);
-    await tryU('teamfeed2', `https://web.realapp.com/teams/${id}/sport/ufc/feed?limit=20`);
+/* UFC for OTD loadouts (Dennis, 2026-12-15: "start tracking UFC data"). Real files fighters as teams on one season
+   (2023, "All-time"), and a fighter's rax per fight comes from the same per-entity earnings page held UFC passes
+   already use (swap_teamrax). Once a week the fighter list is read from Real's UFC earnings leaderboard (20 a page),
+   and every fighter not yet in swap_teamrax joins the OTD team queue, which reads them a few a minute. After that the
+   existing Sunday refresh keeps the ones who fought up to date. */
+export async function ufcFighterTick(env) {
+  const K = 'ufc_fighters_v1'; let c = null; try { c = JSON.parse((await env.RATEBOARD_KV.get(K)) || 'null'); } catch (e) {}
+  const db = env.RATEBOARD_DB; if (!db) return;
+  if (c && c.done && Date.now() - c.at < 7 * 86400000) {
+    // Queue fighters missing from swap_teamrax (checked at most hourly).
+    if (Date.now() - (c.qAt || 0) < 3600000) return;
+    try { await db.prepare(OTD_TEAM_DDL).run();
+      const have = new Set(((await db.prepare("SELECT teamId FROM swap_teamrax WHERE sport='ufc' AND season=2023").all()).results || []).map(r => Number(r.teamId)));
+      const miss = c.list.filter(f => !have.has(Number(f[0]))).map(f => `ufc:2023:${f[0]}`);
+      if (miss.length) { let Q = []; try { Q = JSON.parse((await env.RATEBOARD_KV.get('otd_team_queue_v1')) || '[]') || []; } catch (e) {}
+        const set = new Set(Q); for (const m of miss) { if (set.size >= 3000) break; set.add(m); } await env.RATEBOARD_KV.put('otd_team_queue_v1', JSON.stringify([...set])); }
+      c.qAt = Date.now(); c.missing = miss.length; c.have = have.size; await env.RATEBOARD_KV.put(K, JSON.stringify(c)); } catch (e) {}
+    return;
   }
-  try { await env.RATEBOARD_KV.put('probe_ufc2', JSON.stringify(out), { expirationTtl: 86400 }); } catch (e) {}
+  try { if (await env.RATEBOARD_KV.get('ufc_fighters_lock')) return; await env.RATEBOARD_KV.put('ufc_fighters_lock', '1', { expirationTtl: 300 }); } catch (e) { return; }
+  if (typeof realBusy === 'function') { try { if (await realBusy(env)) { await env.RATEBOARD_KV.delete('ufc_fighters_lock'); return; } } catch (e) {} }
+  const auth = scanTok(env); const part = (c && !c.done && c.part) ? c.part : { before: 0, list: [] };
+  const t0 = Date.now(); let fin = false;
+  while (Date.now() - t0 < 40000) {
+    let d = null; try { d = await rsGetJson(`https://web.realapp.com/userpassshop/ufc/season/2023/entity/team/section/earningstotal?before=${part.before}`, auth); } catch (e) { break; }
+    const rows = (d && d.items) || [];
+    for (const r of rows) { const e = r.entity || {}; if (r.id != null) part.list.push([Number(r.id), String(e.displayName || e.name || r.label || ''), String(e.key || ''), String(e.conference || ''), String(e.avatar || '')]); }
+    part.before += 20; if (rows.length < 20 || part.before >= 6000) { fin = true; break; }
+    await sleep(600);
+  }
+  const seen = new Set(); const list = part.list.filter(f => !seen.has(f[0]) && seen.add(f[0]));
+  c = fin ? { at: Date.now(), done: true, list, qAt: 0 } : { at: (c && c.at) || 0, done: false, part: { before: part.before, list } };
+  try { await env.RATEBOARD_KV.put(K, JSON.stringify(c)); await env.RATEBOARD_KV.delete('ufc_fighters_lock'); } catch (e) {}
 }
 export async function realSchedTick(env) {
   const now = Date.now(); let last = 0; try { last = Number(await env.RATEBOARD_KV.get('real_sched_tick')) || 0; } catch (e) {}
@@ -9660,6 +9676,19 @@ async function handle({ request, env, waitUntil }) {
     const sp = String(url.searchParams.get('sport') || ''), se = Number(url.searchParams.get('season'));
     if (!/^[a-z]+$/.test(sp) || !(se > 2000)) return json({ error: 'Pick a sport and season.' }, 400);
     if (!acc.admin && !(await allow(url.origin, 'otdpool:' + me, 150, 600))) return json({ error: 'Too many loads - wait a few minutes.' }, 429);   // 150 (was 30): suggestions read ~35 seasons
+    if (sp === 'ufc') {   // UFC fighters: per-fight rax from swap_teamrax, names from the fighter list (2026-12-15)
+      let ids = String(url.searchParams.get('ids') || '').split(',').map(Number).filter(n => n > 0).slice(0, 80);
+      let F = null; try { F = JSON.parse((await env.RATEBOARD_KV.get('ufc_fighters_v1')) || 'null'); } catch (e) {}
+      const nm = new Map(((F && F.list) || (F && F.part && F.part.list) || []).map(f => [Number(f[0]), [f[1], f[3] || '']]));
+      const q = String(url.searchParams.get('q') || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').trim();
+      if (q.length >= 2) { ids = [...nm].filter(([, v]) => String(v[0]).toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').includes(q)).map(([id]) => id).slice(0, 40); if (!ids.length) return json({ sport: sp, season: se, games: {}, names: {} }); }
+      const out = {}, names = {};
+      try { await db.prepare(OTD_TEAM_DDL).run();
+        const rows = ((await db.prepare(`SELECT teamId, days FROM swap_teamrax WHERE sport='ufc' AND season=?${ids.length ? ` AND teamId IN (${ids.join(',')})` : ''}`).bind(se).all()).results) || [];
+        for (const r of rows) { const d = parse(r.days, []); if (d && d.length) { out[r.teamId] = d; const n = nm.get(Number(r.teamId)); if (n) names[r.teamId] = n; } } } catch (e) {}
+      if (!ids.length) { const tot = id => out[id].reduce((a, g) => a + g[1], 0); const keep = Object.keys(out).sort((a, b) => tot(b) - tot(a)).slice(0, 400); for (const k of Object.keys(out)) if (!keep.includes(k)) { delete out[k]; delete names[k]; } }
+      return json({ sport: sp, season: se, games: out, names, fighters: nm.size });
+    }
     const games = await otdSeason(env, db, sp, se);
     const ids = String(url.searchParams.get('ids') || '').split(',').map(Number).filter(n => n > 0).slice(0, 80);
     const tot = id => (games[id] || []).reduce((a, g) => a + g[1], 0);
