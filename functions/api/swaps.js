@@ -6688,6 +6688,22 @@ async function realTeamSched(env, sp, t, force) {
   return c;
 }
 // Every minute (collector tick): a few more team ids, then the oldest schedules read again.
+/* ONE-OFF probe (2026-12-15): how Real exposes UFC fighters and their fights. Remove after. */
+export async function ufcProbe(env) {
+  try { if (await env.RATEBOARD_KV.get('probe_ufc_done')) return; await env.RATEBOARD_KV.put('probe_ufc_done', '1', { expirationTtl: 3600 }); } catch (e) { return; }
+  const auth = scanTok(env), out = {}, strip = o => JSON.stringify(o, (k, v) => /user|owner|email/i.test(k) ? undefined : v);
+  const tryU = async (k, u) => { try { const d = await rsGetJson(u, auth); out[k] = strip(d).slice(0, 1800); return d; } catch (e) { out[k] = 'ERR ' + String(e.message || e).slice(0, 200); return null; } };
+  const L = await tryU('teamlist', 'https://web.realapp.com/userpassshop/ufc/season/2023/entity/team/section/earningstotal?before=0');
+  let id = null; try { const r = (L && (L.items || L.rows || L.feedItems || L.entities)) || []; const x = r[0] || {}; id = x.id || x.entityId || (x.entity && x.entity.id) || x.teamId; } catch (e) {}
+  if (!id) { const m = String(out.teamlist || '').match(/"(?:entityId|teamId|id)":(\d+)/); if (m) id = m[1]; }
+  out.id = id;
+  if (id) {
+    await tryU('teamfeed', `https://web.realapp.com/teams/${id}/sport/ufc/seasonfeed?limit=20&season=2023&view=recent&viewFrame=default`);
+    await tryU('playerfeed', `https://web.realapp.com/players/${id}/sport/ufc/seasonfeed?limit=20&season=2023&view=recent&viewFrame=default`);
+    await tryU('teamfeed2', `https://web.realapp.com/teams/${id}/sport/ufc/feed?limit=20`);
+  }
+  try { await env.RATEBOARD_KV.put('probe_ufc', JSON.stringify(out), { expirationTtl: 86400 }); } catch (e) {}
+}
 export async function realSchedTick(env) {
   const now = Date.now(); let last = 0; try { last = Number(await env.RATEBOARD_KV.get('real_sched_tick')) || 0; } catch (e) {}
   if (now - last < 60000) return null; try { await env.RATEBOARD_KV.put('real_sched_tick', String(now), { expirationTtl: 3600 }); } catch (e) {}
