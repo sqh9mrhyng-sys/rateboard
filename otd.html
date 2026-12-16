@@ -979,7 +979,7 @@ const SHUT_KEY = 'otd_res_shut_v1';
 /* Header of the list: what it is and the collapse arrow. */
 const rhHtml = note => `<div class="rh"><span>${note}</span><button type="button" class="col" data-col aria-label="Show or hide these players" aria-expanded="${ls.get(SHUT_KEY) !== '1'}">&#9662;</button></div>`;
 function showRes(rows, note, body) { const el = $('#ed-res'); el.hidden = false; el._rows = rows; el.classList.toggle('shut', ls.get(SHUT_KEY) === '1');
-  el.innerHTML = rhHtml(note) + (body || (rows.length ? rows.map(resRow).join('') : '<div class="state note">No players found.</div>')); }
+  el.innerHTML = rhHtml(note) + (body || (rows.length ? rows.map(resRow).join('') : `<div class="state note">No players found.${!HIDE.has('ufc') && SPF.filter(k => !HIDE.has(k)).length <= 2 ? '<br>UFC fighters can\'t be added to a loadout yet - the site doesn\'t log UFC fights, so there\'s nothing to work out what they\'d earn.' : ''}</div>`)); }
 // Pack data, FC offers or Bulk sales - whatever the price picked needs - for these players.
 async function loadPrices(list) { const mode = $('#ed-cost').value;
   if (mode === 'custom') return; if (mode === 'bulk') return void await loadBulk();
