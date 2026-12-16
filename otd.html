@@ -378,6 +378,7 @@
           <select id="ed-lv" aria-label="Level for new players"></select>
           <select id="ed-cost" aria-label="How you get rating"></select></div>
         <div class="spf" id="ed-sp" role="group" aria-label="Sports"></div>
+        <div class="spf"><select id="ed-se" aria-label="Season" class="srt"></select></div>
         <div class="card rate" id="ed-rate" hidden></div>
         <div class="card" id="ed-res" style="overflow:hidden" hidden></div>
       </section>
@@ -930,7 +931,7 @@ function priceRow(r) { const held = baseOf(ED).find(p => p.key === `${r.sport}:$
 // Right side: what he adds a year (the list is ordered by this). Left, under his season: his cost and the profit.
 const numHtml = g => g == null ? '<div></div>' : `<div class="num"><b class="${g > 0 ? 'pos' : ''}">${g >= 0 ? '+' : ''}${fmt(g)}</b><small>a year</small></div>`;
 function moneyHtml(g, c) { if (!c || g == null) return ''; if (c.why) return `<div class="mo"><span class="w">${esc(c.why)}</span></div>`; if (c.cost == null) return '';
-  const pr = g - c.cost; return `<div class="mo">Cost ${c.est ? '~' : ''}${fmt(c.cost)}${c.rate ? ` <span title="${c.est ? 'Season median' : c.n + ' sales'}">(${c.rate.toFixed(2)}/1${c.est ? ' season' : ''})</span>` : ''} · <b class="${pr >= 0 ? 'pos' : 'neg'}">${pr >= 0 ? '+' : ''}${fmt(pr)}</b> profit</div>`; }
+  const pr = g - c.cost; return `<div class="mo">Cost ${c.est ? '~' : ''}${fmt(c.cost)}${c.packs ? ` <span>(${fmt(c.packs)} pack${c.packs === 1 ? '' : 's'} · ${c.packs === 1 ? 'today' : `~${fmt(c.packs)} days at a pack a day`})</span>` : ''}${c.rate ? ` <span title="${c.est ? 'Season median' : c.n + ' sales'}">(${c.rate.toFixed(2)}/1${c.est ? ' season' : ''})</span>` : ''} · <b class="${pr >= 0 ? 'pos' : 'neg'}">${pr >= 0 ? '+' : ''}${fmt(pr)}</b> profit</div>`; }
 /* Ranked by what they'd add (Dennis, 2026-11-25: "order by how much rax it'll add to that loadout, the first options
    should show top players that benefit my profile"). Each candidate is weighed against the loadout as it stands, at
    the level picked: day by day, what the day's claims would be with him in, after the daily limit and his own cap.
@@ -939,7 +940,15 @@ let qT = null, qN = 0, EDY = null, EDK = '';
 /* Show UFC / Show FC (Dennis, 2026-11-25): neither has packs, so some people won't upgrade or add them - turned off,
    they're left out of suggestions and search. Remembered. */
 const HIDE = new Set((() => { try { return JSON.parse(ls.get('otd_hide_sp_v1') || '[]') || []; } catch (e) { return []; } })());
-const shown = r => !HIDE.has(r.sport);
+/* Season filter (member idea, 2026-12-16: "filter by year when adding players"): a year covers every season that
+   touches it - 2026 shows 2026, 2025-26 and 2026-27. */
+const CURSE = { nba: 2027, ncaam: 2027, nfl: 2026, ncaaf: 2026, nhl: 2026, mlb: 2026, wnba: 2026, soccer: 2026, golf: 2026, ufc: 2023 };
+let SEF = ls.get('otd_se_v1') || '';
+const seYears = (sp, se) => { const m = String(seasonLbl(sp, se)).match(/^(\d{4})(?:-(\d{2}))?$/); if (!m) return []; const a = Number(m[1]); return m[2] ? [a, a + 1] : [a]; };
+const seOk = r => !SEF || (SEF === 'cur' ? Number(CURSE[r.sport]) === Number(r.season) : seYears(r.sport, r.season).includes(Number(SEF)));
+const shown = r => !HIDE.has(r.sport) && seOk(r);
+$('#ed-se').innerHTML = `<option value="">All seasons</option><option value="cur">Current seasons</option>` + Array.from({ length: 14 }, (_, i) => 2027 - i).map(y => `<option value="${y}">${y}</option>`).join('');
+$('#ed-se').value = SEF; $('#ed-se').addEventListener('change', e => { SEF = e.target.value; ls.set('otd_se_v1', SEF); runSearch($('#ed-q').value.trim()); });
 /* Sport filter (Dennis, 2026-11-25: "add filter for each sport"): each sport on or off for suggestions and search,
    remembered. All turns every one back on. */
 const SPF = ['nba', 'nfl', 'mlb', 'nhl', 'ncaam', 'ncaaf', 'wnba', 'golf', 'ufc', 'soccer'];
@@ -1029,7 +1038,7 @@ async function runSearch(q) { const n = ++qN;
 // Suggestions: the top players (by rax) of every season you hold plus this season's, weighed against this loadout.
 let POOL = null; const POOL_OK = new Set(), POOL_K = new Set(), POOL_P = new Map();
 async function ensurePool(prog) {
-  const CUR = { nba: 2027, ncaam: 2027, nfl: 2026, ncaaf: 2026, nhl: 2026, mlb: 2026, wnba: 2026, soccer: 2026, golf: 2026, ufc: 2023 };   // UFC (2026-12-15): Real keeps every fighter on 2023   // golf added 2026-11-25
+  const CUR = CURSE; const _cur0 = { nba: 2027, ncaam: 2027, nfl: 2026, ncaaf: 2026, nhl: 2026, mlb: 2026, wnba: 2026, soccer: 2026, golf: 2026, ufc: 2023 };   // UFC (2026-12-15): Real keeps every fighter on 2023   // golf added 2026-11-25
   // How many seasons back: four for most, golf all the way to 2014 (Dennis, 2026-11-25: "JT should be back to 2014").
   const BACK = { golf: 13, ufc: 1 };
     const seasons = [...new Set(Object.entries(CUR).flatMap(([sp, c]) => Array.from({ length: BACK[sp] || 4 }, (_, i) => `${sp}|${c - i}`)).concat(ACCT.filter(p => p.kind !== 'team' && p.sport !== 'ufc').map(p => `${p.sport}|${p.season}`)))];
