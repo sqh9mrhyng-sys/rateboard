@@ -6690,7 +6690,7 @@ async function realTeamSched(env, sp, t, force) {
 // Every minute (collector tick): a few more team ids, then the oldest schedules read again.
 /* ONE-OFF probe (2026-12-15): how Real exposes UFC fighters and their fights. Remove after. */
 export async function ufcProbe(env) {
-  try { if (await env.RATEBOARD_KV.get('probe_ufc_done')) return; await env.RATEBOARD_KV.put('probe_ufc_done', '1', { expirationTtl: 3600 }); } catch (e) { return; }
+  try { if (await env.RATEBOARD_KV.get('probe_ufc_done2')) return; await env.RATEBOARD_KV.put('probe_ufc_done2', '1', { expirationTtl: 3600 }); } catch (e) { return; }
   const auth = scanTok(env), out = {}, strip = o => JSON.stringify(o, (k, v) => /user|owner|email/i.test(k) ? undefined : v);
   const tryU = async (k, u) => { try { const d = await rsGetJson(u, auth); out[k] = strip(d).slice(0, 1800); return d; } catch (e) { out[k] = 'ERR ' + String(e.message || e).slice(0, 200); return null; } };
   const L = await tryU('teamlist', 'https://web.realapp.com/userpassshop/ufc/season/2023/entity/team/section/earningstotal?before=0');
@@ -6698,11 +6698,13 @@ export async function ufcProbe(env) {
   if (!id) { const m = String(out.teamlist || '').match(/"(?:entityId|teamId|id)":(\d+)/); if (m) id = m[1]; }
   out.id = id;
   if (id) {
-    await tryU('teamfeed', `https://web.realapp.com/teams/${id}/sport/ufc/seasonfeed?limit=20&season=2023&view=recent&viewFrame=default`);
+    const F = await tryU('teamfeed', `https://web.realapp.com/teams/${id}/sport/ufc/seasonfeed?limit=20&season=2023&view=recent&viewFrame=default`);
+    if (F) { out.keys = Object.keys(F); for (const k of Object.keys(F)) { const v = F[k]; if (k !== 'games') out['k_' + k] = strip(Array.isArray(v) ? v.slice(0, 2) : v).slice(0, 1500); }
+      out.nGames = (F.games || []).length; const g0 = (F.games || [])[0]; if (g0) out.g0rest = strip(Object.fromEntries(Object.entries(g0).filter(([k]) => !/Moneyline|Timeouts|Bonus|series|Count|Rank|At$/.test(k)))).slice(1500, 3500); }
     await tryU('playerfeed', `https://web.realapp.com/players/${id}/sport/ufc/seasonfeed?limit=20&season=2023&view=recent&viewFrame=default`);
     await tryU('teamfeed2', `https://web.realapp.com/teams/${id}/sport/ufc/feed?limit=20`);
   }
-  try { await env.RATEBOARD_KV.put('probe_ufc', JSON.stringify(out), { expirationTtl: 86400 }); } catch (e) {}
+  try { await env.RATEBOARD_KV.put('probe_ufc2', JSON.stringify(out), { expirationTtl: 86400 }); } catch (e) {}
 }
 export async function realSchedTick(env) {
   const now = Date.now(); let last = 0; try { last = Number(await env.RATEBOARD_KV.get('real_sched_tick')) || 0; } catch (e) {}
