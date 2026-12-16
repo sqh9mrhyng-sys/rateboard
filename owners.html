@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>1,000+ owners</title>
+<style>
+  :root{--bg:#141925;--panel:#1d2433;--panel2:#232b3d;--line:#2c3549;--ink:#e9e7e1;--mute:#9aa3b5;--accent:#E8A33D}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+  .wrap{max-width:860px;margin:0 auto;padding:16px}
+  h1{font-size:28px;margin:6px 0 2px;font-weight:900;letter-spacing:-.01em}
+  .note{color:var(--mute);font-size:13px;margin:4px 0}
+  section{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px;margin:12px 0}
+  .chips{display:flex;gap:6px;flex-wrap:wrap}
+  .chips+.chips{margin-top:8px}
+  .chip{border:1px solid var(--line);background:var(--panel2);color:var(--ink);font:inherit;font-size:13px;font-weight:700;padding:6px 12px;border-radius:999px;cursor:pointer}
+  .chip[aria-pressed="true"]{background:var(--accent);border-color:transparent;color:#141925}
+  input{font:inherit;width:100%;margin-top:10px;padding:9px 12px;border-radius:999px;border:1px solid var(--line);background:var(--panel2);color:var(--ink)}
+  .row{display:grid;grid-template-columns:34px 46px 1fr auto;gap:10px;align-items:center;padding:9px 2px;border-top:1px solid var(--line);color:inherit;text-decoration:none}
+  .row:first-child{border-top:0}
+  .rk{font-weight:800;color:var(--mute);text-align:right;font-variant-numeric:tabular-nums}
+  .rk.t1{color:#f2c94c}.rk.t2{color:#c9ced8}.rk.t3{color:#d08a4a}
+  .hs{width:46px;height:46px;border-radius:50%;overflow:hidden;display:flex;align-items:flex-end;justify-content:center;background:rgba(110,115,70,.5);font-weight:800;color:var(--mute);font-size:14px}
+  .hs img{width:100%;height:100%;object-fit:cover;object-position:center top}
+  .hs span{align-self:center}
+  .nm{min-width:0}.nm b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .nm small{display:block;color:var(--mute);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .rt{text-align:right;font-weight:800;font-variant-numeric:tabular-nums}
+  .rt small{display:block;color:var(--mute);font-weight:600;font-size:11.5px}
+  .more{display:block;width:100%;margin-top:10px;padding:10px;border-radius:999px;border:1px solid var(--line);background:none;color:inherit;font:inherit;font-weight:700;cursor:pointer}
+  .empty{color:var(--mute);padding:16px 4px}
+</style>
+<script src="/theme.js?v=3"></script>
+<script src="/nav.js?v=33"></script>
+<link rel="manifest" href="/manifest.webmanifest">
+</head>
+<body>
+<div class="wrap">
+  <h1>1,000+ owners</h1>
+  <p class="note" id="sub">Every player pass on Real owned by 1,000 or more people.</p>
+  <section>
+    <div class="chips" id="sp"></div>
+    <div class="chips" id="se"><button class="chip" data-c="1" aria-pressed="false">Current seasons</button><button class="chip" data-c="" aria-pressed="true">All seasons</button></div>
+    <div class="chips" id="so"><button class="chip" data-o="o" aria-pressed="true">Most owners</button><button class="chip" data-o="r" aria-pressed="false">Most rax</button><button class="chip" data-o="pg" aria-pressed="false">Rax per game</button></div>
+    <input id="q" placeholder="Search a player or team" autocomplete="off">
+  </section>
+  <section><div id="list"><p class="empty">Loading…</p></div></section>
+</div>
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const SP = { nfl: 'NFL', ncaaf: 'CFB', nba: 'NBA', ncaam: 'CBB', nhl: 'NHL', mlb: 'MLB', wnba: 'WNBA', golf: 'Golf', soccer: 'FC' };
+const CUR = { nba: 2027, ncaam: 2027, nfl: 2026, ncaaf: 2026, nhl: 2026, mlb: 2026, wnba: 2026, soccer: 2026, golf: 2026 };
+const SPLIT_BACK = new Set(['nba', 'ncaam']), SPLIT_FWD = new Set(['nfl', 'ncaaf', 'nhl', 'soccer']);
+const lbl = (s, se) => { se = Number(se); return SPLIT_BACK.has(s) ? `${se - 1}-${String(se).slice(2)}` : SPLIT_FWD.has(s) ? `${se}-${String(se + 1).slice(2)}` : String(se); };
+const n0 = v => Math.round(Number(v) || 0).toLocaleString('en-US');
+let ALL = [], SPF = '', CURF = '', SORT = 'o', SHOW = 100;
+const pg = x => x.g ? x.r / x.g : 0;
+function draw(){
+  const q = $('#q').value.trim().toLowerCase();
+  const L = ALL.filter(x => (!SPF || x.s === SPF) && (!CURF || CUR[x.s] === Number(x.se)) && (!q || String(x.n).toLowerCase().includes(q) || String(x.t || '').toLowerCase().includes(q)))
+    .sort(SORT === 'r' ? (a, b) => (b.r || 0) - (a.r || 0) : SORT === 'pg' ? (a, b) => pg(b) - pg(a) : (a, b) => b.o - a.o);
+  const shown = L.slice(0, SHOW);
+  $('#list').innerHTML = shown.length ? `<p class="note" style="margin:0 0 6px">${L.length.toLocaleString('en-US')} passes</p>` + shown.map((x, i) => { const rank = i + 1, ini = esc(String(x.n || '?').split(' ').map(w => w[0]).join('').slice(0, 2));
+      const img = x.av ? `https://media.realapp.com/assets/players/default/small/${esc(x.av)}.webp` : x.s === 'ncaam' ? `https://a.espncdn.com/i/headshots/mens-college-basketball/players/full/${esc(x.id)}.png` : '';
+      const tag = x.u ? 'a' : 'div';
+      const right = SORT === 'r' ? `${n0(x.r)}<small>rax · ${n0(x.o)} owners</small>` : SORT === 'pg' ? `${(pg(x)).toFixed(1)}<small>rax/game · ${n0(x.o)} owners</small>` : `${n0(x.o)}<small>owners</small>`;
+      return `<${tag} class="row"${x.u ? ` href="${esc(x.u)}"` : ''}><span class="rk${rank <= 3 ? ' t' + rank : ''}">${rank}</span>
+        <span class="hs">${img ? `<img loading="lazy" src="${img}" alt="" onerror="this.outerHTML='<span>${ini}</span>'">` : `<span>${ini}</span>`}</span>
+        <span class="nm"><b>${esc(x.n)}</b><small>${esc(SP[x.s] || x.s)} ${esc(lbl(x.s, x.se))}${x.t ? ' · ' + esc(x.t) : ''}</small><small>${x.r != null ? `${n0(x.r)} rax · ${x.g} games` : 'No games logged'}</small></span>
+        <span class="rt">${right}</span></${tag}>`; }).join('')
+    + (L.length > shown.length ? `<button class="more" id="more">Show more (${(L.length - shown.length).toLocaleString('en-US')} left)</button>` : '')
+    : '<p class="empty">No passes match.</p>';
+  const m = $('#more'); if (m) m.onclick = () => { SHOW += 100; draw(); };
+}
+async function load(){
+  let j = null; try { j = await (await fetch('/api/swaps?op=ownerlist')).json(); } catch (e) {}
+  if (!j || !j.items || !j.items.length) { $('#list').innerHTML = '<p class="empty">Could not load the list - try again in a minute.</p>'; return; }
+  ALL = j.items;
+  $('#sub').textContent = `Every player pass on Real owned by 1,000 or more people - ${ALL.length.toLocaleString('en-US')} across every sport and season. Owner counts as of ${j.day ? new Date(j.day + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }) : 'today'}.`;
+  const sps = Object.keys(SP).filter(s => ALL.some(x => x.s === s));
+  $('#sp').innerHTML = `<button class="chip" data-s="" aria-pressed="true">All</button>` + sps.map(s => `<button class="chip" data-s="${s}" aria-pressed="false">${SP[s]} <span style="opacity:.6">${ALL.filter(x => x.s === s).length}</span></button>`).join('');
+  draw();
+}
+const pick = (box, attr, set) => box.onclick = e => { const b = e.target.closest(`[data-${attr}]`); if (!b) return; set(b.dataset[attr]); SHOW = 100; box.querySelectorAll(`[data-${attr}]`).forEach(x => x.setAttribute('aria-pressed', x === b)); draw(); };
+pick($('#sp'), 's', v => SPF = v); pick($('#se'), 'c', v => CURF = v); pick($('#so'), 'o', v => SORT = v);
+$('#q').addEventListener('input', () => { SHOW = 100; draw(); });
+load();
+</script>
+</body>
+</html>

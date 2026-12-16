@@ -4560,7 +4560,7 @@ export async function swapAccess(env, request) {
 const MEMBER_OPS = new Set(['savewants', 'confirm', 'recbuys', 'myhour', 'me', 'save', 'keep', 'touch', 'giveprefs', 'packstoday', 'scan', 'scanstatus', 'search', 'connect', 'whynot', 'hourcounts', 'wantcounts', 'ownercounts', 'usersearch', 'report', 'myswaps', 'dropwant', 'pause', 'endall', 'saveslots']);
 const OTD_OPS = new Set(['me', 'scan', 'scanstatus', 'games', 'boostplan', 'search', 'otdpool']);
 // Open to every signed-in member: OTD's page, and the Rate Board's Exclude owned list (2026-11-25: members without Swaps got a 403 and "0 passes left out").
-const PUBLIC_OPS = new Set(['projections', 'boardtop', 'swapwall', 'tagview', 'g16', 'passlb']);   // tagview, g16: signed-out visitors too (2026-12-10)
+const PUBLIC_OPS = new Set(['projections', 'boardtop', 'swapwall', 'tagview', 'g16', 'passlb', 'ownerlist']);   // tagview, g16: signed-out visitors too (2026-12-10)
 const PRED_PUB_MEMO = { at: 0, text: '' };   // the EV page for signed-out visitors   // signed-out visitors (2026-11-27); grows as pages open up
 const TEST_OTD_OPS = new Set(['rplist', 'rpthread', 'rpsend', 'rpseen', 'swapcopy', 'swapremind', 'swapwall', 'swapback', 'swapwallset', 'swapbacksend', 'boardtop', 'me', 'scan', 'scanstatus', 'games', 'search', 'otdpool', 'otdloadouts', 'mypassnames', 'myboardpasses', 'myboardall', 'bulkwatch', 'bulkplayers']);
 
@@ -8699,6 +8699,23 @@ async function handle({ request, env, waitUntil }) {
     return json({ accounts: (r && r.accounts) || 0, guests: (r && r.guests) || 0, acc24: (r && r.acc24) || 0, acc7: (r && r.acc7) || 0, views: (r && r.views) || 0, recent, thanks: thx, donations: dons, donN: (dsum && dsum.n) || 0, donTotal: (dsum && dsum.total) || 0 });
   }
   // Top 500 passes page (open to everyone, unlisted).
+  /* Every player pass with 1,000+ owners on Real (Dennis, 2026-12-16), from the daily owners snapshot - one row per
+     player-season, with that season's rax and games from the game log. Unlisted page /owners. Kept 3 hours. */
+  if (op === 'ownerlist') {
+    const K = 'ownerlist_v1'; let c = null; try { c = JSON.parse((await env.RATEBOARD_KV.get(K)) || 'null'); } catch (e) {}
+    if (c && Date.now() - c.at < 3 * 3600000) return json(c);
+    const rows = ((await db.prepare(`SELECT sport AS s, season AS se, playerId AS id, owners AS o, player AS n, MAX(day) AS d FROM owners GROUP BY sport, season, playerId`).all()).results || []).filter(r => Number(r.o) >= 1000);
+    const by = {}; for (const r of rows) (by[r.s + '|' + r.se] = by[r.s + '|' + r.se] || []).push(r);
+    try { await db.prepare(AV_DDL).run(); } catch (e) {}
+    for (const [g, L] of Object.entries(by)) { const [sp, se] = g.split('|'); const m = new Map(L.map(r => [Number(r.id), r]));
+      for (let i = 0; i < L.length; i += 90) { const ids = L.slice(i, i + 90).map(r => Number(r.id));
+        try { for (const x of ((await db.prepare(`SELECT playerId AS i, SUM(rax) AS r, COUNT(*) AS g, team AS t, MAX(day) AS d FROM gamelog WHERE sport=? AND season=? AND playerId IN (${ids.join(',')}) GROUP BY playerId`).bind(sp, Number(se)).all()).results || [])) { const r = m.get(Number(x.i)); if (r) { r.r = Math.round(Number(x.r) || 0); r.g = x.g; r.t = x.t || ''; } } } catch (e) {}
+        try { for (const x of ((await db.prepare(`SELECT id, av FROM player_av WHERE sport=? AND id IN (${ids.join(',')})`).bind(sp).all()).results || [])) { const r = m.get(Number(x.id)); if (r && x.av) r.av = x.av; } } catch (e) {} } }
+    const items = rows.sort((a, b) => b.o - a.o).map(r => ({ s: r.s, se: r.se, id: r.id, n: r.n, o: r.o, r: r.r ?? null, g: r.g ?? null, t: r.t || '', av: r.av || '', u: playerUrl(`${r.s}:${r.se}:${r.id}`) }));
+    c = { at: Date.now(), day: rows.reduce((a, r) => r.d > a ? r.d : a, ''), items };
+    try { await env.RATEBOARD_KV.put(K, JSON.stringify(c), { expirationTtl: 86400 }); } catch (e) {}
+    return json(c);
+  }
   if (op === 'passlb') {
     const kind = url.searchParams.get('kind') === 'team' ? 'team' : 'player';
     let c = null; try { c = JSON.parse((await env.RATEBOARD_KV.get(kind === 'team' ? 'passlb_team_v1' : 'passlb_v1')) || 'null'); } catch (e) {}
