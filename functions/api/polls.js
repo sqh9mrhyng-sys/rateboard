@@ -149,6 +149,7 @@ export async function pollsTick(env) {
   try { if (await kv.get('polls_lock')) return null; await kv.put('polls_lock', '1', { expirationTtl: 90 }); } catch (e) { return null; }
   try { if (await realBusy(env)) { await kv.delete('polls_lock'); return null; } } catch (e) {}
   const tok = scanTok(env), now = Date.now(), t0 = now, st = (await kvj(env, 'polls_stat')) || {};
+  for (const k of Object.keys(st)) if (k.startsWith('dbg_')) delete st[k];
   let calls = 0; const budget = 40;
   try {
     for (const day of [etDay(now), etDay(now + 86400000)]) {
@@ -183,7 +184,11 @@ export async function pollsTick(env) {
         const evs = await oddsFor(env, sp, st); if (!evs || !evs.length) continue;
         let FT = {}; if (sp === 'soccer') FT = ((await fcrTeams(env, 0)) || {}).t || {};
         for (const x of L) { const g = S.games[x.gid] || {}, names = id => [...((g.nm && g.nm[id]) || []), ...(FT[id] ? [FT[id].n, FT[id].sn] : [])].filter(Boolean);
-          const e = matchEvent(evs, { ...x.raw, sport: sp }, names); if (!e) { x.price = null; x.noMatch = true; continue; } x.noMatch = false;
+          const e = matchEvent(evs, { ...x.raw, sport: sp }, names);
+          if (!e) { x.price = null; x.noMatch = true; const dk = 'dbg_' + day + '_' + sp; if (!st[dk]) { const t = Date.parse(x.raw.locksAt);
+              st[dk] = { home: x.raw.homeTeamKey, away: x.raw.awayTeamKey, lock: x.raw.locksAt, names: [names(x.raw.homeTeamId), names(x.raw.awayTeamId)], evs: evs.length,
+                near: evs.map(v => [v.h, v.a, v.t, Math.round((Date.parse(v.t) - t) / 60000)]).sort((a, b) => Math.abs(a[3]) - Math.abs(b[3])).slice(0, 3) }; } continue; }
+          x.noMatch = false;
           const pr = price({ ...x.raw, sport: sp, options: x.opts.map(o => ({ id: o.id, label: o.label, additionalInfo: o.ai })) }, e);
           x.price = pr ? { P: pr.P, books: pr.books, how: pr.how, at: now } : null; }
       }
