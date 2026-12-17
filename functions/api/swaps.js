@@ -2776,12 +2776,12 @@ async function runDms(env, db, auth, rows, max, force) {
     return got;
   };
   const unclaim = async (list, col) => { for (const x of list) { await db.prepare(`UPDATE swap_matches SET ${col + x.side}=NULL WHERE id=? AND ${col + x.side}=?`).bind(x.m.id, now).run(); x.m[col + x.side] = null; } };
-  const send = async (who, text, kind) => {
+  const send = async (who, text, kind, due) => {
     let pushN = 0;
     if (SWAP_PUSH_ONLY) {   // notifications only (2026-11-29): always sent, whatever the old DM settings said
       if (kind !== 'warn' && kind !== 'contact') return true;
       const first = String((Array.isArray(text) ? text[0] : text) || ''), link = (first.match(/https:\/\/raxacademy\.app\/\S+/) || [])[0];
-      const msg = { title: kind === 'warn' ? 'Swaps in 30 minutes - buy your packs' : 'Swap time - send your offers now', body: pushText(first), url: link ? link.replace('https://raxacademy.app', '') : '/swaps', tag: 'swap-' + kind, urgent: true };
+      const msg = { title: kind === 'warn' ? 'Swaps in 30 minutes - buy your packs' : 'Swap time - send your offers now', body: pushText(first), url: link ? link.replace('https://raxacademy.app', '') : '/swaps', tag: 'swap-' + kind + (due ? '-' + Math.round(Number(due) / 60000) : ''), urgent: true };
       pushN = await pushTo(env, db, who, msg).catch(() => 0);
       await stat(db, pushN > 0 ? 'push_' + kind : 'push_none_' + kind);
       notes.push(`${kind} push to ${who}: ${pushN} device(s)`);
@@ -2864,7 +2864,7 @@ async function runDms(env, db, auth, rows, max, force) {
           const sN = Number(c && c.s) || 0, bN = Number(c && c.b) || 0, nsN = Number(c && c.ns) || 0, nbN = Number(c && c.nb) || 0; b160w = bN;
           x160 = [nsN ? nicheLine(nsN, true) : '', nbN ? nicheLine(nbN, false) : '', sN ? `You're also selling ${sN} player${sN === 1 ? '' : 's'} through 160s` : '', bN ? `You're also receiving ${bN} player${bN === 1 ? '' : 's'} through 160s` : ''].filter(Boolean).join('\n'); } catch (e) {}
         wmsg = [siteDm('Heads up - you swap in 30 min. Buy your packs now.', items.length, await hourLink(env, who, wh[0].due), recvSummary(me0, items), x160 || undefined, b160w)]; }
-      if (!(items.length && await send(who, wmsg, 'warn'))) { await unclaim(wh, 'warn'); warnFail = true; }
+      if (!(items.length && await send(who, wmsg, 'warn', wh[0].due))) { await unclaim(wh, 'warn'); warnFail = true; }
     }
     if (warnFail) return;
     // 2-4. contact: one per swap hour that has come.
@@ -2883,7 +2883,7 @@ async function runDms(env, db, auth, rows, max, force) {
       { const me0 = await member(who);   // always the site message now
         let b160c = 0; try { const c = await db.prepare(`SELECT COUNT(*) AS n FROM swap_160 WHERE dueAt=? AND buyer=? AND status <> 'cancelled' AND kind IS NULL`).bind(hr[0].due, who).first(); b160c = Number(c && c.n) || 0; } catch (e) {}
         cmsg = [siteDm('', items.length, await hourLink(env, who, hr[0].due, 'offer'), recvSummary(me0, items), buy.length ? `You weren't warned earlier: buy the ${buy.length} pack${buy.length === 1 ? '' : 's'} on the site first.` : '', b160c)]; }
-      if (items.length && await send(who, cmsg, 'contact')) await mark(hr.filter(x => noWarn.includes(x)), 'warn');
+      if (items.length && await send(who, cmsg, 'contact', hr[0].due)) await mark(hr.filter(x => noWarn.includes(x)), 'warn');
       else await unclaim(hr, 'done');
     }
     // 5. follow-up, 90 min after their last swap hour, once every contact is out.
@@ -6059,6 +6059,46 @@ async function fcrTeams(env, step) {
   try { await env.RATEBOARD_KV.put(FCR_TEAMS, JSON.stringify(c), { expirationTtl: 30 * 86400 }); } catch (e) {}
   return c;
 }
+/* FC games left from Real's own schedules (2026-12-17, @idyl: "Haaland 29 games remaining, Realapp's complete
+   schedule shows 28 - 26 Manchester City and 2 Norway"): the estimate counted cups Real doesn't score. Now it's his
+   club's upcoming games on Real plus his national team's, when both schedules are saved; else the old estimate. */
+const FCR_MEMO = { at: 0, T: [], S: new Map() };
+async function fcrLeftFor(env, clubRow, natRow) {
+  if (Date.now() - FCR_MEMO.at > 600000) { FCR_MEMO.at = Date.now(); FCR_MEMO.T = Object.values((await fcrTeams(env, 0)).t || {}); FCR_MEMO.S = new Map(); }
+  const find = x => FCR_MEMO.T.find(t => t.k === x.team && t.conf && t.conf === x.conference) || FCR_MEMO.T.find(t => t.k === x.team);
+  const upFor = async x => { const t = find(x); if (!t) return null; let g = FCR_MEMO.S.get(t.id);
+    if (g === undefined) { try { const c = JSON.parse((await env.RATEBOARD_KV.get('fc_real_sched_v1_' + t.id)) || 'null'); g = (c && c.g) || null; } catch (e) { g = null; } FCR_MEMO.S.set(t.id, g); }
+    if (!g) return null; return g.filter(y => y.at && Date.parse(y.at) > Date.now() - 3 * 3600000 && !/final|ended|complete|post|cancel/i.test(String(y.st || ''))).length; };
+  const c = await upFor(clubRow); if (c == null) return null;
+  const n = natRow ? await upFor(natRow) : 0;
+  return c + (n || 0);
+}
+// Keeps those schedules fresh: a few clubs a minute, oldest first (each kept 12 hours).
+/* The 1,000+ owners list, also rebuilt in the background every 2 hours so the page is never slow (2026-12-17). */
+export async function ownerListBuild(env, db) {
+  db = db || env.RATEBOARD_DB; const K = 'ownerlist_v1'; let c;
+  const rows = ((await db.prepare(`SELECT sport AS s, season AS se, playerId AS id, owners AS o, player AS n, MAX(day) AS d FROM owners GROUP BY sport, season, playerId`).all()).results || []).filter(r => Number(r.o) >= 1000);
+  const by = {}; for (const r of rows) (by[r.s + '|' + r.se] = by[r.s + '|' + r.se] || []).push(r);
+  try { await db.prepare(AV_DDL).run(); } catch (e) {}
+  for (const [g, L] of Object.entries(by)) { const [sp, se] = g.split('|'); const m = new Map(L.map(r => [Number(r.id), r]));
+    for (let i = 0; i < L.length; i += 90) { const ids = L.slice(i, i + 90).map(r => Number(r.id));
+    try { for (const x of ((await db.prepare(`SELECT playerId AS i, SUM(rax) AS r, COUNT(*) AS g, team AS t, MAX(day) AS d FROM gamelog WHERE sport=? AND season=? AND playerId IN (${ids.join(',')}) GROUP BY playerId`).bind(sp, Number(se)).all()).results || [])) { const r = m.get(Number(x.i)); if (r) { r.r = Math.round(Number(x.r) || 0); r.g = x.g; r.t = x.t || ''; } } } catch (e) {}
+    try { for (const x of ((await db.prepare(`SELECT id, av FROM player_av WHERE sport=? AND id IN (${ids.join(',')})`).bind(sp).all()).results || [])) { const r = m.get(Number(x.id)); if (r && x.av) r.av = x.av; } } catch (e) {} } }
+  const items = rows.sort((a, b) => b.o - a.o).map(r => ({ s: r.s, se: r.se, id: r.id, n: r.n, o: r.o, r: r.r ?? null, g: r.g ?? null, t: r.t || '', av: r.av || '', u: playerUrl(`${r.s}:${r.se}:${r.id}`) }));
+  c = { at: Date.now(), day: rows.reduce((a, r) => r.d > a ? r.d : a, ''), items };
+  try { await env.RATEBOARD_KV.put(K, JSON.stringify(c), { expirationTtl: 86400 }); } catch (e) {}
+  return c;
+}
+export async function ownerListWarm(env) {
+  try { const c = JSON.parse((await env.RATEBOARD_KV.get('ownerlist_v1')) || 'null'); if (c && Date.now() - c.at < 2 * 3600000) return; if (await env.RATEBOARD_KV.get('ownerlist_lock')) return; await env.RATEBOARD_KV.put('ownerlist_lock', '1', { expirationTtl: 600 }); } catch (e) { return; }
+  try { await ownerListBuild(env); } finally { try { await env.RATEBOARD_KV.delete('ownerlist_lock'); } catch (e) {} }
+}
+export async function fcrSchedWarm(env) {
+  try { if (await env.RATEBOARD_KV.get('fcr_warm_lock')) return; await env.RATEBOARD_KV.put('fcr_warm_lock', '1', { expirationTtl: 60 }); } catch (e) { return; }
+  const T = Object.values((await fcrTeams(env, 0)).t || {}); let n = 0;
+  for (const t of T) { if (n >= 4) break; let c = null; try { c = JSON.parse((await env.RATEBOARD_KV.get('fc_real_sched_v1_' + t.id)) || 'null'); } catch (e) {}
+    if (c && Date.now() - c.at < 12 * 3600000) continue; await fcrSchedule(env, t.id); n++; await sleep(1500); }
+}
 async function fcrSchedule(env, tid) {
   const key = 'fc_real_sched_v1_' + tid;
   try { const c = JSON.parse((await env.RATEBOARD_KV.get(key)) || 'null'); if (c && Date.now() - c.at < 12 * 3600000) return c.g; } catch (e) {}
@@ -7206,7 +7246,9 @@ async function projBuild(env, db, sp) {
         const d0 = Date.parse(teamDays[0] + 'T12:00:00Z'), now = Date.now(), dEnd = Date.parse(E[0] + 'T12:00:00Z');
         const perDay = teamDays.length / Math.max(14, (now - d0) / 86400000);
         const daysLeft = Math.max(0, (dEnd - now) / 86400000 - E[1]);
-        const left = Math.max(0, Math.min(Math.round(perDay * daysLeft), E[2] + 15 - teamDays.length));
+        let left = Math.max(0, Math.min(Math.round(perDay * daysLeft), E[2] + 15 - teamDays.length));
+        { const nat = gs.slice().reverse().find(x => ['WC', '-', 'UNL'].includes(x.conference) && x.team);
+          const rl = await fcrLeftFor(env, cl, nat).catch(() => null); if (rl != null) left = rl; }
         total = teamDays.length + left; tgDone = teamDays.length;
         rest = [...Array(left).keys()].map(() => [null, null, 0, null]);
         fcx = { lg: c.lg, played: teamDays.length, perWeek: Math.round(perDay * 7 * 10) / 10, daysLeft: Math.round(daysLeft), end: E[0] };
@@ -8755,17 +8797,7 @@ async function handle({ request, env, waitUntil }) {
   if (op === 'ownerlist') {
     const K = 'ownerlist_v1'; let c = null; try { c = JSON.parse((await env.RATEBOARD_KV.get(K)) || 'null'); } catch (e) {}
     if (c && Date.now() - c.at < 3 * 3600000) return json(c);
-    const rows = ((await db.prepare(`SELECT sport AS s, season AS se, playerId AS id, owners AS o, player AS n, MAX(day) AS d FROM owners GROUP BY sport, season, playerId`).all()).results || []).filter(r => Number(r.o) >= 1000);
-    const by = {}; for (const r of rows) (by[r.s + '|' + r.se] = by[r.s + '|' + r.se] || []).push(r);
-    try { await db.prepare(AV_DDL).run(); } catch (e) {}
-    for (const [g, L] of Object.entries(by)) { const [sp, se] = g.split('|'); const m = new Map(L.map(r => [Number(r.id), r]));
-      for (let i = 0; i < L.length; i += 90) { const ids = L.slice(i, i + 90).map(r => Number(r.id));
-        try { for (const x of ((await db.prepare(`SELECT playerId AS i, SUM(rax) AS r, COUNT(*) AS g, team AS t, MAX(day) AS d FROM gamelog WHERE sport=? AND season=? AND playerId IN (${ids.join(',')}) GROUP BY playerId`).bind(sp, Number(se)).all()).results || [])) { const r = m.get(Number(x.i)); if (r) { r.r = Math.round(Number(x.r) || 0); r.g = x.g; r.t = x.t || ''; } } } catch (e) {}
-        try { for (const x of ((await db.prepare(`SELECT id, av FROM player_av WHERE sport=? AND id IN (${ids.join(',')})`).bind(sp).all()).results || [])) { const r = m.get(Number(x.id)); if (r && x.av) r.av = x.av; } } catch (e) {} } }
-    const items = rows.sort((a, b) => b.o - a.o).map(r => ({ s: r.s, se: r.se, id: r.id, n: r.n, o: r.o, r: r.r ?? null, g: r.g ?? null, t: r.t || '', av: r.av || '', u: playerUrl(`${r.s}:${r.se}:${r.id}`) }));
-    c = { at: Date.now(), day: rows.reduce((a, r) => r.d > a ? r.d : a, ''), items };
-    try { await env.RATEBOARD_KV.put(K, JSON.stringify(c), { expirationTtl: 86400 }); } catch (e) {}
-    return json(c);
+    return json(await ownerListBuild(env, db));
   }
   if (op === 'passlb') {
     const kind = url.searchParams.get('kind') === 'team' ? 'team' : 'player';

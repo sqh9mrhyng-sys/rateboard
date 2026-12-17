@@ -1,5 +1,5 @@
 import { isAdminRequest, allow, clientIp, forbidden, sessionKey, ADMINS, touchSeen, userStats, sessionState } from '../../lib/auth.js';
-import { ufcFighterTick, passLbBuild, fcRealCheck, realSchedTick, realSchedStatus, boostTopBuild, boardAutoMod, swapCommentSweep, bulkWatchTick, nicheNudge, otdReminders, grpDmTick, grpDmStatus, draftScan, draftCheck, draftGap, swapTick, dmTickKey, boostRefresh, swapAccess, fcKeysOf, fcLineupTick, fcSchedule, whyNotFull, TAG_DEFS, scanProbe, boostProbe, wiltProbe, multProbe, untouchProbe, keepProbe, dennisProbe, pfpProbe, dmOwner, testPredPushOnce, tzProbe, cfbPassProbe, routeId, realWait, realBusy } from './swaps.js';
+import { ownerListWarm, fcrSchedWarm, ufcFighterTick, passLbBuild, fcRealCheck, realSchedTick, realSchedStatus, boostTopBuild, boardAutoMod, swapCommentSweep, bulkWatchTick, nicheNudge, otdReminders, grpDmTick, grpDmStatus, draftScan, draftCheck, draftGap, swapTick, dmTickKey, boostRefresh, swapAccess, fcKeysOf, fcLineupTick, fcSchedule, whyNotFull, TAG_DEFS, scanProbe, boostProbe, wiltProbe, multProbe, untouchProbe, keepProbe, dennisProbe, pfpProbe, dmOwner, testPredPushOnce, tzProbe, cfbPassProbe, routeId, realWait, realBusy } from './swaps.js';
 import { watchEnv, readSlow, readUse, jobOverBudget, addJobUse, jobUse, jobHistory, capNow } from '../../lib/dbwatch.js';
 import { packAllowed } from './kv.js';
 import { testerPagesFor } from '../../lib/testers.js';
@@ -10345,6 +10345,8 @@ export async function onRequestGet(ctx) {
     ctx.waitUntil(fcLineupTick(env).catch(() => {}));
     ctx.waitUntil(realSchedTick(env).catch(() => {}));
     ctx.waitUntil(ufcFighterTick(env).catch(() => {}));   // UFC fighters for OTD loadouts
+    ctx.waitUntil(fcrSchedWarm(env).catch(() => {}));
+    ctx.waitUntil(ownerListWarm(env).catch(() => {}));   // 1,000+ owners, rebuilt before it goes stale   // Real's FC club schedules, for games left
     ctx.waitUntil(passLbBuild(env).then(() => passLbBuild(env, false, 'team')).catch(() => {}));   // top 500 player and team passes, once a day
     ctx.waitUntil((async () => { if (await env.RATEBOARD_KV.get('projforce_nba_1209')) return; await env.RATEBOARD_KV.put('proj_force_v1_nba', String(Date.now())); await env.RATEBOARD_KV.put('projforce_nba_1209', '1', { expirationTtl: 7 * 86400 }); })().catch(() => {}));
     ctx.waitUntil((async () => { if (await env.RATEBOARD_KV.get('projforce_nfl_1209')) return; await env.RATEBOARD_KV.delete('projsched_v2_nfl'); await env.RATEBOARD_KV.put('proj_force_v1_nfl', String(Date.now())); await env.RATEBOARD_KV.put('projforce_nfl_1209', '1', { expirationTtl: 7 * 86400 }); })().catch(() => {}));

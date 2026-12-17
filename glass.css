@@ -44,3 +44,4 @@ html.glass-on .glass-tag{position:fixed;right:12px;bottom:calc(12px + env(safe-a
   background:rgba(30,36,50,.55);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,.14);text-decoration:none}
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){html.glass-on section,html.glass-on .rbnav-top,html.glass-on .seg{background:var(--panel,#1e2432)!important}}
 @media (prefers-reduced-motion:reduce){html.glass-on *{transition:none!important;animation:none!important}}
+html.glass-on .rbpub{width:auto!important;box-sizing:border-box}

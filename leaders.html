@@ -29,7 +29,7 @@
   td.n,th.n{text-align:right} td.r{color:var(--mute);width:28px} .tm{color:var(--mute);font-size:12.5px;display:block}
   #more{margin:12px 0;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:9px;padding:9px 14px;font:inherit;font-weight:700;cursor:pointer}
 </style>
-<script src="/theme.js?v=4"></script>
+<script src="/theme.js?v=5"></script>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/img/favicon-48.png">
 <link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
@@ -41,7 +41,7 @@
 <script>/* Glass look (2026-12-10: on for everyone). ?glass=0 turns it off on this device, ?glass=1 back on. */
 (function(){ try{ var q = new URLSearchParams(location.search).get('glass'); if(q === '1') localStorage.removeItem('rb_glass_off'); if(q === '0') localStorage.setItem('rb_glass_off', '1');
   if(localStorage.getItem('rb_glass_off') !== '1' && !document.querySelector('link[href^="/glass.css"]')){ document.documentElement.classList.add('glass-on');
-    var l = document.createElement('link'); l.rel = 'stylesheet'; l.href = '/glass.css?v=7'; document.head.appendChild(l);
+    var l = document.createElement('link'); l.rel = 'stylesheet'; l.href = '/glass.css?v=8'; document.head.appendChild(l);
     var sc = document.createElement('script'); sc.src = '/glass.js?v=7'; sc.defer = true; document.head.appendChild(sc); } }catch(e){} })();
 </script>
 </head>
