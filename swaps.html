@@ -477,7 +477,7 @@
     <div class="field" id="nosp" hidden><label>Maxed out today? Give nothing in:</label><div class="seg wrap" id="nospb"></div>
       <p class="note sub" style="margin:4px 0 0">Resets when the swap day ends (7am ET). Your other sports keep swapping.</p></div>
     <!-- Packs kept for myself, per sport (2026-12-17, @scantrawn). -->
-    <div class="field" id="pkp" hidden><label>Packs I keep for myself each day</label><div id="pkpl" class="pkpl"></div>
+    <div class="field" id="pkp" hidden data-off="1"><label>Packs I keep for myself each day</label><div id="pkpl" class="pkpl"></div>
       <p class="note sub" style="margin:4px 0 0">Real allows 30 packs a day per sport and season. Swaps never use the packs you keep here (they use at most 25 either way).</p></div>
     <div class="psum" id="psum" hidden style="margin-bottom:8px"><span id="psumtxt"></span><button id="pkeep" class="sm" style="margin-left:auto">See who I'm keeping</button><button id="ptoggle" class="sm">Done - collapse</button></div>
     <div class="bar" id="pctl" hidden>
@@ -1022,7 +1022,7 @@ function saveGivePrefs(){ clearTimeout(gpT); gpT = setTimeout(async () => {
   const j = await api('/api/swaps?op=giveprefs', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ lock1: prof.lock1 || [], noSp: prof.noSp || [] }) });
   $('#scanmsg').textContent = j.error ? 'Could not save: ' + j.error : `Saved - ${(j.lock1 || []).length} pass${(j.lock1 || []).length === 1 ? '' : 'es'} locked to your 1st pick` + ((j.noSp || []).length ? `, giving nothing today in ${(j.noSp).map(x => SPORT[x] || x.toUpperCase()).join(', ')}` : '') + '.' + (j.cancelled ? ` ${j.cancelled} upcoming swap${j.cancelled === 1 ? '' : 's'} called off.` : '');
 }, 700); }
-function drawPackKeep(){
+function drawPackKeep(){ $('#pkp').hidden = true; return;   // removed 2026-12-17 (Dennis: remake later)
   const have = [...new Set(prof.passes.filter(p => !NO_SWAP.has(p.sport) && !isTeam(p) && !offSeason(p)).map(p => p.sport))];
   $('#pkp').hidden = !have.length; const pk = prof.packKeep || {};
   $('#pkpl').innerHTML = have.map(sp => `<label class="pkrow"><span>${esc(SPORT[sp] || sp.toUpperCase())}</span><select data-pk="${sp}">${[0, 1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30].map(n => `<option value="${n}"${Number(pk[sp] || 0) === n ? ' selected' : ''}>${n ? n + ' kept' : 'None kept'}</option>`).join('')}</select><span class="note">${pk[sp] ? `swaps use up to ${Math.min(25, 30 - pk[sp])}` : 'swaps use up to 25'}</span></label>`).join('');

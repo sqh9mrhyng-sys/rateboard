@@ -1056,7 +1056,8 @@ async function runMatchingInner(db, env) {
   /* Packs a member keeps for themselves each day, per sport (2026-12-17, @scantrawn): Real allows 30 a day per sport and
      season, so swaps use at most 30 minus what they keep (never more than the usual 25). */
   const keepOf = new Map(users.map(u => [u.key, parse(u.packKeep, {}) || {}]));
-  const giveMax = (k, w) => { const n = Number((keepOf.get(k) || {})[String(w).split(':')[0]]) || 0; return n > 0 ? Math.min(SEASON_GIVE_MAX, Math.max(0, 30 - n)) : SEASON_GIVE_MAX; };
+  // Off (Dennis, 2026-12-17: the screen was removed, to be remade) - saved numbers are kept but not used.
+  const giveMax = (k, w) => SEASON_GIVE_MAX;
   const seasonRoom = (k, w, d) => (gaveSeason.get(`${k}|${seasonOf(w)}|${d}`) || 0) < giveMax(k, w);
   for (const m of open) {
     const d = swapDay(sideDue(m));
