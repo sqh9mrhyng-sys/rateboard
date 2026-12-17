@@ -9447,7 +9447,10 @@ async function handle({ request, env, waitUntil }) {
      AdSense, which only sees what a visitor sees). Read-only, the same for everyone, limited per address. */
   const publicCall = !acc.who && PUBLIC_OPS.has(op);
   if (publicCall && !(await allow(url.origin, 'pub:' + op + ':' + (request.headers.get('cf-connecting-ip') || ''), 120, 60))) return json({ error: 'Too many loads - wait a minute.' }, 429);
-  if (testCall || publicCall || g16Call) { /* allowed */ }
+  /* What signed-out visitors can open, signed-in members can too (2026-12-17, @sofakingsunited: Projections added to
+     Your account said "Your account does not have this" - only the Projections page itself passed page=boosts). */
+  const memberPub = !!acc.who && PUBLIC_OPS.has(op);
+  if (testCall || publicCall || g16Call || memberPub) { /* allowed */ }
   else if (acc.busy && !boostCall && !packCall) return json({ error: 'The site is busy for a moment - trying again…', busy: true }, 503);
   else if (!acc.ok && !boostCall && !packCall && !publicCall) {
     /* Which calls members get turned away on, counted by call and page only (no names) for the health page
@@ -9456,7 +9459,7 @@ async function handle({ request, env, waitUntil }) {
       o[t] = (o[t] || 0) + 1; o._last = Date.now(); await env.RATEBOARD_KV.put(k, JSON.stringify(o), { expirationTtl: 7 * 86400 }); } catch (e) {} }
     return forbidden(acc.who ? 'Your account does not have this page yet.' : 'Sign in first (raxacademy.app).');
   }
-  if (!testCall && !publicCall && !g16Call && !acc.admin && !boostCall && !packCall && !((acc.swaps && MEMBER_OPS.has(op)) || (acc.otd && OTD_OPS.has(op)))) return forbidden('Your account does not have this.');
+  if (!testCall && !publicCall && !g16Call && !memberPub && !acc.admin && !boostCall && !packCall && !((acc.swaps && MEMBER_OPS.has(op)) || (acc.otd && OTD_OPS.has(op)))) return forbidden('Your account does not have this.');
   /* Swaps-down wall (Dennis, 2026-11-29): his message (editable from the wall), who wants a notification when
      Swaps is back, and his send - only the count is ever shown, never who. */
   if (op === 'swapwall' || op === 'swapback' || op === 'swapwallset' || op === 'swapbacksend') {
