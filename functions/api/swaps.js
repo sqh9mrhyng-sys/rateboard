@@ -9845,7 +9845,7 @@ async function handle({ request, env, waitUntil }) {
       for (const k of ws.slice(0, 12)) { let nm = byKey.get(k); if (!nm || /^player$/i.test(nm)) { const [sp, se, id] = String(k).split(':');
           const r = await db.prepare('SELECT player FROM gamelog WHERE sport=? AND season=? AND playerId=? AND player IS NOT NULL LIMIT 1').bind(sp, Number(se), Number(id)).first().catch(() => null); nm = r && r.player; }
         if (nm) wantNames[k] = nm; } } catch (e) {}
-    return json({ swapsAccess: !!(acc.swaps || acc.admin), down: down && down.msg || null, wantNames, confirmShow: Date.now() >= CONFIRM_SHOW_AT, confirmedToday: !!(u && u.confirmDay === cDay), confirmStarts: CONFIRM_FROM_DAY, swapToday: cDay, key: me, tests: await testerPagesFor(env, me), admin: acc.admin, swaps: acc.swaps, otd: acc.otd, boostModes: acc.admin || BOOST_FAST.has(String(me || '').toLowerCase()), tokenFound: !!auth, connected, profile: u ? { rsUser: u.rsUser, hashId: u.hashId, wants: parse(u.wants, []),
+    return json({ swapsAccess: !!(acc.swaps || acc.admin), down: down && down.msg || null, wantNames, confirmShow: Date.now() >= CONFIRM_SHOW_AT, confirmedToday: !!(u && u.confirmDay === cDay), confirmStarts: CONFIRM_FROM_DAY, swapToday: cDay, key: me, tests: await testerPagesFor(env, me), admin: acc.admin, swaps: acc.swaps, otd: acc.otd, boostModes: true, tokenFound: !!auth, connected, profile: u ? { rsUser: u.rsUser, hashId: u.hashId, wants: parse(u.wants, []),
       keep: parse(u.keep, []), touch: parse(u.touch, []), slots: parse(u.slots, []), sched: parse(u.sched, null), passes: lite ? [] : parse(u.passes, []),
       // Rax earned per sport and season, added up from the passes (Dennis, 2026-11-27: shown on Boosts for the current season).
       earnedBy: lite ? (() => { const o = {}; try { for (const p of parse(u.passes, [])) { const e = Number(p.earned); if (!Number.isFinite(e) || e <= 0) continue; const k = `${p.sport}:${p.season}`; o[k] = Math.round(((o[k] || 0) + e) * 10) / 10; } } catch (e) {} return o; })() : undefined,
@@ -10917,8 +10917,7 @@ async function handle({ request, env, waitUntil }) {
        CFB game from December on is projected at 2x and there are no daily booster limits. */
     const CFB_PO = sp === 'ncaaf' && day >= '2026-12-01', POX = CFB_PO ? 2 : 1;
     let mode = BOOST_MODES[url.searchParams.get('mode')] ? url.searchParams.get('mode') : 'balanced';
-    // Heavy Legendary and Boost saver are only for Dennis and quas23 for now; Custom is for everyone.
-    if (mode !== 'balanced' && mode !== 'custom' && !acc.admin && !BOOST_FAST.has(String(me || '').toLowerCase())) mode = 'balanced';
+    // Heavy Legendary and Boost saver are open to every member (Dennis, 2026-12-17); they were Dennis's and quas23's only.
     /* Custom (2026-11-04): the member's own projected-rax bar for each rarity
        and the most of each they'll use on the day. Empty = that rarity off
        (bar) or no limit (max). */
