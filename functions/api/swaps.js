@@ -4223,6 +4223,35 @@ const RR1217 = [
   { k: 'I', by: null, re: /leader[a-z ]{0,40}(scroll|sideways|cut off|width|wide)|(scroll|sideways)[a-z ]{0,40}leader/i, msg: 'Fixed - the Leaders page no longer scrolls sideways on phones.' },
   { k: 'J', by: 'uawheel', re: /stuck|middle/i, msg: 'Fixed - the bottom tab bar now stays pinned to the bottom of the screen on Pack data (the page was a little wider than the screen, which threw it off). Let me know if you still see it.' },
 ];
+/* Second round, same day (the 15 Dennis approved at 4:26am AK). */
+const RR1217B = [
+  { k: 'K', by: 'uawheel', re: /holt|dixon|picker|missing|pass/i, msg: 'Caleb Holt and Derek Dixon are 2026-27 CBB passes, and current-season CBB and NBA passes can\'t be swapped, so they\'re left out of the picker on purpose. The line under your scan count says which passes are left out and why.' },
+  { k: 'L', by: 'london', re: /post|buy|board|swap/i, msg: 'If posting is blocked on your account, the Post a buy offer box now says why at the top, and what to do about it - and the message you get when posting fails says the same.' },
+  { k: 'M', by: 'jobies', re: /160|toggle|sort|ranking/i, msg: 'Done - the 160s list on Your swaps page now has the same three switches as the swaps list: Show rankings, Sort by user and Sort to bottom when completed. Your phone remembers them.' },
+  { k: 'N', by: 'lasvegasllama', re: /own|auction|cheap|bulk/i, msg: 'Added - on Bulk, the Live tab has a "Players I own" switch that shows only listings for passes you hold (from your last scan on Swaps).' },
+];
+export async function requestReplies1217b(env) {
+  const db = env.RATEBOARD_DB, kv = env.RATEBOARD_KV; if (!db) return;
+  try { if (await kv.get('rr1217b_done')) return; await kv.put('rr1217b_done', String(Date.now())); } catch (e) { return; }
+  await sendRequestReplies(env, db, RR1217B, 'rr1217b');
+}
+async function sendRequestReplies(env, db, LIST, statKey) {
+  const kv = env.RATEBOARD_KV, res = { at: Date.now(), items: {} };
+  try {
+    await db.prepare(RPM_DDL).run();
+    const open = (await rpAll(env, db)).filter(x => x.src === 'feature' && x.status === 'open');
+    const plan = new Map();
+    for (const r of LIST) { const hits = open.filter(x => String(x.by || '').toLowerCase() === r.by && r.re.test(String(x.title || '') + ' ' + String(x.detail || '')));
+      res.items[r.k] = { matched: hits.length, sent: 0 };
+      for (const x of hits) { const e = plan.get(x.ref) || { item: x, msgs: [], ks: [] }; e.msgs.push(r.msg); e.ks.push(r.k); plan.set(x.ref, e); } }
+    for (const [ref, e] of plan) { const text = e.msgs.join('\n\n'), to = String(e.item.by || '').toLowerCase(); if (!to) continue;
+      await db.prepare('INSERT INTO report_msgs (ref, who, text, ts) VALUES (?, ?, ?, ?)').bind(ref, 'dennis', text, Date.now()).run();
+      try { await pushTo(env, db, to, { title: `Dennis replied: ${String(e.item.title || 'feature request').slice(0, 60)}`, body: text.slice(0, 180), url: '/reports#' + encodeURIComponent(ref), tag: 'report-' + ref.replace(/[^a-z0-9]/gi, '') }); } catch (x) {}
+      try { await addNote(db, to, 'reply|' + ref, `Reply to your feature request "${String(e.item.title || '').slice(0, 80)}": ${text}`); } catch (x) {}
+      for (const k of e.ks) res.items[k].sent++; }
+  } catch (e) { res.err = String(e.message).slice(0, 120); }
+  try { await kv.put(statKey, JSON.stringify(res), { expirationTtl: 14 * 86400 }); } catch (e) {}
+}
 export async function requestReplies1217(env) {
   const db = env.RATEBOARD_DB, kv = env.RATEBOARD_KV; if (!db) return;
   try { if (await kv.get('rr1217_done')) return; await kv.put('rr1217_done', String(Date.now())); } catch (e) { return; }
