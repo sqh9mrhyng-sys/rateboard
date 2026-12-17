@@ -204,9 +204,10 @@ function salesBook(){
   for (const o of by.values()){ const pr = o.clean.filter(x => x.rating).map(x => x.price / x.rating); o.ppr = med(pr); o.pprLo = pct(pr, .25); o.avg = o.clean.length ? o.clean.reduce((t, x) => t + x.price, 0) / o.clean.length : null; o.rpr = pr.length ? pr.reduce((t, v) => t + v, 0) / pr.length : null; }
   /* Per rarity too (2026-12-03: Mahomes Rares showed as worth ~12k on Deals - his rax per rating came mostly from
      higher rarities, where a rating point is worth far more, then got multiplied by a Rare's rating). */
-  const byTier = new Map();
-  for (const o of by.values()) for (const x of o.clean) if(x.rating){ const tk = o.k + '|' + tierOf(x); (byTier.get(tk) || byTier.set(tk, []).get(tk)).push(x.price / x.rating); }
-  return { by, byRar, byTier };
+  const byTier = new Map(), mkTier = new Map();
+  for (const o of by.values()) for (const x of o.clean) if(x.rating){ const tk = o.k + '|' + tierOf(x); (byTier.get(tk) || byTier.set(tk, []).get(tk)).push(x.price / x.rating);
+    const mk = `${o.sport}:${o.season}|${tierOf(x)}`; (mkTier.get(mk) || mkTier.set(mk, []).get(mk)).push(x.price / x.rating); }
+  return { by, byRar, byTier, mkTier };
 }
 // Rare, Epic, Legendary... (Legendary 1-5 count as one).
 const tierOf = r => String(r.rarity || r.label || '').trim().split(/\s+/)[0].toLowerCase();
@@ -215,8 +216,19 @@ function worth(book, r, loose){
   const t = book.byTier.get(kOf(r) + '|' + tierOf(r));
   if(t && t.length >= MIN_SALES && r.rating) return { v: med(t) * r.rating, lo: pct(t, .25) * r.rating, n: t.length, basis: 'this player' };
   if(!loose) return null;
+  /* Your passes (2026-12-17, Dennis: a Smith-Njigba Iconic 1 showed 29,400 - his own two Iconic 1s sold for 100,000 and
+     90,000, but under 5 sales it fell to every NFL Iconic 1's average, which cheap players drag down). Now: his own sales
+     at this rarity, even 1-4; else his other rarities scaled by how a rating point's price differs between the two
+     rarities across the market; only then the rarity average. */
+  if(t && t.length && r.rating) return { v: med(t) * r.rating, lo: Math.min(...t) * r.rating, n: t.length, basis: 'this player, few sales' };
+  if(r.rating){ const tr = tierOf(r), mkT = book.mkTier.get(`${r.sport}:${r.season}|${tr}`), ests = [];
+    if(mkT && mkT.length >= 5) for (const [k, L] of book.byTier) { const [pk, ot] = k.split('|'); if(pk !== kOf(r) || ot === tr || L.length < 3) continue;
+      const mkO = book.mkTier.get(`${r.sport}:${r.season}|${ot}`); if(!mkO || mkO.length < 5) continue;
+      const f = med(mkT) / med(mkO); ests.push([med(L) * f, pct(L, .25) * f, L.length]); }
+    if(ests.length){ const n = ests.reduce((a, e) => a + e[2], 0), v = ests.reduce((a, e) => a + e[0] * e[2], 0) / n, lo = ests.reduce((a, e) => a + e[1] * e[2], 0) / n;
+      return { v: v * r.rating, lo: lo * r.rating, n, basis: 'his other rarities' }; } }
   const rr = book.byRar.get(`${r.sport}:${r.season}:${r.rarity || r.label}`);
-  if(rr && rr.length >= 8 && r.rating) return { v: med(rr) * r.rating, lo: pct(rr, .25) * r.rating, n: rr.length, basis: 'same rarity' };
+  if(rr && rr.length >= 8 && r.rating) return { v: med(rr) * r.rating, lo: pct(rr, .25) * r.rating, n: rr.length, basis: 'rough: no sales of him, rarity average' };
   return null;
 }
 const CHECKED = new Set();
@@ -373,7 +385,7 @@ function draw(){
     const l = D.mine.filter(r => !hidden.has(r.key) && pass(r) && /rare|epic|legendary|mystic|iconic/i.test(r.label || '')).map(r => ({ r, w: worth(book, { ...r, rarity: r.label }, true) })).sort((a, b) => (b.w ? b.w.v : -1) - (a.w ? a.w.v : -1));
     if(!D.signedIn) return out('<div class="empty">Sign in to see your passes - <a href="/?next=/bulk">sign in</a>.</div>', 0);
     return out(l.slice(0, shown).map(({ r, w }) => `<div class="row"><div>${nameCell(r)}<div class="sub">${esc(r.sp)} ${esc(seasonLbl(r.sport, r.season))} · rating ${fmt(r.rating)}${r.url ? ` · <a href="${esc(r.url)}" target="_blank" rel="noopener">your pass</a>` : ''}</div>
-      <div class="sub">${w ? `List at <b>${r100(w.v)}</b> · quick sale ${r100(w.lo)} · ${w.n} sales${w.basis === 'same rarity' ? ' (same rarity)' : ''}` : 'Not enough sales yet'}</div></div>
+      <div class="sub">${w ? `List at <b>${r100(w.v)}</b> · quick sale ${r100(w.lo)} · ${w.n} sale${w.n === 1 ? '' : 's'}${w.basis !== 'this player' ? ' (' + esc(w.basis) + ')' : ''}` : 'Not enough sales yet'}</div></div>
       <div class="px"><button class="x" data-hide="${esc(r.key)}" title="Hide">✕</button>${w ? r100(w.v) : '-'}<small>worth</small></div></div>`).join('') + (hidden.size ? `<div class="row"><span class="note">${hidden.size} hidden · <a href="#" id="unhide">show them again</a></span></div>` : ''), l.length,
       'Priced from sales of the same player and season. Search to find one, ✕ to hide.');
   }
