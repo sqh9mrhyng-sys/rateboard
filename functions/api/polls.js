@@ -289,9 +289,10 @@ export async function pollsView(env, day) {
   // Games the books don't carry at all (Dennis, 2026-12-17): listed on their own, one per game, under the player polls.
   const nl = {}; for (const r of rows) if (r.noMatch && !r.locked) { const g = nl[r.teams + '|' + r.sp] = nl[r.teams + '|' + r.sp] || { sp: r.sp, teams: r.teams, lockAt: r.lockAt, url: r.url, id: 'g' + r.id, what: [] }; if (!g.what.includes(r.what)) g.what.push(r.what); }
   const noLines = Object.values(nl).sort((a, b) => Date.parse(a.lockAt) - Date.parse(b.lockAt));
-  const karma = rows.filter(r => !r.props && r.kind !== 'player' && !r.noMatch).sort((a, b) => (a.locked - b.locked) || ((b.best ? b.best.ev : -9) - (a.best ? a.best.ev : -9)) || (Date.parse(a.lockAt) - Date.parse(b.lockAt)));
+  // Game polls; ones with no line (no sportsbook line, or not a market the books carry) go last (Dennis, 2026-12-17).
+  const karma = rows.filter(r => r.kind !== 'player').sort((a, b) => (a.locked - b.locked) || (!!a.best === !!b.best ? 0 : a.best ? -1 : 1) || ((b.best ? b.best.ev : -9) - (a.best ? a.best.ev : -9)) || (Date.parse(a.lockAt) - Date.parse(b.lockAt)));
   // Most players first (Dennis, 2026-12-17), then by lock time.
-  const players = rows.filter(r => r.kind === 'player' && !r.locked && !r.noMatch).sort((a, b) => ((b.props || []).length - (a.props || []).length) || (Date.parse(a.lockAt) - Date.parse(b.lockAt)));
+  const players = rows.filter(r => r.kind === 'player' && !r.locked).sort((a, b) => ((b.props || []).length - (a.props || []).length) || (Date.parse(a.lockAt) - Date.parse(b.lockAt)));
   return { day, at: S.gamesAt || null, otd, karma, players, noLines, counts: { polls: rows.length, open: open.length, priced: rows.filter(r => r.best).length } };
 }
 
