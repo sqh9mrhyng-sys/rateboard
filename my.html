@@ -263,17 +263,19 @@ function fillFilters(){
   const f = ls.get('rb_my_f', {}); for (const [id, k] of [['#f-sp', 'sp'], ['#f-ra', 'ra'], ['#f-so', 'so']]) if (f[k] != null && [...$(id).options].some(o => o.value === String(f[k]))) $(id).value = f[k];
   fillSeasons(f.se);
 }
+// Each sport's current season on Real (2026-12-17, @shomit: show the passes for each sport's current season).
+const CURSE_MY = { nba: 2027, ncaam: 2027, nfl: 2026, ncaaf: 2026, nhl: 2026, mlb: 2026, wnba: 2026, soccer: 2026, golf: 2026, ufc: 2023 };
 function fillSeasons(keep){
   const sp = $('#f-sp').value, P = PV().filter(p => !sp || p.s === sp);
   const ses = [...new Set(P.map(p => p.s + ':' + p.se))].sort((a, b) => Number(b.split(':')[1]) - Number(a.split(':')[1]));
-  $('#f-se').innerHTML = '<option value="">All seasons</option>' + ses.map(k => { const [s, se] = k.split(':'); return `<option value="${esc(k)}">${esc((sp ? '' : (SP[s] || s) + ' ') + seasonLabel(s, Number(se)))}</option>`; }).join('');
+  $('#f-se').innerHTML = '<option value="">All seasons</option><option value="cur">Current seasons</option>' + ses.map(k => { const [s, se] = k.split(':'); return `<option value="${esc(k)}">${esc((sp ? '' : (SP[s] || s) + ' ') + seasonLabel(s, Number(se)))}</option>`; }).join('');
   if (keep && [...$('#f-se').options].some(o => o.value === keep)) $('#f-se').value = keep;
 }
 function drawPasses(){
   if (!D) return;
   const sp = $('#f-sp').value, se = $('#f-se').value, ra = $('#f-ra').value, so = $('#f-so').value, q = $('#f-q').value.trim().toLowerCase();
   ls.set('rb_my_f', { sp, se, ra, so });
-  let P = PV().filter(p => (!sp || p.s === sp) && (!se || p.s + ':' + p.se === se) && (!q || String(p.n || '').toLowerCase().includes(q)));
+  let P = PV().filter(p => (!sp || p.s === sp) && (!se || (se === 'cur' ? Number(CURSE_MY[p.s]) === Number(p.se) : p.s + ':' + p.se === se)) && (!q || String(p.n || '').toLowerCase().includes(q)));
   // Counts by rarity for what's showing (tap one to filter).
   const cnt = {}; for (const p of P) cnt[p.ra] = (cnt[p.ra] || 0) + (p.c || 1);
   $('#sum').innerHTML = `<span class="note" style="align-self:center;margin-right:4px">${P.reduce((a, p) => a + (p.c || 1), 0).toLocaleString('en-US')} passes</span>` + Object.keys(cnt).map(Number).filter(r => !Number.isNaN(r)).sort((a, b) => b - a)

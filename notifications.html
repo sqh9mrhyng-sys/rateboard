@@ -157,7 +157,8 @@ const $ = s => document.querySelector(s);
     // All: one time for every sport and one reminder before the day's first game (opens All sports).
     $('#bsp').innerHTML = `<div class="bs all"><input type="checkbox" data-ball="1"${P.boosts.all ? ' checked' : ''} style="width:20px;height:20px;accent-color:var(--accent)"><b style="width:auto">All</b><span class="note" style="font-size:12px">one reminder, same time</span><select data-bah="1">${opt(P.boosts.allHours)}</select></div>`
       + Object.entries(SP).map(([k, l]) => { const x = P.boosts.sports[k] || { on: false, hours: 2 };
-      return `<div class="bs"><input type="checkbox" data-bs="${k}"${x.on ? ' checked' : ''} style="width:20px;height:20px;accent-color:var(--accent)"><b>${l}</b><select data-bh="${k}"${P.boosts.all ? ' disabled' : ''}>${opt(x.hours)}</select></div>`; }).join('');
+      return `<div class="bs"><input type="checkbox" data-bs="${k}"${x.on ? ' checked' : ''} style="width:20px;height:20px;accent-color:var(--accent)"><b>${l}</b><select data-bh="${k}"${P.boosts.all ? ' disabled' : ''}>${opt(x.hours)}</select></div>`; }).join('')
+      + `<label class="bs" style="margin-top:8px;border-top:1px solid var(--line);padding-top:10px"><input type="checkbox" data-bout="1"${P.boosts.out ? ' checked' : ''} style="width:20px;height:20px;accent-color:var(--accent)"><span style="flex:1">Tell me if a player on my boost list is ruled out (injured or not in the lineup)</span></label>`;
   };
   let saveT = 0;
   const save = () => { clearTimeout(saveT); saveT = setTimeout(async () => { const r = await call(P); $('#amsg').textContent = r.error ? r.error : 'Saved.' + (typeof Notification !== 'undefined' && Notification.permission !== 'granted' ? ' Turn on push notifications above for this device to get them.' : ''); }, 300); };
@@ -175,6 +176,7 @@ const $ = s => document.querySelector(s);
   $('#act').addEventListener('change', e => { const i = e.target;
     if (i.dataset.k) { const [g, k] = i.dataset.k.split('.'); P[g][k] = i.checked; save(); }
     if (i.dataset.bs) { const k = i.dataset.bs; P.boosts.sports[k] = Object.assign({ hours: 2 }, P.boosts.sports[k] || {}, { on: i.checked }); save(); }
+    if (i.dataset.bout) { P.boosts.out = i.checked; save(); }
     if (i.dataset.ball) { P.boosts.all = i.checked; if (i.checked) for (const k of Object.keys(SP)) { P.boosts.sports[k] = Object.assign({}, P.boosts.sports[k] || {}, { on: true, hours: P.boosts.allHours }); } draw(); save(); }
     if (i.dataset.bah) { P.boosts.allHours = Number(i.value); for (const k of Object.keys(SP)) P.boosts.sports[k] = Object.assign({ on: !!(P.boosts.sports[k] || {}).on }, P.boosts.sports[k] || {}, { hours: Number(i.value) }); draw(); save(); }
     if (i.dataset.ot === 'at' && /^\d\d:\d\d/.test(i.value)) { const [h, m] = i.value.split(':').map(Number); P.otd.at = h * 60 + m; save(); }
@@ -302,7 +304,7 @@ const SEEN = 'rb_notifs_seen_v1', seen = Number(ls.get(SEEN) || 0);
   $('#msg').hidden = true;
   $('#body').hidden = false;
   const isNew = ts => ts > seen ? ' new' : '';
-  $('#notes').innerHTML = (j.notes || []).map(n => `<div class="item${isNew(n.ts)}"><div class="meta"><span>${n.kind === 'mod' ? 'Swaps moderation' : n.kind === 'dennis' ? 'From Dennis' : n.kind === 'contact' ? 'Contact form' : n.kind === 'donation' ? 'Donation' : 'From the site'}</span><span>${when(n.ts)}</span></div>${esc(n.text)}</div>`).join('') || '<div class="empty">No messages yet.</div>';
+  $('#notes').innerHTML = (j.notes || []).map(n => `<div class="item${isNew(n.ts)}"><div class="meta"><span>${/^reply/.test(n.kind || '') ? 'Reply to your request' : n.kind === 'mod' ? 'Swaps moderation' : n.kind === 'dennis' ? 'From Dennis' : n.kind === 'contact' ? 'Contact form' : n.kind === 'donation' ? 'Donation' : 'From the site'}</span><span>${when(n.ts)}</span></div>${/^reply\|/.test(n.kind || '') ? `<a href="/reports#${encodeURIComponent(n.kind.slice(6))}" style="color:inherit">${esc(n.text)} <b style="color:var(--accent)">Open ›</b></a>` : esc(n.text)}</div>`).join('') || '<div class="empty">No messages yet.</div>';
   const m = j.mod;
   $('#mod').innerHTML = !m ? '<div class="empty">-</div>' : `<div class="item"><div class="strikes">${[...Array(m.max)].map((_, i) => `<i class="${i < m.strikes ? 'on' : ''}"></i>`).join('')}</div>`
     + `<b>${m.banned ? 'Your Swaps access is removed.' : m.strikes ? `${m.strikes} of ${m.max} strikes.` : (m.events || []).length ? 'A warning, no strikes.' : 'No warnings or strikes.'}</b>`

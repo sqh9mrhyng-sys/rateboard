@@ -195,6 +195,10 @@ $('#q').addEventListener('input', e => { F.q = e.target.value.trim(); draw(); })
   const h = decodeURIComponent(location.hash.slice(1));
   if (h && ITEMS.some(x => x.ref === h)) { const it = ITEMS.find(x => x.ref === h); if (it.status !== 'open') { F.st = 'all'; paintFilters(); } await openThread(h);
     const c = document.querySelector(`.card[data-ref="${CSS.escape(h)}"]`); if (c) c.scrollIntoView({ block: 'start' }); }
+  // A notification tapped while this page is already open (2026-12-17): open that conversation too.
+  window.addEventListener('hashchange', async () => { const h2 = decodeURIComponent(location.hash.slice(1)); if (!h2) return; if (!ITEMS.some(x => x.ref === h2)) await loadList();
+    const it = ITEMS.find(x => x.ref === h2); if (!it) return; if (it.status !== 'open') { F.st = 'all'; paintFilters(); } await openThread(h2);
+    const c = document.querySelector(`.card[data-ref="${CSS.escape(h2)}"]`); if (c) c.scrollIntoView({ block: 'start' }); });
   // Live, while on screen: the open conversation every 20 s, the list every minute - never while typing a reply.
   const typing = typingNow;
   setInterval(async () => { if (document.hidden || !OPEN || BUSY || typing()) return; const j = await api('rpthread', null, '&ref=' + encodeURIComponent(OPEN)); if (!j.error && OPEN && !BUSY && !typing()) { THR[OPEN] = j; draw(); } }, 20000);

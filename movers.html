@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="The Real Sports player passes whose owner counts rose or fell most this week, every sport.">
+<title>Market movers: Real Sports owner changes - Rax Academy</title>
+<style>
+  :root{--bg:#141925;--panel:#1d2433;--panel2:#232b3d;--line:#2c3549;--ink:#e9e7e1;--mute:#9aa3b5;--accent:#E8A33D}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+  .wrap{max-width:860px;margin:0 auto;padding:16px}
+  h1{font-size:28px;margin:6px 0 2px;font-weight:900;letter-spacing:-.01em}
+  .note{color:var(--mute);font-size:13px;margin:4px 0}
+  section{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px;margin:12px 0}
+  .chips{display:flex;gap:6px;flex-wrap:wrap}
+  .chips+.chips{margin-top:8px}
+  .chip{border:1px solid var(--line);background:var(--panel2);color:var(--ink);font:inherit;font-size:13px;font-weight:700;padding:6px 12px;border-radius:999px;cursor:pointer}
+  .chip[aria-pressed="true"]{background:var(--accent);border-color:transparent;color:#141925}
+  input{font:inherit;width:100%;margin-top:10px;padding:9px 12px;border-radius:999px;border:1px solid var(--line);background:var(--panel2);color:var(--ink)}
+  .row{display:grid;grid-template-columns:34px 46px 1fr auto;gap:10px;align-items:center;padding:9px 2px;border-top:1px solid var(--line);color:inherit;text-decoration:none}
+  .row:first-child{border-top:0}
+  .rk{font-weight:800;color:var(--mute);text-align:right;font-variant-numeric:tabular-nums}
+  .rk.t1{color:#f2c94c}.rk.t2{color:#c9ced8}.rk.t3{color:#d08a4a}
+  .hs{width:46px;height:46px;border-radius:50%;overflow:hidden;display:flex;align-items:flex-end;justify-content:center;background:rgba(110,115,70,.5);font-weight:800;color:var(--mute);font-size:14px}
+  .hs img{width:100%;height:100%;object-fit:cover;object-position:center top}
+  .hs span{align-self:center}
+  .nm{min-width:0}.nm b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .nm small{display:block;color:var(--mute);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .rt{text-align:right;font-weight:800;font-variant-numeric:tabular-nums}
+  .rt small{display:block;color:var(--mute);font-weight:600;font-size:11.5px}
+  .more{display:block;width:100%;margin-top:10px;padding:10px;border-radius:999px;border:1px solid var(--line);background:none;color:inherit;font:inherit;font-weight:700;cursor:pointer}
+  .empty{color:var(--mute);padding:16px 4px}
+</style>
+<script src="/theme.js?v=5"></script>
+<script src="/nav.js?v=38"></script>
+<link rel="manifest" href="/manifest.webmanifest">
+</head>
+<body>
+<div class="wrap">
+  <h1>Market movers</h1>
+  <p class="note" id="sub">Current-season player passes whose owner counts moved most this week.</p>
+  <section>
+    <div class="chips" id="dir"><button class="chip" data-d="up" aria-pressed="true">Rising</button><button class="chip" data-d="down" aria-pressed="false">Falling</button></div>
+    <div class="chips" id="sp"></div>
+    <div class="chips" id="so"><button class="chip" data-o="n" aria-pressed="true">Most owners gained/lost</button><button class="chip" data-o="p" aria-pressed="false">Biggest % change</button></div>
+    <input id="q" placeholder="Search a player" autocomplete="off">
+  </section>
+  <section><div id="list"><p class="empty">Loading…</p></div></section>
+</div>
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const SP = { nfl: 'NFL', ncaaf: 'CFB', nba: 'NBA', ncaam: 'CBB', nhl: 'NHL', mlb: 'MLB', wnba: 'WNBA', golf: 'Golf', soccer: 'FC' };
+const SPLIT_BACK = new Set(['nba', 'ncaam']), SPLIT_FWD = new Set(['nfl', 'ncaaf', 'nhl', 'soccer']);
+const lbl = (s, se) => { se = Number(se); return SPLIT_BACK.has(s) ? `${se - 1}-${String(se).slice(2)}` : SPLIT_FWD.has(s) ? `${se}-${String(se + 1).slice(2)}` : String(se); };
+const n0 = v => Math.round(Number(v) || 0).toLocaleString('en-US');
+let ALL = [], SPF = '', DIR = 'up', SORT = 'n', SHOW = 100;
+function draw(){
+  const q = $('#q').value.trim().toLowerCase();
+  const L = ALL.filter(x => (DIR === 'up' ? x.ch > 0 : x.ch < 0) && (!SPF || x.s === SPF) && (!q || String(x.n).toLowerCase().includes(q)) && (SORT !== 'p' || (x.pct != null && x.o + Math.abs(x.ch) >= 300)))
+    .sort(SORT === 'p' ? (a, b) => Math.abs(b.pct) - Math.abs(a.pct) : (a, b) => Math.abs(b.ch) - Math.abs(a.ch));
+  const shown = L.slice(0, SHOW);
+  $('#list').innerHTML = shown.length ? shown.map((x, i) => { const rank = i + 1, ini = esc(String(x.n || '?').split(' ').map(w => w[0]).join('').slice(0, 2));
+      const img = x.av ? `https://media.realapp.com/assets/players/default/small/${esc(x.av)}.webp` : x.s === 'ncaam' ? `https://a.espncdn.com/i/headshots/mens-college-basketball/players/full/${esc(x.id)}.png` : '';
+      const col = x.ch > 0 ? '#4fc26f' : '#e5534b', sign = x.ch > 0 ? '+' : '−', tag = x.u ? 'a' : 'div';
+      return `<${tag} class="row"${x.u ? ` href="${esc(x.u)}"` : ''}><span class="rk${rank <= 3 ? ' t' + rank : ''}">${rank}</span>
+        <span class="hs">${img ? `<img loading="lazy" src="${img}" alt="" onerror="this.outerHTML='<span>${ini}</span>'">` : `<span>${ini}</span>`}</span>
+        <span class="nm"><b>${esc(x.n)}</b><small>${esc(SP[x.s] || x.s)} ${esc(lbl(x.s, x.se))} · ${n0(x.o)} owners now</small></span>
+        <span class="rt" style="color:${col}">${sign}${n0(Math.abs(x.ch))}<small>${x.pct != null ? sign + Math.abs(x.pct).toFixed(1) + '% this week' : 'this week'}</small></span></${tag}>`; }).join('')
+    + (L.length > shown.length ? `<button class="more" id="more">Show more (${(L.length - shown.length).toLocaleString('en-US')} left)</button>` : '')
+    : '<p class="empty">No passes match.</p>';
+  const m = $('#more'); if (m) m.onclick = () => { SHOW += 100; draw(); };
+}
+async function load(){
+  let j = null; try { j = await (await fetch('/api/swaps?op=movers')).json(); } catch (e) {}
+  if (!j || !j.items || !j.items.length) { $('#list').innerHTML = '<p class="empty">Could not load the movers - try again in a minute.</p>'; return; }
+  ALL = j.items;
+  const f = d => new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+  $('#sub').textContent = `Current-season player passes whose owner counts moved most from ${f(j.from)} to ${f(j.to)}. Tap one to open it on Real.`;
+  const sps = Object.keys(SP).filter(s => ALL.some(x => x.s === s));
+  $('#sp').innerHTML = `<button class="chip" data-s="" aria-pressed="true">All</button>` + sps.map(s => `<button class="chip" data-s="${s}" aria-pressed="false">${SP[s]}</button>`).join('');
+  draw();
+}
+const pick = (box, attr, set) => box.onclick = e => { const b = e.target.closest(`[data-${attr}]`); if (!b) return; set(b.dataset[attr]); SHOW = 100; box.querySelectorAll(`[data-${attr}]`).forEach(x => x.setAttribute('aria-pressed', x === b)); draw(); };
+pick($('#sp'), 's', v => SPF = v); pick($('#dir'), 'd', v => DIR = v); pick($('#so'), 'o', v => SORT = v);
+$('#q').addEventListener('input', () => { SHOW = 100; draw(); });
+load();
+</script>
+</body>
+</html>

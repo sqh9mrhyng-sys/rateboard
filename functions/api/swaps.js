@@ -641,6 +641,7 @@ async function addNote(db, key, kind, text) {
   try { if (!key) return; await db.prepare(NOTE_DDL).run();
     await db.prepare('INSERT INTO user_notes (key, ts, kind, text) VALUES (?, ?, ?, ?)').bind(String(key).toLowerCase(), Date.now(), kind, String(text).slice(0, 1500)).run(); } catch (e) {}
   // Every note also goes out as a push to browsers the member turned on (2026-11-16). Never waits or throws.
+  if (/^reply\|/.test(kind)) return;   // a request reply already pushes on its own, straight to the conversation
   if (PUSH_ENV) pushIf(PUSH_ENV, db, key, p => !(p.notes && p.notes.on === false), { title: PUSH_TITLE[kind] || 'Rax Academy', body: String(text).slice(0, 180), url: '/notifications', tag: 'note-' + kind }).catch(() => {});
 }
 /* Push notifications (2026-11-16). PUSH_ENV is the latest env this module saw (requests and ticks set it). */
@@ -4152,6 +4153,56 @@ async function boostReminders(env, db) {
         await pushTo(env, db, who, { title: `Boost reminder · ${BOOST_PUSH_SP[sp]}`, body: `First ${BOOST_PUSH_SP[sp]} game ${tm} ET - set your boosters.`, url: '/boosts?sport=' + sp, tag: 'boost-' + sp }); } } }
   if (ch) { for (const k of Object.keys(sent)) if (now - sent[k] > 3 * 86400000) delete sent[k]; try { await env.RATEBOARD_KV.put('push_boost_sent_v1', JSON.stringify(sent)); } catch (e) {} }
 }
+/* A boost pick ruled out (Dennis, 2026-12-17: only for members who turn it on). Every 15 minutes, for each member
+   who asked: today's boost list per sport (the same one Boosts shows). A player who was a recommended boost earlier
+   today and is now held out (injured, not in the lineup, missed recent games) gets one push, once a day. */
+export async function boostOutTick(env) {
+  const db = env.RATEBOARD_DB; if (!db) return;
+  try { const last = Number(await env.RATEBOARD_KV.get('boostout_last')) || 0; if (Date.now() - last < 15 * 60000) return; await env.RATEBOARD_KV.put('boostout_last', String(Date.now())); } catch (e) { return; }
+  let ix = []; try { ix = JSON.parse((await env.RATEBOARD_KV.get('push_boostout_users_v1')) || '[]') || []; } catch (e) {}
+  if (!ix.length) return;
+  const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date());
+  for (const who of ix.slice(0, 25)) {
+    const p = await pushPrefs(env, who); if (!(p.boosts && p.boosts.out)) continue;
+    const K = `bout_${who}_${day}`; let st = null; try { st = JSON.parse((await env.RATEBOARD_KV.get(K)) || 'null'); } catch (e) {}
+    st = st || { rec: {}, told: [] };
+    for (const sp of ['nba', 'ncaam', 'nhl', 'nfl', 'ncaaf', 'soccer']) {
+      let j = null;
+      try { const req = new Request(`https://raxacademy.app/api/swaps?op=boostplan&page=boosts&sport=${sp}&date=${day}&mode=balanced`); INTERNAL_AS.set(req, who);
+        const r = await onRequest({ request: req, env, waitUntil: () => {} }); j = await r.json(); } catch (e) { continue; }
+      const rows = (j && j.rows) || []; if (!rows.length) continue;
+      const now = rows.filter(r => r.boost && r.best && !r.skip && !r.belowCut).map(r => r.name);
+      const prev = new Set(st.rec[sp] || []);
+      for (const r of rows) { if (!r.skip || !prev.has(r.name) || st.told.includes(sp + ':' + r.name)) continue;
+        const why = ((r.flags || []).find(f => /injur|out|lineup|bench|missed|not in|hasn't played/i.test(f)) || (r.flags || [])[0] || 'held out');
+        st.told.push(sp + ':' + r.name);
+        try { await pushTo(env, db, who, { title: `${r.name} is ruled out`, body: `${why}. He was on your boost list - pick another booster.`, url: '/boosts?sport=' + sp, tag: 'boostout-' + sp }); } catch (e) {} }
+      st.rec[sp] = [...new Set([...(st.rec[sp] || []), ...now])];
+      await sleep(800);
+    }
+    try { await env.RATEBOARD_KV.put(K, JSON.stringify(st), { expirationTtl: 2 * 86400 }); } catch (e) {}
+  }
+}
+/* Feed watch (Dennis, 2026-12-17): a push to Dennis when a data feed stops, before members notice. Checked every
+   10 minutes; each problem is told at most once every 6 hours, and again when it clears. */
+export async function feedWatch(env) {
+  const db = env.RATEBOARD_DB, kv = env.RATEBOARD_KV; if (!db) return;
+  try { const last = Number(await kv.get('feedwatch_last')) || 0; if (Date.now() - last < 10 * 60000) return; await kv.put('feedwatch_last', String(Date.now())); } catch (e) { return; }
+  const j = async k => { try { return JSON.parse((await kv.get(k)) || 'null'); } catch (e) { return null; } };
+  const now = Date.now(), bad = {};
+  const bu = await j('bulk_state_v2'); if (bu && bu.lastAt && now - bu.lastAt > 90 * 60000) bad.bulk = `Bulk market scan last ran ${Math.round((now - bu.lastAt) / 60000)} minutes ago.`;
+  const bm = await j('botmain_last'); if (bm && bm.at && now - bm.at > 6 * 3600000) bad.games = `Game data collector last finished a job ${Math.round((now - bm.at) / 3600000)} hours ago.`;
+  const od = await j('pred_odds_v2'); if (od && Number(od.credits) > 0 && Number(od.credits) < 300000) bad.odds = `The Odds API has ${Math.round(Number(od.credits)).toLocaleString('en-US')} credits left.`;
+  try { const st = await realSchedStatus(env); const off = Object.entries(st || {}).filter(([, v]) => v && v.teams && v.schedules < v.teams * 0.6).map(([k]) => k); if (off.length) bad.sched = `Real schedules are incomplete for ${off.join(', ')}.`; } catch (e) {}
+  try { const r = await db.prepare("SELECT MAX(day) AS d FROM owners").first(); if (r && r.d && now - Date.parse(r.d + 'T12:00:00Z') > 3 * 86400000) bad.owners = `Owner counts last saved ${r.d}.`; } catch (e) {}
+  if (Date.now() > Date.parse('2027-01-12T00:00:00Z') && Date.now() < Date.parse('2027-01-16T00:00:00Z')) bad.af = 'API-Football Pro renews or ends on Jan 15 - FC lineups stop without it.';
+  const st = (await j('feedwatch_state')) || {};
+  for (const [k, msg] of Object.entries(bad)) { if (st[k] && now - st[k] < 6 * 3600000) continue; st[k] = now;
+    try { await pushTo(env, db, 'dennis', { title: 'Data feed problem', body: msg, url: '/admin', tag: 'feed-' + k, urgent: true }); } catch (e) {} }
+  for (const k of Object.keys(st)) if (!bad[k]) { delete st[k];
+    try { await pushTo(env, db, 'dennis', { title: 'Data feed back', body: { bulk: 'Bulk market scan', games: 'Game data collector', odds: 'The Odds API credits', sched: 'Real schedules', owners: 'Owner counts', af: 'API-Football' }[k] + ' is working again.', url: '/admin', tag: 'feed-' + k }); } catch (e) {} }
+  try { await kv.put('feedwatch_state', JSON.stringify(st)); } catch (e) {}
+}
 /* Confirm reminders at the member's own timing (2026-11-16): N minutes before their confirm deadline
    (30 minutes before their first swap time today), if they haven't confirmed. Opens /swaps. */
 async function confirmReminders(env, db) {
@@ -4532,8 +4583,10 @@ const OTD_DDL = `CREATE TABLE IF NOT EXISTS otd_access (key TEXT PRIMARY KEY, gr
    a "no" isn't remembered, so a fresh Pro check counts at once. */
 const ACCESS_MEMO = new Map();
 let ACCESS_DDL_OK = false;
+// Calls the server makes for a member itself (the ruled-out job): only server code can put a request in here.
+const INTERNAL_AS = new WeakMap();
 export async function swapAccess(env, request) {
-  const who = await sessionKey(env, request);
+  const who = INTERNAL_AS.get(request) || await sessionKey(env, request);
   if (!who) return { who: null, admin: false, ok: false, swaps: false, otd: false };
   const admin = ADMINS.includes(String(who).toLowerCase());
   if (admin) return { who, admin, ok: true, swaps: true, otd: true };
@@ -4575,7 +4628,7 @@ export async function swapAccess(env, request) {
 const MEMBER_OPS = new Set(['savewants', 'confirm', 'recbuys', 'myhour', 'me', 'save', 'keep', 'touch', 'giveprefs', 'packstoday', 'scan', 'scanstatus', 'search', 'connect', 'whynot', 'hourcounts', 'wantcounts', 'ownercounts', 'usersearch', 'report', 'myswaps', 'dropwant', 'pause', 'endall', 'saveslots']);
 const OTD_OPS = new Set(['me', 'scan', 'scanstatus', 'games', 'boostplan', 'search', 'otdpool']);
 // Open to every signed-in member: OTD's page, and the Rate Board's Exclude owned list (2026-11-25: members without Swaps got a 403 and "0 passes left out").
-const PUBLIC_OPS = new Set(['projections', 'boardtop', 'swapwall', 'tagview', 'g16', 'passlb', 'ownerlist', 'supporters']);   // tagview, g16: signed-out visitors too (2026-12-10)
+const PUBLIC_OPS = new Set(['projections', 'boardtop', 'swapwall', 'tagview', 'g16', 'passlb', 'ownerlist', 'supporters', 'movers']);   // tagview, g16: signed-out visitors too (2026-12-10)
 const PRED_PUB_MEMO = { at: 0, text: '' };   // the EV page for signed-out visitors   // signed-out visitors (2026-11-27); grows as pages open up
 const TEST_OTD_OPS = new Set(['rplist', 'rpthread', 'rpsend', 'rpseen', 'swapcopy', 'swapremind', 'swapwall', 'swapback', 'swapwallset', 'swapbacksend', 'boardtop', 'me', 'scan', 'scanstatus', 'games', 'search', 'otdpool', 'otdloadouts', 'mypassnames', 'myboardpasses', 'myboardall', 'bulkwatch', 'bulkplayers']);
 
@@ -8606,7 +8659,9 @@ async function handle({ request, env, waitUntil }) {
       const sw = b.swaps || {}; clean.swaps = { on: !!sw.on, warn: bool(sw.warn) ?? true, live: bool(sw.live) ?? true, confirm: bool(sw.confirm) ?? true, dmWarn: bool(sw.dmWarn) ?? true, dmLive: bool(sw.dmLive) ?? true, confirmLead: [0, 15, 30, 60, 120, 240].includes(Number(sw.confirmLead)) ? Number(sw.confirmLead) : 0,
         confirmMode: sw.confirmMode === 'time' ? 'time' : 'lead', confirmAt: /^\d{1,2}:\d{2}$/.test(String(sw.confirmAt || '')) ? String(sw.confirmAt) : '09:00' };
       const bo = b.boosts || {}, sps = {}; for (const k of Object.keys(BOOST_PUSH_SP)) { const x = (bo.sports || {})[k] || {}; const h = Math.max(0.25, Math.min(36, Number(x.hours) || 2)); sps[k] = { on: !!x.on, hours: Math.round(h * 4) / 4 }; }
-      clean.boosts = { on: !!bo.on, sports: sps, all: !!bo.all, allHours: Math.round(Math.max(0.25, Math.min(36, Number(bo.allHours) || 2)) * 4) / 4 }; clean.notes = { on: (b.notes || {}).on !== false };
+      clean.boosts = { on: !!bo.on, sports: sps, all: !!bo.all, allHours: Math.round(Math.max(0.25, Math.min(36, Number(bo.allHours) || 2)) * 4) / 4, out: !!bo.out }; clean.notes = { on: (b.notes || {}).on !== false };
+      // Ruled-out alerts (2026-12-17): who wants them, so the job only reads those members.
+      try { const ix = new Set(JSON.parse((await env.RATEBOARD_KV.get('push_boostout_users_v1')) || '[]')); if (clean.boosts.out) ix.add(who); else ix.delete(who); await env.RATEBOARD_KV.put('push_boostout_users_v1', JSON.stringify([...ix])); } catch (e) {}
       // Bulk alerts: Dennis only for now (2026-11-19).
       if (who === 'dennis') { const bu = b.bulk || {}, n = v => { const x = Math.round(Number(v)); return Number.isFinite(x) && x >= 0 ? Math.min(x, 10000000) : null; };
         let mn = n(bu.min) ?? 0, mx = n(bu.max) ?? 0; if (!mx) mx = 10000000; if (mx < mn) [mn, mx] = [mx, mn];
@@ -8798,6 +8853,32 @@ async function handle({ request, env, waitUntil }) {
     const K = 'ownerlist_v1'; let c = null; try { c = JSON.parse((await env.RATEBOARD_KV.get(K)) || 'null'); } catch (e) {}
     if (c && Date.now() - c.at < 3 * 3600000) return json(c);
     return json(await ownerListBuild(env, db));
+  }
+  /* Market movers (Dennis, 2026-12-17): current-season player passes whose owner counts moved most in the last
+     7 days, from the daily owner snapshots. Public, kept 3 hours. */
+  if (op === 'movers') {
+    const K = 'movers_v1'; let c = null; try { c = JSON.parse((await env.RATEBOARD_KV.get(K)) || 'null'); } catch (e) {}
+    if (c && Date.now() - c.at < 3 * 3600000) return json(c);
+    const CUR = { nba: 2027, ncaam: 2027, nfl: 2026, ncaaf: 2026, nhl: 2026, mlb: 2026, wnba: 2026, soccer: 2026, golf: 2026 };
+    const last = await db.prepare('SELECT MAX(day) AS d FROM owners').first(); const d1 = last && last.d; if (!d1) return json({ at: Date.now(), items: [] });
+    const d0 = new Date(Date.parse(d1 + 'T12:00:00Z') - 7 * 86400000).toISOString().slice(0, 10);
+    const items = [];
+    for (const [sp, se] of Object.entries(CUR)) {
+      const now = ((await db.prepare('SELECT playerId AS id, owners AS o, player AS n FROM owners WHERE sport=? AND season=? AND day=?').bind(sp, se, d1).all()).results) || [];
+      if (!now.length) continue;
+      const then = new Map((((await db.prepare('SELECT playerId AS id, owners AS o, MAX(day) AS d FROM owners WHERE sport=? AND season=? AND day<=? AND day>=? GROUP BY playerId').bind(sp, se, d0, new Date(Date.parse(d0 + 'T12:00:00Z') - 3 * 86400000).toISOString().slice(0, 10)).all()).results) || []).map(r => [Number(r.id), Number(r.o)]));
+      for (const r of now) { const o0 = then.get(Number(r.id)); if (o0 == null || !(Number(r.o) >= 100 || o0 >= 100)) continue; const ch = Number(r.o) - o0; if (!ch) continue;
+        items.push({ s: sp, se, id: r.id, n: r.n, o: Number(r.o), ch, pct: o0 > 0 ? Math.round(ch / o0 * 1000) / 10 : null }); }
+    }
+    items.sort((a, b) => Math.abs(b.ch) - Math.abs(a.ch));
+    const keep = items.slice(0, 3000);
+    try { await db.prepare(AV_DDL).run(); const by = {}; for (const x of keep) (by[x.s] = by[x.s] || []).push(x);
+      for (const [sp, L] of Object.entries(by)) for (let i = 0; i < L.length; i += 90) { const part = L.slice(i, i + 90), m = new Map(part.map(x => [Number(x.id), x]));
+        for (const r of ((await db.prepare(`SELECT id, av FROM player_av WHERE sport=? AND id IN (${part.map(x => Number(x.id)).join(',')})`).bind(sp).all()).results || [])) { const x = m.get(Number(r.id)); if (x && r.av) x.av = r.av; } } } catch (e) {}
+    for (const x of keep) x.u = playerUrl(`${x.s}:${x.se}:${x.id}`);
+    c = { at: Date.now(), from: d0, to: d1, items: keep };
+    try { await env.RATEBOARD_KV.put(K, JSON.stringify(c), { expirationTtl: 86400 }); } catch (e) {}
+    return json(c);
   }
   if (op === 'passlb') {
     const kind = url.searchParams.get('kind') === 'team' ? 'team' : 'player';
@@ -9020,8 +9101,9 @@ async function handle({ request, env, waitUntil }) {
       const from = acc.admin ? 'dennis' : who;
       await db.prepare('INSERT INTO report_msgs (ref, who, text, ts) VALUES (?, ?, ?, ?)').bind(ref, from, text, Date.now()).run();
       const to = acc.admin ? String(item.by || '').toLowerCase() : 'dennis', what = item.src === 'feature' ? 'feature request' : 'report';
-      if (to) pushTo(env, db, to, { title: acc.admin ? `Dennis replied to your ${what}` : `@${who} replied · ${item.title || item.kind}`.slice(0, 80), body: text.slice(0, 180), url: '/reports#' + encodeURIComponent(ref), tag: 'report-' + ref.replace(/[^a-z0-9]/gi, '') }).catch(() => {});
-      if (acc.admin && to) await addNote(db, to, 'reply', `Reply to your ${what}: ${text}`).catch(() => {});
+      if (to) pushTo(env, db, to, { title: acc.admin ? `Dennis replied: ${String(item.title || what).slice(0, 60)}` : `@${who} replied · ${item.title || item.kind}`.slice(0, 80), body: text.slice(0, 180), url: '/reports#' + encodeURIComponent(ref), tag: 'report-' + ref.replace(/[^a-z0-9]/gi, '') }).catch(() => {});
+      // Names the request and opens its conversation when tapped (2026-12-17, @rhizostomae: "can't tell which request a message is even for").
+      if (acc.admin && to) await addNote(db, to, 'reply|' + ref, `Reply to your ${what} "${String(item.title || item.kind || '').slice(0, 80)}": ${text}`).catch(() => {});
     }
     const msgs = ((await db.prepare('SELECT id, who, text, ts FROM report_msgs WHERE ref=? ORDER BY ts, id').bind(ref).all()).results) || [];
     return json({ item, msgs, admin: !!acc.admin });
