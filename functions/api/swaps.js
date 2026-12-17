@@ -4307,6 +4307,30 @@ export async function pollProbe1217d(env) {
   }
   try { await kv.put('pollprobe_1217d', JSON.stringify(out), { expirationTtl: 7 * 86400 }); } catch (e) {}
 }
+/* Fifth probe (Dennis, 5:54am AK): the live feed (in-game polls appear there as games start) and poll 415699 (will both
+   teams score - no card symbol in the app), compared field by field with 415444 (pregame winner, has the symbol).
+   Poll fields only; anything about users is left out. */
+export async function pollProbe1217e(env) {
+  const kv = env.RATEBOARD_KV; try { if (await kv.get('pollprobe_1217e')) return; await kv.put('pollprobe_1217e', JSON.stringify({ at: Date.now(), running: 1 }), { expirationTtl: 7 * 86400 }); } catch (e) { return; }
+  const tok = scanTok(env), out = { at: Date.now() }, U = /user|avatar|email|token|hash|comment|text|body|message|caption|name/i;
+  const flat = (o, pre = '', acc = {}) => { if (o && typeof o === 'object' && !Array.isArray(o)) { for (const [k, v] of Object.entries(o)) { if (U.test(k) && !/^(label|teamName|displayName)$/.test(k)) continue; flat(v, pre ? pre + '.' + k : k, acc); } } else acc[pre] = Array.isArray(o) ? 'array ' + o.length : o; return acc; };
+  try { const P = {};
+    for (const id of [415699, 415444]) { const r = await fetch('https://web.realapp.com/polls/' + id, { headers: rsHeaders(tok) }); const j = await r.json().catch(() => null);
+      const p = j && j.poll ? { ...j.poll } : null; if (p) { delete p.options; P[id] = flat(p); P[id + '_options'] = (j.poll.options || []).map(o => flat(o)); P[id + '_response'] = j.response == null ? null : 'present'; } await sleep(1500); }
+    const a = P[415699] || {}, b = P[415444] || {}; out.diff = {}; for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) if (JSON.stringify(a[k]) !== JSON.stringify(b[k])) out.diff[k] = [a[k], b[k]];
+    out.btts = a; out.btts_options = P['415699_options']; out.winner_options = P['415444_options'];
+  } catch (e) { out.pollErr = String(e.message).slice(0, 100); }
+  try { const r = await fetch('https://web.realapp.com/livefeed/all/posts', { headers: rsHeaders(tok) }); const j = await r.json().catch(() => null); out.feed = { status: r.status, keys: j ? Object.keys(j) : null };
+    const arr = j && (Array.isArray(j) ? j : Object.values(j).find(Array.isArray)) || [];
+    out.feed.n = arr.length; out.feed.itemKeys = arr[0] ? Object.keys(arr[0]).slice(0, 40) : null;
+    // Items that carry a poll: where the poll sits and its summary.
+    out.feed.polls = arr.map(x => { const s = JSON.stringify(x); const m = s.match(/"pollId":(\d+)|"poll":\{"id":(\d+)/); const p = x.poll || (x.post && x.post.poll) || (x.entity && x.entity.poll) || null;
+        return m || p ? { id: p ? p.id : Number(m[1] || m[2]), where: x.poll ? 'item.poll' : x.post && x.post.poll ? 'item.post.poll' : x.entity && x.entity.poll ? 'item.entity.poll' : 'nested', type: p && p.additionalInfo && p.additionalInfo.type, mid: p && p.additionalInfo && p.additionalInfo.isMidgame, otd: p && p.isOnThisDayEligible, sport: p && p.sport, locksAt: p && p.locksAt, kind: x.type || x.entityType || null } : null; }).filter(Boolean).slice(0, 25);
+    out.feed.kinds = [...new Set(arr.map(x => x.type || x.entityType || (x.post && x.post.type) || '?'))].slice(0, 15);
+    out.feed.sample = arr[0] ? flat(arr[0]) : null;
+  } catch (e) { out.feedErr = String(e.message).slice(0, 100); }
+  try { await kv.put('pollprobe_1217e', JSON.stringify(out), { expirationTtl: 7 * 86400 }); } catch (e) {}
+}
 export async function requestReplies1217d(env) {
   const db = env.RATEBOARD_DB, kv = env.RATEBOARD_KV; if (!db) return;
   try { if (await kv.get('rr1217d_done')) return; await kv.put('rr1217d_done', String(Date.now())); } catch (e) { return; }
