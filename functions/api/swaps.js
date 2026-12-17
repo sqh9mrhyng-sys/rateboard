@@ -8738,8 +8738,10 @@ async function handle({ request, env, waitUntil }) {
       if (!BULK_MEMO.text) await BULK_MEMO.building;
     }
     // The viewer's own passes (Rare and up), for "My passes".
-    let mine = [];
+    let mine = [], own = [];
     if (acc.who) { try { const u = await db.prepare('SELECT passes FROM swap_users WHERE key=?').bind(acc.who).first();
+      // Every player pass they hold, any rarity, for Live's "Players I own" (2026-12-17, @lasvegasllama).
+      own = [...new Set(parse(u && u.passes, []).filter(p => p.kind !== 'team' && p.id != null).map(p => `${p.sport}:${p.season}:${p.id}`))];
       mine = parse(u && u.passes, []).filter(p => p.kind !== 'team' && /rare|epic|legendary|mystic|iconic/i.test(p.levelLabel || '')).map(p => ({ key: p.key, name: p.name, sport: p.sport, sp: SPN[p.sport] || p.sport, season: p.season, playerId: p.id, rating: p.rating, label: p.levelLabel || null,
         url: p.passId ? `https://www.realapp.com/${routeId([18, 0, 0, Number(p.passId)])}` : null })); } catch (e) {} }
     /* Injured players (Dennis, 2026-11-16: Drake Maye is out long-term, so everyone sells him cheap and he
@@ -8753,7 +8755,7 @@ async function handle({ request, env, waitUntil }) {
       }
       BULK_MEMO.inj = JSON.stringify(inj); BULK_MEMO.injAt = Date.now();
     }
-    return new Response(BULK_MEMO.text + `,"inj":${BULK_MEMO.inj},"signedIn":${acc.who ? 'true' : 'false'},"grind":${String(acc.who || '').toLowerCase() === 'dennis' ? 'true' : 'false'},"mine":${JSON.stringify(mine)}}`, { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+    return new Response(BULK_MEMO.text + `,"inj":${BULK_MEMO.inj},"signedIn":${acc.who ? 'true' : 'false'},"grind":${String(acc.who || '').toLowerCase() === 'dennis' ? 'true' : 'false'},"mine":${JSON.stringify(mine)},"own":${JSON.stringify(own)}}`, { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
   }
   /* Push notifications (2026-11-16): the public key, turning a browser on or off, a test, and status. */
   if (op === 'pushkey') return json({ key: (await vapidKeys(env)).pub });

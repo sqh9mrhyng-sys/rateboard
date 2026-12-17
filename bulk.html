@@ -380,13 +380,17 @@ function draw(){
   // All live listings, ending soonest. Max rax per rating (a member, 2026-11-27: "only show cards 40/1 and under").
   const rprOf = r => r.rating > 0 && nowPrice(r) != null ? nowPrice(r) / r.rating : null;
   $('#bar2').hidden = false; $('#bar2').innerHTML = `<label class="note" style="display:flex;align-items:center;gap:6px">At most <input id="maxr" type="number" min="0" step="0.5" inputmode="decimal" placeholder="any" style="width:80px" value="${esc(ls.get('bulk_maxr') || '')}">/1</label><select id="lsort"><option value="end">Ending soonest</option><option value="rpr">Cheapest per rating</option></select>`;
+  // Players I own (2026-12-17, @lasvegasllama): live listings for passes you hold, from your last scan.
+  if (D.signedIn) $('#bar2').insertAdjacentHTML('beforeend', `<label class="note" style="display:flex;align-items:center;gap:6px"><input type="checkbox" id="ownonly"${ls.get('bulk_own') === '1' ? ' checked' : ''}> Players I own</label>`);
+  const ownSet = new Set(D.own || []), ownOnly = D.signedIn && ls.get('bulk_own') === '1';
+  if ($('#ownonly')) $('#ownonly').onchange = e => { ls.set('bulk_own', e.target.checked ? '1' : '0'); shown = 150; draw(); };
   $('#lsort').value = ls.get('bulk_lsort') || 'end';
   $('#maxr').oninput = e => { ls.set('bulk_maxr', e.target.value); clearTimeout(window._mrT); window._mrT = setTimeout(() => { shown = 150; draw(); setTimeout(() => { const m = $('#maxr'); if(m){ m.focus(); m.setSelectionRange(m.value.length, m.value.length); } }, 0); }, 400); };
   $('#lsort').onchange = e => { ls.set('bulk_lsort', e.target.value); draw(); };
   const mx = Number(ls.get('bulk_maxr')) || 0;
-  const l = D.rows.filter(pass).filter(r => !mx || (rprOf(r) != null && rprOf(r) <= mx)).sort(ls.get('bulk_lsort') === 'rpr' ? (a, b) => (rprOf(a) ?? 1e9) - (rprOf(b) ?? 1e9) : (a, b) => a.endsAt - b.endsAt);
+  const l = D.rows.filter(pass).filter(r => !ownOnly || ownSet.has(kOf(r))).filter(r => !mx || (rprOf(r) != null && rprOf(r) <= mx)).sort(ls.get('bulk_lsort') === 'rpr' ? (a, b) => (rprOf(a) ?? 1e9) - (rprOf(b) ?? 1e9) : (a, b) => a.endsAt - b.endsAt);
   out(l.slice(0, shown).map(r => `<div class="row"><div>${nameCell(r)}<div class="sub">${esc(r.sp)} ${esc(seasonLbl(r.sport, r.season))} · rating ${fmt(r.rating)}${rprOf(r) != null ? ` · <b>${rprOf(r).toFixed(1)}/1</b>` : ''} · ends in ${left(r.endsAt)}${r.bids ? ` · ${r.bids} bids` : ''}</div>${openA(r)}</div>
-    <div class="px">${fmt(nowPrice(r))}<small>${r.buyNow != null ? 'buy now' : r.curBid != null ? 'current bid' : 'min bid'}</small></div></div>`).join(''), l.length, 'Every live listing, ending soonest.');
+    <div class="px">${fmt(nowPrice(r))}<small>${r.buyNow != null ? 'buy now' : r.curBid != null ? 'current bid' : 'min bid'}</small></div></div>`).join(''), l.length, ownOnly ? (ownSet.size ? 'Live listings for players you own (from your last scan on Swaps).' : 'No passes on file yet - scan your passes on Swaps first.') : 'Every live listing, ending soonest.');
 }
 const inSpan = x => { const [a, b] = span(); return x.endsAt >= a && x.endsAt <= b; };
 document.querySelectorAll('#seg button').forEach(b => b.addEventListener('click', () => setView(b.dataset.v)));
