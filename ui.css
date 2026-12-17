@@ -111,3 +111,12 @@ details.rbhow > summary{list-style:none;display:inline-flex;align-items:center;g
 details.rbhow > summary::-webkit-details-marker{display:none}
 details.rbhow > summary::before{content:'ⓘ';font-weight:400}
 details.rbhow[open] > summary{color:var(--ink,#e9e7e1)}
+/* Bigger tap targets on touch screens (Dennis, 2026-12-17): links and buttons inside tables and list rows were 17-26px
+   tall (Apple asks for 44). Links get an invisible tap zone around them, so tables look the same; small buttons grow. */
+@media (pointer:coarse){
+  td a, .row a:not(.btn):not(.open), b > a[href*="realapp.com"]{position:relative}
+  td a::after, .row a:not(.btn):not(.open)::after, b > a[href*="realapp.com"]::after{content:'';position:absolute;left:-6px;right:-6px;top:-11px;bottom:-11px}
+  td .star, button.star{min-width:40px;min-height:40px;text-align:center}
+  a.open{padding:10px 12px;min-height:40px;box-sizing:border-box}
+  summary{padding-top:10px;padding-bottom:10px}
+}
