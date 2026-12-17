@@ -650,6 +650,8 @@ let PUSH_ENV = null;
    confirm times), boost reminders per sport with how many hours before that day's first game (up to 36),
    and messages to them (replies, moderation - on unless turned off). Swaps and boosts are off until they
    activate them. KV per member. */
+const JSERR_DDL = 'CREATE TABLE IF NOT EXISTS js_errors (day TEXT, page TEXT, msg TEXT, src TEXT, n INTEGER, first INTEGER, last INTEGER, fixed TEXT, PRIMARY KEY (day, page, msg))';
+export { JSERR_DDL };
 const PUSH_PREF = k => 'push_prefs_v1_' + String(k || '').toLowerCase();
 async function pushPrefs(env, key) { try { return JSON.parse((await env.RATEBOARD_KV.get(PUSH_PREF(key))) || '{}') || {}; } catch (e) { return {}; } }
 async function pushIf(env, db, key, test, msg) { try { const p = await pushPrefs(env, key); if (test(p)) await pushTo(env, db, key, msg); } catch (e) {} }
@@ -4720,7 +4722,7 @@ export async function swapAccess(env, request) {
 const MEMBER_OPS = new Set(['savewants', 'confirm', 'recbuys', 'myhour', 'me', 'save', 'keep', 'touch', 'giveprefs', 'packstoday', 'scan', 'scanstatus', 'search', 'connect', 'whynot', 'hourcounts', 'wantcounts', 'ownercounts', 'usersearch', 'report', 'myswaps', 'dropwant', 'pause', 'endall', 'saveslots']);
 const OTD_OPS = new Set(['me', 'scan', 'scanstatus', 'games', 'boostplan', 'search', 'otdpool']);
 // Open to every signed-in member: OTD's page, and the Rate Board's Exclude owned list (2026-11-25: members without Swaps got a 403 and "0 passes left out").
-const PUBLIC_OPS = new Set(['projections', 'boardtop', 'swapwall', 'tagview', 'g16', 'passlb', 'ownerlist', 'supporters', 'movers']);   // tagview, g16: signed-out visitors too (2026-12-10)
+const PUBLIC_OPS = new Set(['jserr', 'projections', 'boardtop', 'swapwall', 'tagview', 'g16', 'passlb', 'ownerlist', 'supporters', 'movers']);   // tagview, g16: signed-out visitors too (2026-12-10)
 const PRED_PUB_MEMO = { at: 0, text: '' };   // the EV page for signed-out visitors   // signed-out visitors (2026-11-27); grows as pages open up
 const TEST_OTD_OPS = new Set(['rplist', 'rpthread', 'rpsend', 'rpseen', 'swapcopy', 'swapremind', 'swapwall', 'swapback', 'swapwallset', 'swapbacksend', 'boardtop', 'me', 'scan', 'scanstatus', 'games', 'search', 'otdpool', 'otdloadouts', 'mypassnames', 'myboardpasses', 'myboardall', 'bulkwatch', 'bulkplayers']);
 
@@ -8873,6 +8875,27 @@ async function handle({ request, env, waitUntil }) {
     return json({ ok: true, removed });
   }
   /* Why posting is blocked, said before they try (2026-12-17, @london couldn't post and didn't know why). */
+  /* Script errors from members' phones (Dennis, 2026-12-17: a place to see them, checked every day or two).
+     No username or query string is kept: the page path, the message, the file and line, and a count per day. */
+  if (op === 'jserr' && request.method === 'POST') {
+    if (!(await allow(url.origin, 'jserr:' + clientIp(request), 30, 3600))) return json({ ok: false });
+    let b = {}; try { b = await request.json(); } catch (e) {}
+    const page = String(b.page || '').split(/[?#]/)[0].replace(/[^\w\/.\-]/g, '').slice(0, 60) || '/';
+    const msg = String(b.msg || '').replace(/@[\w.]+/g, '@…').replace(/\s+/g, ' ').slice(0, 200), src = String(b.src || '').split(/[?#]/)[0].replace(/^https?:\/\/[^/]+/, '').slice(0, 80) + (b.line ? ':' + Number(b.line) : '');
+    if (!msg || /Script error\.?$|ResizeObserver loop|chrome-extension|safari-extension|webkit-masked-url/i.test(msg + ' ' + src)) return json({ ok: true });
+    const day = new Date(Date.now() - 9 * 3600000).toISOString().slice(0, 10);
+    try { await db.prepare(JSERR_DDL).run();
+      await db.prepare('INSERT INTO js_errors (day, page, msg, src, n, first, last) VALUES (?, ?, ?, ?, 1, ?, ?) ON CONFLICT(day, page, msg) DO UPDATE SET n = n + 1, last = excluded.last, src = excluded.src')
+        .bind(day, page, msg, src, Date.now(), Date.now()).run(); } catch (e) {}
+    return json({ ok: true });
+  }
+  if (op === 'jserrs') {
+    if (!acc.admin) return forbidden('Admins only.');
+    try { await db.prepare(JSERR_DDL).run(); } catch (e) {}
+    const since = new Date(Date.now() - 9 * 3600000 - 14 * 86400000).toISOString().slice(0, 10);
+    const rows = ((await db.prepare('SELECT day, page, msg, src, n, last, fixed FROM js_errors WHERE day >= ? ORDER BY last DESC LIMIT 200').bind(since).all()).results) || [];
+    return json({ rows });
+  }
   if (op === 'postblock') {
     if (!acc.who) return json({ blocked: null });
     const k = String(acc.who).toLowerCase(); let r = null;

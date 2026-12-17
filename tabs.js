@@ -1,4 +1,13 @@
 /* Rax Academy: bottom tab bar on phones and supporter badges (2026-12-17). */
+/* Script errors on members' phones go to Admin (2026-12-17): page, message, file and line - no username. At most 5 a page. */
+(function(){ if (window.__rbErrHook) return; window.__rbErrHook = 1; var n = 0, seen = {};
+  function send(msg, src, line){ try { if (n >= 5) return; var k = msg + '|' + src + '|' + line; if (seen[k]) return; seen[k] = 1; n++;
+    var body = JSON.stringify({ page: location.pathname, msg: String(msg || '').slice(0, 300), src: String(src || ''), line: line || 0 });
+    if (navigator.sendBeacon) navigator.sendBeacon('/api/swaps?op=jserr', new Blob([body], { type: 'application/json' }));
+    else fetch('/api/swaps?op=jserr', { method: 'POST', headers: { 'content-type': 'application/json' }, body: body, keepalive: true }); } catch (e) {} }
+  window.addEventListener('error', function (e) { if (!e || !e.message) return; send(e.message, e.filename, e.lineno); });
+  window.addEventListener('unhandledrejection', function (e) { var r = e && e.reason; if (!r || !(r instanceof Error)) return; if (/abort|network|fetch|load failed/i.test(r.message)) return; send('Unhandled: ' + r.message, (r.stack || '').split('\n')[1] || '', 0); });
+})();
 /* Bottom tab bar on phones (Dennis, 2026-12-17): Home always first, then up to 4 pages each member picks with the
    + button. Kept on this phone. Not inside frames (Your account's tabs). */
 (function () {

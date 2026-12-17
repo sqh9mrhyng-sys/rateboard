@@ -163,7 +163,7 @@
   @media (max-width:680px){ .ibx{padding:12px} .ibx .foot button{flex:1 1 calc(50% - 6px)} .ibx .foot .nt{order:-1;width:100%} .needs .nd{padding:10px 12px} .wrap{padding-left:12px;padding-right:12px} header h1{font-size:24px} }
 </style>
 <script src="/theme.js?v=5"></script>
-<script src="/nav.js?v=40"></script>
+<script src="/nav.js?v=41"></script>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/img/favicon-48.png">
 <link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
@@ -530,7 +530,7 @@ function loadStatus(){
   loadTraffic();
   loadPerfPull();
   $('#st-grid').innerHTML = card('c-db', 'Database') + card('c-collect', 'Game data collector')
-    + card('c-sweeps', 'Game data sweeps') + card('c-bot', 'Swap bot') + card('c-support', 'Support page');
+    + card('c-sweeps', 'Game data sweeps') + card('c-bot', 'Swap bot') + card('c-support', 'Support page') + card('c-jserr', 'Errors on phones');
   // All at once; each card fills in as its own answer lands.
   api('/api/rax?market=me&t=' + Date.now()).then(j => {
     const lvl = j.error ? 'bad' : j.__ms > 4000 ? 'bad' : j.__ms > 1500 ? 'warn' : 'ok';
@@ -573,6 +573,12 @@ function loadStatus(){
       + `<p style="margin:10px 0 4px"><b>Reached the thank-you screen</b> <span class="note">${(j.thanks || []).length}${(j.thanks || []).length >= 25 ? '+' : ''}</span></p>`
       + ((j.thanks || []).length ? `<table>${j.thanks.map(t => `<tr><td>${t.who ? '@' + esc(t.who) : '<span class="note">signed out</span>'}</td><td>${ago(new Date(t.ts).toISOString())}</td></tr>`).join('')}</table>` : '<p class="note">Nobody yet (counted from Dec 15, 6:35 AM).</p>')
       + (j.recent && j.recent.length ? `<details><summary class="note">Latest accounts</summary><table>${j.recent.map(r => `<tr><td>@${esc(r.who)}</td><td>${ago(new Date(r.last).toISOString())}</td><td>${r.n}×</td></tr>`).join('')}</table></details>` : ''), j.__ms);
+  });
+  api('/api/swaps?op=jserrs').then(j => {
+    if(j.error){ fill('c-jserr', 'bad', esc(j.error), j.__ms); return; }
+    const r = j.rows || [], tot = r.reduce((a, x) => a + (x.n || 0), 0);
+    fill('c-jserr', r.length ? 'warn' : 'ok', `<p class="note" style="margin:0 0 6px">Script errors members' phones hit in the last 14 days - page, error and how often. No usernames. Claude checks these every other day and fixes the small ones.</p>`
+      + (r.length ? `<table><tr><th>Day</th><th>Page</th><th>Error</th><th>×</th></tr>${r.slice(0, 40).map(x => `<tr><td class="note">${esc(x.day.slice(5))}</td><td>${esc(x.page)}</td><td style="word-break:break-word">${esc(x.msg)}<div class="note">${esc(x.src || '')}${x.fixed ? ' · fixed: ' + esc(x.fixed) : ''}</div></td><td>${x.n}</td></tr>`).join('')}</table><p class="note">${tot} in all.</p>` : '<span class="note">No errors reported. </span>'), j.__ms);
   });
   api('/api/swaps?op=chats').then(j => {
     if(j.error){ fill('c-bot', 'bad', esc(j.error), j.__ms); return; }

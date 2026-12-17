@@ -197,4 +197,4 @@
 })();
 
 /* Bottom tabs and supporter badges live in /tabs.js (2026-12-17), loaded here and on pages without this menu. */
-(function(){ if (document.querySelector('script[src^="/tabs.js"]')) return; var t = document.createElement('script'); t.src = '/tabs.js?v=7'; t.defer = true; document.head.appendChild(t); })();
+(function(){ if (document.querySelector('script[src^="/tabs.js"]')) return; var t = document.createElement('script'); t.src = '/tabs.js?v=8'; t.defer = true; document.head.appendChild(t); })();
