@@ -4348,6 +4348,19 @@ export async function pollProbe1217f(env) {
   }
   try { await kv.put('pollprobe_1217f', JSON.stringify(out), { expirationTtl: 7 * 86400 }); } catch (e) {}
 }
+// Diag (2026-12-17, @cook: Haliburton boosted but out): what each injury source says about him. Once.
+export async function haliDiag1217(env) {
+  const kv = env.RATEBOARD_KV; try { if (await kv.get('hali_diag_1217')) return; await kv.put('hali_diag_1217', JSON.stringify({ at: Date.now(), running: 1 }), { expirationTtl: 3 * 86400 }); } catch (e) { return; }
+  const out = { at: Date.now() };
+  try { out.rinjCache = JSON.parse((await kv.get('rinj_v1_nba_20002537')) || 'null'); } catch (e) {}
+  try { const d = await rsGetJson('https://web.realapp.com/players/20002537/sport/nba', scanTok(env)), p = (d && d.player) || {};
+    out.real = Object.fromEntries(Object.entries(p).filter(([k]) => /injur|status|active|out|avail|lineup/i.test(k))); } catch (e) { out.realErr = String(e.message).slice(0, 80); }
+  try { const inj = await boostInjuries(env, 'nba'); out.espn = inj ? Object.entries(inj).filter(([k]) => /haliburton/.test(k)) : null; out.espnN = inj ? Object.keys(inj).length : null;
+    const at = JSON.parse((await kv.get('boostinj_v3_nba')) || 'null'); out.espnAt = at && at.at; } catch (e) { out.espnErr = String(e.message).slice(0, 80); }
+  try { const day = new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' }); out.manual = Object.entries(await boostManualOut(env, 'nba', day) || {}).filter(([k]) => /haliburton/.test(k)); } catch (e) { out.manErr = String(e.message).slice(0, 80); }
+  try { const r = await env.RATEBOARD_DB.prepare("SELECT day, min, rax FROM gamelog WHERE sport='nba' AND season=2027 AND playerId=20002537 ORDER BY day DESC LIMIT 5").all(); out.last5 = (r && r.results) || []; } catch (e) {}
+  try { await kv.put('hali_diag_1217', JSON.stringify(out), { expirationTtl: 3 * 86400 }); } catch (e) {}
+}
 export async function requestReplies1217d(env) {
   const db = env.RATEBOARD_DB, kv = env.RATEBOARD_KV; if (!db) return;
   try { if (await kv.get('rr1217d_done')) return; await kv.put('rr1217d_done', String(Date.now())); } catch (e) { return; }
