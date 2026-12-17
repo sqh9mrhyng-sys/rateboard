@@ -115,7 +115,9 @@ function draw(){
   if (!D) return;
   if (TAB === 'otd') { $('#list').innerHTML = D.otd.length ? byDone(D.otd).map(card).join('') : `<p class="empty">${D.counts.polls ? 'No open even-money OTD polls with a line yet for this day.' : 'Polls for this day are still being read from Real - check back in a few minutes.'}</p>`; }
   else { const P = D.players || [];
-    $('#list').innerHTML = (D.karma.length ? byDone(D.karma).map(card).join('') : '<p class="empty">No polls read for this day yet - check back in a few minutes.</p>')
+    // Polls with no pick stay last, below ticked ones (2026-12-17).
+    const K = D.karma.filter(r => r.best), N = D.karma.filter(r => !r.best);
+    $('#list').innerHTML = (D.karma.length ? byDone(K).concat(byDone(N)).map(card).join('') : '<p class="empty">No polls read for this day yet - check back in a few minutes.</p>')
       + (P.length ? '<h2 class="sh">Player polls</h2>' + byDone(P).map(pcard).join('') : ''); }
   // Counts what's on the list (2026-12-17: a game with no lines is one card for all its polls, so "56 polls" showed 52).
   { const shown = (D.karma || []).length + (D.players || []).length, nl = (D.karma || []).filter(r => !r.best).length;

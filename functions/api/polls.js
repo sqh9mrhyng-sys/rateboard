@@ -144,8 +144,11 @@ function matchEvent(evs, p, nameOf) {
   if (both) return both;
   // One team named the same and the same kickoff (within 20 min), with only one such game: Real's short names ("MSM",
   // "FC Bayern") don't always match the books' ("Mount St. Mary's Mountaineers", "Bayern Munich").
-  const one = near.filter(e => Math.abs(Date.parse(e.t) - t) <= 20 * 60000 && (hits(H, e.h) || hits(A, e.a) || hits(H, e.a) || hits(A, e.h)));
-  if (one.length === 1) { const e = one[0]; e.swap = hits(H, e.a) || hits(A, e.h); return e; }
+  // Short names ("Iowa" for "Iowa Hawkeyes", 2026-12-17: Dennis saw no line for BCU @ IOWA while DraftKings had one):
+  // the books' name starting with Real's counts here, where the kickoff has to match and only one game can fit.
+  const loose = (al, n) => hits(al, n) || al.some(a0 => { const a = normTeam(a0); return a.length >= 3 && normTeam(n).startsWith(a + ' '); });
+  const one = near.filter(e => Math.abs(Date.parse(e.t) - t) <= 20 * 60000 && (loose(H, e.h) || loose(A, e.a) || loose(H, e.a) || loose(A, e.h)));
+  if (one.length === 1) { const e = one[0]; e.swap = loose(H, e.a) || loose(A, e.h); return e; }
   return null;
 }
 // Fair chances from the books, weighted; fn(book) returns { name: decimalPrice } or null.
