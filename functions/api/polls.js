@@ -249,7 +249,8 @@ export async function pollsTick(env) {
           // The game's teams: this poll's own, else another poll of the same game.
           const ref = Object.values(S.polls).find(y => String(y.gid) === String(gid) && y.raw && y.raw.homeTeamKey) || L[0]; if (!ref.raw || !ref.raw.homeTeamKey) continue;
           const evs = await oddsFor(env, sp, st); if (!evs) continue; const g = S.games[gid] || {}, names = id => ((g.nm && g.nm[id]) || []);
-          const e = matchEvent(evs, { ...ref.raw, sport: sp }, names); if (!e) { for (const x of L) x.props = null; continue; }
+          const e = matchEvent(evs, { ...ref.raw, sport: sp }, names); if (!e) { for (const x of L) { x.props = null; x.noLine = true; } continue; }
+          for (const x of L) x.noLine = false;
           const props = await propsFor(env, e, [...new Set(L.map(x => propMarket(x).mk))], st); if (!props) continue;
           for (const x of L) { const pm = propMarket(x), ch = propChances(props, pm.mk, pm.k);
             x.props = { at: now, label: pm.label, list: Object.entries(ch).filter(([, p]) => p >= 0.5).sort((a, b) => b[1] - a[1]).slice(0, 25).map(([n, p]) => [n, Math.round(p * 1000) / 1000]), n: Object.keys(ch).length }; } } }
@@ -281,12 +282,16 @@ export async function pollsView(env, day) {
     const what = x.kind === 'totaloverunder' ? `Total ${x.line}` : x.kind === 'gamewinner' ? (x.spreadTxt ? `Spread: ${x.spreadTxt}` : 'Winner') : x.header || x.kind || 'Poll';
     const pm = x.kind === 'player' ? propMarket(x) : null;
     rows.push({ id: x.id, sp: x.sp, teams, home: x.home || (tref && tref.home) || null, spread: x.spread != null ? Number(x.spread) : null, line: x.line != null ? Number(x.line) : null, what: pm ? pm.label : what, props: x.props ? x.props.list : null, propsN: x.props ? x.props.n : null, header: x.header, kind: x.kind, mid: !!x.mid, otd: !!x.otd, even, lockAt: x.lockAt, locked: !!(x.lockAt && Date.parse(x.lockAt) < now), done: !!x.done,
-      url: x.post && SPCODE[x.sp] ? 'https://www.realapp.com/' + routeId([7, SPCODE[x.sp], 0, Number(x.post)]) : null, total: tot, sides, best, how: x.price ? x.price.how : null, books: x.price ? x.price.books : 0, noMatch: !!x.noMatch });
+      url: x.post && SPCODE[x.sp] ? 'https://www.realapp.com/' + routeId([7, SPCODE[x.sp], 0, Number(x.post)]) : null, total: tot, sides, best, how: x.price ? x.price.how : null, books: x.price ? x.price.books : 0, noMatch: !!(x.noMatch || x.noLine) });
   }
   const open = rows.filter(r => !r.locked && !r.done);
   const otd = open.filter(r => r.otd && r.even && r.best).sort((a, b) => b.best.p - a.best.p).slice(0, 10);
-  const karma = rows.filter(r => !r.props && r.kind !== 'player').sort((a, b) => (a.locked - b.locked) || ((b.best ? b.best.ev : -9) - (a.best ? a.best.ev : -9)) || (Date.parse(a.lockAt) - Date.parse(b.lockAt)));
-  const players = rows.filter(r => r.kind === 'player' && !r.locked).sort((a, b) => Date.parse(a.lockAt) - Date.parse(b.lockAt));
-  return { day, at: S.gamesAt || null, otd, karma, players, counts: { polls: rows.length, open: open.length, priced: rows.filter(r => r.best).length } };
+  // Games the books don't carry at all (Dennis, 2026-12-17): listed on their own, one per game, under the player polls.
+  const nl = {}; for (const r of rows) if (r.noMatch && !r.locked) { const g = nl[r.teams + '|' + r.sp] = nl[r.teams + '|' + r.sp] || { sp: r.sp, teams: r.teams, lockAt: r.lockAt, url: r.url, id: 'g' + r.id, what: [] }; if (!g.what.includes(r.what)) g.what.push(r.what); }
+  const noLines = Object.values(nl).sort((a, b) => Date.parse(a.lockAt) - Date.parse(b.lockAt));
+  const karma = rows.filter(r => !r.props && r.kind !== 'player' && !r.noMatch).sort((a, b) => (a.locked - b.locked) || ((b.best ? b.best.ev : -9) - (a.best ? a.best.ev : -9)) || (Date.parse(a.lockAt) - Date.parse(b.lockAt)));
+  // Most players first (Dennis, 2026-12-17), then by lock time.
+  const players = rows.filter(r => r.kind === 'player' && !r.locked && !r.noMatch).sort((a, b) => ((b.props || []).length - (a.props || []).length) || (Date.parse(a.lockAt) - Date.parse(b.lockAt)));
+  return { day, at: S.gamesAt || null, otd, karma, players, noLines, counts: { polls: rows.length, open: open.length, priced: rows.filter(r => r.best).length } };
 }
 

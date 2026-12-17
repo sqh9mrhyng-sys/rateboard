@@ -101,6 +101,9 @@ function pcard(r){
     : `<div class="side none">${r.props ? 'No player has a 50%+ chance' : 'No player props from the sportsbooks yet'}</div>`;
   return wrap(r, `<div class="bd"><div class="g">${esc(SP[r.sp] || r.sp)} · ${esc(r.teams || '')}</div><div class="w">${esc(r.what)} · locks ${esc(tm(r.lockAt))}</div>${list}</div>`);
 }
+function ncard(g){
+  return wrap(g, `<div class="bd"><div class="g">${esc(SP[g.sp] || g.sp)} · ${esc(g.teams || '')}</div><div class="w">${esc(g.what.join(' · '))} · locks ${esc(tm(g.lockAt))}</div><div class="side none">No lines for this game from sportsbooks</div></div>`);
+}
 function draw(){
   $('#how').textContent = HOW[TAB];
   document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-pressed', b.dataset.t === TAB));
@@ -108,7 +111,8 @@ function draw(){
   if (TAB === 'otd') { $('#list').innerHTML = D.otd.length ? byDone(D.otd).map(card).join('') : `<p class="empty">${D.counts.polls ? 'No open even-money OTD polls with a line yet for this day.' : 'Polls for this day are still being read from Real - check back in a few minutes.'}</p>`; }
   else { const P = D.players || [];
     $('#list').innerHTML = (D.karma.length ? byDone(D.karma).map(card).join('') : '<p class="empty">No polls read for this day yet - check back in a few minutes.</p>')
-      + (P.length ? '<h2 class="sh">Player polls</h2>' + byDone(P).map(pcard).join('') : ''); }
+      + (P.length ? '<h2 class="sh">Player polls</h2>' + byDone(P).map(pcard).join('') : '')
+      + ((D.noLines || []).length ? '<h2 class="sh">No lines for these games from sportsbooks</h2>' + byDone(D.noLines).map(ncard).join('') : ''); }
   $('#upd').textContent = `${D.counts.polls} polls · ${D.counts.priced} priced`;
 }
 async function load(){
