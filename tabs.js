@@ -43,7 +43,11 @@
   var BASE = [['/board', 'Board'], ['/board#otd', 'OTD'], ['/packs', 'Pack data'], ['/swaps', 'Swaps'], ['/hour', 'Your swaps page'], ['/boosts', 'Boosts/Buys'], ['/bulk', 'Bulk ratings'], ['/graphics', 'Graphics'], ['/misc', 'Miscellaneous features'], ['/my', 'Your account'], ['/notifications', 'Notifications'], ['/reports', 'Reports'], ['/golf2016', '2016 golf']];
   // Your swaps page and Your account are always offered (2026-12-17), even when the menu hides them.
   var pages = function () { var L = ((window.rbNavList && window.rbNavList()) || []).slice(), seen = {}; L.forEach(function (p) { seen[p[0]] = 1; });
-    BASE.forEach(function (p) { if (!seen[p[0]]) { L.push(p); seen[p[0]] = 1; } }); return L.filter(function (p) { return p[0] !== '/'; }); };
+    BASE.forEach(function (p) { if (!seen[p[0]]) { L.push(p); seen[p[0]] = 1; } }); L = L.filter(function (p) { return p[0] !== '/'; });
+    // Most used first, by page views (Dennis, 2026-12-17; the last two weeks of Admin -> System).
+    var RANK = ['/hour', '/swaps', '/boosts', '/board', '/predictions', '/bulk', '/packs', '/board#otd', '/misc', '/my', '/notifications', '/graphics', '/golf2016', '/reports'];
+    var rk = function (h) { var i = RANK.indexOf(h); return i < 0 ? 99 : i; };
+    return L.map(function (p, i) { return [p, i]; }).sort(function (a, b) { return rk(a[0][0]) - rk(b[0][0]) || a[1] - b[1]; }).map(function (x) { return x[0]; }); };
   var cur = function (h) { var p = location.pathname.replace(/\.html$/, '').replace(/\/$/, '') || '/'; if (h.indexOf('#') > 0) return p + location.hash === h; if (h === '/board' && /^#(otd|gamedata)/.test(location.hash)) return false; return p === h; };
   var bar;
   function draw() {
