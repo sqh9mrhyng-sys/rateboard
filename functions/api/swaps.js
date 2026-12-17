@@ -4255,6 +4255,19 @@ const RR1217C = [
 const RR1217D = [
   { k: 'Q', by: 'wtephwurry', re: /reed|2016|golf|season/i, msg: 'Patrick Reed\'s 2016 season is there - 2016 golf passes are posted on their own page (Menu > 2016 golf > Buy), not the main board. The main board\'s player search now says so when you type a name with a 2016 golf season.' },
 ];
+/* Polls probe (Dennis, 2026-12-17: "polls URL is one of these, figure out which"). Reads each address once with the
+   site's own Real login and keeps only the shape (keys, types) and the poll's own text/options - no user fields. */
+export async function pollProbe1217(env) {
+  const kv = env.RATEBOARD_KV; try { if (await kv.get('pollprobe_1217')) return; await kv.put('pollprobe_1217', JSON.stringify({ at: Date.now(), running: 1 }), { expirationTtl: 7 * 86400 }); } catch (e) { return; }
+  const tok = scanTok(env), out = { at: Date.now() };
+  const shape = (v, d = 0) => { if (d > 3) return typeof v; if (Array.isArray(v)) return v.length ? [shape(v[0], d + 1), 'len ' + v.length] : []; if (v && typeof v === 'object') { const o = {}; for (const k of Object.keys(v).slice(0, 40)) o[k] = /user|avatar|email|token|hash/i.test(k) ? '(user field)' : shape(v[k], d + 1); return o; } return v == null ? null : typeof v === 'string' ? (v.length > 60 ? 'str' : v) : v; };
+  for (const [name, path] of [['groupunseeninfo', 'groupunseeninfo?entityId=917373&entityType=post'], ['polls', 'polls/416317']]) {
+    try { const r = await fetch('https://web.realapp.com/' + path, { headers: rsHeaders(tok) }); let j = null; try { j = await r.json(); } catch (e) {}
+      out[name] = { status: r.status, shape: j ? shape(j) : null }; } catch (e) { out[name] = { err: String(e.message).slice(0, 100) }; }
+    await sleep(1500);
+  }
+  try { await kv.put('pollprobe_1217', JSON.stringify(out), { expirationTtl: 7 * 86400 }); } catch (e) {}
+}
 export async function requestReplies1217d(env) {
   const db = env.RATEBOARD_DB, kv = env.RATEBOARD_KV; if (!db) return;
   try { if (await kv.get('rr1217d_done')) return; await kv.put('rr1217d_done', String(Date.now())); } catch (e) { return; }
