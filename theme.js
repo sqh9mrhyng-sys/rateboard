@@ -46,11 +46,13 @@
 })();
 /* Frosted strip behind the phone's clock (2026-12-17, see ui.css #rbsat). */
 (function () { function add() { try { if (document.getElementById('rbsat') || !document.body) return; var d = document.createElement('div'); d.id = 'rbsat'; d.setAttribute('aria-hidden', 'true'); document.body.appendChild(d); } catch (e) {} }
-  if (document.body) add(); else document.addEventListener('DOMContentLoaded', add); })();
+  if (document.body) add(); else document.addEventListener('DOMContentLoaded', add);
+  var on = false; function sc() { var y = (window.scrollY || 0) > 4; if (y !== on) { on = y; document.documentElement.classList.toggle('rb-scrolled', y); } }
+  addEventListener('scroll', sc, { passive: true }); addEventListener('pageshow', sc); })();
 /* The site-wide finish (2026-11-30): Inter and ui.css on every page, written in while the page is still being read
    so nothing flashes unstyled. */
 (function () {
-  var V = '12';
+  var V = '13';
   var tags = '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
     + '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap">'
     + '<link rel="stylesheet" href="/ui.css?v=' + V + '">';

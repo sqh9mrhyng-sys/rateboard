@@ -135,3 +135,7 @@ html body .rbnav-top.rbnav-top{top:0!important;padding-top:calc(10px + var(--sat
   background:color-mix(in srgb,var(--bg,#141925) 12%,transparent);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);
   -webkit-mask-image:linear-gradient(#000 75%,transparent);mask-image:linear-gradient(#000 75%,transparent)}
 html:has(.rbnav-top) #rbsat{display:none}
+/* Only once the page is scrolled (Dennis, 2026-12-17: the strip at rest still read as a solid band): at the top of
+   the page the clouds run clean to the edge; it fades in when text could reach the clock. */
+#rbsat{opacity:0;transition:opacity .2s}
+html.rb-scrolled #rbsat{opacity:1}
