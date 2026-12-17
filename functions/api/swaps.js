@@ -4111,7 +4111,18 @@ async function dmTick(env) {
    before the first game of each day in each sport they chose. First-game times come from ESPN's
    scoreboards for today and tomorrow (ET), read every 30 minutes. Each reminder goes once. */
 async function boostReminders(env, db) {
-  let ix = []; try { ix = JSON.parse((await env.RATEBOARD_KV.get('push_boost_users_v1')) || '[]') || []; } catch (e) {}
+  /* The list of who has reminders on was missing (found 2026-12-17), so no reminder could go out. When it's
+     missing, it's rebuilt from everyone's saved settings, at most once every 6 hours. */
+  let raw = null; try { raw = await env.RATEBOARD_KV.get('push_boost_users_v1'); } catch (e) {}
+  if (raw == null) { try { const rb = Number(await env.RATEBOARD_KV.get('push_boost_rebuilt')) || 0;
+    if (Date.now() - rb > 6 * 3600000) { await env.RATEBOARD_KV.put('push_boost_rebuilt', String(Date.now()));
+      const on = []; let n = 0, cur;
+      do { const r = await env.RATEBOARD_KV.list({ prefix: 'push_prefs_v1_', cursor: cur }); cur = r.list_complete ? null : r.cursor;
+        for (const k of r.keys) { n++; let p = null; try { p = JSON.parse((await env.RATEBOARD_KV.get(k.name)) || 'null'); } catch (e) {}
+          if (p && p.boosts && p.boosts.on && Object.values(p.boosts.sports || {}).some(x => x && x.on)) on.push(k.name.slice('push_prefs_v1_'.length)); } } while (cur);
+      raw = JSON.stringify(on); await env.RATEBOARD_KV.put('push_boost_users_v1', raw);
+      await env.RATEBOARD_KV.put('push_boost_rebuild', JSON.stringify({ at: Date.now(), prefs: n, on: on.length }), { expirationTtl: 30 * 86400 }); } } catch (e) {} }
+  let ix = []; try { ix = JSON.parse(raw || '[]') || []; } catch (e) {}
   if (!ix.length) return;
   const now = Date.now();
   const lk = Number(await env.RATEBOARD_KV.get('push_boost_lock')) || 0; if (now - lk < 55000) return; await env.RATEBOARD_KV.put('push_boost_lock', String(now));
