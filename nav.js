@@ -19,7 +19,6 @@
     ['/bulk', 'Bulk ratings'],
     ['/predictions', 'Predictions', 'pred'],
     ['/fantasy', 'Fantasy optimizer', 'admin'],
-    ['/market', 'CBB market', 'admin'],
     ['/graphics', 'Graphics'],   // everyone (2026-11-21)
     ['/misc', 'Miscellaneous features'],   // Dennis, 2026-12-17: Top 500, 1,000+ owners, Projections, Game data, Tag finder
     ['/my', 'Your account'],
@@ -31,7 +30,7 @@
     ['/testers', 'Testers', 'owner']   // Dennis only (2026-11-25): who can test pages still being built
   ];
   // Default menu order (Dennis, 2026-11-17); a member's own order from the UI panel replaces it.
-  var NAV_DEFAULT = ['/swaps', '/boosts', '/predictions', '/fantasy', '/market', '/graphics', '/board#otd', '/board', '/bulk', '/packs', '/golf2016', '/projections', '/misc', '/notifications', '/reports', '/board#gamedata', '/admin', '/testers'];
+  var NAV_DEFAULT = ['/swaps', '/boosts', '/predictions', '/fantasy', '/graphics', '/board#otd', '/board', '/bulk', '/packs', '/golf2016', '/projections', '/misc', '/notifications', '/reports', '/board#gamedata', '/admin', '/testers'];
   window.RB_NAV_PAGES = PAGES;
   var ls = { get: function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: function (k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
   var ss = { get: function (k) { try { return sessionStorage.getItem(k); } catch (e) { return null; } }, set: function (k, v) { try { sessionStorage.setItem(k, v); } catch (e) {} } };
@@ -198,4 +197,4 @@
 })();
 
 /* Bottom tabs and supporter badges live in /tabs.js (2026-12-17), loaded here and on pages without this menu. */
-(function(){ if (document.querySelector('script[src^="/tabs.js"]')) return; var t = document.createElement('script'); t.src = '/tabs.js?v=5'; t.defer = true; document.head.appendChild(t); })();
+(function(){ if (document.querySelector('script[src^="/tabs.js"]')) return; var t = document.createElement('script'); t.src = '/tabs.js?v=6'; t.defer = true; document.head.appendChild(t); })();

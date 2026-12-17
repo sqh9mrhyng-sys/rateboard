@@ -69,7 +69,7 @@
 </head>
 <body>
 <script src="/theme.js?v=5"></script>
-<script src="/nav.js?v=38"></script>
+<script src="/nav.js?v=39"></script>
 <div class="wrap">
   <div class="top">
     <div><h1>Fantasy optimizer</h1><div class="note">NBA and NFL props on Underdog and Kalshi, priced against the sharp books.</div></div>
@@ -116,7 +116,7 @@
 const $ = s => document.querySelector(s);
 const ls = { get: k => { try{ return localStorage.getItem(k); }catch(e){ return null; } }, set: (k, v) => { try{ localStorage.setItem(k, v); }catch(e){} } };
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' }[c]));
-const api = async q => { const t = ls.get('ratebrd_token_v1') || ''; return (await fetch('/api/swaps?' + q, { headers: t ? { 'x-rb-token': t } : {} })).json(); };
+const api = async q => { const t = ls.get('ratebrd_token_v1') || ''; if (!t && /^op=dfs\b/.test(q)) return { error: 'Sign in first.' }; return (await fetch('/api/swaps?' + q, { headers: t ? { 'x-rb-token': t } : {} })).json(); };
 
 const MK = { player_points: ['Points', 1.2], player_rebounds: ['Rebounds', 1.05], player_assists: ['Assists', 1.0], player_threes: ['3-pointers', 0.85],
   player_points_rebounds_assists: ['Pts+Reb+Ast', 1.3], player_points_rebounds: ['Pts+Reb', 1.25], player_points_assists: ['Pts+Ast', 1.25], player_rebounds_assists: ['Reb+Ast', 1.1],

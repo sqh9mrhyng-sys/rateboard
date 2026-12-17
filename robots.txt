@@ -2,7 +2,6 @@ User-agent: *
 Disallow: /api/
 Disallow: /admin
 Disallow: /testers
-Disallow: /market
 Disallow: /learn-preview
 Disallow: /preview/
 Allow: /

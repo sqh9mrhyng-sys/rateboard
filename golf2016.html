@@ -39,7 +39,7 @@
   .err{color:#e5484d}
 </style>
 <script src="/theme.js?v=5"></script>
-<script src="/nav.js?v=38"></script>
+<script src="/nav.js?v=39"></script>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/img/favicon-48.png">
 <link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
@@ -221,7 +221,7 @@ async function loadTop(){
    on average (its multiplier x a top-150 golfer's rax an event). New snapshot: 3 a day. */
 let MYB = null, mybOpen = false;
 async function loadMyBoost(scan){
-  let r; try{ r = await (await fetch('/api/swaps?op=g16boost' + (scan ? '&scan=1' : ''))).json(); }catch(e){ r = { error: 'Could not load.' }; }
+  let r; try{ r = (()=>{ try { return !localStorage.getItem('ratebrd_token_v1'); } catch (e) { return true; } })() ? { error: 'Sign in first.' } : await (await fetch('/api/swaps?op=g16boost' + (scan ? '&scan=1' : ''))).json(); }catch(e){ r = { error: 'Could not load.' }; }
   MYB = r && r.error && !r.rarities && MYB && MYB.rarities ? Object.assign({}, MYB, { error: r.error, left: r.left == null ? MYB.left : r.left }) : r;   // a refused scan keeps the counts shown
   drawMyBoost();
 }

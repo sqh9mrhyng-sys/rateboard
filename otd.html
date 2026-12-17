@@ -294,7 +294,7 @@
   @media(min-width:640px){.tiles{grid-template-columns:repeat(4,1fr)} .hero .v{font-size:46px}}
 </style>
 <script src="/theme.js?v=5"></script>
-<script src="/nav.js?v=38"></script>
+<script src="/nav.js?v=39"></script>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/img/favicon-48.png">
 <link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
@@ -436,7 +436,7 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmt = n => n == null || !Number.isFinite(n) ? '-' : Math.round(n).toLocaleString();
 const short = n => { n = Math.round(n || 0); return n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1) + 'M' : n >= 1e4 ? Math.round(n / 1e3) + 'k' : n >= 1e3 ? (n / 1e3).toFixed(1).replace(/\.0$/, '') + 'k' : String(n); };
-const api = async u => { try { const r = await fetch(u); const j = await r.json().catch(() => ({})); if (!r.ok && !j.error) j.error = 'Error ' + r.status; return j; } catch (e) { return { error: 'Could not reach the site.' }; } };
+const api = async u => { if (/[?&]op=me\b/.test(u) && (()=>{ try { return !localStorage.getItem('ratebrd_token_v1'); } catch (e) { return true; } })()) return { error: 'Sign in first.' }; try { const r = await fetch(u); const j = await r.json().catch(() => ({})); if (!r.ok && !j.error) j.error = 'Error ' + r.status; return j; } catch (e) { return { error: 'Could not reach the site.' }; } };
 const tkh = () => { const x = (() => { try { return localStorage.getItem('ratebrd_token_v1') || ''; } catch (e) { return ''; } })(); let h = 5381; for (let i = 0; i < x.length; i++) h = ((h << 5) + h + x.charCodeAt(i)) | 0; return String(h); };
 const ls = { get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} } };
 

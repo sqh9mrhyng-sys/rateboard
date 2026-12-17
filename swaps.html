@@ -382,7 +382,7 @@
   }
 </style>
 <script src="/theme.js?v=5"></script>
-<script src="/nav.js?v=38"></script>
+<script src="/nav.js?v=39"></script>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/img/favicon-48.png">
 <link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
@@ -1681,6 +1681,9 @@ const showSignin = msg => {
   if(/sign in/i.test(msg) && !(()=>{ try{ return localStorage.getItem('ratebrd_token_v1'); }catch(e){ return ''; } })()){
     const m = $('#main'); m.hidden = false; m.inert = true; m.style.opacity = '.85';
     document.querySelectorAll('#main .adm, #admin').forEach(x => { x.hidden = true; });
+    // No endless "Loading…" signed out (2026-12-17): say what would be here.
+    const so = '<p class="note">Sign in to see your swaps here. <a href="/?next=' + encodeURIComponent(location.pathname) + '">Sign in or sign up</a> - it\'s free.</p>';
+    for (const id of ['#packlist', '#swlist']) { const el = $(id); if (el && /Loading/.test(el.textContent)) el.innerHTML = so; }
     return; }
   $('#lock').hidden = false; $('#lockmsg').textContent = msg; if(/sign in/i.test(msg)){ $('#signinbtn').hidden = false; $('#signinhint').hidden = false; } };
 // The Real Pro wall: one check per member, then once every 3 days after a no.
@@ -1741,7 +1744,9 @@ async function showModNote(){
 (async () => {
   $('#tz').textContent = Intl.DateTimeFormat().resolvedOptions().timeZone;
   // Straight to the member's data; the Pro wall only when that says no access (one fewer round trip to open).
-  let j = await api('/api/swaps?op=me');
+  // Signed out: no request that can only fail (2026-12-17).
+  const hasTok = (()=>{ try{ return !!localStorage.getItem('ratebrd_token_v1'); }catch(e){ return false; } })();
+  let j = hasTok ? await api('/api/swaps?op=me') : { error: 'Sign in first.' };
   if(j.error && !/sign in/i.test(j.error)){
     const md = await api('/api/swaps?op=modme'); if(md && md.banned){ showBan(md); return; }
     if(!(await proGate())) return; j = await api('/api/swaps?op=me');

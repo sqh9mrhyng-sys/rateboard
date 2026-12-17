@@ -47,7 +47,7 @@
   .evn{width:56px;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:3px 6px;font:inherit;font-size:16px}
 </style>
 <script src="/theme.js?v=5"></script>
-<script src="/nav.js?v=38"></script>
+<script src="/nav.js?v=39"></script>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/img/favicon-48.png">
 <link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
@@ -298,9 +298,18 @@ const pill = s => `<span class="pill ${/complet/i.test(s) ? 'ok' : /denied/i.tes
 const SEEN = 'rb_notifs_seen_v1', seen = Number(ls.get(SEEN) || 0);
 (async () => {
   let j;
-  try{ const t = ls.get('ratebrd_token_v1') || ''; const r = await fetch('/api/swaps?op=notifs', { headers: t ? { 'x-rb-token': t } : {} }); j = await r.json(); }
+  const t0 = ls.get('ratebrd_token_v1') || '';
+  try{ j = t0 ? await (await fetch('/api/swaps?op=notifs', { headers: { 'x-rb-token': t0 } })).json() : { error: 'Sign in first.' }; }
   catch(e){ j = { error: 'Could not reach the site - try again.' }; }
-  if(j.error){ $('#msg').innerHTML = /sign in/i.test(j.error) ? 'Sign in first - <a href="/?next=/notifications">go to sign in</a>.' : esc(j.error); return; }
+  /* Signed out (2026-12-17): what this page does, and one way in. */
+  if(j.error){ $('#msg').innerHTML = /sign in/i.test(j.error) ? `<b style="display:block;font-size:16px;margin-bottom:6px">Alerts on your phone, only for what you pick</b>
+    Sign in and you can turn on any of these:<ul style="margin:8px 0 10px;padding-left:20px;line-height:1.5">
+    <li><b>Swaps</b> - a heads-up before each of your swap times, and when it's time to send offers.</li>
+    <li><b>Boosts</b> - a reminder before the first game of each sport, and (if you want) when a player on your boost list is ruled out.</li>
+    <li><b>Bulk</b> - cheap listings for the players, sports and rarities you choose.</li>
+    <li><b>OTD</b> - a daily reminder to make your claims.</li>
+    <li><b>Replies</b> - when Dennis answers a request or report you sent.</li></ul>
+    <a class="btn" href="/?next=/notifications" style="display:inline-block;padding:10px 16px;border-radius:10px;background:var(--accent);color:#111;font-weight:700;text-decoration:none">Sign in or sign up - it's free</a>` : esc(j.error); return; }
   $('#msg').hidden = true;
   $('#body').hidden = false;
   const isNew = ts => ts > seen ? ' new' : '';
