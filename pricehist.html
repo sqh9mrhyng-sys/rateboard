@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="What Real Sports cards of a player have sold for on Bulk, per rating point, by rarity, over the last 90 days.">
+<title>Real Sports Bulk price history by player - Rax Academy</title>
+<style>
+  :root{--bg:#141925;--panel:#1d2433;--panel2:#232b3d;--line:#2c3549;--ink:#e9e7e1;--mute:#9aa3b5;--accent:#E8A33D}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+  .wrap{max-width:860px;margin:0 auto;padding:16px}
+  h1{font-size:28px;margin:6px 0 2px;font-weight:900;letter-spacing:-.01em}
+  .note{color:var(--mute);font-size:13px;margin:4px 0}
+  section{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px;margin:12px 0}
+  .chips{display:flex;gap:6px;flex-wrap:wrap}
+  .chips+.chips{margin-top:8px}
+  .chip{border:1px solid var(--line);background:var(--panel2);color:var(--ink);font:inherit;font-size:13px;font-weight:700;padding:6px 12px;border-radius:999px;cursor:pointer}
+  .chip[aria-pressed="true"]{background:var(--accent);border-color:transparent;color:#141925}
+  input{font:inherit;width:100%;margin-top:10px;padding:9px 12px;border-radius:999px;border:1px solid var(--line);background:var(--panel2);color:var(--ink)}
+  .row{display:grid;grid-template-columns:34px 46px 1fr auto;gap:10px;align-items:center;padding:9px 2px;border-top:1px solid var(--line);color:inherit;text-decoration:none}
+  .row:first-child{border-top:0}
+  .rk{font-weight:800;color:var(--mute);text-align:right;font-variant-numeric:tabular-nums}
+  .rk.t1{color:#f2c94c}.rk.t2{color:#c9ced8}.rk.t3{color:#d08a4a}
+  .hs{width:46px;height:46px;border-radius:50%;overflow:hidden;display:flex;align-items:flex-end;justify-content:center;background:rgba(110,115,70,.5);font-weight:800;color:var(--mute);font-size:14px}
+  .hs img{width:100%;height:100%;object-fit:cover;object-position:center top}
+  .hs span{align-self:center}
+  .nm{min-width:0}.nm b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .nm small{display:block;color:var(--mute);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .rt{text-align:right;font-weight:800;font-variant-numeric:tabular-nums}
+  .rt small{display:block;color:var(--mute);font-weight:600;font-size:11.5px}
+  .more{display:block;width:100%;margin-top:10px;padding:10px;border-radius:999px;border:1px solid var(--line);background:none;color:inherit;font:inherit;font-weight:700;cursor:pointer}
+  .empty{color:var(--mute);padding:16px 4px}
+</style>
+<script src="/theme.js?v=5"></script>
+<script src="/nav.js?v=41"></script>
+<link rel="manifest" href="/manifest.webmanifest">
+</head>
+<body>
+<div class="wrap">
+  <h1>Price history</h1>
+  <p class="note">What a player's cards sold for on Bulk, in rax per rating point, by rarity - the last 90 days of sales the site has seen.</p>
+  <section>
+    <input id="q" type="search" placeholder="Search a player" autocomplete="off">
+    <div id="plist"><p class="empty">Loading…</p></div>
+  </section>
+  <section id="detail" hidden>
+    <div class="phd"><b id="pname"></b><span class="note" id="pmeta"></span></div>
+    <div id="legend" class="legend"></div>
+    <div id="chart"></div>
+    <p class="note" id="cnote"></p>
+    <h3 style="margin:14px 0 6px;font-size:15px">Latest sales</h3>
+    <div id="recent"></div>
+  </section>
+</div>
+<style>
+  .pl{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;padding:12px 4px;border:0;border-bottom:1px solid var(--line);background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer;min-height:44px}
+  .pl small{color:var(--mute)} .pl.on{color:var(--accent)}
+  .phd{display:flex;flex-direction:column;gap:2px;margin-bottom:8px} .phd b{font-size:18px}
+  .legend{display:flex;flex-wrap:wrap;gap:10px;margin:4px 0 8px;font-size:12.5px;color:var(--mute)} .legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+  #chart svg{width:100%;height:auto;display:block} #chart text{fill:var(--mute);font-size:10px}
+  .sale{display:flex;justify-content:space-between;gap:8px;padding:8px 2px;border-bottom:1px solid var(--line);font-size:13.5px} .sale small{color:var(--mute)}
+</style>
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const SP = { nfl: 'NFL', ncaaf: 'CFB', nba: 'NBA', ncaam: 'CBB', nhl: 'NHL', mlb: 'MLB', wnba: 'WNBA', golf: 'Golf', soccer: 'FC', ufc: 'UFC' };
+const SPLIT_BACK = new Set(['nba', 'ncaam']), SPLIT_FWD = new Set(['nfl', 'ncaaf', 'nhl', 'soccer']);
+const lbl = (s, se) => { se = Number(se); return SPLIT_BACK.has(s) ? `${se - 1}-${String(se).slice(2)}` : SPLIT_FWD.has(s) ? `${se}-${String(se + 1).slice(2)}` : String(se); };
+// Rarity colours, the same as Your account.
+const RC = { Common: '#4f9ee8', Uncommon: '#5fbf7a', Rare: '#f0913a', Epic: '#e5484d', Legendary: '#a77bf0', Mystic: '#f2c14e', Iconic: '#e0559c', Other: '#9aa3b5' };
+const ORDER = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary', 'Mystic', 'Iconic', 'Other'];
+const n0 = v => Math.round(Number(v) || 0).toLocaleString('en-US');
+let cur = null, qT = null;
+async function getJ(u){ try { return await (await fetch(u)).json(); } catch (e) { return { error: 'Could not reach the site.' }; } }
+async function list(q){
+  const j = await getJ('/api/swaps?op=pricehist' + (q ? '&q=' + encodeURIComponent(q) : ''));
+  if (j.error) { $('#plist').innerHTML = `<p class="empty">${esc(j.error)}</p>`; return; }
+  const P = j.players || [];
+  $('#plist').innerHTML = (q ? '' : '<p class="note" style="margin:8px 0 2px">Most sold this week</p>') + (P.length ? P.map(p => `<button class="pl${cur === p.k ? ' on' : ''}" data-k="${esc(p.k)}"><span><b>${esc(p.n)}</b> <small>${esc(SP[p.s] || p.s)} ${esc(lbl(p.s, p.se))}</small></span><small>${n0(p.sales)} sale${p.sales === 1 ? '' : 's'}</small></button>`).join('') : '<p class="empty">No sales for that name in the last 90 days.</p>');
+}
+function chart(series){
+  const pts = series.flatMap(s => s.pts); if (!pts.length) return '<p class="empty">No sales with a rating yet.</p>';
+  const days = [...new Set(pts.map(p => p.d))].sort(), d0 = Date.parse(days[0]), d1 = Date.parse(days[days.length - 1]), span = Math.max(1, d1 - d0);
+  const vmax = Math.max(...pts.map(p => p.v)) * 1.08, W = 360, H = 210, L = 34, R = 8, T = 8, B = 24;
+  const x = d => L + (W - L - R) * (days.length === 1 ? .5 : (Date.parse(d) - d0) / span), y = v => T + (H - T - B) * (1 - v / vmax);
+  const ticks = [0, .25, .5, .75, 1].map(f => vmax * f);
+  let g = ticks.map(v => `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)" stroke-width="0.6"/><text x="${L - 4}" y="${y(v) + 3}" text-anchor="end">${v >= 10 ? Math.round(v) : v.toFixed(1)}</text>`).join('');
+  const fmt = d => new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+  g += `<text x="${L}" y="${H - 6}">${fmt(days[0])}</text><text x="${W - R}" y="${H - 6}" text-anchor="end">${fmt(days[days.length - 1])}</text>`;
+  for (const s of series) { const c = RC[s.tier] || RC.Other;
+    if (s.pts.length > 1) g += `<polyline fill="none" stroke="${c}" stroke-width="2" stroke-linejoin="round" points="${s.pts.map(p => x(p.d).toFixed(1) + ',' + y(p.v).toFixed(1)).join(' ')}"/>`;
+    g += s.pts.map(p => `<circle cx="${x(p.d).toFixed(1)}" cy="${y(p.v).toFixed(1)}" r="${Math.min(5, 2 + p.n / 3).toFixed(1)}" fill="${c}"><title>${s.tier} · ${fmt(p.d)} · ${p.v}/1 (${p.n} sale${p.n === 1 ? '' : 's'})</title></circle>`).join(''); }
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Rax per rating point over time">${g}</svg>`;
+}
+async function openP(k){
+  cur = k; document.querySelectorAll('.pl').forEach(b => b.classList.toggle('on', b.dataset.k === k));
+  $('#detail').hidden = false; $('#chart').innerHTML = '<p class="empty">Loading…</p>'; $('#recent').innerHTML = ''; $('#legend').innerHTML = '';
+  try { history.replaceState(null, '', '#' + k); } catch (e) {}
+  const j = await getJ('/api/swaps?op=pricehist&k=' + encodeURIComponent(k));
+  if (j.error) { $('#chart').innerHTML = `<p class="empty">${esc(j.error)}</p>`; return; }
+  const series = (j.series || []).sort((a, b) => ORDER.indexOf(a.tier) - ORDER.indexOf(b.tier));
+  $('#pname').innerHTML = j.u ? `<a href="${esc(j.u)}" target="_blank" rel="noopener">${esc(j.name || '')}</a>` : esc(j.name || '');
+  $('#pmeta').textContent = `${SP[j.sport] || j.sport} ${lbl(j.sport, j.season)} · ${n0(j.sales)} sale${j.sales === 1 ? '' : 's'} in 90 days`;
+  $('#legend').innerHTML = series.map(s => { const last = s.pts[s.pts.length - 1]; return `<span><i style="background:${RC[s.tier] || RC.Other}"></i>${esc(s.tier)}${last ? ` · latest ${last.v}/1` : ''}</span>`; }).join('');
+  $('#chart').innerHTML = chart(series);
+  $('#cnote').textContent = 'Each dot is the middle (median) price per rating point that day; bigger dots had more sales. Tap a dot for its day.';
+  const when = t => new Date(t).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  $('#recent').innerHTML = (j.recent || []).map(r => `<div class="sale"><span>${esc(r.rarity || '')} · rating ${n0(r.rating)}<br><small>${esc(when(r.at))}${r.how === 'buy now' ? ' · buy now' : ''}</small></span><span style="text-align:right"><b>${n0(r.price)}</b> rax<br><small>${(r.price / r.rating).toFixed(1)}/1</small></span></div>`).join('') || '<p class="empty">No sales.</p>';
+  $('#detail').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+$('#plist').addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (b) openP(b.dataset.k); });
+$('#q').addEventListener('input', () => { clearTimeout(qT); qT = setTimeout(() => list($('#q').value.trim()), 300); });
+list(''); if (/^#[a-z]+:\d{4}:\d+$/.test(location.hash)) openP(location.hash.slice(1));
+</script>
+</body>
+</html>

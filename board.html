@@ -3485,7 +3485,11 @@ async function runSuggest(q){
     const own = new Set(mine.map(pkey));
     for(const m of mine){ const hit = items.find(it => pkey(it) === pkey(m)); if(hit) m.team = hit.team; }
     items = mine.concat(items.filter(it => !own.has(pkey(it)))).slice(0, 30);
-    renderSuggest(items, items.length ? null : 'No matches' + (spSel.size ? ' in the sports picked above' : ''));
+    /* 2016 golf lives on its own page (2026-12-17, @wtephwurry couldn't find Patrick Reed's 2016 here): say so when the
+       name has a 2016 golf season. */
+    const has16 = !G16 && spOn('GOLF') && (s.rows || []).some(r => r.sport === 'golf' && Number(r.season) === 2016);
+    const n16 = has16 ? '2016 golf passes are posted on the 2016 golf page (Menu > 2016 golf).' : null;
+    renderSuggest(items, items.length ? n16 : 'No matches' + (spSel.size ? ' in the sports picked above' : '') + (n16 ? '. ' + n16 : ''));
   }catch(e){ closeSuggest(); }
 }
 function setPicked(p){

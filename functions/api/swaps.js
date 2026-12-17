@@ -4779,7 +4779,7 @@ export async function swapAccess(env, request) {
 const MEMBER_OPS = new Set(['savewants', 'confirm', 'recbuys', 'myhour', 'me', 'save', 'keep', 'touch', 'giveprefs', 'packstoday', 'scan', 'scanstatus', 'search', 'connect', 'whynot', 'hourcounts', 'wantcounts', 'ownercounts', 'usersearch', 'report', 'myswaps', 'dropwant', 'pause', 'endall', 'saveslots']);
 const OTD_OPS = new Set(['me', 'scan', 'scanstatus', 'games', 'boostplan', 'search', 'otdpool']);
 // Open to every signed-in member: OTD's page, and the Rate Board's Exclude owned list (2026-11-25: members without Swaps got a 403 and "0 passes left out").
-const PUBLIC_OPS = new Set(['jserr', 'projections', 'boardtop', 'swapwall', 'tagview', 'g16', 'passlb', 'ownerlist', 'supporters', 'movers']);   // tagview, g16: signed-out visitors too (2026-12-10)
+const PUBLIC_OPS = new Set(['pricehist', 'jserr', 'projections', 'boardtop', 'swapwall', 'tagview', 'g16', 'passlb', 'ownerlist', 'supporters', 'movers']);   // tagview, g16: signed-out visitors too (2026-12-10)
 const PRED_PUB_MEMO = { at: 0, text: '' };   // the EV page for signed-out visitors   // signed-out visitors (2026-11-27); grows as pages open up
 const TEST_OTD_OPS = new Set(['rplist', 'rpthread', 'rpsend', 'rpseen', 'swapcopy', 'swapremind', 'swapwall', 'swapback', 'swapwallset', 'swapbacksend', 'boardtop', 'me', 'scan', 'scanstatus', 'games', 'search', 'otdpool', 'otdloadouts', 'mypassnames', 'myboardpasses', 'myboardall', 'bulkwatch', 'bulkplayers']);
 
@@ -9009,6 +9009,34 @@ async function handle({ request, env, waitUntil }) {
     const since = new Date(Date.now() - 9 * 3600000 - 14 * 86400000).toISOString().slice(0, 10);
     const rows = ((await db.prepare('SELECT day, page, msg, src, n, last, fixed FROM js_errors WHERE day >= ? ORDER BY last DESC LIMIT 200').bind(since).all()).results) || [];
     return json({ rows });
+  }
+  /* Price history (Dennis, 2026-12-17, under Misc): Bulk sale prices per rating point over time, by rarity, from the
+     sales the Bulk scan saves. q= finds players; k=sport:season:playerId gives one player's history (90 days);
+     nothing = the most-sold players this week. Public, kept 10 minutes. */
+  if (op === 'pricehist') {
+    const q = String(url.searchParams.get('q') || '').trim().toLowerCase().replace(/[%_]/g, '').slice(0, 40), k = String(url.searchParams.get('k') || '');
+    const MK = 'pricehist_' + (k || ('q:' + q)); try { const c = JSON.parse((await env.RATEBOARD_KV.get(MK)) || 'null'); if (c && Date.now() - c.at < 600000) return json(c); } catch (e) {}
+    const since = Date.now() - 90 * 86400000; let out;
+    try {
+      if (/^[a-z]+:\d{4}:\d+$/.test(k)) {
+        const [sp, se, id] = k.split(':');
+        const rows = ((await db.prepare("SELECT endsAt, rarity, rating, price, how, name FROM bulk_results WHERE sport=? AND season=? AND playerId=? AND price IS NOT NULL AND rating > 0 AND endsAt > ? ORDER BY endsAt").bind(sp, Number(se), Number(id), since).all()).results) || [];
+        const tier = r => String(r || '').trim().split(/\s+/)[0] || 'Other';
+        const day = t => new Date(t - 9 * 3600000).toISOString().slice(0, 10);
+        const med = a => { const x = a.slice().sort((p, q2) => p - q2), m = x.length >> 1; return x.length % 2 ? x[m] : (x[m - 1] + x[m]) / 2; };
+        const by = {}; for (const r of rows) { const t = tier(r.rarity), d = day(r.endsAt); ((by[t] = by[t] || {})[d] = by[t][d] || []).push(r.price / r.rating); }
+        const series = Object.entries(by).map(([t, m]) => ({ tier: t, pts: Object.entries(m).sort().map(([d, a]) => ({ d, v: Math.round(med(a) * 100) / 100, n: a.length })) }));
+        const recent = rows.slice(-15).reverse().map(r => ({ at: r.endsAt, rarity: r.rarity, rating: r.rating, price: r.price, how: r.how }));
+        out = { at: Date.now(), k, name: rows.length ? rows[rows.length - 1].name : null, sport: sp, season: Number(se), sales: rows.length, series, recent, u: playerUrl(k) };
+      } else {
+        const rows = q.length >= 2
+          ? ((await db.prepare("SELECT sport, season, playerId, MAX(name) AS name, COUNT(*) AS n FROM bulk_results WHERE price IS NOT NULL AND endsAt > ? AND LOWER(name) LIKE ? GROUP BY sport, season, playerId ORDER BY n DESC LIMIT 20").bind(since, '%' + q + '%').all()).results) || []
+          : ((await db.prepare("SELECT sport, season, playerId, MAX(name) AS name, COUNT(*) AS n FROM bulk_results WHERE price IS NOT NULL AND endsAt > ? GROUP BY sport, season, playerId ORDER BY n DESC LIMIT 30").bind(Date.now() - 7 * 86400000).all()).results) || [];
+        out = { at: Date.now(), q, players: rows.map(r => ({ k: `${r.sport}:${r.season}:${r.playerId}`, s: r.sport, se: r.season, n: r.name, sales: r.n })) };
+      }
+    } catch (e) { return json({ error: 'Could not read the sales just now.' }, 503); }
+    try { await env.RATEBOARD_KV.put(MK, JSON.stringify(out), { expirationTtl: 3600 }); } catch (e) {}
+    return json(out);
   }
   if (op === 'postblock') {
     if (!acc.who) return json({ blocked: null });
