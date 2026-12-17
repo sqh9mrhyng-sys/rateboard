@@ -346,10 +346,15 @@ function draw(){
   if(view === 'deals'){
     // 1. Only on solid data: 5+ sales of that exact player and season, buy-now listings or bids under the usual price.
     // No Mystic or Iconic on deals (Dennis, 2026-11-16).
-    const l = D.rows.filter(r => pass(r) && !/mystic|iconic/i.test(r.rarity || '') && !injOf(r)).map(r => { const w = worth(book, r), p = nowPrice(r); return w && p != null ? { r, w, p, gain: w.v * TAX - p } : null; }).filter(x => x && x.gain >= 100).sort((a, b) => b.gain - a.gain);
+    // Players I own here too (Dennis, 2026-12-17), the same switch as Live - one setting for both.
+    if (D.signedIn) { $('#bar2').hidden = false; $('#bar2').innerHTML = `<label class="note" style="display:flex;align-items:center;gap:6px"><input type="checkbox" id="ownonly"${ls.get('bulk_own') === '1' ? ' checked' : ''}> Players I own</label>`;
+      $('#ownonly').onchange = e => { ls.set('bulk_own', e.target.checked ? '1' : '0'); shown = 150; draw(); }; }
+    const ownSetD = new Set(D.own || []), ownOnlyD = D.signedIn && ls.get('bulk_own') === '1';
+    const l = D.rows.filter(r => pass(r) && !/mystic|iconic/i.test(r.rarity || '') && !injOf(r) && (!ownOnlyD || ownSetD.has(kOf(r)))).map(r => { const w = worth(book, r), p = nowPrice(r); return w && p != null ? { r, w, p, gain: w.v * TAX - p } : null; }).filter(x => x && x.gain >= 100).sort((a, b) => b.gain - a.gain);
     const ready = [...book.by.values()].filter(o => o.sold.length >= MIN_SALES).length;
     // Still being built (Dennis, 2026-11-16): said plainly at the top.
     const dev = '<div class="rbinfo" style="margin:0 0 12px"><b>In development:</b> Prices get better as more auctions are tracked - check a deal yourself before buying.</div>';
+    if(!l.length && ownOnlyD) return out(dev + `<div class="empty">${ownSetD.size ? 'No deals right now on players you own.' : 'No passes on file yet - scan your passes on Swaps first.'} Untick Players I own to see every deal.</div>`, 0, '');
     if(!l.length) return out(dev + `<div class="empty">No deals yet. Deals only show for a player, season and rarity with ${MIN_SALES}+ sales in the ${perTxt} - ${ready} so far. This fills in as auctions end.</div>`, 0, '');
     return out(dev + l.slice(0, shown).map(({ r, w, p, gain }) => `<div class="row"><div>${nameCell(r)}<div class="sub">${esc(r.sp)} ${esc(seasonLbl(r.sport, r.season))} · rating ${fmt(r.rating)} · ends in ${left(r.endsAt)}${r.bids ? ` · ${r.bids} bids` : ''}</div>
       <div class="sub">Usually sells for ${r100(w.v)} · ${w.n} ${esc(r.rarity ? String(r.rarity).split(' ')[0] : '')} sales · profit after tax</div>${openA(r)}</div>
