@@ -29,10 +29,10 @@
   var ico = function (h) { var d = ICON[h]; return d ? '<svg viewBox="0 0 24 24" ' + P + '>' + d + '</svg>' : '<svg viewBox="0 0 24 24" ' + P + '><circle cx="12" cy="12" r="7"/></svg>'; };
   var css = document.createElement('style');
   css.textContent = '.rbtab{display:none}@media (max-width:820px){body.rbtab-on{padding-bottom:calc(70px + env(safe-area-inset-bottom))!important}'
-    + '.rbtab{display:flex;position:fixed;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));z-index:9000;justify-content:space-around;align-items:stretch;gap:2px;padding:6px;border-radius:22px;background:color-mix(in srgb,var(--panel,#161c28) 86%,transparent);-webkit-backdrop-filter:blur(18px) saturate(170%);backdrop-filter:blur(18px) saturate(170%);border:1px solid var(--line,#2a3346);box-shadow:0 10px 30px rgba(0,0,0,.35)}'
-    + '.rbtab a,.rbtab button{flex:1 1 0;min-width:0;min-height:48px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border:0;background:none;color:var(--mute,#9aa3b5);text-decoration:none;font:600 10.5px system-ui,-apple-system,sans-serif;border-radius:14px;padding:4px 2px;cursor:pointer}'
+    + '.rbtab{display:flex;position:fixed;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));z-index:9000;justify-content:flex-start;align-items:stretch;gap:0;padding:6px;border-radius:22px;background:color-mix(in srgb,var(--panel,#161c28) 86%,transparent);-webkit-backdrop-filter:blur(18px) saturate(170%);backdrop-filter:blur(18px) saturate(170%);border:1px solid var(--line,#2a3346);box-shadow:0 10px 30px rgba(0,0,0,.35)}'
+    + '.rbtab a,.rbtab button{flex:0 0 calc(100% / 6);min-width:0;min-height:48px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border:0;background:none;color:var(--mute,#9aa3b5);text-decoration:none;font:600 10.5px system-ui,-apple-system,sans-serif;border-radius:14px;padding:4px 2px;cursor:pointer}'
     + '.rbtab svg{width:22px;height:22px}.rbtab span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rbtab a.on{color:var(--accent,#E8A33D)}.rbtab a.on svg{filter:drop-shadow(0 0 6px color-mix(in srgb,var(--accent,#E8A33D) 45%,transparent))}'
-    + '.rbtab .plus{flex:0 0 46px;color:var(--ink,#e8ecf3)}.rbtab .plus svg{width:24px;height:24px}}'
+    + '.rbtab .plus{color:var(--ink,#e8ecf3)}.rbtab .plus svg{width:24px;height:24px}}'
     + '.rbtabs-s{position:fixed;inset:0;z-index:9500;background:rgba(0,0,0,.5);display:flex;align-items:flex-end;justify-content:center}'
     + '.rbtabs-s .sh{width:100%;max-width:520px;max-height:80vh;overflow:auto;background:var(--panel,#161c28);border:1px solid var(--line,#2a3346);border-radius:22px 22px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));color:var(--ink,#e8ecf3);font:15px system-ui,-apple-system,sans-serif}'
     + '.rbtabs-s h3{margin:0 0 2px;font-size:18px}.rbtabs-s p{margin:0 0 12px;color:var(--mute,#9aa3b5);font-size:13px}'
@@ -41,7 +41,9 @@
   document.head.appendChild(css);
   // Pages without the site menu (Home, About...) fall back to the public list.
   var BASE = [['/board', 'Board'], ['/board#otd', 'OTD'], ['/packs', 'Pack data'], ['/swaps', 'Swaps'], ['/hour', 'Your swaps page'], ['/boosts', 'Boosts/Buys'], ['/bulk', 'Bulk ratings'], ['/graphics', 'Graphics'], ['/misc', 'Miscellaneous features'], ['/my', 'Your account'], ['/notifications', 'Notifications'], ['/reports', 'Reports'], ['/golf2016', '2016 golf']];
-  var pages = function () { var L = (window.rbNavList && window.rbNavList()) || BASE; return L.filter(function (p) { return p[0] !== '/'; }); };
+  // Your swaps page and Your account are always offered (2026-12-17), even when the menu hides them.
+  var pages = function () { var L = ((window.rbNavList && window.rbNavList()) || []).slice(), seen = {}; L.forEach(function (p) { seen[p[0]] = 1; });
+    BASE.forEach(function (p) { if (!seen[p[0]]) { L.push(p); seen[p[0]] = 1; } }); return L.filter(function (p) { return p[0] !== '/'; }); };
   var cur = function (h) { var p = location.pathname.replace(/\.html$/, '').replace(/\/$/, '') || '/'; if (h.indexOf('#') > 0) return p + location.hash === h; if (h === '/board' && /^#(otd|gamedata)/.test(location.hash)) return false; return p === h; };
   var bar;
   function draw() {
