@@ -356,6 +356,8 @@
           <button class="sm simplebtn boxlinkbtn" type="button" aria-pressed="false">Whole box opens the player: off</button><button class="sm outeditbtn" type="button" aria-pressed="false" hidden>Mark players out: off</button></div></details></div>
       <div id="simple" class="simple-list"></div>
       <div class="tot" id="tot"></div>
+      <!-- CFB: where to confirm an injury (Dennis, 2026-12-17). Playoff teams publish official availability reports. -->
+      <p class="note" id="cfbinj" hidden style="margin:0 0 8px">Confirm CFB injuries on the <a href="https://confinjrepxyz.hdintelligence-app.com/?source=CFPreports" target="_blank" rel="noopener">official College Football Playoff availability report ↗</a> - every playoff team posts it 3 days before each game, with a final one 90 minutes before kickoff. Players skipped here as "likely hurt" are a guess from missed games.</p>
       <div class="sum" id="sum"></div>
       <div class="scroll"><table class="cards"><thead><tr><th>Rarity</th><th>Player</th><th style="text-align:left">Boost</th><th style="text-align:left">Game</th><th>Avg rax</th><th>Proj rax</th><th>Proj w/ boost</th></tr></thead><tbody id="rows"></tbody></table></div>
       <details class="how"><summary>How this is worked out</summary><p class="note" id="foot"></p><p class="note">Projections are estimates from averages.</p></details>
@@ -969,7 +971,7 @@ async function run(){
       : `No ${nm} games in the next 4 days.`;
     return; }
   try{ localStorage.setItem('boosts_pick_v1', JSON.stringify({ sport: sp, mode })); }catch(e){} saveMode(sp, mode);
-  $('#run').disabled = true; $('#out').hidden = false; $('#copybtn').hidden = true; copyText = ''; $('#rows').innerHTML = ''; $('#simple').innerHTML = ''; $('#sum').innerHTML = ''; $('#foot').textContent = '';
+  $('#run').disabled = true; $('#out').hidden = false; $('#copybtn').hidden = true; copyText = ''; $('#rows').innerHTML = ''; $('#simple').innerHTML = ''; $('#sum').innerHTML = ''; $('#foot').textContent = ''; { const ci = $('#cfbinj'); if (ci) ci.hidden = sp !== 'ncaaf'; }
   $('#outhead').textContent = 'Working it out…';
   const bpUrl = `/api/swaps?op=boostplan&page=boosts&sport=${sp}&date=${day}&mode=${mode}` + (mode === 'custom' ? cusQuery() : '') + (hideStarted() ? '&upcoming=1' : '') + (spreadOn() ? '' : '&spread=0') + (binvNext ? '&binv=1' : '');
   binvNext = false;

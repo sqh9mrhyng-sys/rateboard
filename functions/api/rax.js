@@ -584,10 +584,13 @@ async function bulkTick(env) {
   const SK = 'bulk_state_v2';
   let st = {}; try { st = JSON.parse((await env.RATEBOARD_KV.get(SK)) || '{}') || {}; } catch (e) {}
   if (st.pauseUntil && Date.now() < st.pauseUntil) return;
-  if (st.lock && Date.now() - st.lock < 12 * 60000) return;   // a run is still going (runs can take ~8 min since 2026-11-26)
+  /* A run still going (runs take ~8 min). It saves a heartbeat every few requests (2026-12-17: every deploy restarts the
+     server and kills the run mid-way, and its lock then held the next one off for 12 minutes - with deploys every few
+     minutes, nothing finished for 90 minutes). No heartbeat for 2 minutes = that run is dead. */
+  if (st.lock && (st.beat && st.beat > st.lock ? Date.now() - st.beat < 2 * 60000 : Date.now() - st.lock < 12 * 60000)) return;
   const full = !st.fullDone, watchDue = !full && Date.now() >= (st.nextWatch || 0);
   if (!full && !watchDue) return;
-  st.lock = Date.now(); await env.RATEBOARD_KV.put(SK, JSON.stringify(st));
+  st.lock = Date.now(); st.beat = 0; await env.RATEBOARD_KV.put(SK, JSON.stringify(st));
   await db.prepare(BULK_DDL).run(); await db.prepare(BULK_RES_DDL).run();
   try { await alterOnce(db, 'ALTER TABLE bulk_listings ADD COLUMN missAt INTEGER'); } catch (e) {}
   const base = 'cohort=all&listingType=userpassfull&prestige=all&rarity=all';
@@ -600,6 +603,7 @@ async function bulkTick(env) {
     let res, d = null;
     try { res = await fetch('https://web.realapp.com/' + path, { headers: rsHeaders(tok) }); d = await res.json().catch(() => null); } catch (e) { st.err = String(e.message || e).slice(0, 120); return null; }
     st.reqs = (st.reqs || 0) + 1; st.lastAt = Date.now();
+    if (n % 3 === 1) { st.beat = Date.now(); env.RATEBOARD_KV.put(SK, JSON.stringify(st)).catch(() => {}); }   // heartbeat + progress
     if (!res.ok) { st.err = `Real said ${res.status}`; st.errAt = Date.now(); if ([401, 403, 429].includes(res.status)) { st.pauseUntil = Date.now() + 30 * 60000; stop = true; } return { status: res.status, d }; }
     st.err = null; return { status: 200, d };
   };
