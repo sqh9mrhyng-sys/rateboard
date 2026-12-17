@@ -4190,6 +4190,46 @@ export async function boostOutTick(env) {
     try { await env.RATEBOARD_KV.put(K, JSON.stringify(st), { expirationTtl: 2 * 86400 }); } catch (e) {}
   }
 }
+/* Replies to the members whose requests shipped on 2026-12-17 (Dennis: "answer their requests as you complete
+   things"). Runs once. Posts in the request's own conversation as Dennis, the same as a reply from the inbox, and
+   only on open feature requests that match; a request that matches nothing gets nothing. Counts only (no names)
+   go to the health page. */
+const RR1217 = [
+  { k: 'A', by: 'clem', re: /slot|notif|alert|push|remind|first/i, msg: 'Fixed - swap alerts now go out for every slot, not just the first one. Each slot gets its own notification, so a later one no longer replaces an earlier one on iPhone.' },
+  { k: 'B', by: 'idyl', re: /game|left|remain|fc|soccer|projection/i, msg: 'Fixed - FC games remaining now counts each player\'s club and national-team games from Real\'s own schedules, so the Projections numbers should line up now.' },
+  { k: 'C', by: 'shomit', re: /season|current/i, msg: 'Added - Your account > Passes now has a "Current seasons" choice in the Season filter, showing only each sport\'s current-season passes. The estimated rax a day part is on the list for later.' },
+  { k: 'D', by: 'rhizostomae', re: /which (request|one|message)|can'?t tell|reply|replies|conversation/i, msg: 'Done - reply notifications now say which request they\'re about, and tapping one opens that conversation.' },
+  { k: 'E', by: 'rhizostomae', re: /goal/i, msg: 'This is already there to an extent - Pack data > Rating calculator: pick a pass you own and a target rarity, and it shows the rating it still needs and what that costs.' },
+  { k: 'F', by: 'rhizostomae', re: /search/i, msg: 'Passes search is already there - Your account > Passes has a "Search a player" box above the list.' },
+  { k: 'G', by: null, re: /mover|trending|rising|heating|owner(s|ship)? (count )?(change|growth|grow)/i, msg: 'Added - Miscellaneous features > Market movers shows the passes gaining owners fastest this week, plus who is heating up or cooling off compared with last week.' },
+  { k: 'H', by: null, re: /ruled out|scratch|inactive|injur[a-z]* (alert|notif|push)|(alert|notif|push)[a-z ]{0,30}injur/i, msg: 'Added - Notifications > Boosts now has an opt-in "Tell me if a player on my boost list is ruled out" switch. Turn it on and you get a push if someone you were going to boost drops out.' },
+  { k: 'I', by: null, re: /leader[a-z ]{0,40}(scroll|sideways|cut off|width|wide)|(scroll|sideways)[a-z ]{0,40}leader/i, msg: 'Fixed - the Leaders page no longer scrolls sideways on phones.' },
+  { k: 'J', by: 'uawheel', re: /stuck|middle/i, msg: 'Fixed - the bottom tab bar now stays pinned to the bottom of the screen on Pack data (the page was a little wider than the screen, which threw it off). Let me know if you still see it.' },
+];
+export async function requestReplies1217(env) {
+  const db = env.RATEBOARD_DB, kv = env.RATEBOARD_KV; if (!db) return;
+  try { if (await kv.get('rr1217_done')) return; await kv.put('rr1217_done', String(Date.now())); } catch (e) { return; }
+  const res = { at: Date.now(), items: {} };
+  try {
+    await db.prepare(RPM_DDL).run();
+    const open = (await rpAll(env, db)).filter(x => x.src === 'feature' && x.status === 'open');
+    const plan = new Map();   // ref -> { item, msgs: [] }
+    for (const r of RR1217) {
+      let hits = open.filter(x => (!r.by || String(x.by || '').toLowerCase() === r.by) && r.re.test(String(x.title || '') + ' ' + String(x.detail || '')));
+      if (!r.by && hits.length > 5) hits = [];   // too broad to be sure - leave for Dennis
+      res.items[r.k] = { matched: hits.length, sent: 0 };
+      for (const x of hits) { const e = plan.get(x.ref) || { item: x, msgs: [], ks: [] }; e.msgs.push(r.msg); e.ks.push(r.k); plan.set(x.ref, e); }
+    }
+    for (const [ref, e] of plan) {
+      const text = e.msgs.join('\n\n'), to = String(e.item.by || '').toLowerCase(); if (!to) continue;
+      await db.prepare('INSERT INTO report_msgs (ref, who, text, ts) VALUES (?, ?, ?, ?)').bind(ref, 'dennis', text, Date.now()).run();
+      try { await pushTo(env, db, to, { title: `Dennis replied: ${String(e.item.title || 'feature request').slice(0, 60)}`, body: text.slice(0, 180), url: '/reports#' + encodeURIComponent(ref), tag: 'report-' + ref.replace(/[^a-z0-9]/gi, '') }); } catch (x) {}
+      try { await addNote(db, to, 'reply|' + ref, `Reply to your feature request "${String(e.item.title || '').slice(0, 80)}": ${text}`); } catch (x) {}
+      for (const k of e.ks) res.items[k].sent++;
+    }
+  } catch (e) { res.err = String(e.message).slice(0, 120); }
+  try { await kv.put('rr1217', JSON.stringify(res), { expirationTtl: 14 * 86400 }); } catch (e) {}
+}
 /* Feed watch (Dennis, 2026-12-17): a push to Dennis when a data feed stops, before members notice. Checked every
    10 minutes; each problem is told at most once every 6 hours, and again when it clears. */
 export async function feedWatch(env) {
