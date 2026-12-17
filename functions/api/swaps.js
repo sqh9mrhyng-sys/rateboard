@@ -6238,6 +6238,37 @@ export async function ownerListWarm(env) {
   try { const c = JSON.parse((await env.RATEBOARD_KV.get('ownerlist_v1')) || 'null'); if (c && Date.now() - c.at < 2 * 3600000) return; if (await env.RATEBOARD_KV.get('ownerlist_lock')) return; await env.RATEBOARD_KV.put('ownerlist_lock', '1', { expirationTtl: 600 }); } catch (e) { return; }
   try { await ownerListBuild(env); } finally { try { await env.RATEBOARD_KV.delete('ownerlist_lock'); } catch (e) {} }
 }
+/* Photos for the 1,000+ owners list (2026-12-17): players whose photo was never saved get it read from Real in the
+   background, 15 a minute, so the list (and Market movers) shows faces. A player Real has no photo for is marked
+   tried and skipped after that. */
+export async function avFillTick(env) {
+  const db = env.RATEBOARD_DB, kv = env.RATEBOARD_KV; if (!db) return;
+  try { if (await kv.get('avfill_lock')) return; await kv.put('avfill_lock', '1', { expirationTtl: 60 }); } catch (e) { return; }
+  try { if (Number(await kv.get('avhold')) > Date.now()) return; if (typeof realBusy === 'function' && await realBusy(env)) return; } catch (e) {}
+  const tok = env.RS_SWAP_TOKEN || env.RS_AUTH_TOKEN; if (!tok) return;
+  let st = null; try { st = JSON.parse((await kv.get('avfill_stat')) || 'null'); } catch (e) {}
+  if (st && st.left === 0 && Date.now() - st.at < 6 * 3600000) return;   // all done: look again every 6 hours
+  let c = null; try { c = JSON.parse((await kv.get('ownerlist_v1')) || 'null'); } catch (e) {}
+  const rows = ((c && c.items) || []).filter(x => !x.av);
+  try { await db.prepare(AV_DDL).run(); } catch (e) {}
+  const tried = new Set();
+  const by = {}; for (const x of rows) (by[x.s] = by[x.s] || []).push(Number(x.id));
+  for (const [sp, ids] of Object.entries(by)) for (let i = 0; i < ids.length; i += 90) { const part = ids.slice(i, i + 90);
+    try { for (const r of ((await db.prepare(`SELECT id FROM player_av WHERE sport=? AND id IN (${part.join(',')})`).bind(sp).all()).results || [])) tried.add(sp + ':' + r.id); } catch (e) {} }
+  const todo = rows.filter(x => !tried.has(x.s + ':' + x.id));
+  let filled = 0, none = 0;
+  for (const x of todo.slice(0, 15)) {
+    try { const d = await rsGetJson(`https://web.realapp.com/players/${x.id}/sport/${x.s}`, tok), a = d && d.player && d.player.avatar;
+      await db.prepare('INSERT OR REPLACE INTO player_av (sport, id, av, at) VALUES (?, ?, ?, ?)').bind(x.s, x.id, typeof a === 'string' ? a : '', Date.now()).run();
+      if (typeof a === 'string' && a) filled++; else none++; }
+    catch (e) { if (/429/.test(String(e && e.message))) { try { await kv.put('avhold', String(Date.now() + 15 * 60000), { expirationTtl: 3600 }); } catch (x2) {} break; } }
+    await sleep(400);
+  }
+  const left = Math.max(0, todo.length - filled - none);
+  try { await kv.put('avfill_stat', JSON.stringify({ at: Date.now(), left, noPhoto: rows.length, filledTotal: ((st && st.filledTotal) || 0) + filled, noneTotal: ((st && st.noneTotal) || 0) + none }), { expirationTtl: 7 * 86400 });
+    // The list carries the photos, so rebuild it once the fill is through.
+    if (left === 0 && (filled || none)) await ownerListBuild(env, db); } catch (e) {}
+}
 export async function fcrSchedWarm(env) {
   try { if (await env.RATEBOARD_KV.get('fcr_warm_lock')) return; await env.RATEBOARD_KV.put('fcr_warm_lock', '1', { expirationTtl: 60 }); } catch (e) { return; }
   const T = Object.values((await fcrTeams(env, 0)).t || {}); let n = 0;
@@ -8840,6 +8871,14 @@ async function handle({ request, env, waitUntil }) {
       }
     }
     return json({ ok: true, removed });
+  }
+  /* Why posting is blocked, said before they try (2026-12-17, @london couldn't post and didn't know why). */
+  if (op === 'postblock') {
+    if (!acc.who) return json({ blocked: null });
+    const k = String(acc.who).toLowerCase(); let r = null;
+    try { await db.prepare(RESTRICT_DDL).run(); r = await db.prepare('SELECT at FROM restricted WHERE LOWER(key)=?').bind(k).first(); } catch (e) {}
+    let ban = null; try { const b = await db.prepare('SELECT banned FROM users WHERE LOWER(key)=?').bind(k).first(); ban = b && b.banned ? 1 : null; } catch (e) {}
+    return json({ blocked: ban ? 'removed' : r ? 'restricted' : null, at: r ? r.at : null });
   }
   if (op === 'modme') {
     if (!acc.who) return forbidden('Sign in first (raxacademy.app).');

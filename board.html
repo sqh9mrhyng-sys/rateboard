@@ -914,6 +914,7 @@
         <div id="pane-buy" class="panel">
           <div class="panel-hd"><h2>Post a buy offer</h2></div>
           <div class="panel-bd stack">
+            <p id="b-blocked" class="note" hidden style="border:1px solid #e5534b;border-radius:10px;padding:10px 12px;color:var(--ink)"></p>
             <ol class="howto" id="b-instructions"></ol>
             <button id="b-guide-toggle" class="linkish" type="button" aria-expanded="false">Show picture guide</button>
             <div id="b-guide" class="examples hide">
@@ -3004,9 +3005,20 @@ async function resume(){
   me = u.name;
   saveDevice(d.key, me);             // refresh the stamp on every visit
   rememberAcct(d.key, me);
+  postBlockNote();
   return true;
 }
 
+// Why they can't post, shown before they try (2026-12-17).
+async function postBlockNote(){
+  try{ const t = localStorage.getItem('ratebrd_token_v1') || ''; if(!t) return;
+    const j = await (await fetch('/api/swaps?op=postblock', { headers: { 'x-rb-token': t } })).json(); const el = $('#b-blocked'); if(!el || !j) return;
+    if(!j.blocked){ el.hidden = true; return; }
+    const d = j.at ? new Date(j.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '';
+    el.innerHTML = j.blocked === 'removed' ? '<b>Your account has been removed from the board</b>, so you can\'t post buy offers.'
+      : `<b>You can't post buy offers right now.</b> Your account was taken off posting${d ? ' on ' + d : ''} after a report about you. If you think that's wrong, tap <b>Report</b> at the top of the board and pick "A problem" to ask Dennis.`;
+    el.hidden = false; }catch(e){}
+}
 function showConnBanner(broken){
   const el = $('#offline');
   if(!el) return;
