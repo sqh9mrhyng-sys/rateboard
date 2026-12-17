@@ -38,8 +38,7 @@
 </head>
 <body>
 <div class="wrap">
-  <h1>Polls</h1>
-  <p class="note" id="sub">Real's game polls, priced with sharp sportsbook lines.</p>
+  <h1 style="text-align:center">Polls</h1>
   <section>
     <div class="seg2" id="tabs"><button data-t="otd" aria-pressed="true">3rd OTD</button><button data-t="karma" aria-pressed="false">Karma</button></div>
     <div class="bar2"><select id="day" aria-label="Day"><option value="today">Today</option><option value="tomorrow">Tomorrow</option></select><span class="note" id="upd"></span></div>
@@ -52,16 +51,15 @@
   .seg2 button{flex:1;min-height:44px;border:0;border-radius:999px;background:none;color:var(--mute);font:700 15px system-ui,-apple-system,sans-serif;cursor:pointer}
   .seg2 button[aria-pressed="true"]{background:var(--accent);color:#141925}
   .bar2{display:flex;align-items:center;gap:10px;flex-wrap:wrap} .bar2 select{min-height:40px}
-  .pc{border-bottom:1px solid var(--line);padding:12px 2px;display:flex;flex-direction:column;gap:6px}
-  .pc .top{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
-  .pc .t{font-weight:700} .pc .w{font-size:13px;color:var(--mute)}
-  .pick{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:14px}
-  .pill{display:inline-block;padding:3px 9px;border-radius:999px;font-weight:800;font-size:13px;background:var(--accent);color:#141925}
-  .pill.neg{background:var(--line);color:var(--ink)} .ev{font-weight:800} .ev.pos{color:#4fc26f} .ev.neg{color:#e5534b}
-  .split{display:flex;height:6px;border-radius:3px;overflow:hidden;background:var(--line)} .split i{display:block;height:100%}
-  .sides{display:flex;justify-content:space-between;font-size:12px;color:var(--mute);gap:8px}
-  .open{display:inline-flex;align-items:center;min-height:36px;padding:6px 12px;border:1px solid var(--line);border-radius:10px;color:var(--accent);font-weight:700;text-decoration:none;font-size:13px;white-space:nowrap}
-  .rk{font-weight:800;color:var(--accent);margin-right:6px} .tag{font-size:11px;padding:2px 7px;border:1px solid var(--line);border-radius:999px;color:var(--mute)}
+  a.pc,div.pc{display:flex;gap:12px;align-items:flex-start;padding:14px 4px;border-bottom:1px solid var(--line);color:var(--ink);text-decoration:none}
+  a.pc:active{background:var(--panel2,rgba(255,255,255,.04))}
+  .pc .rk{font-weight:800;font-size:20px;min-width:26px;text-align:right;line-height:1.2}
+  .pc .bd{flex:1;min-width:0}
+  .pc .g{font-weight:700;font-size:14px} .pc .w{font-size:13px;color:var(--mute);margin-top:2px}
+  .pc .side{font-weight:800;font-size:21px;margin-top:6px;letter-spacing:.01em} .pc .side.none{font-size:14px;font-weight:600;color:var(--mute)}
+  .pc .sub{font-size:13px;color:var(--mute);margin-top:2px} .pc .sub b{color:var(--ink)}
+  .pl{font-size:14px;margin-top:6px} .pl div{display:flex;gap:8px;padding:3px 0} .pl .n{font-weight:800;min-width:22px} .pl .pp{margin-left:auto;font-weight:700}
+  h2.sh{font-size:16px;margin:18px 4px 2px}
 </style>
 <script>
 const $ = s => document.querySelector(s);
@@ -71,24 +69,37 @@ const SP = { nfl: 'NFL', ncaaf: 'CFB', nba: 'NBA', ncaam: 'CBB', nhl: 'NHL', soc
 const pct = p => (p * 100).toFixed(1) + '%';
 const evTxt = v => (v >= 0 ? '+' : '−') + Math.abs(v * 100).toFixed(1) + '%';
 const tm = t => t ? new Date(t).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : '';
+const ln = v => (v > 0 ? '+' : '') + v;
 let TAB = ls.get('polls_tab') === 'karma' ? 'karma' : 'otd', D = null;
-const HOW = { otd: 'OTD-eligible polls with no odds attached (even money) - the 10 most likely to hit, from the sharp books\' lines with their margin taken out. Open polls only.',
-  karma: 'Every poll for the day. The pick is the side with the most expected value per karma staked, at the poll\'s own payout (even money when it shows no odds). Polls the books don\'t carry show how members are picking.' };
+const HOW = { otd: 'Top 10 polls to put 3rd OTD on by EV, open polls only.',
+  karma: 'Every poll for the day, with the side that has the most EV per karma staked at the poll\'s own payout. Player polls list everyone with a 50%+ chance to hit.' };
+// The side to pick, written the way it's bet: "PHI -7.5", "Over 224.5", "CBJ".
+function sideTxt(r, s){
+  if (r.kind === 'gamewinner' && r.spread != null && r.spread !== 0 && r.home) return `${s.label} ${ln(s.label === r.home ? r.spread : -r.spread)}`;
+  if (r.kind === 'totaloverunder' && r.line != null) return `${s.label} ${r.line}`;
+  return s.label;
+}
+const wrap = (r, inner) => r.url ? `<a class="pc" href="${esc(r.url)}" target="_blank" rel="noopener">${inner}</a>` : `<div class="pc">${inner}</div>`;
 function card(r, i){
-  const b = r.best, tot = r.total || 0, cols = ['#4f9ee8', '#f0913a', '#9aa3b5'];
-  const split = tot ? `<div class="split">${r.sides.map((s, k) => `<i style="width:${(s.n / tot * 100).toFixed(1)}%;background:${cols[k % 3]}"></i>`).join('')}</div><div class="sides">${r.sides.map(s => `<span>${esc(s.label)} ${tot ? Math.round(s.n / tot * 100) : 0}%${s.odds != null ? ' · ' + esc(s.odds) : ''}</span>`).join('')}</div>` : '';
-  const pick = b ? `<div class="pick"><span class="pill${b.ev < 0 ? ' neg' : ''}">${esc(b.label)}</span><span>${pct(b.p)} to hit</span><span class="ev ${b.ev >= 0 ? 'pos' : 'neg'}">EV ${evTxt(b.ev)}</span>${b.mult !== 1 ? `<span class="note">pays ${b.mult}×</span>` : ''}</div>`
-    : `<div class="pick note">${r.noMatch ? 'No sportsbook line found for this game' : 'Not a market the books carry'} - members' picks below.</div>`;
-  return `<div class="pc"><div class="top"><div><div class="t">${TAB === 'otd' ? `<span class="rk">${i + 1}</span>` : ''}${esc(SP[r.sp] || r.sp)} · ${esc(r.teams || '')}</div>
-      <div class="w">${esc(r.what)}${r.mid ? ' · in-game' : ''} · ${r.locked ? 'locked' : 'locks ' + esc(tm(r.lockAt))}${r.otd ? ' · <span class="tag">OTD</span>' : ''}${r.how ? ` · ${esc(r.how)}, ${r.books} book${r.books === 1 ? '' : 's'}` : ''}</div></div>
-      ${r.url ? `<a class="open" href="${esc(r.url)}" target="_blank" rel="noopener">Open poll ↗</a>` : ''}</div>${pick}${split}</div>`;
+  const b = r.best, head = `<div class="g">${esc(SP[r.sp] || r.sp)} · ${esc(r.teams || '')}</div><div class="w">${esc(r.what)}${r.mid ? ' · in-game' : ''} · ${r.locked ? 'locked' : 'locks ' + esc(tm(r.lockAt))}</div>`;
+  const pick = b ? `<div class="side">${esc(sideTxt(r, b))}</div><div class="sub"><b>${pct(b.p)}</b> chance to hit, EV <b>${evTxt(b.ev)}</b>${b.mult !== 1 ? ` · pays ${b.mult}×` : ''}</div>`
+    : `<div class="side none">${r.noMatch ? 'No sportsbook line for this game yet' : 'Not a market the sportsbooks carry'}</div>`;
+  return wrap(r, `<span class="rk">${i + 1}</span><div class="bd">${head}${pick}</div>`);
+}
+function pcard(r){
+  const L = r.props || [];
+  const list = L.length ? `<div class="pl">${L.map(([n, p], k) => `<div><span class="n">${k + 1}.</span><span>${esc(n)}</span><span class="pp">${Math.round(p * 100)}%</span></div>`).join('')}</div>`
+    : `<div class="side none">${r.props ? 'No player has a 50%+ chance' : 'No player props from the sportsbooks yet'}</div>`;
+  return wrap(r, `<div class="bd"><div class="g">${esc(SP[r.sp] || r.sp)} · ${esc(r.teams || '')}</div><div class="w">${esc(r.what)} · locks ${esc(tm(r.lockAt))}</div>${list}</div>`);
 }
 function draw(){
   $('#how').textContent = HOW[TAB];
   document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-pressed', b.dataset.t === TAB));
   if (!D) return;
-  const L = TAB === 'otd' ? D.otd : D.karma;
-  $('#list').innerHTML = L.length ? L.map(card).join('') : `<p class="empty">${TAB === 'otd' ? (D.counts.polls ? 'No open even-money OTD polls with a line yet for this day.' : 'Polls for this day are still being read from Real - check back in a few minutes.') : 'No polls read for this day yet - check back in a few minutes.'}</p>`;
+  if (TAB === 'otd') { $('#list').innerHTML = D.otd.length ? D.otd.map(card).join('') : `<p class="empty">${D.counts.polls ? 'No open even-money OTD polls with a line yet for this day.' : 'Polls for this day are still being read from Real - check back in a few minutes.'}</p>`; }
+  else { const P = D.players || [];
+    $('#list').innerHTML = (D.karma.length ? D.karma.map(card).join('') : '<p class="empty">No polls read for this day yet - check back in a few minutes.</p>')
+      + (P.length ? '<h2 class="sh">Player polls</h2>' + P.map(pcard).join('') : ''); }
   $('#upd').textContent = `${D.counts.polls} polls · ${D.counts.priced} priced`;
 }
 async function load(){

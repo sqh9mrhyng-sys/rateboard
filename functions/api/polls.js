@@ -71,7 +71,7 @@ async function oddsFor(env, sp, st) {
       try { const books = (/^soccer_/.test(k) ? BOOKS_SOC : BOOKS_US).join(',');
         const r = await fetch(`https://api.the-odds-api.com/v4/sports/${k}/odds?apiKey=${encodeURIComponent(key)}&bookmakers=${books}&markets=h2h,spreads,totals&oddsFormat=decimal`, { signal: AbortSignal.timeout(20000) });
         st.credits = r.headers.get('x-requests-remaining') || st.credits; st.oddsCalls = (st.oddsCalls || 0) + 1;
-        const j = r.ok ? await r.json() : []; c = { at: Date.now(), ev: (Array.isArray(j) ? j : []).map(e => ({ h: e.home_team, a: e.away_team, t: e.commence_time, bk: (e.bookmakers || []).map(b => ({ k: b.key, m: Object.fromEntries((b.markets || []).map(mk => [mk.key, mk.outcomes || []])) })) })) };
+        const j = r.ok ? await r.json() : []; c = { at: Date.now(), ev: (Array.isArray(j) ? j : []).map(e => ({ id: e.id, k, h: e.home_team, a: e.away_team, t: e.commence_time, bk: (e.bookmakers || []).map(b => ({ k: b.key, m: Object.fromEntries((b.markets || []).map(mk => [mk.key, mk.outcomes || []])) })) })) };
         await env.RATEBOARD_KV.put(ck, JSON.stringify(c), { expirationTtl: 3 * 3600 }); } catch (e) { st.oddsErr = String(e.message).slice(0, 80); }
     }
     if (c) for (const e of c.ev) out.push(e);
@@ -89,6 +89,51 @@ function teamNames(game, ids) {
       for (const a of loc) for (const b of nick) if (!b.includes(a)) l.push(a + ' ' + b); }   // "Duke" + "Blue Devils" -> "Duke Blue Devils"
     for (const v of Object.values(o)) if (v && typeof v === 'object') walk(v, d + 1); };
   walk(game, 0); return out;
+}
+/* Player polls (Dennis, 2026-12-17): "Stat: 17+ points", "Anytime TD" - members pick any player. Priced from the
+   books' player props: each player's chance to reach the number (an alternate line at it when there is one, else his
+   main line moved: counts with a Poisson, points and yards with a normal spread). */
+const PROP = { points: 'player_points', rebounds: 'player_rebounds', assists: 'player_assists', threePointersMade: 'player_threes', steals: 'player_steals', blocks: 'player_blocks',
+  receptions: 'player_receptions', passingYards: 'player_pass_yds', rushingYards: 'player_rush_yds', receivingYards: 'player_reception_yds', offensiveYards: 'player_rush_reception_yds',
+  passingTouchdowns: 'player_pass_tds', shots: 'player_shots_on_goal', shotsOnGoal: 'player_shots_on_goal', goals: 'player_goal_scorer_anytime', shotsOnTarget: 'player_shots_on_target' };
+const ALT_OK = new Set(['player_points', 'player_rebounds', 'player_assists', 'player_threes', 'player_receptions', 'player_pass_yds', 'player_rush_yds', 'player_reception_yds', 'player_rush_reception_yds']);
+const COUNT = new Set(['player_rebounds', 'player_assists', 'player_threes', 'player_steals', 'player_blocks', 'player_receptions', 'player_pass_tds', 'player_shots_on_goal', 'player_shots_on_target']);
+const ANY = { Touchdown: 'player_anytime_td', Goal: 'player_goal_scorer_anytime' };
+function propMarket(x) { const ai = (x.raw && x.raw.additionalInfo) || {};
+  if (ai.isAnytimePlay && ANY[ai.playType]) return { mk: ANY[ai.playType], k: 1, label: ai.playType === 'Goal' ? 'Anytime goal' : 'Anytime TD' };
+  if (ai.isMostStat && PROP[ai.stat] && Number(ai.threshold) > 0) return { mk: PROP[ai.stat], k: Number(ai.threshold), label: `${ai.threshold}+ ${String(ai.stat).replace(/([A-Z])/g, ' $1').toLowerCase()}` };
+  return null; }
+// Each player's chance of at least k, from one event's props { market: { player: { book: { L, o, u, alt } } } }.
+function propChances(props, mk, k) {
+  const out = {}, M = props[mk] || {}, Ma = props[mk + '_alternate'] || {};
+  for (const pl of new Set([...Object.keys(M), ...Object.keys(Ma)])) { const ests = [];
+    for (const [bk, b] of Object.entries({ ...(Ma[pl] || {}), ...(M[pl] || {}) })) { const w = W[bk] || 1;
+      const lines = [[b.L, b.o, b.u], ...((b.alt || []))]; let done = false;
+      for (const [L, o, u] of lines) if (L === k - 0.5 && o > 1) { ests.push([u > 1 ? devig([['o', o], ['u', u]]).o : (1 / o) / 1.07, w]); done = true; break; }   // exact "k+" line
+      if (done || !(b.o > 1)) continue;
+      const po = b.u > 1 ? devig([['o', b.o], ['u', b.u]]).o : (1 / b.o) / 1.07, L = Number(b.L);
+      if (mk === 'player_anytime_td' || mk === 'player_goal_scorer_anytime') { if (k === 1) ests.push([po, w]); continue; }   // yes/no markets have no line
+      if (b.L == null || !Number.isFinite(L)) continue;
+      if (COUNT.has(mk)) { const lam = poisLam(L, po); ests.push([1 - poisCdf(k - 1, lam), w * 0.7]); }
+      else { const sd = /yds/.test(mk) ? 0.45 * L + 8 : 0.33 * L + 1.5, mu = L + sd * PhiInv(po); ests.push([1 - Phi((k - 0.5 - mu) / sd), w * 0.7]); } }
+    if (ests.length) out[pl] = ests.reduce((a, [v, ww]) => a + v * ww, 0) / ests.reduce((a, [, ww]) => a + ww, 0); }
+  return out;
+}
+async function propsFor(env, ev, mks, st) {
+  const key = env.ODDS_API_KEY; if (!key || !ev.id) return null;
+  const ck = 'pollprops_v1_' + ev.id; let c = await kvj(env, ck); const want = [...new Set(mks.flatMap(m => ALT_OK.has(m) ? [m, m + '_alternate'] : [m]))].sort();
+  if (c && Date.now() - c.at < 60 * 60000 && want.every(m => c.mks.includes(m))) return c.props;
+  try { const books = (/^soccer_/.test(ev.k) ? BOOKS_SOC : BOOKS_US).join(',');
+    const r = await fetch(`https://api.the-odds-api.com/v4/sports/${ev.k}/events/${ev.id}/odds?apiKey=${encodeURIComponent(key)}&bookmakers=${books}&markets=${want.join(',')}&oddsFormat=decimal`, { signal: AbortSignal.timeout(20000) });
+    st.propCalls = (st.propCalls || 0) + 1; st.propCredits = (st.propCredits || 0) + (Number(r.headers.get('x-requests-last')) || 0);
+    if (!r.ok) return c ? c.props : null; const d = await r.json(), P = {};
+    for (const bk of (d.bookmakers || [])) for (const mk of (bk.markets || [])) for (const oc of (mk.outcomes || [])) {
+      const pl = oc.description, side = /^(over|yes)/i.test(oc.name) ? 'o' : /^(under|no)/i.test(oc.name) ? 'u' : null; if (!pl || !side || !(oc.price > 1)) continue;
+      const base = mk.key.replace(/_alternate$/, ''), m = (P[mk.key] = P[mk.key] || {}), x = (m[pl] = m[pl] || {}), b = (x[bk.key] = x[bk.key] || {});
+      if (b.L != null && oc.point != null && b.L !== oc.point) { const a = (b.alt = b.alt || []); let r0 = a.find(q => q[0] === oc.point); if (!r0) { r0 = [oc.point, null, null]; a.push(r0); } r0[side === 'o' ? 1 : 2] = oc.price; continue; }
+      b.L = oc.point ?? b.L; b[side] = oc.price; void base; }
+    c = { at: Date.now(), mks: want, props: P }; await env.RATEBOARD_KV.put(ck, JSON.stringify(c), { expirationTtl: 6 * 3600 }); return P;
+  } catch (e) { st.propErr = String(e.message).slice(0, 80); return c ? c.props : null; }
 }
 // Team names to match a poll's teams against the odds feed.
 function aliases(sp, key, names) { const l = [ODDS_TEAMS[sp] && ODDS_TEAMS[sp][key], ...(names || [])].filter(Boolean); return l; }
@@ -198,6 +243,16 @@ export async function pollsTick(env) {
           const pr = price({ ...x.raw, sport: sp, options: x.opts.map(o => ({ id: o.id, label: o.label, additionalInfo: o.ai })) }, e);
           x.price = pr ? { P: pr.P, books: pr.books, how: pr.how, at: now } : null; }
       }
+      // 3b. Player polls: the game's props (one pull an hour per game, only markets these polls need).
+      { const byG = {}; for (const x of Object.values(S.polls)) if (x.opts && x.kind === 'player' && !x.done && (!x.lockAt || Date.parse(x.lockAt) > now) && propMarket(x)) (byG[x.gid] = byG[x.gid] || []).push(x);
+        for (const [gid, L] of Object.entries(byG)) { if (Date.now() - t0 > 50000) break; const sp = L[0].sp;
+          // The game's teams: this poll's own, else another poll of the same game.
+          const ref = Object.values(S.polls).find(y => String(y.gid) === String(gid) && y.raw && y.raw.homeTeamKey) || L[0]; if (!ref.raw || !ref.raw.homeTeamKey) continue;
+          const evs = await oddsFor(env, sp, st); if (!evs) continue; const g = S.games[gid] || {}, names = id => ((g.nm && g.nm[id]) || []);
+          const e = matchEvent(evs, { ...ref.raw, sport: sp }, names); if (!e) { for (const x of L) x.props = null; continue; }
+          const props = await propsFor(env, e, [...new Set(L.map(x => propMarket(x).mk))], st); if (!props) continue;
+          for (const x of L) { const pm = propMarket(x), ch = propChances(props, pm.mk, pm.k);
+            x.props = { at: now, label: pm.label, list: Object.entries(ch).filter(([, p]) => p >= 0.5).sort((a, b) => b[1] - a[1]).slice(0, 25).map(([n, p]) => [n, Math.round(p * 1000) / 1000]), n: Object.keys(ch).length }; } } }
       // Drop games and polls from finished days' leftovers; save.
       await kv.put(K, JSON.stringify(S), { expirationTtl: 3 * 86400 });
       { const kinds = {}; for (const x of Object.values(S.polls)) { if (!x.opts) continue; const k = (x.kind || '?') + (x.spreadTxt ? '+spread' : '') + '/' + x.sp; const a = kinds[k] = kinds[k] || [0, 0, 0, 0]; a[0]++; if (x.price) a[1]++; if (x.noMatch) a[2]++; if (x.otd && x.opts.every(o => o.odds == null)) a[3]++; }
@@ -217,18 +272,21 @@ export async function pollsTick(env) {
 export async function pollsView(env, day) {
   const S = (await kvj(env, 'polls_v1_' + day)) || { polls: {} }, now = Date.now();
   const rows = [];
-  for (const x of Object.values(S.polls)) { if (!x.opts) continue;
+  for (const x of Object.values(S.polls)) { if (!x.opts) continue; if (x.kind === 'player' && !propMarket(x)) continue;
     const even = x.opts.every(o => o.odds == null), P = x.price ? x.price.P : null;
     const sides = x.opts.map(o => { const p = P && P[o.id] != null ? P[o.id] : null, mult = o.mult != null ? o.mult : 1;
       return { label: o.label, n: o.n, odds: o.odds, mult: Math.round(mult * 1000) / 1000, p: p == null ? null : Math.round(p * 1000) / 1000, ev: p == null ? null : Math.round((p * mult - (1 - p)) * 1000) / 1000 }; });
     const best = sides.filter(s => s.ev != null).sort((a, b) => b.ev - a.ev)[0] || null, tot = x.opts.reduce((a, o) => a + o.n, 0);
-    const teams = x.away && x.home ? `${x.away} @ ${x.home}` : null;
+    const tref = x.away && x.home ? x : Object.values(S.polls).find(y => y.gid === x.gid && y.away && y.home), teams = tref ? `${tref.away} @ ${tref.home}` : null;
     const what = x.kind === 'totaloverunder' ? `Total ${x.line}` : x.kind === 'gamewinner' ? (x.spreadTxt ? `Spread: ${x.spreadTxt}` : 'Winner') : x.header || x.kind || 'Poll';
-    rows.push({ id: x.id, sp: x.sp, teams, what, header: x.header, kind: x.kind, mid: !!x.mid, otd: !!x.otd, even, lockAt: x.lockAt, locked: !!(x.lockAt && Date.parse(x.lockAt) < now), done: !!x.done,
+    const pm = x.kind === 'player' ? propMarket(x) : null;
+    rows.push({ id: x.id, sp: x.sp, teams, home: x.home || (tref && tref.home) || null, spread: x.spread != null ? Number(x.spread) : null, line: x.line != null ? Number(x.line) : null, what: pm ? pm.label : what, props: x.props ? x.props.list : null, propsN: x.props ? x.props.n : null, header: x.header, kind: x.kind, mid: !!x.mid, otd: !!x.otd, even, lockAt: x.lockAt, locked: !!(x.lockAt && Date.parse(x.lockAt) < now), done: !!x.done,
       url: x.post && SPCODE[x.sp] ? 'https://www.realapp.com/' + routeId([7, SPCODE[x.sp], 0, Number(x.post)]) : null, total: tot, sides, best, how: x.price ? x.price.how : null, books: x.price ? x.price.books : 0, noMatch: !!x.noMatch });
   }
   const open = rows.filter(r => !r.locked && !r.done);
   const otd = open.filter(r => r.otd && r.even && r.best).sort((a, b) => b.best.p - a.best.p).slice(0, 10);
-  const karma = rows.sort((a, b) => (a.locked - b.locked) || ((b.best ? b.best.ev : -9) - (a.best ? a.best.ev : -9)) || (Date.parse(a.lockAt) - Date.parse(b.lockAt)));
-  return { day, at: S.gamesAt || null, otd, karma, counts: { polls: rows.length, open: open.length, priced: rows.filter(r => r.best).length } };
+  const karma = rows.filter(r => !r.props && r.kind !== 'player').sort((a, b) => (a.locked - b.locked) || ((b.best ? b.best.ev : -9) - (a.best ? a.best.ev : -9)) || (Date.parse(a.lockAt) - Date.parse(b.lockAt)));
+  const players = rows.filter(r => r.kind === 'player' && !r.locked).sort((a, b) => Date.parse(a.lockAt) - Date.parse(b.lockAt));
+  return { day, at: S.gamesAt || null, otd, karma, players, counts: { polls: rows.length, open: open.length, priced: rows.filter(r => r.best).length } };
 }
+
