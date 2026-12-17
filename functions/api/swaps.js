@@ -1053,7 +1053,11 @@ async function runMatchingInner(db, env) {
   const bump = (m, k) => m.set(k, (m.get(k) || 0) + 1);
   // Swaps each member gives in, per sport + season and swap day (the 25-a-day limit).
   const gaveSeason = new Map(), giveSeason = (k, w, d) => bump(gaveSeason, `${k}|${seasonOf(w)}|${d}`);
-  const seasonRoom = (k, w, d) => (gaveSeason.get(`${k}|${seasonOf(w)}|${d}`) || 0) < SEASON_GIVE_MAX;
+  /* Packs a member keeps for themselves each day, per sport (2026-12-17, @scantrawn): Real allows 30 a day per sport and
+     season, so swaps use at most 30 minus what they keep (never more than the usual 25). */
+  const keepOf = new Map(users.map(u => [u.key, parse(u.packKeep, {}) || {}]));
+  const giveMax = (k, w) => { const n = Number((keepOf.get(k) || {})[String(w).split(':')[0]]) || 0; return n > 0 ? Math.min(SEASON_GIVE_MAX, Math.max(0, 30 - n)) : SEASON_GIVE_MAX; };
+  const seasonRoom = (k, w, d) => (gaveSeason.get(`${k}|${seasonOf(w)}|${d}`) || 0) < giveMax(k, w);
   for (const m of open) {
     const d = swapDay(sideDue(m));
     given.add(`${m.b}|${m.aGets}|${d}`); given.add(`${m.a}|${m.bGets}|${d}`);     // B gave aGets, A gave bGets: each pass goes out once a swap day
@@ -2401,7 +2405,7 @@ function teamLogoUrl(p) {
 async function cfbdKey(env) { return env.CFBD_KEY || (await env.RATEBOARD_KV.get('datakey_cfbd').catch(() => null)) || null; }
 export async function cfbHeadsBuild(env, force) {
   const key = await cfbdKey(env); if (!key) return null;
-  const K = 'cfb_espn_v2'; let c = null; try { c = JSON.parse((await env.RATEBOARD_KV.get(K)) || 'null'); } catch (e) {}
+  const K = 'cfb_espn_v3'; let c = null; try { c = JSON.parse((await env.RATEBOARD_KV.get(K)) || 'null'); } catch (e) {}
   if (!force && c && Date.now() - c.at < 7 * 86400000) return c;
   try { if (await env.RATEBOARD_KV.get('cfbheads_lock')) return c; await env.RATEBOARD_KV.put('cfbheads_lock', '1', { expirationTtl: 1800 }); } catch (e) {}
   const H = () => ({ headers: { authorization: 'Bearer ' + key, accept: 'application/json' }, signal: AbortSignal.timeout(60000) });
@@ -2411,10 +2415,12 @@ export async function cfbHeadsBuild(env, force) {
   if (!Array.isArray(rows) || !rows.length) { try { await env.RATEBOARD_KV.delete('cfbheads_lock'); } catch (e) {} return c; }
   const ab = {}; for (const t of (Array.isArray(teams) ? teams : [])) if (t && t.school) ab[t.school] = String(t.abbreviation || '').toUpperCase();
   // name -> [[espnId, team abbreviation, school]]: several players share names, so the team decides (2026-12-15).
-  const m = {};
-  for (const x of rows) { const n = boostName(`${x.firstName || x.first_name || ''} ${x.lastName || x.last_name || ''}`); const id = Number(x.id); if (!n || !Number.isFinite(id)) continue;
-    const sc = String(x.team || ''); (m[n] = m[n] || []).push([id, ab[sc] || '', sc]); }
-  c = { at: Date.now(), n: Object.keys(m).length, m };
+  const m = {}, lm = {};
+  for (const x of rows) { const fn = x.firstName || x.first_name || '', ln = x.lastName || x.last_name || ''; const n = boostName(`${fn} ${ln}`); const id = Number(x.id); if (!n || !Number.isFinite(id)) continue;
+    const sc = String(x.team || ''); (m[n] = m[n] || []).push([id, ab[sc] || '', sc]);
+    // By last name too (2026-12-17): "Cam" on Real, "Cameron" on the roster - the team and first letter decide.
+    const l = boostName(ln); if (l) (lm[l] = lm[l] || []).push([id, ab[sc] || '', boostName(fn).slice(0, 1)]); }
+  c = { at: Date.now(), n: Object.keys(m).length, m, lm };
   try { await env.RATEBOARD_KV.put(K, JSON.stringify(c)); await env.RATEBOARD_KV.delete('cfbheads_lock'); } catch (e) {}
   return c;
 }
@@ -2427,8 +2433,17 @@ export async function cfbHeadsFor(env, db, list) {
   const tm = new Map();
   try { const r = await db.prepare(`SELECT playerId AS i, team AS t, MAX(day) AS d FROM gamelog WHERE sport='ncaaf' AND playerId IN (${ids.join(',')}) GROUP BY playerId`).all();
     for (const x of (r.results || [])) if (x.t) tm.set(Number(x.i), String(x.t).toUpperCase()); } catch (e) {}
-  for (const x of list) { const opts = cm.m[boostName(x.name || '')]; const t = tm.get(Number(x.id)); if (!opts || !t) continue;
-    const hit = opts.filter(o => o[1] && o[1] === t); if (hit.length === 1) out[x.id] = hit[0][0]; }
+  /* Three tries, safest first (2026-12-17: 22 of the top 300 had no face): name + team; then a name only one player on
+     any roster has (his team code on Real and the roster's can differ); then last name + team + first letter, for
+     nicknames (Cam / Cameron). Anything still unsure gets no photo. */
+  for (const x of list) { const nm = String(x.name || '').trim(), opts = cm.m[boostName(nm)] || [], t = tm.get(Number(x.id));
+    const hit = t ? opts.filter(o => o[1] && o[1] === t) : [];
+    if (hit.length === 1) { out[x.id] = hit[0][0]; continue; }
+    if (opts.length === 1) { out[x.id] = opts[0][0]; continue; }
+    if (!t || !cm.lm) continue;
+    const parts = nm.replace(/\b(jr|sr|ii|iii|iv)\b\.?/gi, '').trim().split(/\s+/); if (parts.length < 2) continue;
+    const ln = boostName(parts[parts.length - 1]), f0 = boostName(parts[0]).slice(0, 1);
+    const h2 = (cm.lm[ln] || []).filter(o => o[1] === t && o[2] === f0); if (h2.length === 1) out[x.id] = h2[0][0]; }
   return out;
 }
 /* A pass in the short shape the Your account page reads (2026-12-15: shared with account lookups). */
@@ -2668,6 +2683,8 @@ async function matchCols(db) {
      given nothing in until that swap day ends. */
   try { await alterOnce(db, 'ALTER TABLE swap_users ADD COLUMN lock1 TEXT'); } catch (e) {}
   try { await alterOnce(db, 'ALTER TABLE swap_users ADD COLUMN noSp TEXT'); } catch (e) {}
+  // Packs kept for themselves a day, per sport (2026-12-17, @scantrawn): { sport: n }.
+  try { await alterOnce(db, 'ALTER TABLE swap_users ADD COLUMN packKeep TEXT'); } catch (e) {}
   try { await alterOnce(db, T160_DDL); await alterOnce(db, 'ALTER TABLE swap_160 ADD COLUMN kind TEXT'); } catch (e) {}
   // Untouchable passes the member chose to swap anyway (step 3).
   try { await alterOnce(db, 'ALTER TABLE swap_users ADD COLUMN touch TEXT'); } catch (e) {}
@@ -4230,6 +4247,16 @@ const RR1217B = [
   { k: 'M', by: 'jobies', re: /160|toggle|sort|ranking/i, msg: 'Done - the 160s list on Your swaps page now has the same three switches as the swaps list: Show rankings, Sort by user and Sort to bottom when completed. Your phone remembers them.' },
   { k: 'N', by: 'lasvegasllama', re: /own|auction|cheap|bulk/i, msg: 'Added - on Bulk, the Live tab has a "Players I own" switch that shows only listings for passes you hold (from your last scan on Swaps).' },
 ];
+/* Third round (Dennis, 5:10am AK): @giddey's is already done - confirm and close; @scantrawn's pack limit shipped. */
+const RR1217C = [
+  { k: 'O', by: 'giddey', close: 1, re: /slot|time|hour|switch|change|look/i, msg: 'This is done - on Your swaps page, tap the time at the top (like "Sun, Dec 6 at 5:00 PM ▾") to switch to any of your other swap times. Closing this one; send a new request if anything is still missing.' },
+  { k: 'P', by: 'scantrawn', re: /pack|limit|sport|keep|max/i, msg: 'Added - Swaps step 3 has "Packs I keep for myself each day": set a number per sport, and swaps will never use those packs (Real allows 30 a day per sport and season; swaps use at most 30 minus what you keep, and never more than 25).' },
+];
+export async function requestReplies1217c(env) {
+  const db = env.RATEBOARD_DB, kv = env.RATEBOARD_KV; if (!db) return;
+  try { if (await kv.get('rr1217c_done')) return; await kv.put('rr1217c_done', String(Date.now())); } catch (e) { return; }
+  await sendRequestReplies(env, db, RR1217C, 'rr1217c');
+}
 export async function requestReplies1217b(env) {
   const db = env.RATEBOARD_DB, kv = env.RATEBOARD_KV; if (!db) return;
   try { if (await kv.get('rr1217b_done')) return; await kv.put('rr1217b_done', String(Date.now())); } catch (e) { return; }
@@ -4248,7 +4275,8 @@ async function sendRequestReplies(env, db, LIST, statKey) {
       await db.prepare('INSERT INTO report_msgs (ref, who, text, ts) VALUES (?, ?, ?, ?)').bind(ref, 'dennis', text, Date.now()).run();
       try { await pushTo(env, db, to, { title: `Dennis replied: ${String(e.item.title || 'feature request').slice(0, 60)}`, body: text.slice(0, 180), url: '/reports#' + encodeURIComponent(ref), tag: 'report-' + ref.replace(/[^a-z0-9]/gi, '') }); } catch (x) {}
       try { await addNote(db, to, 'reply|' + ref, `Reply to your feature request "${String(e.item.title || '').slice(0, 80)}": ${text}`); } catch (x) {}
-      for (const k of e.ks) res.items[k].sent++; }
+      for (const k of e.ks) res.items[k].sent++;
+      if (LIST.some(r => r.close && e.ks.includes(r.k))) { try { await closeItem(env, db, e.item, 'done'); res.closed = (res.closed || 0) + 1; } catch (x) {} } }
   } catch (e) { res.err = String(e.message).slice(0, 120); }
   try { await kv.put(statKey, JSON.stringify(res), { expirationTtl: 14 * 86400 }); } catch (e) {}
 }
@@ -6299,6 +6327,18 @@ export async function avFillTick(env) {
   try { await kv.put('avfill_stat', JSON.stringify({ at: Date.now(), left, noPhoto: rows.length, filledTotal: ((st && st.filledTotal) || 0) + filled, noneTotal: ((st && st.noneTotal) || 0) + none }), { expirationTtl: 7 * 86400 });
     // The list carries the photos, so rebuild it once the fill is through.
     if (left === 0 && (filled || none)) await ownerListBuild(env, db); } catch (e) {}
+}
+/* CFB faces among the 300 most-owned current CFB passes (2026-12-17), for the health page: Real photo, roster
+   match, or none. Once an hour. */
+export async function cfbFaceCheck(env) {
+  const kv = env.RATEBOARD_KV, db = env.RATEBOARD_DB; if (!db) return;
+  try { const s = JSON.parse((await kv.get('cfbface_stat')) || 'null'); if (s && Date.now() - s.at < 3600000) return; } catch (e) {}
+  let c = null; try { c = JSON.parse((await kv.get('ownerlist_v1')) || 'null'); } catch (e) {}
+  const top = ((c && c.items) || []).filter(x => x.s === 'ncaaf' && Number(x.se) === 2026).sort((a, b) => b.o - a.o).slice(0, 300);
+  if (!top.length) return;
+  const noAv = top.filter(x => !x.av); let r = {}; try { r = await cfbHeadsFor(env, db, noAv.map(x => ({ id: x.id, name: x.n }))); } catch (e) {}
+  const miss = noAv.filter(x => !r[x.id]).map(x => x.n);
+  try { await kv.put('cfbface_stat', JSON.stringify({ at: Date.now(), top: top.length, real: top.length - noAv.length, roster: Object.keys(r).length, none: miss.length, missing: miss.slice(0, 30) }), { expirationTtl: 2 * 86400 }); } catch (e) {}
 }
 export async function fcrSchedWarm(env) {
   try { if (await env.RATEBOARD_KV.get('fcr_warm_lock')) return; await env.RATEBOARD_KV.put('fcr_warm_lock', '1', { expirationTtl: 60 }); } catch (e) { return; }
@@ -10221,7 +10261,7 @@ async function handle({ request, env, waitUntil }) {
       keep: parse(u.keep, []), touch: parse(u.touch, []), slots: parse(u.slots, []), sched: parse(u.sched, null), passes: lite ? [] : parse(u.passes, []),
       // Rax earned per sport and season, added up from the passes (Dennis, 2026-11-27: shown on Boosts for the current season).
       earnedBy: lite ? (() => { const o = {}; try { for (const p of parse(u.passes, [])) { const e = Number(p.earned); if (!Number.isFinite(e) || e <= 0) continue; const k = `${p.sport}:${p.season}`; o[k] = Math.round(((o[k] || 0) + e) * 10) / 10; } } catch (e) {} return o; })() : undefined,
-      passCount: (() => { try { return parse(u.passes, []).length; } catch (e) { return 0; } })(), passSummary: lite ? passSummary(parse(u.passes, [])) : undefined, lowPlays: lowP, thinPlays: String(u && u.key || '').toLowerCase() === THIN_OWNER ? [...thinP] : undefined, scannedAt: u.scannedAt, active: !!u.active, comment: u.comment || '', goal: u.goal ?? null, dayCap: u.dayCap ?? null, caps: parse(u.caps, {}) || {}, b160: !!u.b160, s160: !!u.s160, only160: !!u.only160, nicheIn: !!u.nicheIn, niche: parse(u.niche, {}) || {}, nicheLim: nicheLim(u), blist: parse(u.blist, []) || [], lock1: parse(u.lock1, []) || [], noSp: Object.entries(parse(u.noSp, {}) || {}).filter(([, d]) => d === swapDay(Date.now())).map(([sp]) => sp), sell160m: u.sell160m || null, sell160h: parse(u.sell160h, []) } : null, real: realN });
+      passCount: (() => { try { return parse(u.passes, []).length; } catch (e) { return 0; } })(), passSummary: lite ? passSummary(parse(u.passes, [])) : undefined, lowPlays: lowP, thinPlays: String(u && u.key || '').toLowerCase() === THIN_OWNER ? [...thinP] : undefined, scannedAt: u.scannedAt, active: !!u.active, comment: u.comment || '', goal: u.goal ?? null, dayCap: u.dayCap ?? null, caps: parse(u.caps, {}) || {}, b160: !!u.b160, s160: !!u.s160, only160: !!u.only160, nicheIn: !!u.nicheIn, niche: parse(u.niche, {}) || {}, nicheLim: nicheLim(u), blist: parse(u.blist, []) || [], lock1: parse(u.lock1, []) || [], packKeep: parse(u.packKeep, {}) || {}, noSp: Object.entries(parse(u.noSp, {}) || {}).filter(([, d]) => d === swapDay(Date.now())).map(([sp]) => sp), sell160m: u.sell160m || null, sell160h: parse(u.sell160h, []) } : null, real: realN });
   }
 
   // A tick in the passes list saves at once: the passes they won't give.
@@ -10237,6 +10277,14 @@ async function handle({ request, env, waitUntil }) {
     const t = new Set(touch), never = new Set(parse(r.passes, []).filter(p => p.untouchable && !t.has(p.key)).map(p => p.key));
     const res = await afterCallOff(env, db, auth, me, await cancelKept(db, me, never));
     return json({ ok: true, touch: touch.length, cancelled: res.n, late: res.late });
+  }
+  // Packs kept for themselves a day, per sport (2026-12-17): 0-30 each, saved on its own.
+  if (op === 'packkeep' && request.method === 'POST') {
+    let b = {}; try { b = await request.json(); } catch (e) {}
+    try { await matchCols(db); } catch (e) {}
+    const pk = {}; for (const [sp, v] of Object.entries((b && b.packKeep) || {})) { const n = Math.round(Number(v)); if (/^[a-z]+$/.test(sp) && n > 0 && n <= 30) pk[sp] = n; }
+    await db.prepare('UPDATE swap_users SET packKeep=? WHERE key=?').bind(JSON.stringify(pk), me).run();
+    return json({ ok: true, packKeep: pk });
   }
   // Locks to the 1st pick, and sports maxed today (2026-11-11): saved as they're tapped.
   if (op === 'giveprefs' && request.method === 'POST') {
