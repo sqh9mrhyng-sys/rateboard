@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Your swaps this hour</title>
+<title>Your swaps page - Rax Academy</title>
+<meta name="description" content="Your Real Sports pack swaps for this hour: who to offer on, what you receive, 160s and checklists.">
 <style>
   :root{--bg:#141925;--panel:#1d2433;--panel2:#232b3d;--line:#2c3549;--ink:#e9e7e1;--mute:#9aa3b5;--accent:#E8A33D;--ok:#5fbf7a;--bad:#e5484d}
   *{box-sizing:border-box}
@@ -30,7 +31,7 @@
   #conlist .row.both:hover,#conlist .row.both:focus-within{opacity:.5}
   .showrate{display:inline-flex;align-items:center;gap:7px;margin:2px 0 6px;padding:5px 10px;border:1px solid var(--line);border-radius:8px;font-size:13px;font-weight:600;color:var(--mute);cursor:pointer}
   .showrate input{width:16px;height:16px;margin:0;accent-color:var(--accent)}
-  #con.norate .ratebox,#con.norate .ratenote{display:none}
+  #con.norate .ratebox,#con.norate .ratenote,#s160.norate .ratebox{display:none}
   .ratebox{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:0 0 12px 46px}
   .stars{display:inline-flex;gap:2px}
   .stars .st{background:none;border:0;padding:2px 3px;font-size:26px;line-height:1;color:var(--mute);opacity:.45;cursor:pointer}
@@ -147,7 +148,7 @@
   .rlper button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#141925}
 </style>
 <script src="/theme.js?v=5"></script>
-<script src="/nav.js?v=39"></script>
+<script src="/nav.js?v=40"></script>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/img/favicon-48.png">
 <link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
@@ -221,7 +222,7 @@
   <section id="w160" hidden class="w160"><h2>Your 160s and niche <span class="n" id="nw160"></span></h2><p class="note" style="margin:0 0 6px">Separate from your swaps above.</p><div id="w160list"></div></section>
   <p class="note wait" id="wait" hidden></p>
   <section id="con" hidden><h2>Offer on your partners' cards <span class="n" id="ncon"></span></h2><p class="note" style="margin:0 0 6px">Use their comment only to reach them if they didn't buy.</p><label class="showrate"><input type="checkbox" id="showrate" checked> Show rankings</label> <label class="showrate" id="byuserL" hidden><input type="checkbox" id="byuser"> Sort by user</label> <label class="showrate"><input type="checkbox" id="donebottom"> Sort to bottom when completed</label><div id="conlist"></div><p class="note ratenote" id="ratenote" hidden>Vote fairly or your perms to vote are gone. A 1 star is something like no pack on time + no communication; a 5 star is they had the pack on time and offered on your cards extremely fast. You rate each person once - you can change it later.</p></section>
-  <section id="s160" hidden><h2>160s <span class="n" id="n160"></span></h2><p class="note" style="margin:0 0 6px" id="s160note"></p><div id="s160list"></div></section>
+  <section id="s160" hidden><h2>160s <span class="n" id="n160"></span></h2><p class="note" style="margin:0 0 6px" id="s160note"></p><label class="showrate"><input type="checkbox" id="showrate160" checked> Show rankings</label> <label class="showrate" id="byuser160L" hidden><input type="checkbox" id="byuser160"> Sort by user</label> <label class="showrate"><input type="checkbox" id="done160"> Sort to bottom when completed</label><div id="s160list"></div></section>
   <p class="note" style="margin-top:14px">Something wrong? Report it on <a href="/swaps">raxacademy.app/swaps</a>.</p>
 </div>
 <script>
@@ -258,7 +259,7 @@ const lnk = (t, u) => u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${
   $('#h').innerHTML = `@${esc(j.user)} · <button class="tbtn" id="tbtn" aria-expanded="false">${esc(when)} <span class="car">▾</span></button>`;
   $('#tbtn').addEventListener('click', openMenu);
   isAdm = !!j.admin; rateOff = !!j.ratingsOff;
-  if(rateOff){ $('#con').classList.add('norate'); const sr = document.querySelector('.showrate'); if(sr) sr.hidden = true; }
+  if(rateOff){ $('#con').classList.add('norate'); $('#s160').classList.add('norate'); document.querySelectorAll('#showrate, #showrate160').forEach(x => { const l = x.closest('.showrate'); if(l) l.hidden = true; }); }
   const views = { ratings: ['#rateview', 'Rating leaderboard ', loadRatings], top: ['#topview', 'Most picked ', loadTop], picks: ['#pickview', 'Your players & hours ', loadPicks] };
   if(views[q.get('v')]){ const [id, lbl, fn] = views[q.get('v')]; $('#tbtn').firstChild.textContent = lbl; ['#buy', '#w160', '#con', '#s160', '#andr', '#wait', '#sub'].forEach(x => { const el = $(x); if(el) el.hidden = true; }); $(id).hidden = false; fn(); return; }
   if(q.get('v') === 'byhour' && isAdm){ $('#tbtn').firstChild.textContent = 'Swaps by hour '; ['#buy', '#w160', '#con', '#s160', '#andr', '#wait', '#sub'].forEach(id => { const el = $(id); if(el) el.hidden = true; }); $('#byview').hidden = false; byLoad(Number(q.get('at')) || 0); return; }
@@ -315,10 +316,18 @@ const lnk = (t, u) => u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${
   $('#n160').textContent = n160;
   $('#s160note').textContent = sell160.length && buy160.length ? 'Selling: the buyer takes all cards for minimum - send 160 back on a random unowned card. Buying: offer min on the cards from their pack - they send you 160 back.'
     : sell160.length ? 'The buyer takes all cards for minimum - send them 160 back on a random unowned card.' : 'Offer min on the cards from each seller\'s pack - they send you 160 back.';
-  $('#s160list').innerHTML = sell160.map(x => `<div class="row${done['sq' + x.id] && done['sr' + x.id] ? ' both' : ''}" data-r160="s${x.id}"><span class="grp"><span class="chk2">${chk('sq' + x.id, 'Received offer')}${chk('sr' + x.id, 'Sent 160 back')}</span>
-      <span><b>${who(x)}</b><span class="sub">Receiving <b class="rv">${pl(x)}</b> from your pack</span></span></span><span class="acts">${x.comment ? `<a class="btn go" href="${esc(x.comment)}" target="_blank" rel="noopener">Their comment</a>` : ''}<button class="btn rp" type="button" data-rp="160-${x.id}">Report</button></span></div><div class="rpbox" id="rp160-${x.id}" hidden></div>${rateRow(x, j, 'k')}`).join('')
-    + buy160.map(x => `<div class="row${done['bo' + x.id] && done['bk' + x.id] ? ' both' : ''}" data-r160="b${x.id}"><span class="grp"><span class="chk2">${chk('bo' + x.id, 'Offered')}${chk('bk' + x.id, '160 back')}</span>
-      <span><b>${who(x)}</b><span class="sub">You receive <b class="rv">${pl(x)}</b></span></span></span><span class="acts">${x.comment ? `<a class="btn go" href="${esc(x.comment)}" target="_blank" rel="noopener">Their comment</a>` : ''}</span></div>${rateRow(x, j, 'k')}`).join('');
+  /* The same three switches as the swaps list (2026-12-17, @jobies): rankings, sort by user, completed to the bottom. */
+  const r160 = sell160.map(x => ({ u: String(x.user || '').toLowerCase(), fin: () => !!(done['sq' + x.id] && done['sr' + x.id]), h: `<div class="row${done['sq' + x.id] && done['sr' + x.id] ? ' both' : ''}" data-r160="s${x.id}"><span class="grp"><span class="chk2">${chk('sq' + x.id, 'Received offer')}${chk('sr' + x.id, 'Sent 160 back')}</span>
+      <span><b>${who(x)}</b><span class="sub">Receiving <b class="rv">${pl(x)}</b> from your pack</span></span></span><span class="acts">${x.comment ? `<a class="btn go" href="${esc(x.comment)}" target="_blank" rel="noopener">Their comment</a>` : ''}<button class="btn rp" type="button" data-rp="160-${x.id}">Report</button></span></div><div class="rpbox" id="rp160-${x.id}" hidden></div>${rateRow(x, j, 'k')}` }))
+    .concat(buy160.map(x => ({ u: String(x.user || '').toLowerCase(), fin: () => !!(done['bo' + x.id] && done['bk' + x.id]), h: `<div class="row${done['bo' + x.id] && done['bk' + x.id] ? ' both' : ''}" data-r160="b${x.id}"><span class="grp"><span class="chk2">${chk('bo' + x.id, 'Offered')}${chk('bk' + x.id, '160 back')}</span>
+      <span><b>${who(x)}</b><span class="sub">You receive <b class="rv">${pl(x)}</b></span></span></span><span class="acts">${x.comment ? `<a class="btn go" href="${esc(x.comment)}" target="_blank" rel="noopener">Their comment</a>` : ''}</span></div>${rateRow(x, j, 'k')}` })));
+  const u160 = new Map(); for (const r of r160) u160.set(r.u, (u160.get(r.u) || 0) + 1);
+  $('#byuser160L').hidden = ![...u160.values()].some(n => n >= 2);
+  window.draw160 = () => { let L = r160.slice();
+    if (!$('#byuser160L').hidden && $('#byuser160').checked) L.sort((a, b) => a.u.localeCompare(b.u));
+    if ($('#done160').checked) L = L.filter(r => !r.fin()).concat(L.filter(r => r.fin()));
+    $('#s160list').innerHTML = L.map(r => r.h).join(''); };
+  draw160();
   // Each partner: who, what you receive, what you give - and their comment to reach them.
   $('#ratenote').hidden = !j.swaps.some(x => !x.off);
   // Two ticks per partner here (Dennis, 2026-11-06): offer sent, then swap done.
@@ -571,6 +580,14 @@ document.addEventListener('click', async e => {
 { let on = true; try{ on = localStorage.getItem('hour_showrate') !== '0'; }catch(e){}
   $('#showrate').checked = on; $('#con').classList.toggle('norate', !on);
   $('#showrate').addEventListener('change', e => { $('#con').classList.toggle('norate', !e.target.checked || rateOff); try{ localStorage.setItem('hour_showrate', e.target.checked ? '1' : '0'); }catch(err){} }); }
+// The 160s list's own switches (2026-12-17), remembered on this phone like the swaps list's.
+{ let on = true; try{ on = localStorage.getItem('hour_showrate160') !== '0'; }catch(e){}
+  $('#showrate160').checked = on; $('#s160').classList.toggle('norate', !on);
+  $('#showrate160').addEventListener('change', e => { $('#s160').classList.toggle('norate', !e.target.checked || rateOff); try{ localStorage.setItem('hour_showrate160', e.target.checked ? '1' : '0'); }catch(err){} }); }
+for (const [id, k] of [['byuser160', 'hour_byuser160'], ['done160', 'hour_done160']]) {
+  try{ $('#' + id).checked = localStorage.getItem(k) === '1'; }catch(e){}
+  $('#' + id).addEventListener('change', e => { try{ localStorage.setItem(k, e.target.checked ? '1' : '0'); }catch(err){} if(window.draw160) draw160(); });
+}
 // Sort by user / completed to the bottom: remembered on this phone, redrawn when changed.
 for (const [id, k] of [['byuser', 'hour_byuser'], ['donebottom', 'hour_donebottom']]) {
   try{ $('#' + id).checked = localStorage.getItem(k) === '1'; }catch(e){}
@@ -629,7 +646,7 @@ document.addEventListener('change', e => { const k = e.target.dataset.k; if(!k) 
       .then(r => r.json()).then(r => { if (r && r.error) { const n = document.getElementById('sub'); if (n) n.textContent = r.error; } }).catch(() => {}); }
   // Offered and Done both ticked: that partner's row greys out (still usable).
   const row = e.target.closest('[data-row]'); if(row){ const i = row.dataset.row; row.classList.toggle('both', !!(done['c' + i] && done['d' + i])); if($('#donebottom').checked && window.drawCon) drawCon(); }
-  const r1 = e.target.closest('[data-r160]'); if(r1){ const v = r1.dataset.r160, id = v.slice(1); r1.classList.toggle('both', v[0] === 's' ? !!(done['sq' + id] && done['sr' + id]) : !!(done['bo' + id] && done['bk' + id])); } });
+  const r1 = e.target.closest('[data-r160]'); if(r1){ const v = r1.dataset.r160, id = v.slice(1); r1.classList.toggle('both', v[0] === 's' ? !!(done['sq' + id] && done['sr' + id]) : !!(done['bo' + id] && done['bk' + id])); if(/^[sb]\d/.test(v) && $('#done160').checked && window.draw160) draw160(); } });
 </script>
 <script src="/sponsor.js" data-page="hour" defer></script>
 </body>
