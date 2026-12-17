@@ -6440,6 +6440,42 @@ export async function fcLineupTick(env) {
   if (n) { try { await env.RATEBOARD_KV.put('fclineup_poll_v1', JSON.stringify(poll), { expirationTtl: 3 * 86400 }); } catch (e) {} }
   return n ? `fc lineups ${got}/${n}` : null;
 }
+/* FC lineup notifications (Dennis, 2026-12-17: only for members who turn it on; games close together as one).
+   A game's lineup is told once it's out and either every other game kicking off within 30 minutes of it is out too,
+   or kickoff is 20 minutes away - so a 3pm slate arrives as one notification, not ten. Only players the member holds
+   (from their last pass scan): who starts and who's on the bench. */
+export async function fcLineupPushTick(env) {
+  const kv = env.RATEBOARD_KV, db = env.RATEBOARD_DB; if (!db) return null;
+  let ix = []; try { ix = JSON.parse((await kv.get('push_fclu_users_v1')) || '[]') || []; } catch (e) {}
+  if (!ix.length) return null;
+  try { const last = Number(await kv.get('fclu_push_last')) || 0; if (Date.now() - last < 120000) return null; await kv.put('fclu_push_last', String(Date.now())); } catch (e) { return null; }
+  const now = Date.now(), day = etDayOf(new Date(now).toISOString());
+  let sc = null; try { sc = JSON.parse((await kv.get(`boostsched_v2_soccer_${day}`)) || 'null'); } catch (e) {}
+  const evs = ((sc && sc.events) || []).filter(e => { const k = Date.parse(e.at); return k > now && k < now + 100 * 60000; });
+  if (!evs.length) return null;
+  let sent = {}; try { sent = JSON.parse((await kv.get('fclu_sent_v1')) || '{}') || {}; } catch (e) {}
+  const lu = {}; for (const e of evs) { try { lu[e.id] = JSON.parse((await kv.get(fcLineupKey(e.id))) || 'null'); } catch (x) {} }
+  const isOut = e => !!(lu[e.id] && lu[e.id].out);
+  const ready = evs.filter(e => !sent[e.id] && isOut(e) && (now >= Date.parse(e.at) - 20 * 60000
+    || evs.filter(o => o.id !== e.id && Math.abs(Date.parse(o.at) - Date.parse(e.at)) <= 30 * 60000).every(isOut)));
+  if (!ready.length) return null;
+  const byRid = new Map();   // Real player id -> { s: 1 start / 0 bench, kick }
+  for (const e of ready) for (const t of Object.values((lu[e.id] && lu[e.id].teams) || {})) for (const p of (t.p || [])) if (p.rid != null) byRid.set(Number(p.rid), { s: p.s, kick: e.at });
+  for (const e of ready) sent[e.id] = now;
+  for (const k of Object.keys(sent)) if (now - sent[k] > 3 * 86400000) delete sent[k];
+  try { await kv.put('fclu_sent_v1', JSON.stringify(sent), { expirationTtl: 4 * 86400 }); } catch (e) {}
+  let told = 0;
+  for (const who of ix) {
+    let P = []; try { const u = await db.prepare('SELECT passes FROM swap_users WHERE key=?').bind(who).first(); P = parse(u && u.passes, []); } catch (e) {}
+    const st = [], be = [], seen = new Set();
+    for (const p of P) { if (p.sport !== 'soccer' || p.kind === 'team' || p.id == null || seen.has(Number(p.id))) continue; const x = byRid.get(Number(p.id)); if (!x) continue; seen.add(Number(p.id)); (x.s ? st : be).push(p.name || ''); }
+    if (!st.length && !be.length) continue;
+    const body = [st.length ? 'Starting: ' + st.join(', ') : '', be.length ? 'Bench: ' + be.join(', ') : ''].filter(Boolean).join(' · ');
+    try { await pushTo(env, db, who, { title: st.length ? `FC lineups: ${st.length} of your players start` : 'FC lineups: your players are on the bench', body: body.slice(0, 180), url: '/boosts?sport=soccer', tag: 'fclu' }); told++; } catch (e) {}
+  }
+  try { await kv.put('fclu_push_stat', JSON.stringify({ at: now, games: ready.length, users: ix.length, told }), { expirationTtl: 7 * 86400 }); } catch (e) {}
+  return `fc lineup pushes ${told}`;
+}
 // A club's squad from ESPN (only needed when a shared Real code has two of its clubs playing the same day). Kept 2 days.
 async function fcSquad(env, lg, id) {
   const key = `fcsquad_v1_${id}`;
@@ -8800,6 +8836,13 @@ async function handle({ request, env, waitUntil }) {
       { const o = b.otd || {}, at = Math.round(Number(o.at)), tz = String(o.tz || 'America/New_York').slice(0, 60); let tzOk = true; try { new Intl.DateTimeFormat('en-US', { timeZone: tz }); } catch (e) { tzOk = false; }
         clean.otd = { on: !!o.on, at: Number.isFinite(at) && at >= 0 && at < 1440 ? at : 600, claims: Number(o.claims) === 2 ? 2 : 3, tz: tzOk ? tz : 'America/New_York' };
         try { const ix = new Set(JSON.parse((await env.RATEBOARD_KV.get('push_otd_users_v1')) || '[]')); if (clean.otd.on) ix.add(who); else ix.delete(who); await env.RATEBOARD_KV.put('push_otd_users_v1', JSON.stringify([...ix])); } catch (e) {} }
+      // Quiet hours (2026-12-17): night (10pm-8am, the default), all (any time) or custom (only between from and to).
+      { const q = b.quiet || {}, tz = String(q.tz || '').slice(0, 60); let tzOk = !!tz; try { new Intl.DateTimeFormat('en-US', { timeZone: tz }); } catch (e) { tzOk = false; }
+        const mm = v => { v = Math.round(Number(v)); return Number.isFinite(v) && v >= 0 && v < 1440 ? v : null; };
+        clean.quiet = { mode: ['night', 'all', 'custom'].includes(q.mode) ? q.mode : 'night', from: mm(q.from) ?? 480, to: mm(q.to) ?? 1320, tz: tzOk ? tz : null }; }
+      // FC lineups (2026-12-17): opt-in.
+      { const f = b.fclu || {}; clean.fclu = { on: !!f.on };
+        try { const ix = new Set(JSON.parse((await env.RATEBOARD_KV.get('push_fclu_users_v1')) || '[]')); if (clean.fclu.on) ix.add(who); else ix.delete(who); await env.RATEBOARD_KV.put('push_fclu_users_v1', JSON.stringify([...ix])); } catch (e) {} }
       if (who === 'dennis') { const o = b.owner || {}; clean.owner = { dmBulk: o.dmBulk !== false, dmEv: o.dmEv !== false }; }
       p = clean; await env.RATEBOARD_KV.put(PUSH_PREF(who), JSON.stringify(p));
       // Who has boost reminders on, so the minute job doesn't read every member.

@@ -82,6 +82,16 @@
       <label class="ar sub2"><span>Time</span><input type="time" data-ot="at" step="900" style="min-height:36px"></label>
       <label class="ar sub2"><span>Claims a day</span><select data-ot="claims"><option value="3">3 (2 per sport + 1 spare)</option><option value="2">2 per sport</option></select></label>
       <p class="note" id="otz" style="margin:6px 0 0"></p></div></div>
+  <!-- Quiet hours (Dennis, 2026-12-17): on by default; any time, or only between chosen times. -->
+  <div class="ag" data-g="quiet"><div class="ah"><button class="ax" data-x="quiet" aria-expanded="false">▸</button><b>Quiet hours</b><span class="note" id="qsum" style="margin-left:auto"></span></div>
+    <div class="ab" hidden><p class="note" style="margin:4px 0 8px">When notifications can reach you. Anything that comes in quiet time waits and arrives as one notification when it's over. Swap alerts always come - you picked those hours. Bulk and Predictions alerts that come in quiet time are skipped, since they'd be stale.</p>
+      <label class="bs"><input type="radio" name="qm" value="night" style="width:20px;height:20px;accent-color:var(--accent)"><span style="flex:1">Quiet overnight, 10pm to 8am <span class="note">(default)</span></span></label>
+      <label class="bs"><input type="radio" name="qm" value="all" style="width:20px;height:20px;accent-color:var(--accent)"><span style="flex:1">Any time</span></label>
+      <label class="bs"><input type="radio" name="qm" value="custom" style="width:20px;height:20px;accent-color:var(--accent)"><span style="flex:1">Only between <input type="time" data-q="from" step="900" style="min-height:34px"> and <input type="time" data-q="to" step="900" style="min-height:34px"></span></label>
+      <p class="note" id="qtz" style="margin:6px 0 0"></p></div></div>
+  <!-- FC lineups (Dennis, 2026-12-17): opt-in; games starting close together come as one notification. -->
+  <div class="ag" data-g="fclu"><div class="ah"><button class="ax" data-x="fclu" aria-expanded="false">▸</button><b>FC lineups</b><button class="aon" data-on="fclu">Activate</button></div>
+    <div class="ab" hidden><p class="note" style="margin:4px 0 6px">When starting lineups come out (about an hour before kickoff), a notification for the FC players you hold: who's starting and who's on the bench. Games kicking off close together come as one notification.</p></div></div>
   <div class="ag" data-g="bulk" hidden><div class="ah"><button class="ax" data-x="bulk" aria-expanded="false">▸</button><b>Bulk notifications</b><button class="aon" data-on="bulk">Activate</button></div>
     <div class="ab" hidden><p class="note" style="margin:4px 0 8px">Brand-new listings only (just put up, not ones ending with bids), with a buy now well under the usual price for that player - from recent bulk sales, else the same rarity's.</p>
       <div class="bk"><span>At least</span><select data-bk="cut"><option value="10">10%</option><option value="15">15%</option><option value="20">20%</option><option value="25">25%</option><option value="30">30%</option><option value="40">40%</option><option value="50">50%</option></select><span>under usual</span></div>
@@ -140,11 +150,12 @@ const $ = s => document.querySelector(s);
   // Bulk alerts (2026-11-19): only shown to accounts the server allows (Dennis for now).
   const BULK = !!j.bulk; P.bulk = Object.assign({ on: false, min: 0, max: 0, cut: 25, sports: [], rarities: [] }, P.bulk || {}); if (P.bulk.max >= 10000000) P.bulk.max = 0;
   P.owner = Object.assign({ dmBulk: true, dmEv: true }, P.owner || {});
+  P.quiet = Object.assign({ mode: 'night', from: 480, to: 1320 }, P.quiet || {}); P.quiet.tz = TZ; P.fclu = Object.assign({ on: false }, P.fclu || {});
   if (BULK) document.querySelector('.ag[data-g="bulk"]').hidden = false;   // bot DMs stay off (2026-11-19)
   const BSP = { nba: 'NBA', ncaam: 'CBB', nfl: 'NFL', ncaaf: 'CFB', nhl: 'NHL', mlb: 'MLB', wnba: 'WNBA', golf: 'Golf', soccer: 'FC', ufc: 'UFC' }, BRAR = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary', 'Mystic', 'Iconic'];
   const HRS = [0.5, 1, 2, 3, 4, 6, 8, 12, 18, 24, 30, 36], hl = h => h < 1 ? '30 min' : h + (h === 1 ? ' hour' : ' hours');
   const draw = () => {
-    for (const g of ['boosts', 'notes', 'bulk', 'otd']) { const b = document.querySelector(`[data-on="${g}"]`); if (!b) continue; b.textContent = P[g].on ? 'Active ✓' : 'Activate'; b.classList.toggle('on', !!P[g].on);
+    for (const g of ['boosts', 'notes', 'bulk', 'otd', 'fclu']) { const b = document.querySelector(`[data-on="${g}"]`); if (!b) continue; b.textContent = P[g].on ? 'Active ✓' : 'Activate'; b.classList.toggle('on', !!P[g].on);
       const body = document.querySelector(`.ag[data-g="${g}"] .ab`); if (body) body.classList.toggle('off', !P[g].on); }
     document.querySelectorAll('[data-k]').forEach(i => { const [g, k] = i.dataset.k.split('.'); i.checked = P[g][k] !== false; });
     const opt = v => HRS.map(h => `<option value="${h}"${Math.abs(h - (v || 2)) < 0.01 ? ' selected' : ''}>${hl(h)} before</option>`).join('');
@@ -163,6 +174,18 @@ const $ = s => document.querySelector(s);
   };
   let saveT = 0;
   const save = () => { clearTimeout(saveT); saveT = setTimeout(async () => { const r = await call(P); $('#amsg').textContent = r.error ? r.error : 'Saved.' + (typeof Notification !== 'undefined' && Notification.permission !== 'granted' ? ' Turn on push notifications above for this device to get them.' : ''); }, 300); };
+  // Quiet hours: the radios and times, saved with everything else.
+  { const hm = m => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'), pm = v => { const [h, m] = String(v || '').split(':').map(Number); return Number.isFinite(h) ? h * 60 + (m || 0) : null; };
+    const t12 = m => new Date(Date.UTC(2000, 0, 1, Math.floor(m / 60), m % 60)).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'UTC' }).replace(':00', '');
+    const qdraw = () => { document.querySelectorAll('input[name="qm"]').forEach(r => { r.checked = r.value === P.quiet.mode; });
+      document.querySelector('[data-q="from"]').value = hm(P.quiet.from); document.querySelector('[data-q="to"]').value = hm(P.quiet.to);
+      $('#qsum').textContent = P.quiet.mode === 'all' ? 'Any time' : P.quiet.mode === 'custom' ? `${t12(P.quiet.from)}-${t12(P.quiet.to)}` : 'Overnight';
+      $('#qtz').textContent = 'Times are in ' + TZ + ' (this device).'; };
+    document.querySelector('.ag[data-g="quiet"]').addEventListener('change', e => { const t = e.target;
+      if (t.name === 'qm') P.quiet.mode = t.value;
+      if (t.dataset.q) { const v = pm(t.value); if (v != null) { P.quiet[t.dataset.q] = v; P.quiet.mode = 'custom'; } }
+      qdraw(); save(); });
+    qdraw(); }
   $('#act').hidden = false; draw();
   // Locked until this device has notifications on (the push card below tells us).
   const lockTo = on => { $('#act').classList.toggle('locked', !on); };
