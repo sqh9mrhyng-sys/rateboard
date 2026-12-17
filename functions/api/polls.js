@@ -95,7 +95,13 @@ function aliases(sp, key, names) { const l = [ODDS_TEAMS[sp] && ODDS_TEAMS[sp][k
 function matchEvent(evs, p, nameOf) {
   const t = Date.parse(p.locksAt), H = aliases(p.sport, p.homeTeamKey, nameOf(p.homeTeamId)), A = aliases(p.sport, p.awayTeamKey, nameOf(p.awayTeamId));
   const near = evs.filter(e => Math.abs(Date.parse(e.t) - t) < 3 * 3600000);
-  return near.find(e => hits(H, e.h) && hits(A, e.a)) || near.find(e => hits(H, e.a) && hits(A, e.h) && (e.swap = true)) || null;
+  const both = near.find(e => hits(H, e.h) && hits(A, e.a)) || near.find(e => hits(H, e.a) && hits(A, e.h) && (e.swap = true));
+  if (both) return both;
+  // One team named the same and the same kickoff (within 20 min), with only one such game: Real's short names ("MSM",
+  // "FC Bayern") don't always match the books' ("Mount St. Mary's Mountaineers", "Bayern Munich").
+  const one = near.filter(e => Math.abs(Date.parse(e.t) - t) <= 20 * 60000 && (hits(H, e.h) || hits(A, e.a) || hits(H, e.a) || hits(A, e.h)));
+  if (one.length === 1) { const e = one[0]; e.swap = hits(H, e.a) || hits(A, e.h); return e; }
+  return null;
 }
 // Fair chances from the books, weighted; fn(book) returns { name: decimalPrice } or null.
 function fair(bks, fn) {
@@ -195,7 +201,9 @@ export async function pollsTick(env) {
       // Drop games and polls from finished days' leftovers; save.
       await kv.put(K, JSON.stringify(S), { expirationTtl: 3 * 86400 });
       { const kinds = {}; for (const x of Object.values(S.polls)) { if (!x.opts) continue; const k = (x.kind || '?') + (x.spreadTxt ? '+spread' : '') + '/' + x.sp; const a = kinds[k] = kinds[k] || [0, 0, 0, 0]; a[0]++; if (x.price) a[1]++; if (x.noMatch) a[2]++; if (x.otd && x.opts.every(o => o.odds == null)) a[3]++; }
-        st['kinds_' + day] = kinds; }
+        st['kinds_' + day] = kinds;
+        const pl = Object.values(S.polls).filter(x => x.opts && x.kind === 'player').slice(0, 4);
+        st['player_' + day] = pl.map(x => ({ h: x.header, ai: x.raw && x.raw.additionalInfo, opts: x.opts.slice(0, 6).map(o => o.label), n: x.opts.length, otd: x.otd, lock: x.lockAt, sp: x.sp })); }
       st[day] = { games: Object.keys(S.games).length, polls: Object.keys(S.polls).length, read: Object.values(S.polls).filter(x => x.opts).length, priced: Object.values(S.polls).filter(x => x.price).length, otd: Object.values(S.polls).filter(x => x.otd).length };
     }
   } catch (e) { st.err = String(e.message).slice(0, 120); }
