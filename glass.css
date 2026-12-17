@@ -50,14 +50,14 @@ html.glass-on .rbpub{width:auto!important;box-sizing:border-box}
    Two layers behind every page: soft colour from the theme that drifts, and a wispy cloud texture that drifts the
    other way. The boxes are frosted, so the clouds show through them. Only transform moves (cheap for phones); the
    UI panel's "Moving background" switch (rb-still) and the phone's Reduce Motion both hold it still. */
-html.glass-on body::before{inset:-45%;z-index:-2;will-change:transform;
+html.glass-on body::before{inset:-45%;z-index:-3;will-change:transform;
   background:radial-gradient(30% 24% at 22% 20%,color-mix(in srgb,var(--tile,#3d6fd6) 38%,transparent),transparent 72%),
              radial-gradient(26% 22% at 76% 30%,rgba(165,107,255,.26),transparent 72%),
              radial-gradient(34% 26% at 34% 70%,color-mix(in srgb,var(--tile,#3d6fd6) 26%,transparent),transparent 72%),
              radial-gradient(24% 20% at 80% 76%,color-mix(in srgb,var(--accent,#E9C46A) 15%,transparent),transparent 72%),
              radial-gradient(20% 16% at 54% 48%,rgba(165,107,255,.16),transparent 72%);
   animation:rbcloud1 20s ease-in-out infinite alternate}
-html.glass-on body::after{content:"";position:fixed;inset:-45%;z-index:-1;pointer-events:none;will-change:transform;opacity:.95;
+html.glass-on body::after{content:"";position:fixed;inset:-45%;z-index:-2;pointer-events:none;will-change:transform;opacity:.95;
   background:radial-gradient(38% 30% at 25% 25%,color-mix(in srgb,var(--tile,#3d6fd6) 70%,transparent),transparent 75%),
              radial-gradient(34% 30% at 75% 40%,rgba(165,107,255,.55),transparent 75%),
              radial-gradient(40% 32% at 40% 75%,color-mix(in srgb,var(--tile,#3d6fd6) 55%,transparent),transparent 75%),
@@ -69,3 +69,8 @@ html.glass-on body::after{content:"";position:fixed;inset:-45%;z-index:-1;pointe
 html.rb-still.glass-on body::before,html.rb-still.glass-on body::after{animation:none}
 html.rb-light.glass-on body::after{opacity:.35}
 html.glass-on body .acts button.act.act,html.glass-on body .acts a.act{background:color-mix(in srgb,var(--panel,#1e2432) 58%,transparent)!important;-webkit-backdrop-filter:blur(14px) saturate(160%);backdrop-filter:blur(14px) saturate(160%)}
+/* The top fades into the page colour (Dennis, 2026-12-17): Safari, and the app's status bar, fill the strip behind the
+   clock with one flat colour taken from the page (its background, var(--bg)), and nothing can be drawn there. So the
+   clouds fade into that same colour toward the top and the strip and the page meet with no line. */
+html.glass-on::before{content:"";position:fixed;top:0;left:0;right:0;height:calc(var(--sat,0px) + 120px);z-index:-1;pointer-events:none;
+  background:linear-gradient(var(--bg,#10141d) var(--sat,0px),color-mix(in srgb,var(--bg,#10141d) 70%,transparent) calc(var(--sat,0px) + 30px),transparent)}
