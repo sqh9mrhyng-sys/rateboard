@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Miscellaneous features - Rax Academy</title>
+<meta name="description" content="More Rax Academy tools for Real Sports: the top 500 passes, passes with 1,000+ owners, rax projections, game data and the tag finder.">
+<style>
+  :root{--bg:#141925;--panel:#1d2433;--panel2:#232b3d;--line:#2c3549;--ink:#e9e7e1;--mute:#9aa3b5;--accent:#E8A33D}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+  .wrap{max-width:760px;margin:0 auto;padding:16px}
+  h1{font-size:28px;margin:6px 0 2px;font-weight:900;letter-spacing:-.01em}
+  .note{color:var(--mute);font-size:14px;margin:4px 0 14px}
+  .grid{display:grid;grid-template-columns:1fr;gap:10px}
+  @media (min-width:620px){.grid{grid-template-columns:1fr 1fr}}
+  a.card{display:flex;gap:14px;align-items:flex-start;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px;color:inherit;text-decoration:none;min-height:88px}
+  a.card:hover{border-color:var(--accent)}
+  .ic{flex:none;width:44px;height:44px;border-radius:12px;background:var(--panel2);display:flex;align-items:center;justify-content:center;color:var(--accent)}
+  .ic svg{width:22px;height:22px}
+  .card b{display:block;font-size:17px;font-weight:800;margin-bottom:2px}
+  .card span{color:var(--mute);font-size:13.5px}
+</style>
+<script src="/theme.js?v=3"></script>
+<script src="/nav.js?v=34"></script>
+<link rel="manifest" href="/manifest.webmanifest">
+</head>
+<body>
+<div class="wrap">
+  <h1>Miscellaneous features</h1>
+  <p class="note">More tools and leaderboards for Real Sports collectors.</p>
+  <div class="grid">
+    <a class="card" href="/top500"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M17 5h3a3 3 0 0 1-3 4M7 5H4a3 3 0 0 0 3 4"/></svg></span><div><b>Top 500 passes</b><span>The highest-rated player and team passes on Real, every sport and season.</span></div></a>
+    <a class="card" href="/owners"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.2a5 5 0 0 1 5.5 5.8"/></svg></span><div><b>1,000+ owners</b><span>Every player pass owned by 1,000 or more people, with rax and games.</span></div></a>
+    <a class="card" href="/projections"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20h18"/><path d="M5 16l4-5 4 3 6-8"/></svg></span><div><b>Projections</b><span>Projected rax for every player in upcoming games.</span></div></a>
+    <a class="card" href="/board#gamedata"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 4v16"/></svg></span><div><b>Game data</b><span>Golf, rax shift and historical seasons, from every logged game.</span></div></a>
+    <a class="card" href="/tags"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12l-8 8-9-9V3h8z"/><circle cx="7.5" cy="7.5" r="1.5"/></svg></span><div><b>Tag finder</b><span>Find the plays that carry Iconic, Mystic and Legendary tags.</span></div></a>
+  </div>
+</div>
+</body>
+</html>

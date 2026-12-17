@@ -771,7 +771,7 @@
 })();
 </script>
 <script src="/theme.js?v=3"></script>
-<script src="/nav.js?v=33"></script>
+<script src="/nav.js?v=34"></script>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/img/favicon-48.png">
 <link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
@@ -1081,8 +1081,8 @@ function canTab(t){
   if(isAdmin()) return true;
   if(t === 'players' || t === 'games') return !!me;   // OTD's By player and Every game: every signed-in member (Dennis, 2026-11-12)
   if(t === 'pack') return grantHas('packdata') || packGrantNow();
-  if(t === 'golf') return grantHas('golfdata');
-  if(t === 'shift' || t === 'hist') return grantHas('shiftdata');
+  // Golf, Rax shift and Historical: every signed-in member (Dennis, 2026-12-17), reached from Miscellaneous features.
+  if(t === 'golf' || t === 'shift' || t === 'hist') return !!me;
   return false;
 }
 const dataTabs = () => DATA_TABS.filter(canTab);
