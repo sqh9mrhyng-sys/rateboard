@@ -51,9 +51,12 @@
   .seg2 button{flex:1;min-height:44px;border:0;border-radius:999px;background:none;color:var(--mute);font:700 15px system-ui,-apple-system,sans-serif;cursor:pointer}
   .seg2 button[aria-pressed="true"]{background:var(--accent);color:#141925}
   .bar2{display:flex;align-items:center;gap:10px;flex-wrap:wrap} .bar2 select{min-height:40px}
-  a.pc,div.pc{display:flex;gap:12px;align-items:flex-start;padding:14px 4px;border-bottom:1px solid var(--line);color:var(--ink);text-decoration:none}
-  a.pc:active{background:var(--panel2,rgba(255,255,255,.04))}
-  .pc .rk{font-weight:800;font-size:20px;min-width:26px;text-align:right;line-height:1.2}
+  .pc{display:flex;gap:12px;align-items:flex-start;padding:14px 4px;border-bottom:1px solid var(--line);color:var(--ink);text-decoration:none;cursor:pointer}
+  .pc:active{background:var(--panel2,rgba(255,255,255,.04))}
+  .pc.done{opacity:.45}
+  .ck{flex:0 0 auto;width:44px;height:44px;border-radius:12px;border:2px solid var(--line);background:none;color:var(--mute);font:800 20px system-ui,-apple-system,sans-serif;display:flex;align-items:center;justify-content:center;cursor:pointer;align-self:center}
+  .ck.on{background:#4fc26f;border-color:#4fc26f;color:#10131b}
+  .pc .rk{font-weight:800;font-size:20px;min-width:26px;text-align:right;line-height:1.2;color:var(--ink)}
   .pc .bd{flex:1;min-width:0}
   .pc .g{font-weight:700;font-size:14px} .pc .w{font-size:13px;color:var(--mute);margin-top:2px}
   .pc .side{font-weight:800;font-size:21px;margin-top:6px;letter-spacing:.01em} .pc .side.none{font-size:14px;font-weight:600;color:var(--mute)}
@@ -79,7 +82,13 @@ function sideTxt(r, s){
   if (r.kind === 'totaloverunder' && r.line != null) return `${s.label} ${r.line}`;
   return s.label;
 }
-const wrap = (r, inner) => r.url ? `<a class="pc" href="${esc(r.url)}" target="_blank" rel="noopener">${inner}</a>` : `<div class="pc">${inner}</div>`;
+/* Done ticks (Dennis, 2026-12-17: "a checkmark to mark you completed it so you don't go to the same one over and over"):
+   kept on this phone for 3 days; a ticked poll dims and drops to the bottom. Tapping anywhere else on the card opens the poll. */
+const DK = 'polls_done_v1';
+let DONE = (() => { try { const o = JSON.parse(ls.get(DK) || '{}') || {}; for (const k of Object.keys(o)) if (Date.now() - o[k] > 3 * 86400000) delete o[k]; return o; } catch (e) { return {}; } })();
+const isDone = r => !!DONE[r.id];
+const byDone = L => L.filter(r => !isDone(r)).concat(L.filter(isDone));
+const wrap = (r, inner) => `<div class="pc${isDone(r) ? ' done' : ''}"${r.url ? ` data-url="${esc(r.url)}"` : ''}>${inner}<button type="button" class="ck${isDone(r) ? ' on' : ''}" data-done="${esc(r.id)}" aria-label="${isDone(r) ? 'Marked done - tap to undo' : 'Mark done'}" aria-pressed="${isDone(r)}">✓</button></div>`;
 function card(r, i){
   const b = r.best, head = `<div class="g">${esc(SP[r.sp] || r.sp)} · ${esc(r.teams || '')}</div><div class="w">${esc(r.what)}${r.mid ? ' · in-game' : ''} · ${r.locked ? 'locked' : 'locks ' + esc(tm(r.lockAt))}</div>`;
   const pick = b ? `<div class="side">${esc(sideTxt(r, b))}</div><div class="sub"><b>${pct(b.p)}</b> chance to hit, EV <b>${evTxt(b.ev)}</b>${b.mult !== 1 ? ` · pays ${b.mult}×` : ''}</div>`
@@ -96,10 +105,10 @@ function draw(){
   $('#how').textContent = HOW[TAB];
   document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-pressed', b.dataset.t === TAB));
   if (!D) return;
-  if (TAB === 'otd') { $('#list').innerHTML = D.otd.length ? D.otd.map(card).join('') : `<p class="empty">${D.counts.polls ? 'No open even-money OTD polls with a line yet for this day.' : 'Polls for this day are still being read from Real - check back in a few minutes.'}</p>`; }
+  if (TAB === 'otd') { $('#list').innerHTML = D.otd.length ? byDone(D.otd).map(card).join('') : `<p class="empty">${D.counts.polls ? 'No open even-money OTD polls with a line yet for this day.' : 'Polls for this day are still being read from Real - check back in a few minutes.'}</p>`; }
   else { const P = D.players || [];
-    $('#list').innerHTML = (D.karma.length ? D.karma.map(card).join('') : '<p class="empty">No polls read for this day yet - check back in a few minutes.</p>')
-      + (P.length ? '<h2 class="sh">Player polls</h2>' + P.map(pcard).join('') : ''); }
+    $('#list').innerHTML = (D.karma.length ? byDone(D.karma).map(card).join('') : '<p class="empty">No polls read for this day yet - check back in a few minutes.</p>')
+      + (P.length ? '<h2 class="sh">Player polls</h2>' + byDone(P).map(pcard).join('') : ''); }
   $('#upd').textContent = `${D.counts.polls} polls · ${D.counts.priced} priced`;
 }
 async function load(){
@@ -112,6 +121,11 @@ async function load(){
 }
 $('#tabs').onclick = e => { const b = e.target.closest('[data-t]'); if (!b) return; TAB = b.dataset.t; ls.set('polls_tab', TAB); draw(); };
 $('#day').onchange = load;
+$('#list').addEventListener('click', e => {
+  const ck = e.target.closest('[data-done]');
+  if (ck) { const id = ck.dataset.done; if (DONE[id]) delete DONE[id]; else DONE[id] = Date.now(); ls.set(DK, JSON.stringify(DONE)); draw(); return; }
+  const c = e.target.closest('.pc[data-url]'); if (c && !e.target.closest('a')) window.open(c.dataset.url, '_blank', 'noopener');
+});
 draw(); load();
 </script>
 </body>
