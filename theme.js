@@ -7,7 +7,9 @@
     forest:   { bg: '#0f1a14', panel: '#15241b', panel2: '#1b2e22', line: '#27402f', accent: '#7bd88f', tile: '#3a9d5d' },
     plum:     { bg: '#16111e', panel: '#1f1829', panel2: '#281f35', line: '#3a2c4d', accent: '#c08bff', tile: '#8b5cf6' },
     crimson:  { bg: '#190f11', panel: '#231618', panel2: '#2d1c1f', line: '#45292c', accent: '#ff7a6b', tile: '#d64545' },
-    slate:    { bg: '#1b1e23', panel: '#23272e', panel2: '#2b3038', line: '#3a404b', accent: '#e9c46a', tile: '#6b7a90' }
+    slate:    { bg: '#1b1e23', panel: '#23272e', panel2: '#2b3038', line: '#3a404b', accent: '#e9c46a', tile: '#6b7a90' },
+    // Light (Dennis, 2026-12-17): dark text on white; also sets the text colours the dark themes leave alone.
+    light:    { bg: '#eef0f5', panel: '#ffffff', panel2: '#f2f4f8', line: '#d5dae3', accent: '#b56d0f', tile: '#2f62c9', ink: '#141821', mute: '#586274', light: true }
   };
   // Your own colours (2026-11-16): background, boxes and highlight from the colour wheel; the panels
   // and lines are worked out from the background so everything stays readable.
@@ -22,12 +24,23 @@
   var readable = function (h) { var x = hex(h); if (!x) return h; for (var t = 0; t <= 1.001; t += 0.05) { var m = t ? mix(x, 'ffffff', t) : '#' + x; if (lum(m) >= 0.3) return m; } return '#ffffff'; };
   window.rbApplyTheme = function (name, custom) {
     var t = name === 'custom' ? window.rbCustomTheme(custom) : T[name], r = document.documentElement;
-    if (t && t.accent) t = Object.assign({}, t, { accent: readable(t.accent) });
-    ['bg', 'panel', 'panel2', 'line', 'accent', 'tile'].forEach(function (k) { if (t) r.style.setProperty('--' + k, t[k]); else r.style.removeProperty('--' + k); });
+    if (t && t.accent && !t.light) t = Object.assign({}, t, { accent: readable(t.accent) });
+    ['bg', 'panel', 'panel2', 'line', 'accent', 'tile', 'ink', 'mute'].forEach(function (k) { if (t && t[k]) r.style.setProperty('--' + k, t[k]); else r.style.removeProperty('--' + k); });
+    r.classList.toggle('rb-light', !!(t && t.light));
     r.setAttribute('data-theme', t ? name : 'default');
   };
   var p = {}; try { p = JSON.parse(localStorage.getItem('rb_ui_v1') || '{}') || {}; } catch (e) {}
   if (p.theme) window.rbApplyTheme(p.theme, p.custom);
+})();
+/* Light theme fixes (2026-12-17): pages were drawn for dark, so white-on-white spots are turned dark here. */
+(function () {
+  var c = 'html.rb-light{color-scheme:light}html.rb-light body{color:var(--ink)}'
+    + 'html.rb-light input,html.rb-light select,html.rb-light textarea{background:var(--panel2);color:var(--ink);border-color:var(--line)}'
+    + 'html.rb-light.glass-on section,html.rb-light.glass-on .rbnav-top,html.rb-light.glass-on .rbnav-m,html.rb-light.glass-on .seg{border-color:rgba(0,0,0,.08)!important;box-shadow:0 6px 22px rgba(20,30,60,.08)!important;--g-hi:rgba(255,255,255,.8)}'
+    + 'html.rb-light.glass-on .rbnav-b{background:rgba(0,0,0,.04)!important;border-color:rgba(0,0,0,.1)!important}'
+    + 'html.rb-light .rbnav-b,html.rb-light .rbnav-m a{color:var(--ink)!important}'
+    + 'html.rb-light h1,html.rb-light h2,html.rb-light h3,html.rb-light b,html.rb-light strong{color:inherit}';
+  try { var st = document.createElement('style'); st.id = 'rblight'; st.textContent = c; (document.head || document.documentElement).appendChild(st); } catch (e) {}
 })();
 /* The site-wide finish (2026-11-30): Inter and ui.css on every page, written in while the page is still being read
    so nothing flashes unstyled. */

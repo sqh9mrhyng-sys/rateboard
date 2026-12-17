@@ -184,7 +184,7 @@
     a.setAttribute('target', '_top');
   }, true);
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', draw); else draw();
-  window.rbNavDraw = draw;
+  window.rbNavDraw = draw; window.rbNavList = list;
 
   // Access (for Predictions / Admin) and the latest menu settings, once every 10 minutes per tab.
   if (tok && !fresh) {
@@ -196,3 +196,6 @@
     }).catch(function () {});
   }
 })();
+
+/* Bottom tabs and supporter badges live in /tabs.js (2026-12-17), loaded here and on pages without this menu. */
+(function(){ if (document.querySelector('script[src^="/tabs.js"]')) return; var t = document.createElement('script'); t.src = '/tabs.js?v=1'; t.defer = true; document.head.appendChild(t); })();

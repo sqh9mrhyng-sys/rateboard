@@ -1,0 +1,95 @@
+/* Rax Academy: bottom tab bar on phones and supporter badges (2026-12-17). */
+/* Bottom tab bar on phones (Dennis, 2026-12-17): Home always first, then up to 4 pages each member picks with the
+   + button. Kept on this phone. Not inside frames (Your account's tabs). */
+(function () {
+  if (window.top !== window || /^\/(support)$/.test(location.pathname.replace(/\.html$/, ''))) return;
+  var KEY = 'rb_tabs_v1', MAX = 4;
+  var get = function () { try { var a = JSON.parse(localStorage.getItem(KEY) || 'null'); return Array.isArray(a) ? a.slice(0, MAX) : null; } catch (e) { return null; } };
+  var put = function (a) { try { localStorage.setItem(KEY, JSON.stringify(a.slice(0, MAX))); } catch (e) {} };
+  var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+  var P = 'fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"';
+  var ICON = {
+    '/': '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/>',
+    '/board': '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 9h8M8 13h8M8 17h5"/>',
+    '/board#otd': '<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>',
+    '/packs': '<path d="M4 8l8-4 8 4-8 4z"/><path d="M4 8v8l8 4 8-4V8"/>',
+    '/swaps': '<path d="M7 7h12l-3-3M17 17H5l3 3"/>',
+    '/hour': '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/>',
+    '/boosts': '<path d="M13 3L5 14h6l-1 7 8-11h-6z"/>',
+    '/bulk': '<path d="M4 19V9M10 19V5M16 19v-7M22 19H2"/>',
+    '/predictions': '<path d="M3 17l5-5 4 4 8-8"/><path d="M15 8h5v5"/>',
+    '/graphics': '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 8"/>',
+    '/my': '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+    '/notifications': '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/>',
+    '/reports': '<path d="M5 21V4h11l-2 4 2 4H5"/>',
+    '/misc': '<circle cx="6" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="18" cy="12" r="1.5"/>',
+    '/golf2016': '<path d="M12 20V4l7 3-7 3"/><ellipse cx="12" cy="20" rx="5" ry="1.5"/>',
+    '/admin': '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/>'
+  };
+  var ico = function (h) { var d = ICON[h]; return d ? '<svg viewBox="0 0 24 24" ' + P + '>' + d + '</svg>' : '<svg viewBox="0 0 24 24" ' + P + '><circle cx="12" cy="12" r="7"/></svg>'; };
+  var css = document.createElement('style');
+  css.textContent = '.rbtab{display:none}@media (max-width:820px){body.rbtab-on{padding-bottom:calc(70px + env(safe-area-inset-bottom))!important}'
+    + '.rbtab{display:flex;position:fixed;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));z-index:9000;justify-content:space-around;align-items:stretch;gap:2px;padding:6px;border-radius:22px;background:color-mix(in srgb,var(--panel,#161c28) 86%,transparent);-webkit-backdrop-filter:blur(18px) saturate(170%);backdrop-filter:blur(18px) saturate(170%);border:1px solid var(--line,#2a3346);box-shadow:0 10px 30px rgba(0,0,0,.35)}'
+    + '.rbtab a,.rbtab button{flex:1 1 0;min-width:0;min-height:48px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border:0;background:none;color:var(--mute,#9aa3b5);text-decoration:none;font:600 10.5px system-ui,-apple-system,sans-serif;border-radius:14px;padding:4px 2px;cursor:pointer}'
+    + '.rbtab svg{width:22px;height:22px}.rbtab span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rbtab a.on{color:var(--accent,#E8A33D)}.rbtab a.on svg{filter:drop-shadow(0 0 6px color-mix(in srgb,var(--accent,#E8A33D) 45%,transparent))}'
+    + '.rbtab .plus{flex:0 0 46px;color:var(--ink,#e8ecf3)}.rbtab .plus svg{width:24px;height:24px}}'
+    + '.rbtabs-s{position:fixed;inset:0;z-index:9500;background:rgba(0,0,0,.5);display:flex;align-items:flex-end;justify-content:center}'
+    + '.rbtabs-s .sh{width:100%;max-width:520px;max-height:80vh;overflow:auto;background:var(--panel,#161c28);border:1px solid var(--line,#2a3346);border-radius:22px 22px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));color:var(--ink,#e8ecf3);font:15px system-ui,-apple-system,sans-serif}'
+    + '.rbtabs-s h3{margin:0 0 2px;font-size:18px}.rbtabs-s p{margin:0 0 12px;color:var(--mute,#9aa3b5);font-size:13px}'
+    + '.rbtabs-s label{display:flex;align-items:center;gap:12px;padding:12px 6px;border-top:1px solid var(--line,#2a3346);cursor:pointer}.rbtabs-s label svg{width:20px;height:20px;color:var(--accent,#E8A33D)}'
+    + '.rbtabs-s input{margin-left:auto;width:22px;height:22px;accent-color:var(--accent,#E8A33D)}.rbtabs-s .done{width:100%;margin-top:12px;min-height:46px;border:0;border-radius:999px;background:var(--accent,#E8A33D);color:#141925;font:800 15px system-ui,-apple-system,sans-serif}';
+  document.head.appendChild(css);
+  // Pages without the site menu (Home, About...) fall back to the public list.
+  var BASE = [['/board', 'Board'], ['/board#otd', 'OTD'], ['/packs', 'Pack data'], ['/swaps', 'Swaps'], ['/hour', 'Your swaps page'], ['/boosts', 'Boosts/Buys'], ['/bulk', 'Bulk ratings'], ['/graphics', 'Graphics'], ['/misc', 'Miscellaneous features'], ['/my', 'Your account'], ['/notifications', 'Notifications'], ['/reports', 'Reports'], ['/golf2016', '2016 golf']];
+  var pages = function () { var L = (window.rbNavList && window.rbNavList()) || BASE; return L.filter(function (p) { return p[0] !== '/'; }); };
+  var cur = function (h) { var p = location.pathname.replace(/\.html$/, '').replace(/\/$/, '') || '/'; if (h.indexOf('#') > 0) return p + location.hash === h; if (h === '/board' && /^#(otd|gamedata)/.test(location.hash)) return false; return p === h; };
+  var bar;
+  function draw() {
+    var all = pages(), names = {}; all.forEach(function (p) { names[p[0]] = p[1]; });
+    var pick = (get() || []).filter(function (h) { return names[h]; });
+    var short = function (n) { return n.replace('Your swaps page', 'My swaps').replace('Your account', 'Account').replace('Boosts/Buys', 'Boosts').replace('Bulk ratings', 'Bulk').replace('Miscellaneous features', 'More').replace('Notifications', 'Alerts'); };
+    var html = '<a href="/" class="' + (cur('/') ? 'on' : '') + '">' + ico('/') + '<span>Home</span></a>'
+      + pick.map(function (h) { return '<a href="' + esc(h) + '" class="' + (cur(h) ? 'on' : '') + '">' + ico(h) + '<span>' + esc(short(names[h])) + '</span></a>'; }).join('')
+      + '<button type="button" class="plus" aria-label="Choose tabs"><svg viewBox="0 0 24 24" ' + P + '><path d="M12 5v14M5 12h14"/></svg></button>';
+    if (!bar) { bar = document.createElement('nav'); bar.className = 'rbtab'; bar.setAttribute('aria-label', 'Tabs'); document.body.appendChild(bar); document.body.classList.add('rbtab-on');
+      bar.addEventListener('click', function (e) { if (e.target.closest('.plus')) sheet(); }); }
+    bar.innerHTML = html;
+  }
+  function sheet() {
+    var all = pages(), pick = (get() || []).slice(), s = document.createElement('div'); s.className = 'rbtabs-s';
+    s.innerHTML = '<div class="sh" role="dialog" aria-label="Choose tabs"><h3>Your tabs</h3><p>Pick up to ' + MAX + ' pages to sit next to Home at the bottom.</p>'
+      + all.map(function (p) { return '<label>' + ico(p[0]) + '<span>' + esc(p[1]) + '</span><input type="checkbox" value="' + esc(p[0]) + '"' + (pick.indexOf(p[0]) >= 0 ? ' checked' : '') + '></label>'; }).join('')
+      + '<button type="button" class="done">Done</button></div>';
+    document.body.appendChild(s);
+    var boxes = s.querySelectorAll('input'), sync = function () { var n = pick.length; boxes.forEach(function (b) { b.disabled = !b.checked && n >= MAX; }); };
+    sync();
+    s.addEventListener('change', function (e) { var b = e.target; if (!b.value) return; var i = pick.indexOf(b.value); if (b.checked && i < 0) pick.push(b.value); if (!b.checked && i >= 0) pick.splice(i, 1); put(pick); draw(); sync(); });
+    s.addEventListener('click', function (e) { if (e.target === s || e.target.closest('.done')) s.remove(); });
+  }
+  var go = function () { draw(); setTimeout(draw, 1500); };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else go();
+})();
+
+/* Supporter badge (Dennis, 2026-12-17): "supporter 🐐" after the @username of donors who switched it on. */
+(function () {
+  var names = null;
+  var load = function () { try { var c = JSON.parse(sessionStorage.getItem('rb_sup_v1') || 'null'); if (c && Date.now() - c.at < 600000) return Promise.resolve(c.n); } catch (e) {}
+    return fetch('/api/swaps?op=supporters').then(function (r) { return r.json(); }).then(function (j) { var n = (j && j.names) || []; try { sessionStorage.setItem('rb_sup_v1', JSON.stringify({ at: Date.now(), n: n })); } catch (e) {} return n; }).catch(function () { return []; }); };
+  var st = document.createElement('style'); st.textContent = '.rbsup-b{display:inline-block;margin-left:5px;padding:1px 7px;border-radius:999px;font:700 10.5px system-ui,-apple-system,sans-serif;letter-spacing:.01em;vertical-align:1px;color:#141925;background:var(--accent,#E8A33D);white-space:nowrap}';
+  document.head.appendChild(st);
+  var RX = /@([A-Za-z0-9_.]{2,30})/g;
+  function mark(root) {
+    if (!names || !names.size || !root) return;
+    var w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: function (n) { var p = n.parentNode; if (!p || /^(SCRIPT|STYLE|TEXTAREA|INPUT|OPTION|SELECT)$/.test(p.nodeName) || (p.closest && p.closest('[contenteditable],.rbsup-b'))) return 2; return n.nodeValue.indexOf('@') >= 0 ? 1 : 2; } });
+    var hits = [], n; while ((n = w.nextNode())) hits.push(n);
+    hits.forEach(function (t) { var v = t.nodeValue, m, last = 0, out = [], any = false; RX.lastIndex = 0;
+      while ((m = RX.exec(v))) { var nm = m[1].replace(/\.+$/, ''); if (!names.has(nm.toLowerCase())) continue; var end = m.index + 1 + nm.length;
+        var nx = t.nextSibling; if (end === v.length && nx && nx.classList && nx.classList.contains('rbsup-b')) continue;
+        out.push(document.createTextNode(v.slice(last, end))); var b = document.createElement('span'); b.className = 'rbsup-b'; b.textContent = 'supporter 🐐'; out.push(b); last = end; any = true; }
+      if (!any) return; out.push(document.createTextNode(v.slice(last))); var f = document.createDocumentFragment(); out.forEach(function (x) { f.appendChild(x); }); t.parentNode.replaceChild(f, t); });
+  }
+  var q = null; var soon = function () { if (q) return; q = setTimeout(function () { q = null; mark(document.body); }, 400); };
+  var go = function () { load().then(function (n) { names = new Set(n || []); if (!names.size) return; mark(document.body);
+    try { new MutationObserver(function (ms) { for (var i = 0; i < ms.length; i++) if (ms[i].addedNodes.length || ms[i].type === 'characterData') { soon(); return; } }).observe(document.body, { childList: true, subtree: true, characterData: true }); } catch (e) {} }); };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else go();
+})();

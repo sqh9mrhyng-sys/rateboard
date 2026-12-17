@@ -4575,7 +4575,7 @@ export async function swapAccess(env, request) {
 const MEMBER_OPS = new Set(['savewants', 'confirm', 'recbuys', 'myhour', 'me', 'save', 'keep', 'touch', 'giveprefs', 'packstoday', 'scan', 'scanstatus', 'search', 'connect', 'whynot', 'hourcounts', 'wantcounts', 'ownercounts', 'usersearch', 'report', 'myswaps', 'dropwant', 'pause', 'endall', 'saveslots']);
 const OTD_OPS = new Set(['me', 'scan', 'scanstatus', 'games', 'boostplan', 'search', 'otdpool']);
 // Open to every signed-in member: OTD's page, and the Rate Board's Exclude owned list (2026-11-25: members without Swaps got a 403 and "0 passes left out").
-const PUBLIC_OPS = new Set(['projections', 'boardtop', 'swapwall', 'tagview', 'g16', 'passlb', 'ownerlist']);   // tagview, g16: signed-out visitors too (2026-12-10)
+const PUBLIC_OPS = new Set(['projections', 'boardtop', 'swapwall', 'tagview', 'g16', 'passlb', 'ownerlist', 'supporters']);   // tagview, g16: signed-out visitors too (2026-12-10)
 const PRED_PUB_MEMO = { at: 0, text: '' };   // the EV page for signed-out visitors   // signed-out visitors (2026-11-27); grows as pages open up
 const TEST_OTD_OPS = new Set(['rplist', 'rpthread', 'rpsend', 'rpseen', 'swapcopy', 'swapremind', 'swapwall', 'swapback', 'swapwallset', 'swapbacksend', 'boardtop', 'me', 'scan', 'scanstatus', 'games', 'search', 'otdpool', 'otdloadouts', 'mypassnames', 'myboardpasses', 'myboardall', 'bulkwatch', 'bulkplayers']);
 
@@ -8430,6 +8430,30 @@ async function handle({ request, env, waitUntil }) {
   // Player alerts (see bulkWatchTick): list / add / change / remove. Anyone signed in.
   /* One player's live listings checked against Real right now (2026-12-17, chazwicksr: "need an ability to refresh"):
      up to 12, least recently read first; gone ones leave the market. Signed-in members, 6 checks per 10 minutes. */
+  /* Supporter badge (Dennis, 2026-12-17: "supporter 🐐"): a member who donated can show it next to their @username
+     across the site. A donor is someone whose Rax Academy username came through Stripe, or who reached the thank-you
+     screen signed in. Off until they switch it on. */
+  if (op === 'supporterme' || op === 'supporters') {
+    const DDL = 'CREATE TABLE IF NOT EXISTS supporters (who TEXT PRIMARY KEY, isOn INTEGER, at INTEGER)';
+    try { await db.prepare(DDL).run(); } catch (e) {}
+    if (op === 'supporters') {
+      let c = null; try { c = JSON.parse((await env.RATEBOARD_KV.get('supporters_v1')) || 'null'); } catch (e) {}
+      if (!c || Date.now() - c.at > 600000) { const L = ((await db.prepare('SELECT who FROM supporters WHERE isOn=1').all()).results || []).map(r => String(r.who).toLowerCase());
+        c = { at: Date.now(), names: L }; try { await env.RATEBOARD_KV.put('supporters_v1', JSON.stringify(c)); } catch (e) {} }
+      return json({ names: c.names });
+    }
+    if (!acc.who) return json({ error: 'Sign in first.' }, 401);
+    const who = String(acc.who).toLowerCase(); let donated = false;
+    try { donated = !!(await db.prepare('SELECT 1 FROM donations WHERE lower(user)=? LIMIT 1').bind(who).first()); } catch (e) {}
+    if (!donated) { try { donated = !!(await db.prepare('SELECT 1 FROM support_thanks WHERE lower(who)=? LIMIT 1').bind(who).first()); } catch (e) {} }
+    if (acc.admin) donated = true;
+    if (request.method === 'POST') { const b = await request.json().catch(() => ({}));
+      if (!donated) return json({ error: "The badge is for people who've donated." }, 403);
+      await db.prepare('INSERT INTO supporters (who, isOn, at) VALUES (?, ?, ?) ON CONFLICT(who) DO UPDATE SET isOn=excluded.isOn, at=excluded.at').bind(who, b.on ? 1 : 0, Date.now()).run();
+      try { await env.RATEBOARD_KV.delete('supporters_v1'); } catch (e) {} }
+    const r = await db.prepare('SELECT isOn FROM supporters WHERE who=?').bind(who).first();
+    return json({ donated, on: !!(r && r.isOn) });
+  }
   if (op === 'bulkcheck') {
     if (!acc.who) return json({ error: 'Sign in first.' }, 401);
     const [sp, se, pid] = String(url.searchParams.get('k') || '').split(':'); if (!sp || !Number(se) || !Number(pid)) return json({ error: 'Which player?' }, 400);

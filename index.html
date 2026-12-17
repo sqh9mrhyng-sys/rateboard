@@ -132,7 +132,7 @@
   .ab-chips{display:flex;flex-wrap:wrap;gap:8px}
   .ab-chips a{padding:7px 13px;border:1px solid var(--line);border-radius:999px;color:var(--ink);text-decoration:none;font-weight:600;font-size:13px}
 </style>
-<script src="/theme.js?v=3"></script>
+<script src="/theme.js?v=4"></script>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/img/favicon-48.png">
 <link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
@@ -412,7 +412,7 @@ $('#hs-rcopy').addEventListener('click', async () => {
   $('#hs-rcopy').textContent = ok ? 'Copied' : 'Copy failed - type it in'; setTimeout(() => { $('#hs-rcopy').textContent = 'Copy code'; }, 2000);
 });
 
-const THEME_NAMES = { custom: 'Your own', '': 'Classic', midnight: 'Midnight', ocean: 'Ocean', forest: 'Forest', plum: 'Plum', crimson: 'Crimson', slate: 'Slate' };
+const THEME_NAMES = { custom: 'Your own', '': 'Classic', midnight: 'Midnight', ocean: 'Ocean', forest: 'Forest', plum: 'Plum', crimson: 'Crimson', slate: 'Slate', light: 'Light' };
 async function saveUI(part){ Object.assign(UI, part); ls.set('rb_ui_v1', JSON.stringify(UI)); drawNav();
   await api('/api/kv', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ op: 'uiPrefs', set: part }) }); }
 // The page menu's order and pages (2026-11-17): arrows move a page, the tick shows or hides it.
@@ -505,5 +505,6 @@ try { if (/[?&]ui=1/.test(location.search)) setTimeout(openUI, 400); } catch (e)
 })();
 </script>
 <script src="/sponsor.js" data-page="home" defer></script>
+<script src="/tabs.js?v=1" defer></script>
 </body>
 </html>

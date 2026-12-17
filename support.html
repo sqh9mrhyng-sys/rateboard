@@ -75,9 +75,11 @@
   .ty p.tydm{font-size:14px;color:var(--mute,#9aa3b5);margin-top:-8px}
   .ty button{width:100%;border:0;border-radius:999px;padding:13px;font:inherit;font-weight:800;font-size:16px;background:linear-gradient(180deg,#f6dc98,#E9C46A 55%,#d6a843);color:#141925;cursor:pointer}
   @keyframes tyin{from{opacity:0}to{opacity:1}}@keyframes typop{from{transform:scale(.3);opacity:0}to{transform:none;opacity:1}}
+  .sbadge{display:flex;align-items:center;justify-content:center;gap:8px;margin:12px auto 0;font-size:14px;color:var(--mute);cursor:pointer}
+  .sbadge input{width:20px;height:20px;accent-color:var(--accent)}
 </style>
-<script src="/theme.js?v=3"></script>
-<script src="/nav.js?v=34"></script>
+<script src="/theme.js?v=4"></script>
+<script src="/nav.js?v=35"></script>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/img/favicon-48.png">
 <link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
@@ -104,6 +106,7 @@
   <button type="button" class="give" id="give">Donate $3</button>
   <p class="safe">Secure checkout on Stripe. Rax Academy never sees your card.</p>
   <p class="msg" id="msg"></p>
+  <label class="sbadge" id="sbadge" hidden><input type="checkbox" id="sbon"> Show <b>supporter 🐐</b> next to my name</label>
   <a class="down" href="#odds">Where it goes<i></i></a>
   </section>
   <section class="pane" id="odds">
@@ -183,6 +186,12 @@ const navH = () => { const n = document.querySelector('.rbnav-top'), h = n && ge
   // A panel taller than the screen sticks only once its bottom is on screen, so the next one never covers its end.
   document.querySelectorAll('.pane').forEach(p => { p.style.top = Math.min(h, innerHeight - p.offsetHeight) + 'px'; }); };
 navH(); addEventListener('load', navH); addEventListener('resize', navH); setTimeout(navH, 600); if (window.ResizeObserver) new ResizeObserver(navH).observe(document.body);
+/* Supporter badge switch (2026-12-17): shown to signed-in members who've donated. */
+async function sbadge(){ const t = tok(); if(!t) return; let j = null;
+  try { j = await (await fetch('/api/swaps?op=supporterme', { headers: { 'x-rb-token': t } })).json(); } catch (e) { return; }
+  if(!j || !j.donated) return; const box = document.getElementById('sbadge'), cb = document.getElementById('sbon'); cb.checked = !!j.on; box.hidden = false;
+  cb.onchange = async () => { try { await fetch('/api/swaps?op=supporterme', { method: 'POST', headers: { 'content-type': 'application/json', 'x-rb-token': t }, body: JSON.stringify({ on: cb.checked }) }); try { sessionStorage.removeItem('rb_sup_v1'); } catch (e) {} } catch (e) {} }; }
+setTimeout(sbadge, 0);
 const tok = () => { try { return localStorage.getItem('ratebrd_token_v1') || ''; } catch (e) { return ''; } };
 let LINKS = {}, AMT = '3';
 function paint(){
