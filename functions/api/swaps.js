@@ -4230,6 +4230,36 @@ export async function requestReplies1217(env) {
   } catch (e) { res.err = String(e.message).slice(0, 120); }
   try { await kv.put('rr1217', JSON.stringify(res), { expirationTtl: 14 * 86400 }); } catch (e) {}
 }
+/* One-time nudge (Dennis, 2026-12-17): members whose one-day swap schedule has passed sit unmatched without
+   knowing. Each gets one push, only between 8:30am and 9pm in their own time zone. Runs through Dec 20. */
+export async function pastDayNudge(env) {
+  const db = env.RATEBOARD_DB, kv = env.RATEBOARD_KV; if (!db) return;
+  if (Date.now() > Date.parse('2026-12-21T00:00:00Z')) return;
+  try { const last = Number(await kv.get('pdn_last')) || 0; if (Date.now() - last < 5 * 60000) return; await kv.put('pdn_last', String(Date.now())); } catch (e) { return; }
+  let sent = []; try { sent = JSON.parse((await kv.get('pdn_sent_v1')) || '[]') || []; } catch (e) {}
+  const done = new Set(sent);
+  const rows = ((await db.prepare("SELECT key, sched FROM swap_users WHERE active=1 AND sched LIKE '%\"date\"%' AND wants IS NOT NULL AND wants <> '[]'").all()).results) || [];
+  let eligible = 0, waiting = 0, now = 0, noPhone = 0; let st0 = {}; try { st0 = JSON.parse((await kv.get('pdn_stat')) || '{}') || {}; } catch (e) {}
+  for (const r of rows) {
+    let sc = null; try { sc = JSON.parse(r.sched); } catch (e) {} if (!sc || sc.mode !== 'date' || !sc.date) continue;
+    let tz = sc.tz || 'America/New_York'; try { new Intl.DateTimeFormat('en-US', { timeZone: tz }); } catch (e) { tz = 'America/New_York'; }
+    const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date()).map(x => [x.type, x.value]));
+    const today = `${parts.year}-${parts.month}-${parts.day}`; if (!(sc.date < today)) continue;
+    const key = String(r.key || '').toLowerCase(); if (!key || ADMINS.includes(key)) continue;
+    eligible++; if (done.has(key)) continue;
+    const mins = Number(parts.hour) * 60 + Number(parts.minute);
+    if (mins < 8 * 60 + 30 || mins >= 21 * 60) { waiting++; continue; }
+    const day = new Date(sc.date + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric', timeZone: 'UTC' });
+    const body = `Your swap was set for one day only (${day}), so you aren't being matched. Tap to pick a new day or switch to Every day.`;
+    let phones = 0; try { const c = await db.prepare('SELECT COUNT(*) AS n FROM push_subs WHERE key=?').bind(key).first(); phones = Number(c && c.n) || 0; } catch (e) {}
+    if (phones) { try { await pushTo(env, db, key, { title: 'Your swap day has passed', body, url: '/swaps', tag: 'pastday-nudge' }); } catch (e) {} }
+    else { noPhone++; try { await addNote(db, key, 'pastday', 'Your swap day has passed. ' + body.replace('Tap to pick', 'Open My swaps to pick')); } catch (e) {} }
+    done.add(key); now++;
+    if (now >= 30) break;
+  }
+  try { await kv.put('pdn_sent_v1', JSON.stringify([...done]), { expirationTtl: 10 * 86400 });
+    await kv.put('pdn_stat', JSON.stringify({ at: Date.now(), eligible, sent: done.size, waiting, thisRun: now, noPhone: (Number(st0.noPhone) || 0) + noPhone }), { expirationTtl: 10 * 86400 }); } catch (e) {}
+}
 /* Feed watch (Dennis, 2026-12-17): a push to Dennis when a data feed stops, before members notice. Checked every
    10 minutes; each problem is told at most once every 6 hours, and again when it clears. */
 export async function feedWatch(env) {
