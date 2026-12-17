@@ -189,6 +189,8 @@ export async function pollsTick(env) {
       }
       // Drop games and polls from finished days' leftovers; save.
       await kv.put(K, JSON.stringify(S), { expirationTtl: 3 * 86400 });
+      { const kinds = {}; for (const x of Object.values(S.polls)) { if (!x.opts) continue; const k = (x.kind || '?') + (x.spreadTxt ? '+spread' : '') + '/' + x.sp; const a = kinds[k] = kinds[k] || [0, 0, 0, 0]; a[0]++; if (x.price) a[1]++; if (x.noMatch) a[2]++; if (x.otd && x.opts.every(o => o.odds == null)) a[3]++; }
+        st['kinds_' + day] = kinds; }
       st[day] = { games: Object.keys(S.games).length, polls: Object.keys(S.polls).length, read: Object.values(S.polls).filter(x => x.opts).length, priced: Object.values(S.polls).filter(x => x.price).length, otd: Object.values(S.polls).filter(x => x.otd).length };
     }
   } catch (e) { st.err = String(e.message).slice(0, 120); }
