@@ -22,6 +22,7 @@
   .bar{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
   .bar input,.bar select{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font:inherit;font-size:14px}
   .bar input[type=search]{flex:1;min-width:150px}
+  .bar #rf{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 12px;font:inherit;font-size:14px;font-weight:700}
   .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden}
   .row{display:grid;grid-template-columns:1fr auto;gap:2px 12px;padding:13px 16px;border-top:1px solid var(--line)} .card > .row:first-child,.card > .grp:first-child{border-top:0}
   .grp{border-top:1px solid var(--line)} .grp > .row{border-top:0;cursor:pointer} .grp .kids{display:none;padding:0 16px 12px} .grp.open .kids{display:block}
@@ -73,6 +74,7 @@
 </div>
 <div class="bar" id="bar" hidden>
   <input type="search" id="q" placeholder="Search player" autocomplete="off">
+  <button type="button" id="rf" title="Check these listings with Real and reload">↻ Refresh</button>
   <select id="sp"><option value="">All sports</option></select>
   <select id="rar"><option value="">All rarities</option><option>Rare</option><option>Epic</option><option>Legendary</option><option>Mystic</option><option>Iconic</option></select>
   <select id="per"><option value="1">Past 24 hours</option><option value="7" selected>Past week</option><option value="30">Past 30 days</option><option value="c">Custom…</option></select>
@@ -216,6 +218,17 @@ function worth(book, r, loose){
   if(rr && rr.length >= 8 && r.rating) return { v: med(rr) * r.rating, lo: pct(rr, .25) * r.rating, n: rr.length, basis: 'same rarity' };
   return null;
 }
+const CHECKED = new Set();
+document.addEventListener('click', e => { if(!e.target.closest('#rf')) return;
+  const q = ($('#q').value || '').trim().toLowerCase(), wk = new URLSearchParams(location.hash.slice(1)).get('watch');
+  const keys = q ? [...new Set((D && D.rows || []).filter(r => String(r.name || '').toLowerCase().includes(q)).map(wKey))] : [];
+  const k = keys.length === 1 ? keys[0] : (!q && wk) ? wk : null;
+  if(k && D && D.signedIn) checkPlayer(k); else { $('#rf').textContent = 'Loading…'; load().then(() => { $('#rf').textContent = '↻ Refresh'; }); } });
+async function checkPlayer(k){ CHECKED.add(k); const b = $('#rf'); if(b){ b.disabled = true; b.textContent = 'Checking…'; }
+  let j = null; try{ const t = ls.get('ratebrd_token_v1') || ''; j = await (await fetch('/api/swaps?op=bulkcheck&k=' + encodeURIComponent(k), { headers: { 'x-rb-token': t } })).json(); }catch(e){}
+  if(j && j.gone && j.gone.length && D){ const g = new Set(j.gone.map(Number)); D.rows = D.rows.filter(r => !g.has(Number(r.id))); setView(view); }
+  if(b){ b.disabled = false; b.textContent = j && !j.error ? (j.gone && j.gone.length ? `↻ ${j.gone.length} gone` : '↻ Up to date') : '↻ Refresh'; setTimeout(() => { b.textContent = '↻ Refresh'; }, 4000); }
+}
 async function load(){
   let j;
   try{ const t = ls.get('ratebrd_token_v1') || ''; j = await (await fetch('/api/swaps?op=bulklist', { headers: t ? { 'x-rb-token': t } : {} })).json(); }
@@ -230,7 +243,9 @@ async function load(){
   $('#per').value = ls.get('bulk_per') || '7'; $('#from').value = ls.get('bulk_from') || ''; $('#to').value = ls.get('bulk_to') || '';
   if(D.signedIn) await loadWatch();
   // From a player-alert push: his live listings.
-  { const wk = new URLSearchParams(location.hash.slice(1)).get('watch'); if(wk){ const r = D.rows.concat(D.ended).find(x => wKey(x) === wk); if(r){ $('#q').value = r.name || ''; view = 'live'; } } }
+  { const wk = new URLSearchParams(location.hash.slice(1)).get('watch'); if(wk){ const r = D.rows.concat(D.ended).find(x => wKey(x) === wk); if(r){ $('#q').value = r.name || ''; view = 'live'; }
+      // From an alert: check his listings with Real so ones already bought drop off (2026-12-17).
+      if(D.signedIn && !CHECKED.has(wk)) checkPlayer(wk); } }
   $('#seg').hidden = false; $('#bar').hidden = false; $('#list').hidden = false; setView(view);
 }
 function setView(v){ view = v; ls.set('bulk_view', v); shown = 150;
