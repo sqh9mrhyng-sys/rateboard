@@ -439,6 +439,7 @@ function openUI(){
     <div id="ui-own"${(UI.theme || '') === 'custom' ? '' : ' hidden'}><h3>Your own colours</h3><p class="note" style="margin:0 0 6px">Tap a swatch to pick from the colour wheel.</p>
       ${[['bg', 'Background', '#141925'], ['tile', 'Boxes and buttons', '#3d6fd6'], ['accent', 'Highlights and links', '#E8A33D']].map(([k, l, d]) => `<label class="tg">${l}<input type="color" class="cw" data-c="${k}" value="${esc(((UI.custom || {})[k]) || d)}"></label>`).join('')}
       <button class="x" type="button" id="ui-reset" style="margin-top:8px">Reset to Classic colours</button></div>
+    <h3>Background</h3><label class="tg">Moving clouds behind the page<input type="checkbox" id="ui-move"${UI.still ? '' : ' checked'}></label>
     <h3>Home layout</h3><label class="tg">Compact - two boxes a line<input type="checkbox" id="ui-compact"${UI.compact ? ' checked' : ''}></label><label class="tg">Hide descriptions - names only<input type="checkbox" id="ui-short"${UI.short ? ' checked' : ''}></label>
     <h3>Show on Home</h3><p class="note" style="margin:0 0 4px">Untick a page to hide its box. It's still in the menu and at its link.</p>
     ${pages.map(([h, t]) => `<label class="tg">${esc(t)}<input type="checkbox" data-page="${esc(h)}"${(UI.hidden || []).includes(h) ? '' : ' checked'}></label>`).join('')}
@@ -458,7 +459,7 @@ function openUI(){
   el.addEventListener('input', e => { if(!e.target.classList.contains('cw')) return; const c = Object.assign({}, UI.custom || {}, { [e.target.dataset.c]: e.target.value }); UI.custom = c;
     if(window.rbApplyTheme) rbApplyTheme('custom', c); const sw = el.querySelector('[data-theme="custom"] i'); if(sw && window.rbCustomTheme){ const t = rbCustomTheme(c); sw.innerHTML = `<b style="background:${t.bg};border:1px solid #555"></b><b style="background:${t.tile}"></b><b style="background:${t.accent}"></b>`; }
     clearTimeout(cwT); cwT = setTimeout(() => saveUI({ custom: c }), 600); });
-  el.addEventListener('change', e => { if(e.target.id === 'ui-compact') saveUI({ compact: e.target.checked }); if(e.target.id === 'ui-short') saveUI({ short: e.target.checked });
+  el.addEventListener('change', e => { if(e.target.id === 'ui-move'){ document.documentElement.classList.toggle('rb-still', !e.target.checked); saveUI({ still: !e.target.checked }); } if(e.target.id === 'ui-compact') saveUI({ compact: e.target.checked }); if(e.target.id === 'ui-short') saveUI({ short: e.target.checked });
     if(e.target.dataset.navpage){ const h = new Set(UI.navHidden || []); e.target.checked ? h.delete(e.target.dataset.navpage) : h.add(e.target.dataset.navpage); saveUI({ navHidden: [...h] }); }
     if(e.target.dataset.page){ const h = new Set(UI.hidden || []); e.target.checked ? h.delete(e.target.dataset.page) : h.add(e.target.dataset.page); saveUI({ hidden: [...h] }); } });
 }
@@ -496,7 +497,7 @@ try { if (/[?&]ui=1/.test(location.search)) setTimeout(openUI, 400); } catch (e)
   $('#me').textContent = (d && (d.name || d.key)) || '';
   drawNav();
   // The account's saved look, from the server (it follows them to other devices).
-  api('/api/kv', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ op: 'uiPrefs' }) }).then(r => { if(r && r.prefs){ UI = r.prefs; ls.set('rb_ui_v1', JSON.stringify(UI)); if(window.rbApplyTheme) rbApplyTheme(UI.theme || '', UI.custom); drawNav(); } });
+  api('/api/kv', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ op: 'uiPrefs' }) }).then(r => { if(r && r.prefs){ UI = r.prefs; ls.set('rb_ui_v1', JSON.stringify(UI)); if(window.rbApplyTheme) rbApplyTheme(UI.theme || '', UI.custom); document.documentElement.classList.toggle('rb-still', !!UI.still); drawNav(); } });
   // "Customize this menu" in the page menu lands here (2026-11-17): opens the UI panel.
   if(/[?&]ui=/.test(location.search)){ try{ history.replaceState(null, '', '/'); }catch(e){} openUI(); }
   $('#lock').classList.add('hide'); $('#hs-about').hidden = true; $('#page').classList.remove('hide');

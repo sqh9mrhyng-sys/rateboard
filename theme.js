@@ -31,6 +31,8 @@
   };
   var p = {}; try { p = JSON.parse(localStorage.getItem('rb_ui_v1') || '{}') || {}; } catch (e) {}
   if (p.theme) window.rbApplyTheme(p.theme, p.custom);
+  /* Moving background (2026-12-17): on unless the member switched it off on Home's UI panel. */
+  if (p.still) document.documentElement.classList.add('rb-still');
 })();
 /* Light theme fixes (2026-12-17): pages were drawn for dark, so white-on-white spots are turned dark here. */
 (function () {
