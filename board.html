@@ -5404,7 +5404,9 @@ async function cbbPanel(){
   let available = [];
 
   const only = packOnly();
-  const tabsOk = dataTabs().filter(t => cbView === 'otd' ? CB_OTD_TABS.includes(t) : !CB_OTD_TABS.includes(t));
+  // Pack data has its own page, so Game data never opens on its hidden tab (2026-12-17: it opened on By player for
+  // accounts with pack data - Golf comes first now).
+  const tabsOk = dataTabs().filter(t => cbView === 'otd' ? CB_OTD_TABS.includes(t) : !CB_OTD_TABS.includes(t)).filter(t => t !== 'pack' || only);
   if(!tabsOk.includes(st.mode)) st.mode = tabsOk[0] || 'pack';
   const box = pageShell(only ? 'Pack data' : cbView === 'otd' ? 'OTD' : 'Game data', `
     ${cbView === 'otd' ? `<div class="seg ogtop${otdBreak ? '' : ' hide'}" id="og-top"><a href="/otd?tab=b">Breakdown</a><a href="/otd?tab=l">Loadouts</a><a href="/otd?tab=o" id="og-opt" class="${otdOpt ? '' : 'hide'}">Optimized</a></div>` : ''}
