@@ -51,7 +51,10 @@
   var cur = function (h) { var p = location.pathname.replace(/\.html$/, '').replace(/\/$/, '') || '/'; if (h.indexOf('#') > 0) return p + location.hash === h; if (h === '/board' && /^#(otd|gamedata)/.test(location.hash)) return false; return p === h; };
   var bar;
   function draw() {
-    var all = pages(), names = {}; all.forEach(function (p) { names[p[0]] = p[1]; });
+    // Names for every page someone may have picked, so a tab never vanishes on pages whose menu doesn't list it
+    // (Home and About don't know your Admin or Predictions access) - 2026-12-17.
+    var all = pages(), names = { '/predictions': 'Predictions', '/admin': 'Admin', '/fantasy': 'Fantasy optimizer', '/market': 'CBB market', '/send': 'Send a notification', '/testers': 'Testers', '/board#gamedata': 'Game data', '/projections': 'Projections', '/tags': 'Tag finder', '/support': 'Support' };
+    BASE.forEach(function (p) { names[p[0]] = p[1]; }); all.forEach(function (p) { names[p[0]] = p[1]; });
     var pick = (get() || []).filter(function (h) { return names[h]; });
     var short = function (n) { return n.replace('Your swaps page', 'My swaps').replace('Your account', 'Account').replace('Boosts/Buys', 'Boosts').replace('Bulk ratings', 'Bulk').replace('Miscellaneous features', 'More').replace('Notifications', 'Alerts'); };
     var html = '<a href="/" class="' + (cur('/') ? 'on' : '') + '">' + ico('/') + '<span>Home</span></a>'
