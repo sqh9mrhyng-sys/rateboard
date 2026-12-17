@@ -89,7 +89,7 @@ function json(obj, status = 200) {
   });
 }
 
-function rsHeaders(auth) {
+export function rsHeaders(auth) {
   return {
     'Accept': 'application/json',
     'Origin': 'https://realsports.io',
@@ -311,7 +311,7 @@ function scanToks(env) {
   const t = [marketTok(env), env.RS_AUTH_TOKEN].filter(x => typeof x === 'string' && x.length > 20);
   return t.length ? [...new Set(t)] : [swapToken(env)].filter(Boolean);
 }
-const scanTok = env => scanToks(env)[Math.floor(Math.random() * scanToks(env).length)];
+export const scanTok = env => scanToks(env)[Math.floor(Math.random() * scanToks(env).length)];
 
 async function resolveHashId(username, auth) {
   const d = await rsGetJson(`https://web.realapp.com/searchusers?query=${encodeURIComponent(username)}`, auth);
@@ -5332,7 +5332,7 @@ const US_NAMES = {
    so a player could show a game his team didn't have). Each team that plays on the day (Eastern), plus its opponent. */
 // Every team's schedule read once and grouped by day, kept in memory 30 minutes (hundreds of saved schedules per sport).
 const RS_DAYS = {};
-async function realDays(env, sp) {
+export async function realDays(env, sp) {
   const m = RS_DAYS[sp]; if (m && Date.now() - m.at < 30 * 60000) return m;
   const c = await realTeamsFor(env, sp, 0), T = Object.values(c.t); if (!T.length) return null;
   const dayOf = t => new Date(t).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
@@ -6347,7 +6347,7 @@ function fcrMatchScore(name, teams, code) { const A = fcrToks(name); if (!A.leng
     if (top > bs) { bs = top; best = t; } }
   return [best, bs]; }
 // Club list: a few more recent games each call until every club in the game log is known.
-async function fcrTeams(env, step) {
+export async function fcrTeams(env, step) {
   let c = null; try { c = JSON.parse((await env.RATEBOARD_KV.get(FCR_TEAMS)) || 'null'); } catch (e) {}
   if (!c || Date.now() - c.at > 7 * 86400000) c = { at: Date.now(), t: c ? c.t : {}, done: [] };
   if (!step || !env.RATEBOARD_DB) return c;
@@ -6447,7 +6447,7 @@ export async function fcrSchedWarm(env) {
   for (const t of T) { if (n >= 4) break; let c = null; try { c = JSON.parse((await env.RATEBOARD_KV.get('fc_real_sched_v1_' + t.id)) || 'null'); } catch (e) {}
     if (c && Date.now() - c.at < 12 * 3600000) continue; await fcrSchedule(env, t.id); n++; await sleep(1500); }
 }
-async function fcrSchedule(env, tid) {
+export async function fcrSchedule(env, tid) {
   const key = 'fc_real_sched_v1_' + tid;
   try { const c = JSON.parse((await env.RATEBOARD_KV.get(key)) || 'null'); if (c && Date.now() - c.at < 12 * 3600000) return c.g; } catch (e) {}
   let d; try { d = await rsGetJson(`https://web.realapp.com/teams/${tid}/sport/soccer/schedule`, fcrTok(env)); } catch (e) { return null; }
@@ -9138,6 +9138,14 @@ async function handle({ request, env, waitUntil }) {
     } catch (e) { return json({ error: 'Could not read the sales just now.' }, 503); }
     try { await env.RATEBOARD_KV.put(MK, JSON.stringify(out), { expirationTtl: 3600 }); } catch (e) {}
     return json(out);
+  }
+  /* Polls page (Dennis, 2026-12-17): today's or tomorrow's (ET) polls - 3rd OTD and Karma lists. Members only. */
+  if (op === 'polls') {
+    if (!acc.who) return json({ error: 'Sign in to see the polls.' }, 401);
+    const et = t => new Date(t).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+    const day = url.searchParams.get('day') === 'tomorrow' ? et(Date.now() + 86400000) : et(Date.now());
+    const { pollsView } = await import('./polls.js');
+    return json(await pollsView(env, day));
   }
   if (op === 'postblock') {
     if (!acc.who) return json({ blocked: null });

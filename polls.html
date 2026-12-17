@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Today's Real Sports game polls priced with sharp betting lines: the best even-money OTD polls, and the side with the most expected value on every poll.">
+<title>Real Sports polls: 3rd OTD and karma picks - Rax Academy</title>
+<style>
+  :root{--bg:#141925;--panel:#1d2433;--panel2:#232b3d;--line:#2c3549;--ink:#e9e7e1;--mute:#9aa3b5;--accent:#E8A33D}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+  .wrap{max-width:860px;margin:0 auto;padding:16px}
+  h1{font-size:28px;margin:6px 0 2px;font-weight:900;letter-spacing:-.01em}
+  .note{color:var(--mute);font-size:13px;margin:4px 0}
+  section{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px;margin:12px 0}
+  .chips{display:flex;gap:6px;flex-wrap:wrap}
+  .chips+.chips{margin-top:8px}
+  .chip{border:1px solid var(--line);background:var(--panel2);color:var(--ink);font:inherit;font-size:13px;font-weight:700;padding:6px 12px;border-radius:999px;cursor:pointer}
+  .chip[aria-pressed="true"]{background:var(--accent);border-color:transparent;color:#141925}
+  input{font:inherit;width:100%;margin-top:10px;padding:9px 12px;border-radius:999px;border:1px solid var(--line);background:var(--panel2);color:var(--ink)}
+  .row{display:grid;grid-template-columns:34px 46px 1fr auto;gap:10px;align-items:center;padding:9px 2px;border-top:1px solid var(--line);color:inherit;text-decoration:none}
+  .row:first-child{border-top:0}
+  .rk{font-weight:800;color:var(--mute);text-align:right;font-variant-numeric:tabular-nums}
+  .rk.t1{color:#f2c94c}.rk.t2{color:#c9ced8}.rk.t3{color:#d08a4a}
+  .hs{width:46px;height:46px;border-radius:50%;overflow:hidden;display:flex;align-items:flex-end;justify-content:center;background:rgba(110,115,70,.5);font-weight:800;color:var(--mute);font-size:14px}
+  .hs img{width:100%;height:100%;object-fit:cover;object-position:center top}
+  .hs span{align-self:center}
+  .nm{min-width:0}.nm b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .nm small{display:block;color:var(--mute);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .rt{text-align:right;font-weight:800;font-variant-numeric:tabular-nums}
+  .rt small{display:block;color:var(--mute);font-weight:600;font-size:11.5px}
+  .more{display:block;width:100%;margin-top:10px;padding:10px;border-radius:999px;border:1px solid var(--line);background:none;color:inherit;font:inherit;font-weight:700;cursor:pointer}
+  .empty{color:var(--mute);padding:16px 4px}
+</style>
+<script src="/theme.js?v=5"></script>
+<script src="/nav.js?v=42"></script>
+<link rel="manifest" href="/manifest.webmanifest">
+</head>
+<body>
+<div class="wrap">
+  <h1>Polls</h1>
+  <p class="note" id="sub">Real's game polls, priced with sharp sportsbook lines.</p>
+  <section>
+    <div class="seg2" id="tabs"><button data-t="otd" aria-pressed="true">3rd OTD</button><button data-t="karma" aria-pressed="false">Karma</button></div>
+    <div class="bar2"><select id="day" aria-label="Day"><option value="today">Today</option><option value="tomorrow">Tomorrow</option></select><span class="note" id="upd"></span></div>
+    <p class="note" id="how"></p>
+  </section>
+  <section><div id="list"><p class="empty">Loading…</p></div></section>
+</div>
+<style>
+  .seg2{display:flex;gap:6px;background:var(--panel2,rgba(255,255,255,.04));border:1px solid var(--line);border-radius:999px;padding:4px;margin-bottom:10px}
+  .seg2 button{flex:1;min-height:44px;border:0;border-radius:999px;background:none;color:var(--mute);font:700 15px system-ui,-apple-system,sans-serif;cursor:pointer}
+  .seg2 button[aria-pressed="true"]{background:var(--accent);color:#141925}
+  .bar2{display:flex;align-items:center;gap:10px;flex-wrap:wrap} .bar2 select{min-height:40px}
+  .pc{border-bottom:1px solid var(--line);padding:12px 2px;display:flex;flex-direction:column;gap:6px}
+  .pc .top{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+  .pc .t{font-weight:700} .pc .w{font-size:13px;color:var(--mute)}
+  .pick{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:14px}
+  .pill{display:inline-block;padding:3px 9px;border-radius:999px;font-weight:800;font-size:13px;background:var(--accent);color:#141925}
+  .pill.neg{background:var(--line);color:var(--ink)} .ev{font-weight:800} .ev.pos{color:#4fc26f} .ev.neg{color:#e5534b}
+  .split{display:flex;height:6px;border-radius:3px;overflow:hidden;background:var(--line)} .split i{display:block;height:100%}
+  .sides{display:flex;justify-content:space-between;font-size:12px;color:var(--mute);gap:8px}
+  .open{display:inline-flex;align-items:center;min-height:36px;padding:6px 12px;border:1px solid var(--line);border-radius:10px;color:var(--accent);font-weight:700;text-decoration:none;font-size:13px;white-space:nowrap}
+  .rk{font-weight:800;color:var(--accent);margin-right:6px} .tag{font-size:11px;padding:2px 7px;border:1px solid var(--line);border-radius:999px;color:var(--mute)}
+</style>
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const ls = { get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} } };
+const SP = { nfl: 'NFL', ncaaf: 'CFB', nba: 'NBA', ncaam: 'CBB', nhl: 'NHL', soccer: 'FC', mlb: 'MLB', wnba: 'WNBA' };
+const pct = p => (p * 100).toFixed(1) + '%';
+const evTxt = v => (v >= 0 ? '+' : '−') + Math.abs(v * 100).toFixed(1) + '%';
+const tm = t => t ? new Date(t).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : '';
+let TAB = ls.get('polls_tab') === 'karma' ? 'karma' : 'otd', D = null;
+const HOW = { otd: 'OTD-eligible polls with no odds attached (even money) - the 10 most likely to hit, from the sharp books\' lines with their margin taken out. Open polls only.',
+  karma: 'Every poll for the day. The pick is the side with the most expected value per karma staked, at the poll\'s own payout (even money when it shows no odds). Polls the books don\'t carry show how members are picking.' };
+function card(r, i){
+  const b = r.best, tot = r.total || 0, cols = ['#4f9ee8', '#f0913a', '#9aa3b5'];
+  const split = tot ? `<div class="split">${r.sides.map((s, k) => `<i style="width:${(s.n / tot * 100).toFixed(1)}%;background:${cols[k % 3]}"></i>`).join('')}</div><div class="sides">${r.sides.map(s => `<span>${esc(s.label)} ${tot ? Math.round(s.n / tot * 100) : 0}%${s.odds != null ? ' · ' + esc(s.odds) : ''}</span>`).join('')}</div>` : '';
+  const pick = b ? `<div class="pick"><span class="pill${b.ev < 0 ? ' neg' : ''}">${esc(b.label)}</span><span>${pct(b.p)} to hit</span><span class="ev ${b.ev >= 0 ? 'pos' : 'neg'}">EV ${evTxt(b.ev)}</span>${b.mult !== 1 ? `<span class="note">pays ${b.mult}×</span>` : ''}</div>`
+    : `<div class="pick note">${r.noMatch ? 'No sportsbook line found for this game' : 'Not a market the books carry'} - members' picks below.</div>`;
+  return `<div class="pc"><div class="top"><div><div class="t">${TAB === 'otd' ? `<span class="rk">${i + 1}</span>` : ''}${esc(SP[r.sp] || r.sp)} · ${esc(r.teams || '')}</div>
+      <div class="w">${esc(r.what)}${r.mid ? ' · in-game' : ''} · ${r.locked ? 'locked' : 'locks ' + esc(tm(r.lockAt))}${r.otd ? ' · <span class="tag">OTD</span>' : ''}${r.how ? ` · ${esc(r.how)}, ${r.books} book${r.books === 1 ? '' : 's'}` : ''}</div></div>
+      ${r.url ? `<a class="open" href="${esc(r.url)}" target="_blank" rel="noopener">Open poll ↗</a>` : ''}</div>${pick}${split}</div>`;
+}
+function draw(){
+  $('#how').textContent = HOW[TAB];
+  document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-pressed', b.dataset.t === TAB));
+  if (!D) return;
+  const L = TAB === 'otd' ? D.otd : D.karma;
+  $('#list').innerHTML = L.length ? L.map(card).join('') : `<p class="empty">${TAB === 'otd' ? (D.counts.polls ? 'No open even-money OTD polls with a line yet for this day.' : 'Polls for this day are still being read from Real - check back in a few minutes.') : 'No polls read for this day yet - check back in a few minutes.'}</p>`;
+  $('#upd').textContent = `${D.counts.polls} polls · ${D.counts.priced} priced`;
+}
+async function load(){
+  $('#list').innerHTML = '<p class="empty">Loading…</p>';
+  const t = ls.get('ratebrd_token_v1') || '';
+  if (!t) { $('#list').innerHTML = '<p class="empty">Sign in to see the polls. <a href="/?next=/polls">Sign in or sign up</a> - it\'s free.</p>'; return; }
+  let j = null; try { j = await (await fetch('/api/swaps?op=polls&day=' + $('#day').value, { headers: { 'x-rb-token': t } })).json(); } catch (e) {}
+  if (!j || j.error) { $('#list').innerHTML = `<p class="empty">${esc((j && j.error) || 'Could not reach the site - try again.')}</p>`; return; }
+  D = j; draw();
+}
+$('#tabs').onclick = e => { const b = e.target.closest('[data-t]'); if (!b) return; TAB = b.dataset.t; ls.set('polls_tab', TAB); draw(); };
+$('#day').onchange = load;
+draw(); load();
+</script>
+</body>
+</html>

@@ -1,0 +1,219 @@
+/* Polls (Dennis, 2026-12-17): Real's game polls for today and tomorrow, priced with The Odds API.
+   - Which polls: every game on Real's schedules (NBA, CBB, NFL, CFB, NHL and FC) has a post list,
+     games/<id>/sport/<sp>/posts, and each poll post names its poll; polls/<id> gives the poll itself
+     (type, line, options with Real's own odds if any, how many members picked each, OTD eligible).
+   - Pricing: The Odds API's moneyline, spread and total for the game, the bookmaker margin taken out and the
+     sharp books weighted most. A poll at a different line than the books is moved with the usual model
+     (normal margin/total for basketball and football, Poisson goals for hockey and soccer).
+   - EV per 1 staked: chance x payout - (1 - chance). No odds on a poll = even money (payout 1).
+   Kept in KV polls_v1_<ET day>; the page reads op=polls (swaps.js). Real is read gently (one call every
+   ~0.8 s, a few dozen a minute at most, never while Real is busy for the swap bot or scans). */
+import { rsHeaders, scanTok, realDays, fcrTeams, fcrSchedule, routeId, realBusy } from './swaps.js';
+import { ODDS_TEAMS, ODDS_SPORT } from '../../lib/teams.js';
+
+const SPORTS = ['nba', 'ncaam', 'nfl', 'ncaaf', 'nhl', 'soccer'];
+const SPCODE = { nba: 1, nfl: 2, ncaam: 3, mlb: 4, nhl: 7, ufc: 10, ncaaf: 11, wnba: 12, soccer: 14, golf: 15 };
+const SOCCER_KEYS = ['soccer_epl', 'soccer_efl_champ', 'soccer_spain_la_liga', 'soccer_italy_serie_a', 'soccer_germany_bundesliga', 'soccer_france_ligue_one',
+  'soccer_usa_mls', 'soccer_mexico_ligamx', 'soccer_uefa_champs_league', 'soccer_uefa_europa_league', 'soccer_netherlands_eredivisie', 'soccer_portugal_primeira_liga'];
+const BOOKS_US = ['pinnacle', 'draftkings', 'fanduel', 'betmgm', 'williamhill_us', 'betonlineag', 'lowvig', 'betrivers'];
+const BOOKS_SOC = ['pinnacle', 'betfair_ex_uk', 'matchbook', 'smarkets', 'williamhill', 'unibet_eu', 'draftkings', 'fanduel'];
+const W = { pinnacle: 3, betfair_ex_uk: 3, matchbook: 1.5, smarkets: 1.5, lowvig: 1.5, betonlineag: 1.2 };
+const SPREAD_SD = { nba: 12, ncaam: 10.5, nfl: 13.3, ncaaf: 15.5 };
+const TOTAL_SD = { nba: 18, ncaam: 15, nfl: 13.5, ncaaf: 16 };
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const etDay = t => new Date(t).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+const normTeam = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+const hits = (aliases, name) => { const n = normTeam(name); if (!n) return false;
+  for (const a0 of aliases) { const a = normTeam(a0); if (!a) continue; if (a === n || n.endsWith(' ' + a) || a.endsWith(' ' + n) || (a.length >= 5 && (n.includes(a) || a.includes(n)))) return true; }
+  return false; };
+const devig = pairs => { const t = pairs.reduce((a, [, d]) => a + 1 / d, 0); const o = {}; for (const [n, d] of pairs) o[n] = (1 / d) / t; return o; };
+const amerToMult = v => { const m = Number(String(v == null ? '' : v).replace(/^\+/, '')); return !Number.isFinite(m) || m === 0 ? null : m > 0 ? m / 100 : 100 / -m; };
+// Normal CDF (Abramowitz-Stegun) and its inverse (Acklam), for moving a book's line to the poll's.
+const Phi = x => { const t = 1 / (1 + 0.2316419 * Math.abs(x)), d = 0.3989423 * Math.exp(-x * x / 2), p = d * t * (0.3193815 + t * (-0.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274)))); return x > 0 ? 1 - p : p; };
+const PhiInv = p => { p = Math.min(1 - 1e-9, Math.max(1e-9, p)); const a = [-39.69683028665376, 220.9460984245205, -275.9285104469687, 138.357751867269, -30.66479806614716, 2.506628277459239],
+  b = [-54.47609879822406, 161.5858368580409, -155.6989798598866, 66.80131188771972, -13.28068155288572], c = [-0.007784894002430293, -0.3223964580411365, -2.400758277161838, -2.549732539343734, 4.374664141464968, 2.938163982698783],
+  d = [0.007784695709041462, 0.3224671290700398, 2.445134137142996, 3.754408661907416], pl = 0.02425;
+  if (p < pl) { const q = Math.sqrt(-2 * Math.log(p)); return (((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) / ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1); }
+  if (p > 1 - pl) { const q = Math.sqrt(-2 * Math.log(1 - p)); return -(((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) / ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1); }
+  const q = p - 0.5, r = q * q; return (((((a[0] * r + a[1]) * r + a[2]) * r + a[3]) * r + a[4]) * r + a[5]) * q / (((((b[0] * r + b[1]) * r + b[2]) * r + b[3]) * r + b[4]) * r + 1); };
+const poisCdf = (k, lam) => { let s = 0, t = Math.exp(-lam); for (let i = 0; i <= k; i++) { s += t; t *= lam / (i + 1); } return s; };   // P(X <= k)
+// Poisson rate whose P(total > line) is p (bisection).
+const poisLam = (line, pOver) => { let lo = 0.01, hi = 30; for (let i = 0; i < 60; i++) { const m = (lo + hi) / 2, po = 1 - poisCdf(Math.floor(line), m); if (po < pOver) lo = m; else hi = m; } return (lo + hi) / 2; };
+
+async function kvj(env, k) { try { return JSON.parse((await env.RATEBOARD_KV.get(k)) || 'null'); } catch (e) { return null; } }
+async function rget(env, tok, path) {
+  const r = await fetch('https://web.realapp.com/' + path, { headers: rsHeaders(tok), signal: AbortSignal.timeout(15000) });
+  if (r.status === 429) throw new Error('429'); if (!r.ok) return null; return r.json().catch(() => null);
+}
+
+/* Games for a day (ET) per sport: Real game id, start, team keys. */
+async function gamesFor(env, day) {
+  const out = [];
+  for (const sp of ['nba', 'ncaam', 'nfl', 'ncaaf', 'nhl']) {
+    let m = null; try { m = await realDays(env, sp); } catch (e) {} const T = (m && m.byDay && m.byDay[day]) || {}, seen = new Set();
+    for (const [k, x] of Object.entries(T)) if (x && x.gid && !seen.has(x.gid)) { seen.add(x.gid); out.push({ sp, gid: Number(x.gid), at: x.at, home: x.home ? k : x.opp, away: x.home ? x.opp : k }); }
+  }
+  // FC: every known club's Real schedule (already kept for 12 hours by the lineups job).
+  try { const T = Object.values(((await fcrTeams(env, 0)) || {}).t || {}), seen = new Set();
+    for (const t of T) { const c = await kvj(env, 'fc_real_sched_v1_' + t.id); for (const g of ((c && c.g) || [])) if (g && g.id && g.at && etDay(g.at) === day && !seen.has(g.id)) { seen.add(g.id); out.push({ sp: 'soccer', gid: Number(g.id), at: g.at }); } } } catch (e) {}
+  return out;
+}
+
+/* Odds: one pull per sport (or soccer league) every 20 minutes while there are open polls in it. */
+async function oddsFor(env, sp, st) {
+  const key = env.ODDS_API_KEY; if (!key) return null;
+  const keys = sp === 'soccer' ? SOCCER_KEYS : [ODDS_SPORT[sp]].filter(Boolean);
+  const out = [];
+  for (const k of keys) {
+    const ck = 'pollodds_v1_' + k; let c = await kvj(env, ck);
+    if (!c || Date.now() - c.at > 20 * 60000) {
+      try { const books = (/^soccer_/.test(k) ? BOOKS_SOC : BOOKS_US).join(',');
+        const r = await fetch(`https://api.the-odds-api.com/v4/sports/${k}/odds?apiKey=${encodeURIComponent(key)}&bookmakers=${books}&markets=h2h,spreads,totals&oddsFormat=decimal`, { signal: AbortSignal.timeout(20000) });
+        st.credits = r.headers.get('x-requests-remaining') || st.credits; st.oddsCalls = (st.oddsCalls || 0) + 1;
+        const j = r.ok ? await r.json() : []; c = { at: Date.now(), ev: (Array.isArray(j) ? j : []).map(e => ({ h: e.home_team, a: e.away_team, t: e.commence_time, bk: (e.bookmakers || []).map(b => ({ k: b.key, m: Object.fromEntries((b.markets || []).map(mk => [mk.key, mk.outcomes || []])) })) })) };
+        await env.RATEBOARD_KV.put(ck, JSON.stringify(c), { expirationTtl: 3 * 3600 }); } catch (e) { st.oddsErr = String(e.message).slice(0, 80); }
+    }
+    if (c) for (const e of c.ev) out.push(e);
+  }
+  return out;
+}
+
+// Team names from Real's own game record (posts/<id> carries the game): every name-like field of each team object.
+function teamNames(game, ids) {
+  const out = {}; const walk = (o, d) => { if (!o || typeof o !== 'object' || d > 5) return; if (Array.isArray(o)) { for (const x of o) walk(x, d + 1); return; }
+    if (o.id != null && ids.includes(Number(o.id))) { const l = out[o.id] = out[o.id] || [], loc = [], nick = [];
+      for (const [k, v] of Object.entries(o)) { if (typeof v !== 'string' || v.length < 2 || v.length > 60) continue;
+        if (/location|market|school|city|region/i.test(k)) loc.push(v); else if (/nickname|mascot|teamName$|^name$/i.test(k)) nick.push(v); else if (/name/i.test(k)) l.push(v); }
+      for (const v of [...loc, ...nick]) if (!l.includes(v)) l.push(v);
+      for (const a of loc) for (const b of nick) if (!b.includes(a)) l.push(a + ' ' + b); }   // "Duke" + "Blue Devils" -> "Duke Blue Devils"
+    for (const v of Object.values(o)) if (v && typeof v === 'object') walk(v, d + 1); };
+  walk(game, 0); return out;
+}
+// Team names to match a poll's teams against the odds feed.
+function aliases(sp, key, names) { const l = [ODDS_TEAMS[sp] && ODDS_TEAMS[sp][key], ...(names || [])].filter(Boolean); return l; }
+function matchEvent(evs, p, nameOf) {
+  const t = Date.parse(p.locksAt), H = aliases(p.sport, p.homeTeamKey, nameOf(p.homeTeamId)), A = aliases(p.sport, p.awayTeamKey, nameOf(p.awayTeamId));
+  const near = evs.filter(e => Math.abs(Date.parse(e.t) - t) < 3 * 3600000);
+  return near.find(e => hits(H, e.h) && hits(A, e.a)) || near.find(e => hits(H, e.a) && hits(A, e.h) && (e.swap = true)) || null;
+}
+// Fair chances from the books, weighted; fn(book) returns { name: decimalPrice } or null.
+function fair(bks, fn) {
+  let wt = 0, used = 0; const acc = {};
+  for (const b of bks) { const pr = fn(b); if (!pr) continue; used++; const p = devig(Object.entries(pr)); const w = W[b.k] || 1; wt += w; for (const [n, v] of Object.entries(p)) acc[n] = (acc[n] || 0) + w * v; }
+  if (!wt) return null; for (const n of Object.keys(acc)) acc[n] /= wt; return { p: acc, n: used };
+}
+
+/* Each option's fair chance for one poll, or null when the poll isn't a market the books carry. */
+function price(p, e) {
+  const ai = p.additionalInfo || {}, type = ai.type, sp = p.sport, opts = p.options || [];
+  const homeName = e.swap ? e.a : e.h, awayName = e.swap ? e.h : e.a;
+  const teamOf = o => { const id = o.additionalInfo && o.additionalInfo.teamId; return id === p.homeTeamId || o.label === p.homeTeamKey ? 'home' : id === p.awayTeamId || o.label === p.awayTeamKey ? 'away' : /draw|tie/i.test(o.label) ? 'draw' : null; };
+  if (type === 'gamewinner' || type === 'moneyline') {
+    const spread = p.showSpread && p.pointSpread != null && Number(p.pointSpread) !== 0 ? Number(p.pointSpread) : null;   // the home team's line
+    if (spread == null) {   // straight winner (draw included for soccer)
+      const f = fair(e.bk, b => { const o = b.m.h2h; if (!o || o.length < 2) return null; return Object.fromEntries(o.map(x => [x.name, x.price])); }); if (!f) return null;
+      const P = {}; for (const o of opts) { const s = teamOf(o); P[o.id] = s === 'home' ? f.p[homeName] : s === 'away' ? f.p[awayName] : s === 'draw' ? f.p.Draw : null; }
+      return { P, books: f.n, how: 'moneyline' };
+    }
+    // Against the spread: exact book line when there is one, else the margin model (basketball and football only).
+    const exact = fair(e.bk, b => { const o = b.m.spreads; if (!o || o.length !== 2) return null; const h = o.find(x => x.name === homeName); return h && Number(h.point) === spread ? Object.fromEntries(o.map(x => [x.name, x.price])) : null; });
+    let pHome = exact ? exact.p[homeName] : null, nB = exact ? exact.n : 0, how = 'spread';
+    if (pHome == null && SPREAD_SD[sp]) { const mus = []; for (const b of e.bk) { const o = b.m.spreads; if (!o || o.length !== 2) continue; const h = o.find(x => x.name === homeName); if (!h) continue;
+        const pc = devig(o.map(x => [x.name, x.price]))[homeName]; const x0 = -Number(h.point); mus.push([x0 + SPREAD_SD[sp] * PhiInv(pc), W[b.k] || 1]); }   // home margin mean
+      if (mus.length) { const mu = mus.reduce((a, [m, w]) => a + m * w, 0) / mus.reduce((a, [, w]) => a + w, 0); pHome = 1 - Phi((-spread - mu) / SPREAD_SD[sp]); nB = mus.length; how = 'spread (moved)'; } }
+    if (pHome == null) return null;
+    const P = {}; for (const o of opts) { const s = teamOf(o); P[o.id] = s === 'home' ? pHome : s === 'away' ? 1 - pHome : null; }
+    return { P, books: nB, how, line: spread };
+  }
+  if (type === 'totaloverunder') {
+    const line = Number(ai.overUnderAmount); if (!Number.isFinite(line)) return null;
+    const exact = fair(e.bk, b => { const o = b.m.totals; if (!o || o.length !== 2 || Number(o[0].point) !== line) return null; return Object.fromEntries(o.map(x => [x.name, x.price])); });
+    let pOver = exact ? exact.p.Over : null, nB = exact ? exact.n : 0, how = 'total';
+    if (pOver == null) { const ests = [];
+      for (const b of e.bk) { const o = b.m.totals; if (!o || o.length !== 2) continue; const L = Number(o[0].point); if (!Number.isFinite(L)) continue; const po = devig(o.map(x => [x.name, x.price])).Over; if (po == null) continue;
+        if (sp === 'nhl' || sp === 'soccer') { const lam = poisLam(L, po); ests.push([1 - poisCdf(Math.floor(line), lam), W[b.k] || 1]); }
+        else if (TOTAL_SD[sp]) { const mu = L + TOTAL_SD[sp] * PhiInv(po); ests.push([1 - Phi((line - mu) / TOTAL_SD[sp]), W[b.k] || 1]); } }
+      if (ests.length) { pOver = ests.reduce((a, [v, w]) => a + v * w, 0) / ests.reduce((a, [, w]) => a + w, 0); nB = ests.length; how = 'total (moved)'; } }
+    if (pOver == null) return null;
+    const P = {}; for (const o of opts) { const ov = o.additionalInfo && o.additionalInfo.over != null ? !!o.additionalInfo.over : /over/i.test(o.label); P[o.id] = ov ? pOver : 1 - pOver; }
+    return { P, books: nB, how, line };
+  }
+  return null;
+}
+
+/* Every minute (collector tick): a slice of the work. Game post lists every 40 minutes until the game is over;
+   open polls re-read every 15 minutes (their pick counts move); odds every 20. */
+export async function pollsTick(env) {
+  const kv = env.RATEBOARD_KV; if (!env.RATEBOARD_DB) return null;
+  try { if (await kv.get('polls_lock')) return null; await kv.put('polls_lock', '1', { expirationTtl: 90 }); } catch (e) { return null; }
+  try { if (await realBusy(env)) { await kv.delete('polls_lock'); return null; } } catch (e) {}
+  const tok = scanTok(env), now = Date.now(), t0 = now, st = (await kvj(env, 'polls_stat')) || {};
+  let calls = 0; const budget = 40;
+  try {
+    for (const day of [etDay(now), etDay(now + 86400000)]) {
+      const K = 'polls_v1_' + day; const S = (await kvj(env, K)) || { day, games: {}, polls: {} };
+      if (!S.gamesAt || now - S.gamesAt > 30 * 60000) { for (const g of await gamesFor(env, day)) { const o = S.games[g.gid] || {}; S.games[g.gid] = { ...o, ...g }; } S.gamesAt = now; }
+      // 1. Post lists.
+      for (const g of Object.values(S.games)) { if (calls >= budget || Date.now() - t0 > 45000) break;
+        const start = Date.parse(g.at); if (Number.isFinite(start) && now > start + 4 * 3600000 && g.postsAt) continue;   // finished
+        if (g.postsAt && now - g.postsAt < (now > start - 30 * 60000 ? 10 : 40) * 60000) continue;
+        let j = null; try { j = await rget(env, tok, `games/${g.gid}/sport/${g.sp}/posts`); } catch (e) { if (e.message === '429') { st.r429 = now; calls = budget; break; } } calls++; await sleep(800);
+        g.postsAt = now;
+        for (const ps of ((j && j.posts) || [])) { const ai = ps.additionalInfo || {}; if (!ai.pollId) continue;
+          const pid = Number(ai.pollId), o = S.polls[pid] || {}; S.polls[pid] = { ...o, id: pid, post: ps.id, gid: g.gid, sp: g.sp, header: ps.header || null, type: ai.type || null, mid: !!ai.isMidgame || ai.type === 'midgame' || !!ai.isAnytimePlay, stat: ai.stat || null, lockAt: ps.pollsLockAt || o.lockAt || null }; } }
+      // 2. Polls.
+      const P = Object.values(S.polls).sort((a, b) => (a.readAt || 0) - (b.readAt || 0));
+      for (const x of P) { if (calls >= budget || Date.now() - t0 > 45000) break;
+        const locked = x.lockAt && Date.parse(x.lockAt) < now; if (x.readAt && (locked ? x.readAt > Date.parse(x.lockAt) : now - x.readAt < 15 * 60000)) continue;
+        let j = null; try { j = await rget(env, tok, 'polls/' + x.id); } catch (e) { if (e.message === '429') { st.r429 = now; calls = budget; break; } } calls++; await sleep(800);
+        const p = j && j.poll; x.readAt = now; if (!p) continue;
+        Object.assign(x, { day: p.day, otd: !!p.isOnThisDayEligible, lockAt: p.locksAt || x.lockAt, kind: (p.additionalInfo || {}).type || x.type, line: (p.additionalInfo || {}).overUnderAmount ?? null,
+          spread: p.showSpread ? p.pointSpread : null, spreadTxt: p.spreadDisplay || null, home: p.homeTeamKey, away: p.awayTeamKey, homeId: p.homeTeamId, awayId: p.awayTeamId, ml: [p.homeMoneyline, p.awayMoneyline, p.drawMoneyline],
+          done: p.winningPollOptionId != null || !!p.isPush, raw: { sport: p.sport, locksAt: p.locksAt, additionalInfo: p.additionalInfo, showSpread: p.showSpread, pointSpread: p.pointSpread, homeTeamKey: p.homeTeamKey, awayTeamKey: p.awayTeamKey, homeTeamId: p.homeTeamId, awayTeamId: p.awayTeamId },
+          opts: (p.options || []).map(o => ({ id: o.id, label: o.label, n: Number(o.count) || 0, odds: o.odds ?? null, mult: o.multiplier != null ? Number(o.multiplier) : amerToMult(o.odds), ai: o.additionalInfo ? { teamId: o.additionalInfo.teamId ?? null, over: o.additionalInfo.over ?? null } : null })) }); }
+      // 2b. Team names for college and FC games (the odds feed spells names out; polls only carry codes): once a game.
+      for (const x of Object.values(S.polls)) { if (calls >= budget || Date.now() - t0 > 45000) break; const g = S.games[x.gid];
+        if (!g || g.nm || !x.post || !x.homeId || !['ncaam', 'ncaaf', 'soccer'].includes(x.sp)) continue;
+        let j = null; try { j = await rget(env, tok, 'posts/' + x.post); } catch (e) { if (e.message === '429') { st.r429 = now; calls = budget; break; } } calls++; await sleep(800);
+        g.nm = j && j.game ? teamNames(j.game, [Number(x.homeId), Number(x.awayId)]) : {}; }
+      // 3. Prices for open polls the books carry.
+      const bySp = {}; for (const x of Object.values(S.polls)) if (x.opts && !x.done && (!x.lockAt || Date.parse(x.lockAt) > now) && ['gamewinner', 'moneyline', 'totaloverunder'].includes(x.kind)) (bySp[x.sp] = bySp[x.sp] || []).push(x);
+      for (const [sp, L] of Object.entries(bySp)) {
+        const evs = await oddsFor(env, sp, st); if (!evs || !evs.length) continue;
+        let FT = {}; if (sp === 'soccer') FT = ((await fcrTeams(env, 0)) || {}).t || {};
+        for (const x of L) { const g = S.games[x.gid] || {}, names = id => [...((g.nm && g.nm[id]) || []), ...(FT[id] ? [FT[id].n, FT[id].sn] : [])].filter(Boolean);
+          const e = matchEvent(evs, { ...x.raw, sport: sp }, names); if (!e) { x.price = null; x.noMatch = true; continue; } x.noMatch = false;
+          const pr = price({ ...x.raw, sport: sp, options: x.opts.map(o => ({ id: o.id, label: o.label, additionalInfo: o.ai })) }, e);
+          x.price = pr ? { P: pr.P, books: pr.books, how: pr.how, at: now } : null; }
+      }
+      // Drop games and polls from finished days' leftovers; save.
+      await kv.put(K, JSON.stringify(S), { expirationTtl: 3 * 86400 });
+      st[day] = { games: Object.keys(S.games).length, polls: Object.keys(S.polls).length, read: Object.values(S.polls).filter(x => x.opts).length, priced: Object.values(S.polls).filter(x => x.price).length, otd: Object.values(S.polls).filter(x => x.otd).length };
+    }
+  } catch (e) { st.err = String(e.message).slice(0, 120); }
+  st.at = Date.now(); st.calls = calls;
+  try { await kv.put('polls_stat', JSON.stringify(st), { expirationTtl: 7 * 86400 }); await kv.delete('polls_lock'); } catch (e) {}
+  return calls ? `polls ${calls}` : null;
+}
+
+/* What the page shows for a day: 3rd OTD (OTD eligible, no odds on the poll = even money, top 10 by chance) and
+   Karma (every poll, the side with the best EV per 1 staked at the poll's own payout). */
+export async function pollsView(env, day) {
+  const S = (await kvj(env, 'polls_v1_' + day)) || { polls: {} }, now = Date.now();
+  const rows = [];
+  for (const x of Object.values(S.polls)) { if (!x.opts) continue;
+    const even = x.opts.every(o => o.odds == null), P = x.price ? x.price.P : null;
+    const sides = x.opts.map(o => { const p = P && P[o.id] != null ? P[o.id] : null, mult = o.mult != null ? o.mult : 1;
+      return { label: o.label, n: o.n, odds: o.odds, mult: Math.round(mult * 1000) / 1000, p: p == null ? null : Math.round(p * 1000) / 1000, ev: p == null ? null : Math.round((p * mult - (1 - p)) * 1000) / 1000 }; });
+    const best = sides.filter(s => s.ev != null).sort((a, b) => b.ev - a.ev)[0] || null, tot = x.opts.reduce((a, o) => a + o.n, 0);
+    const teams = x.away && x.home ? `${x.away} @ ${x.home}` : null;
+    const what = x.kind === 'totaloverunder' ? `Total ${x.line}` : x.kind === 'gamewinner' ? (x.spreadTxt ? `Spread: ${x.spreadTxt}` : 'Winner') : x.header || x.kind || 'Poll';
+    rows.push({ id: x.id, sp: x.sp, teams, what, header: x.header, kind: x.kind, mid: !!x.mid, otd: !!x.otd, even, lockAt: x.lockAt, locked: !!(x.lockAt && Date.parse(x.lockAt) < now), done: !!x.done,
+      url: x.post && SPCODE[x.sp] ? 'https://www.realapp.com/' + routeId([7, SPCODE[x.sp], 0, Number(x.post)]) : null, total: tot, sides, best, how: x.price ? x.price.how : null, books: x.price ? x.price.books : 0, noMatch: !!x.noMatch });
+  }
+  const open = rows.filter(r => !r.locked && !r.done);
+  const otd = open.filter(r => r.otd && r.even && r.best).sort((a, b) => b.best.p - a.best.p).slice(0, 10);
+  const karma = rows.sort((a, b) => (a.locked - b.locked) || ((b.best ? b.best.ev : -9) - (a.best ? a.best.ev : -9)) || (Date.parse(a.lockAt) - Date.parse(b.lockAt)));
+  return { day, at: S.gamesAt || null, otd, karma, counts: { polls: rows.length, open: open.length, priced: rows.filter(r => r.best).length } };
+}

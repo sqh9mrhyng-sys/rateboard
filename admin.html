@@ -163,7 +163,7 @@
   @media (max-width:680px){ .ibx{padding:12px} .ibx .foot button{flex:1 1 calc(50% - 6px)} .ibx .foot .nt{order:-1;width:100%} .needs .nd{padding:10px 12px} .wrap{padding-left:12px;padding-right:12px} header h1{font-size:24px} }
 </style>
 <script src="/theme.js?v=5"></script>
-<script src="/nav.js?v=41"></script>
+<script src="/nav.js?v=42"></script>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/img/favicon-48.png">
 <link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
@@ -1401,7 +1401,7 @@ $('#bo-list').addEventListener('click', e => { const b = e.target.closest('[data
 boostOut();
 
 // Traffic & sponsor (2026-11-08).
-const SP_LBL = { board: 'Board', market: 'Market', swaps: 'Swaps', hour: 'Swap pages', otd: 'OTD', boosts: 'Boosts', projections: 'Projections', tags: 'Tags', home: 'Home', packs: 'Packs', predictions: 'Predictions', bulk: 'Bulk', drafts: 'Drafts', notifications: 'Notifications', graphics: 'Graphics', my: 'Your account', misc: 'Misc', golf2016: '2016 golf', owners: '1,000+ owners', top500: 'Top 500', movers: 'Movers', pricehist: 'Price history', support: 'Support', leaders: 'Leaders', reports: 'Reports' };
+const SP_LBL = { board: 'Board', market: 'Market', swaps: 'Swaps', hour: 'Swap pages', otd: 'OTD', boosts: 'Boosts', projections: 'Projections', tags: 'Tags', home: 'Home', packs: 'Packs', predictions: 'Predictions', bulk: 'Bulk', drafts: 'Drafts', notifications: 'Notifications', graphics: 'Graphics', my: 'Your account', misc: 'Misc', golf2016: '2016 golf', owners: '1,000+ owners', top500: 'Top 500', movers: 'Movers', pricehist: 'Price history', polls: 'Polls', support: 'Support', leaders: 'Leaders', reports: 'Reports' };
 function loadTraffic(){
   api('/api/sponsor?admin=1&t=' + Date.now()).then(j => {
     if(j.error){ $('#tr-grid').innerHTML = `<span class="note">${esc(j.error)}</span>`; return; }

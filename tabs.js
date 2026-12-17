@@ -27,6 +27,7 @@
     '/boosts': '<path d="M13 3L5 14h6l-1 7 8-11h-6z"/>',
     '/bulk': '<path d="M4 19V9M10 19V5M16 19v-7M22 19H2"/>',
     '/predictions': '<path d="M3 17l5-5 4 4 8-8"/><path d="M15 8h5v5"/>',
+    '/polls': '<rect x="4" y="5" width="16" height="4" rx="1"/><rect x="4" y="11" width="11" height="4" rx="1"/><rect x="4" y="17" width="7" height="3" rx="1"/>',
     '/graphics': '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 8"/>',
     '/my': '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
     '/notifications': '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/>',
@@ -54,7 +55,7 @@
   var pages = function () { var L = ((window.rbNavList && window.rbNavList()) || []).slice(), seen = {}; L.forEach(function (p) { seen[p[0]] = 1; });
     BASE.forEach(function (p) { if (!seen[p[0]]) { L.push(p); seen[p[0]] = 1; } }); L = L.filter(function (p) { return p[0] !== '/'; });
     // Most used first, by page views (Dennis, 2026-12-17; the last two weeks of Admin -> System).
-    var RANK = ['/hour', '/swaps', '/boosts', '/board', '/predictions', '/bulk', '/packs', '/board#otd', '/misc', '/my', '/notifications', '/graphics', '/golf2016', '/reports'];
+    var RANK = ['/hour', '/swaps', '/boosts', '/board', '/predictions', '/polls', '/bulk', '/packs', '/board#otd', '/misc', '/my', '/notifications', '/graphics', '/golf2016', '/reports'];
     var rk = function (h) { var i = RANK.indexOf(h); return i < 0 ? 99 : i; };
     return L.map(function (p, i) { return [p, i]; }).sort(function (a, b) { return rk(a[0][0]) - rk(b[0][0]) || a[1] - b[1]; }).map(function (x) { return x[0]; }); };
   var cur = function (h) { var p = location.pathname.replace(/\.html$/, '').replace(/\/$/, '') || '/'; if (h.indexOf('#') > 0) return p + location.hash === h; if (h === '/board' && /^#(otd|gamedata)/.test(location.hash)) return false; return p === h; };
@@ -62,7 +63,7 @@
   function draw() {
     // Names for every page someone may have picked, so a tab never vanishes on pages whose menu doesn't list it
     // (Home and About don't know your Admin or Predictions access) - 2026-12-17.
-    var all = pages(), names = { '/predictions': 'Predictions', '/admin': 'Admin', '/fantasy': 'Fantasy optimizer', '/send': 'Send a notification', '/testers': 'Testers', '/board#gamedata': 'Game data', '/projections': 'Projections', '/tags': 'Tag finder', '/support': 'Support' };
+    var all = pages(), names = { '/predictions': 'Predictions', '/polls': 'Polls', '/admin': 'Admin', '/fantasy': 'Fantasy optimizer', '/send': 'Send a notification', '/testers': 'Testers', '/board#gamedata': 'Game data', '/projections': 'Projections', '/tags': 'Tag finder', '/support': 'Support' };
     BASE.forEach(function (p) { names[p[0]] = p[1]; }); all.forEach(function (p) { names[p[0]] = p[1]; });
     var pick = (get() || []).filter(function (h) { return names[h]; });
     var short = function (n) { return n.replace('Your swaps page', 'My swaps').replace('Your account', 'Account').replace('Boosts/Buys', 'Boosts').replace('Bulk ratings', 'Bulk').replace('Miscellaneous features', 'More').replace('Notifications', 'Alerts'); };
