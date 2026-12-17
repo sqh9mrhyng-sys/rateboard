@@ -1400,23 +1400,36 @@ async function backupCheck(env) {
    Counts before and after go to KV for the health page. */
 async function rescanKelly1217(env) {
   const K = 'kk_rescan_1217', db = env.RATEBOARD_DB; if (!db) return;
-  try { if (await env.RATEBOARD_KV.get(K)) return; await env.RATEBOARD_KV.put(K, JSON.stringify({ at: Date.now(), running: 1 }), { expirationTtl: 14 * 86400 }); } catch (e) { return; }
-  const sport = 'ncaaf', season = 2025, pid = 220706, G = [41191, 41710, 43496, 42148, 43497, 41151, 40656, 43210, 42311, 41237, 40610, 41705], out = { at: Date.now(), games: [] };
+  const sport = 'ncaaf', season = 2025, pid = 220706, ALL = [41191, 41710, 43496, 42148, 43497, 41151, 40656, 43210, 42311, 41237, 40610, 41705];
+  let st = null; try { st = JSON.parse((await env.RATEBOARD_KV.get(K)) || 'null'); } catch (e) {}
+  // Real said "high volume" to every read on the first try (8:13am AK): retry what's left every 20 minutes, 4 tries at most.
+  if (st && (st.lock && Date.now() - st.lock < 10 * 60000)) return;
+  const pending = st && st.done ? (st.left || (st.games || []).filter(g => !g.stored).map(g => g.gameId)) : ALL;
+  if (st && st.done && (!pending.length || (st.tries || 1) >= 4 || Date.now() - st.done < 20 * 60000)) return;
+  try { if (typeof realBusy === 'function' && await realBusy(env)) return; } catch (e) {}
   const mine = async () => { const r = await db.prepare('SELECT COUNT(*) AS n, SUM(CASE WHEN rarity=5 THEN 1 ELSE 0 END) AS leg FROM plays WHERE sport=? AND season=? AND (playerId=? OR player2Id=? OR player3Id=?)').bind(sport, season, pid, pid, pid).first(); return { plays: r ? r.n : null, legendary: r ? r.leg : null }; };
-  try { await playsReady(db); out.before = await mine(); const stmt = playStmt(db), auth = env.RS_AUTH_TOKEN;
-    for (const gid of G) { const g = { gameId: gid };
+  const out = st && st.games ? st : { at: Date.now(), games: [] };
+  if (!out.before) { try { await playsReady(db); out.before = await mine(); } catch (e) {} }
+  out.lock = Date.now(); out.tries = (st && st.done ? (st.tries || 1) + 1 : 1);
+  try { await env.RATEBOARD_KV.put(K, JSON.stringify(out), { expirationTtl: 14 * 86400 }); } catch (e) {}
+  const todo = pending, left = [];
+  try { await playsReady(db); const stmt = playStmt(db), toks = [env.RS_AUTH_TOKEN, env.RS_MARKET_TOKEN].filter(Boolean);
+    for (const gid of todo) { const g = { gameId: gid, try: out.tries }; let busy = false;
       try { g.had = ((await db.prepare('SELECT COUNT(*) AS n FROM plays WHERE sport=? AND gameId=?').bind(sport, gid).first()) || {}).n;
-        const d = await rsGet(`https://web.realapp.com/games/${gid}/sport/${sport}/feed?version=2&view=all&viewFrame=default`, auth);
+        const d = await rsGet(`https://web.realapp.com/games/${gid}/sport/${sport}/feed?version=2&view=all&viewFrame=default`, toks[ALL.indexOf(gid) % toks.length]);
         const rows = Array.isArray(d && d.plays) ? d.plays : rowsOf(d); g.returned = rows.length;
         const batch = []; for (const r of rows) { if (!r || !r.id || !Number.isFinite(Number(r.id))) continue; if (!keepsPlays(sport, r.seasonType)) continue; batch.push(playBind(stmt, r, sport, season)); }
         if (batch.length) { await db.prepare('DELETE FROM plays WHERE sport=? AND gameId=?').bind(sport, gid).run(); let w = 0; for (let i = 0; i < batch.length; i += 100) { await db.batch(batch.slice(i, i + 100)); w += Math.min(100, batch.length - i); } g.stored = w; }
-        else g.kept = 'Real returned nothing - old plays kept';
-      } catch (e) { g.err = String(e.message).slice(0, 80); }
-      out.games.push(g); await sleep(1500); }
+        else { g.kept = 'Real returned nothing - old plays kept'; left.push(gid); }
+      } catch (e) { g.err = String(e.message).slice(0, 60); left.push(gid); busy = /429|high volume/i.test(String(e.message)); }
+      out.games = out.games.filter(x => x.gameId !== gid || x.stored).concat(out.games.some(x => x.gameId === gid && x.stored) ? [] : [g]);
+      if (busy) { for (const r of todo.slice(todo.indexOf(gid) + 1)) left.push(r); break; }   // Real is busy: stop, try again later
+      await sleep(4000); }
     out.after = await mine();
-    try { await db.prepare('UPDATE pack_snap SET at = 0 WHERE sport=? AND season=?').bind(sport, season).run(); } catch (e) {}   // Pack data rebuilds its saved copy
+    try { await db.prepare('UPDATE pack_snap SET at = 0 WHERE sport=? AND season=?').bind(sport, season).run(); } catch (e) {}
   } catch (e) { out.err = String(e.message).slice(0, 120); }
-  out.done = Date.now(); try { await env.RATEBOARD_KV.put(K, JSON.stringify(out), { expirationTtl: 14 * 86400 }); } catch (e) {}
+  out.left = [...new Set(left)]; out.done = Date.now(); delete out.lock;
+  try { await env.RATEBOARD_KV.put(K, JSON.stringify(out), { expirationTtl: 14 * 86400 }); } catch (e) {}
 }
 async function diskTidy(env) {
   const K = 'disk_tidy_day', day = ET_DAY_FMT.format(new Date()); if ((await env.RATEBOARD_KV.get(K)) === day) return; await env.RATEBOARD_KV.put(K, day);
