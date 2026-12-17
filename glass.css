@@ -50,21 +50,22 @@ html.glass-on .rbpub{width:auto!important;box-sizing:border-box}
    Two layers behind every page: soft colour from the theme that drifts, and a wispy cloud texture that drifts the
    other way. The boxes are frosted, so the clouds show through them. Only transform moves (cheap for phones); the
    UI panel's "Moving background" switch (rb-still) and the phone's Reduce Motion both hold it still. */
-html.glass-on body::before{inset:-30%;z-index:-2;will-change:transform;
+html.glass-on body::before{inset:-45%;z-index:-2;will-change:transform;
   background:radial-gradient(30% 24% at 22% 20%,color-mix(in srgb,var(--tile,#3d6fd6) 38%,transparent),transparent 72%),
              radial-gradient(26% 22% at 76% 30%,rgba(165,107,255,.26),transparent 72%),
              radial-gradient(34% 26% at 34% 70%,color-mix(in srgb,var(--tile,#3d6fd6) 26%,transparent),transparent 72%),
              radial-gradient(24% 20% at 80% 76%,color-mix(in srgb,var(--accent,#E9C46A) 15%,transparent),transparent 72%),
              radial-gradient(20% 16% at 54% 48%,rgba(165,107,255,.16),transparent 72%);
-  animation:rbcloud1 32s ease-in-out infinite alternate}
-html.glass-on body::after{content:"";position:fixed;inset:-30%;z-index:-1;pointer-events:none;will-change:transform;opacity:.95;
+  animation:rbcloud1 20s ease-in-out infinite alternate}
+html.glass-on body::after{content:"";position:fixed;inset:-45%;z-index:-1;pointer-events:none;will-change:transform;opacity:.95;
   background:radial-gradient(38% 30% at 25% 25%,color-mix(in srgb,var(--tile,#3d6fd6) 70%,transparent),transparent 75%),
              radial-gradient(34% 30% at 75% 40%,rgba(165,107,255,.55),transparent 75%),
              radial-gradient(40% 32% at 40% 75%,color-mix(in srgb,var(--tile,#3d6fd6) 55%,transparent),transparent 75%),
              radial-gradient(30% 26% at 78% 80%,color-mix(in srgb,var(--accent,#E9C46A) 30%,transparent),transparent 75%);
   -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1000' height='1000'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.0035' numOctaves='5' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 3.2 -1.1'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url%28%23n%29'/%3E%3C/svg%3E") 0 0/1000px 1000px repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1000' height='1000'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.0035' numOctaves='5' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 3.2 -1.1'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url%28%23n%29'/%3E%3C/svg%3E") 0 0/1000px 1000px repeat;
-  animation:rbcloud2 46s ease-in-out infinite alternate}
-@keyframes rbcloud1{0%{transform:translate3d(-5%,-3%,0) rotate(-4deg) scale(1)}50%{transform:translate3d(4%,3%,0) rotate(6deg) scale(1.1)}100%{transform:translate3d(-2%,5%,0) rotate(-2deg) scale(1.04)}}
-@keyframes rbcloud2{0%{transform:translate3d(4%,2%,0) scale(1.05)}100%{transform:translate3d(-6%,-4%,0) scale(1)}}
+  animation:rbcloud2 27s ease-in-out infinite alternate}
+@keyframes rbcloud1{0%{transform:translate3d(-10%,-6%,0) rotate(-8deg) scale(1)}33%{transform:translate3d(8%,-2%,0) rotate(6deg) scale(1.12)}66%{transform:translate3d(2%,9%,0) rotate(14deg) scale(1.05)}100%{transform:translate3d(-7%,4%,0) rotate(-4deg) scale(1.15)}}
+@keyframes rbcloud2{0%{transform:translate3d(9%,5%,0) rotate(4deg) scale(1.08)}50%{transform:translate3d(-4%,-8%,0) rotate(-6deg) scale(1)}100%{transform:translate3d(-11%,3%,0) rotate(3deg) scale(1.12)}}
 html.rb-still.glass-on body::before,html.rb-still.glass-on body::after{animation:none}
 html.rb-light.glass-on body::after{opacity:.35}
+html.glass-on body .acts button.act.act,html.glass-on body .acts a.act{background:color-mix(in srgb,var(--panel,#1e2432) 58%,transparent)!important;-webkit-backdrop-filter:blur(14px) saturate(160%);backdrop-filter:blur(14px) saturate(160%)}
