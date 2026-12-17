@@ -4127,7 +4127,7 @@ async function boostReminders(env, db) {
   const now = Date.now();
   const lk = Number(await env.RATEBOARD_KV.get('push_boost_lock')) || 0; if (now - lk < 55000) return; await env.RATEBOARD_KV.put('push_boost_lock', String(now));
   let fg = null; try { fg = JSON.parse((await env.RATEBOARD_KV.get('push_firstgame_v1')) || 'null'); } catch (e) {}
-  if (!fg || now - fg.at > 30 * 60000) {
+  if (!fg || fg.src !== 'real' || now - fg.at > 30 * 60000) {
     /* First game of each day from Real's own team schedules (2026-12-17: ESPN is blocked, so these had stopped -
        the same schedules Boosts uses). Times Real doesn't give (date only) are left out rather than guessed. */
     const days = [0, 1, 2].map(i => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date(now + i * 86400000)));
