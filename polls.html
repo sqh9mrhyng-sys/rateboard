@@ -114,7 +114,9 @@ function draw(){
     $('#list').innerHTML = (D.karma.length ? byDone(D.karma).map(card).join('') : '<p class="empty">No polls read for this day yet - check back in a few minutes.</p>')
       + (P.length ? '<h2 class="sh">Player polls</h2>' + byDone(P).map(pcard).join('') : '')
       + ((D.noLines || []).length ? '<h2 class="sh">No lines for these games from sportsbooks</h2>' + byDone(D.noLines).map(ncard).join('') : ''); }
-  $('#upd').textContent = `${D.counts.polls} polls · ${D.counts.priced} priced`;
+  // Counts what's on the list (2026-12-17: a game with no lines is one card for all its polls, so "56 polls" showed 52).
+  { const nl = D.noLines || [], nlPolls = nl.reduce((a, g) => a + g.what.length, 0), shown = (D.karma || []).length + (D.players || []).length + nl.length;
+    $('#upd').textContent = `${shown} on the list · ${D.counts.priced} with a pick` + (nl.length ? ` · ${nl.length} game${nl.length === 1 ? '' : 's'} (${nlPolls} polls) with no lines` : ''); }
 }
 async function load(){
   $('#list').innerHTML = '<p class="empty">Loading…</p>';
