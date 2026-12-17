@@ -8857,20 +8857,24 @@ async function handle({ request, env, waitUntil }) {
   /* Market movers (Dennis, 2026-12-17): current-season player passes whose owner counts moved most in the last
      7 days, from the daily owner snapshots. Public, kept 3 hours. */
   if (op === 'movers') {
-    const K = 'movers_v2'; let c = null; try { c = JSON.parse((await env.RATEBOARD_KV.get(K)) || 'null'); } catch (e) {}
+    const K = 'movers_v3'; let c = null; try { c = JSON.parse((await env.RATEBOARD_KV.get(K)) || 'null'); } catch (e) {}
     if (c && Date.now() - c.at < 3 * 3600000) return json(c);
     const CUR = { nba: 2027, ncaam: 2027, nfl: 2026, ncaaf: 2026, nhl: 2026, mlb: 2026, wnba: 2026, soccer: 2026, golf: 2026 };
     const last = await db.prepare('SELECT MAX(day) AS d FROM owners').first(); const d1 = last && last.d; if (!d1) return json({ at: Date.now(), items: [] });
     const d0 = new Date(Date.parse(d1 + 'T12:00:00Z') - 7 * 86400000).toISOString().slice(0, 10), dm = new Date(Date.parse(d1 + 'T12:00:00Z') - 14 * 86400000).toISOString().slice(0, 10);
-    const items = [];
+    const items = [], spans = {};
     for (const [sp, se] of Object.entries(CUR)) {
-      const now = ((await db.prepare('SELECT playerId AS id, owners AS o, player AS n FROM owners WHERE sport=? AND season=? AND day=?').bind(sp, se, d1).all()).results) || [];
-      if (!now.length) continue;
-      const at = async d => new Map((((await db.prepare('SELECT playerId AS id, owners AS o, MAX(day) AS d FROM owners WHERE sport=? AND season=? AND day<=? AND day>=? GROUP BY playerId').bind(sp, se, d, new Date(Date.parse(d + 'T12:00:00Z') - 3 * 86400000).toISOString().slice(0, 10)).all()).results) || []).map(r => [Number(r.id), Number(r.o)]));
-      const then = await at(d0), before = await at(dm);
-      for (const r of now) { const o0 = then.get(Number(r.id)); if (o0 == null || !(Number(r.o) >= 100 || o0 >= 100)) continue; const ch = Number(r.o) - o0;
-        const om = before.get(Number(r.id)), pch = om != null ? o0 - om : null; if (!ch && !pch) continue;
+      const days = (((await db.prepare('SELECT DISTINCT day FROM owners WHERE sport=? AND season=? AND day>=? ORDER BY day DESC').bind(sp, se, new Date(Date.parse(d1 + 'T12:00:00Z') - 30 * 86400000).toISOString().slice(0, 10)).all()).results) || []).map(r => r.day);
+      if (!days.length || Date.parse(d1) - Date.parse(days[0]) > 4 * 86400000) continue;
+      const back = (d, n) => days.find(x => Date.parse(d) - Date.parse(x) >= n * 86400000);
+      const s1 = days[0], s0 = back(s1, 6), sm = s0 && back(s0, 6); if (!s0) continue;
+      const g1 = (Date.parse(s1) - Date.parse(s0)) / 86400000, g0 = sm ? (Date.parse(s0) - Date.parse(sm)) / 86400000 : 0;
+      const at = async d => new Map((((await db.prepare('SELECT playerId AS id, owners AS o, player AS n, MAX(day) AS d FROM owners WHERE sport=? AND season=? AND day<=? AND day>=? GROUP BY playerId').bind(sp, se, d, new Date(Date.parse(d + 'T12:00:00Z') - 3 * 86400000).toISOString().slice(0, 10)).all()).results) || []).map(r => [Number(r.id), r]));
+      const now = await at(s1), then = await at(s0), before = sm ? await at(sm) : new Map();
+      for (const r of now.values()) { const t0 = then.get(Number(r.id)); if (!t0) continue; const o0 = Number(t0.o); if (!(Number(r.o) >= 100 || o0 >= 100)) continue;
+        const ch = Math.round((Number(r.o) - o0) * 7 / g1); const tm = before.get(Number(r.id)), pch = tm && g0 ? Math.round((o0 - Number(tm.o)) * 7 / g0) : null; if (!ch && !pch) continue;
         items.push({ s: sp, se, id: r.id, n: r.n, o: Number(r.o), ch, pch, pct: o0 > 0 ? Math.round(ch / o0 * 1000) / 10 : null }); }
+      spans[sp] = { from: s0, to: s1, prev: sm || null };
     }
     items.sort((a, b) => Math.max(Math.abs(b.ch), Math.abs(b.pch || 0)) - Math.max(Math.abs(a.ch), Math.abs(a.pch || 0)));
     const keep = items.slice(0, 4000);
@@ -8878,7 +8882,7 @@ async function handle({ request, env, waitUntil }) {
       for (const [sp, L] of Object.entries(by)) for (let i = 0; i < L.length; i += 90) { const part = L.slice(i, i + 90), m = new Map(part.map(x => [Number(x.id), x]));
         for (const r of ((await db.prepare(`SELECT id, av FROM player_av WHERE sport=? AND id IN (${part.map(x => Number(x.id)).join(',')})`).bind(sp).all()).results || [])) { const x = m.get(Number(r.id)); if (x && r.av) x.av = r.av; } } } catch (e) {}
     for (const x of keep) x.u = playerUrl(`${x.s}:${x.se}:${x.id}`);
-    c = { at: Date.now(), from: d0, to: d1, items: keep };
+    c = { at: Date.now(), from: d0, to: d1, spans, items: keep };
     try { await env.RATEBOARD_KV.put(K, JSON.stringify(c), { expirationTtl: 86400 }); } catch (e) {}
     return json(c);
   }
