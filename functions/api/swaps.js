@@ -4331,6 +4331,22 @@ export async function pollProbe1217e(env) {
   } catch (e) { out.feedErr = String(e.message).slice(0, 100); }
   try { await kv.put('pollprobe_1217e', JSON.stringify(out), { expirationTtl: 7 * 86400 }); } catch (e) {}
 }
+/* Sixth probe (polls page, 2026-12-17): how posts and polls connect, and how the feed pages back. Post/poll fields only. */
+export async function pollProbe1217f(env) {
+  const kv = env.RATEBOARD_KV; try { if (await kv.get('pollprobe_1217f')) return; await kv.put('pollprobe_1217f', JSON.stringify({ at: Date.now(), running: 1 }), { expirationTtl: 7 * 86400 }); } catch (e) { return; }
+  const tok = scanTok(env), out = { at: Date.now() };
+  const sum = x => x && typeof x === 'object' ? { id: x.id, gameId: x.gameId, sport: x.sport, header: x.header, createdAt: x.createdAt, pollsLockAt: x.pollsLockAt, ai: x.additionalInfo || null } : x;
+  const tries = ['posts/917373', 'posts/917381', 'livefeed/all/posts?before=917300', 'livefeed/all/posts?beforeId=917300', 'livefeed/all/posts?offset=10', 'livefeed/all/posts?page=2',
+    'livefeed/nba/posts', 'livefeed/all/posts?limit=50', 'games/24259/sport/nba/posts', 'livefeed/game/24259/posts'];
+  for (const path of tries) {
+    try { const r = await fetch('https://web.realapp.com/' + path, { headers: rsHeaders(tok) }); const j = await r.json().catch(() => null);
+      const arr = j && (Array.isArray(j) ? j : Array.isArray(j.posts) ? j.posts : null);
+      out[path] = { status: r.status, keys: j && !Array.isArray(j) ? Object.keys(j).slice(0, 12) : null, n: arr ? arr.length : null,
+        items: arr ? arr.slice(0, 12).map(sum) : j && j.post ? [sum(j.post)] : null }; } catch (e) { out[path] = { err: String(e.message).slice(0, 80) }; }
+    await sleep(1200);
+  }
+  try { await kv.put('pollprobe_1217f', JSON.stringify(out), { expirationTtl: 7 * 86400 }); } catch (e) {}
+}
 export async function requestReplies1217d(env) {
   const db = env.RATEBOARD_DB, kv = env.RATEBOARD_KV; if (!db) return;
   try { if (await kv.get('rr1217d_done')) return; await kv.put('rr1217d_done', String(Date.now())); } catch (e) { return; }
