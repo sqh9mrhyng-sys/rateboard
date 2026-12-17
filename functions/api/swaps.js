@@ -4117,12 +4117,16 @@ async function boostReminders(env, db) {
   const lk = Number(await env.RATEBOARD_KV.get('push_boost_lock')) || 0; if (now - lk < 55000) return; await env.RATEBOARD_KV.put('push_boost_lock', String(now));
   let fg = null; try { fg = JSON.parse((await env.RATEBOARD_KV.get('push_firstgame_v1')) || 'null'); } catch (e) {}
   if (!fg || now - fg.at > 30 * 60000) {
-    const days = [0, 1, 2].map(i => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date(now + i * 86400000)).replace(/-/g, ''));
-    fg = { at: now, m: {} };
-    for (const sp of Object.keys(BOOST_PUSH_SP)) for (const d of days) {
-      try { const r = await efetch(`https://site.api.espn.com/apis/site/v2/sports/${ESPN_PATH[sp]}/scoreboard?dates=${d}${sp === 'ncaaf' ? '&groups=80&limit=300' : sp === 'ncaam' ? '&groups=50&limit=400' : ''}`);
-        const j = r.ok ? await r.json() : null; const ts = ((j && j.events) || []).map(e => Date.parse(e.date)).filter(Number.isFinite);
-        if (ts.length) fg.m[`${sp}|${d}`] = Math.min(...ts); } catch (e) {} }
+    /* First game of each day from Real's own team schedules (2026-12-17: ESPN is blocked, so these had stopped -
+       the same schedules Boosts uses). Times Real doesn't give (date only) are left out rather than guessed. */
+    const days = [0, 1, 2].map(i => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date(now + i * 86400000)));
+    fg = { at: now, m: {}, src: 'real', ok: {} };
+    for (const sp of Object.keys(BOOST_PUSH_SP)) {
+      let m = null; try { m = await realDays(env, sp); } catch (e) {}
+      fg.ok[sp] = !!(m && m.ok); if (!m || !m.ok) continue;
+      for (const d of days) { const ts = Object.values(m.byDay[d] || {}).filter(x => x && x.at && /T\d\d:\d\d/.test(String(x.at)) && !/T23:00:00\.000Z$/.test(String(x.at))).map(x => Date.parse(x.at)).filter(Number.isFinite);
+        if (ts.length) fg.m[`${sp}|${d.replace(/-/g, '')}`] = Math.min(...ts); }
+    }
     try { await env.RATEBOARD_KV.put('push_firstgame_v1', JSON.stringify(fg), { expirationTtl: 86400 }); } catch (e) {}
   }
   let sent = {}; try { sent = JSON.parse((await env.RATEBOARD_KV.get('push_boost_sent_v1')) || '{}') || {}; } catch (e) {}
