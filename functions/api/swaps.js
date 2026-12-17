@@ -4268,6 +4268,18 @@ export async function pollProbe1217(env) {
   }
   try { await kv.put('pollprobe_1217', JSON.stringify(out), { expirationTtl: 7 * 86400 }); } catch (e) {}
 }
+// Second probe: where Real lists a day's polls (read-only, a handful of guesses, once).
+export async function pollProbe1217b(env) {
+  const kv = env.RATEBOARD_KV; try { if (await kv.get('pollprobe_1217b')) return; await kv.put('pollprobe_1217b', JSON.stringify({ at: Date.now(), running: 1 }), { expirationTtl: 7 * 86400 }); } catch (e) { return; }
+  const tok = scanTok(env), out = { at: Date.now() };
+  const keysOf = j => j && typeof j === 'object' ? Object.fromEntries(Object.entries(j).slice(0, 15).map(([k, v]) => [k, Array.isArray(v) ? 'array ' + v.length + (v[0] && typeof v[0] === 'object' ? ' [' + Object.keys(v[0]).slice(0, 12).join(',') + ']' : '') : v && typeof v === 'object' ? 'obj [' + Object.keys(v).slice(0, 12).join(',') + ']' : typeof v])) : null;
+  for (const path of ['polls?day=2026-12-17', 'polls/day/2026-12-17', 'polls/sport/nba/day/2026-12-17', 'games/24259/sport/nba/polls', 'polls/game/24259', 'polls/onthisday', 'polls/feed', 'feed/polls', 'polls']) {
+    try { const r = await fetch('https://web.realapp.com/' + path, { headers: rsHeaders(tok) }); let j = null; try { j = await r.json(); } catch (e) {}
+      out[path] = { status: r.status, keys: keysOf(j) }; } catch (e) { out[path] = { err: String(e.message).slice(0, 80) }; }
+    await sleep(1500);
+  }
+  try { await kv.put('pollprobe_1217b', JSON.stringify(out), { expirationTtl: 7 * 86400 }); } catch (e) {}
+}
 export async function requestReplies1217d(env) {
   const db = env.RATEBOARD_DB, kv = env.RATEBOARD_KV; if (!db) return;
   try { if (await kv.get('rr1217d_done')) return; await kv.put('rr1217d_done', String(Date.now())); } catch (e) { return; }
