@@ -146,7 +146,10 @@ function matchEvent(evs, p, nameOf) {
   // "FC Bayern") don't always match the books' ("Mount St. Mary's Mountaineers", "Bayern Munich").
   // Short names ("Iowa" for "Iowa Hawkeyes", 2026-12-17: Dennis saw no line for BCU @ IOWA while DraftKings had one):
   // the books' name starting with Real's counts here, where the kickoff has to match and only one game can fit.
-  const loose = (al, n) => hits(al, n) || al.some(a0 => { const a = normTeam(a0); return a.length >= 3 && normTeam(n).startsWith(a + ' '); });
+  // Codes too: "CLEV" -> "Cleveland St Vikings", "ORST" -> "Oregon St" (first letters of each word).
+  const loose = (al, n) => hits(al, n) || al.some(a0 => { const a = normTeam(a0), nn = normTeam(n); if (a.length < 3) return false;
+    if (nn.startsWith(a + ' ') || (!/\s/.test(a) && nn.startsWith(a))) return true;
+    const w = nn.split(' '); for (let k = 1; k <= 3; k++) { if (w.slice(0, 3).map(x => x.slice(0, k)).join('').slice(0, a.length) === a && a.length >= 3 && w.length >= 2) return true; } return false; });
   const one = near.filter(e => Math.abs(Date.parse(e.t) - t) <= 20 * 60000 && (loose(H, e.h) || loose(A, e.a) || loose(H, e.a) || loose(A, e.h)));
   if (one.length === 1) { const e = one[0]; e.swap = loose(H, e.a) || loose(A, e.h); return e; }
   return null;
