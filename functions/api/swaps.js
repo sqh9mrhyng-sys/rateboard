@@ -4280,6 +4280,18 @@ export async function pollProbe1217b(env) {
   }
   try { await kv.put('pollprobe_1217b', JSON.stringify(out), { expirationTtl: 7 * 86400 }); } catch (e) {}
 }
+// Third probe: poll 415444 (the one Dennis sent at 5:44am AK), summarised - the poll's own fields only.
+export async function pollProbe1217c(env) {
+  const kv = env.RATEBOARD_KV; try { if (await kv.get('pollprobe_1217c')) return; await kv.put('pollprobe_1217c', JSON.stringify({ at: Date.now(), running: 1 }), { expirationTtl: 7 * 86400 }); } catch (e) { return; }
+  const out = { at: Date.now() };
+  try { const r = await fetch('https://web.realapp.com/polls/415444', { headers: rsHeaders(scanTok(env)) }); const j = await r.json().catch(() => null); const p = j && j.poll;
+    out.status = r.status;
+    if (p) out.poll = { id: p.id, type: p.type, sport: p.sport, day: p.day, gameId: p.gameId, teams: `${p.awayTeamKey || ''} @ ${p.homeTeamKey || ''}`, kind: p.additionalInfo && p.additionalInfo.type, line: p.additionalInfo && p.additionalInfo.overUnderAmount, spread: p.pointSpread,
+      ml: [p.homeMoneyline, p.awayMoneyline], locksAt: p.locksAt, createdAt: p.createdAt, otd: p.isOnThisDayEligible, daily: p.isDailyStreak, canWager: p.canWager, winner: p.winningPollOptionId, push: p.isPush,
+      options: (p.options || []).map(o => ({ label: o.label, count: o.count, odds: o.odds, locked: o.isLocked, info: o.additionalInfo ? Object.keys(o.additionalInfo).slice(0, 8) : null })) };
+  } catch (e) { out.err = String(e.message).slice(0, 100); }
+  try { await kv.put('pollprobe_1217c', JSON.stringify(out), { expirationTtl: 7 * 86400 }); } catch (e) {}
+}
 export async function requestReplies1217d(env) {
   const db = env.RATEBOARD_DB, kv = env.RATEBOARD_KV; if (!db) return;
   try { if (await kv.get('rr1217d_done')) return; await kv.put('rr1217d_done', String(Date.now())); } catch (e) { return; }
