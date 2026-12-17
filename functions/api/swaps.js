@@ -4160,8 +4160,15 @@ export async function boostOutTick(env) {
   const db = env.RATEBOARD_DB; if (!db) return;
   try { const last = Number(await env.RATEBOARD_KV.get('boostout_last')) || 0; if (Date.now() - last < 15 * 60000) return; await env.RATEBOARD_KV.put('boostout_last', String(Date.now())); } catch (e) { return; }
   let ix = []; try { ix = JSON.parse((await env.RATEBOARD_KV.get('push_boostout_users_v1')) || '[]') || []; } catch (e) {}
-  if (!ix.length) return;
   const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date());
+  // Self-check, once an hour: run one plan as Dennis (nothing is sent) so the health page shows the internal call works.
+  try { const dg = JSON.parse((await env.RATEBOARD_KV.get('boostout_diag')) || 'null'); if (!dg || Date.now() - dg.at > 3600000) {
+    const out = { at: Date.now(), users: ix.length, plans: {} };
+    for (const sp of ['nba', 'nhl']) { try { const req = new Request(`https://raxacademy.app/api/swaps?op=boostplan&page=boosts&sport=${sp}&date=${day}&mode=balanced`); INTERNAL_AS.set(req, 'dennis');
+      const j = await (await onRequest({ request: req, env, waitUntil: () => {} })).json(); const rows = (j && j.rows) || [];
+      out.plans[sp] = { err: j && j.error ? String(j.error).slice(0, 80) : null, rows: rows.length, picked: rows.filter(r => r.boost && r.best && !r.skip && !r.belowCut).length, skipped: rows.filter(r => r.skip).length }; } catch (e) { out.plans[sp] = { err: String(e.message).slice(0, 80) }; } }
+    await env.RATEBOARD_KV.put('boostout_diag', JSON.stringify(out), { expirationTtl: 3 * 86400 }); } } catch (e) {}
+  if (!ix.length) return;
   for (const who of ix.slice(0, 25)) {
     const p = await pushPrefs(env, who); if (!(p.boosts && p.boosts.out)) continue;
     const K = `bout_${who}_${day}`; let st = null; try { st = JSON.parse((await env.RATEBOARD_KV.get(K)) || 'null'); } catch (e) {}
@@ -4176,7 +4183,7 @@ export async function boostOutTick(env) {
       for (const r of rows) { if (!r.skip || !prev.has(r.name) || st.told.includes(sp + ':' + r.name)) continue;
         const why = ((r.flags || []).find(f => /injur|out|lineup|bench|missed|not in|hasn't played/i.test(f)) || (r.flags || [])[0] || 'held out');
         st.told.push(sp + ':' + r.name);
-        try { await pushTo(env, db, who, { title: `${r.name} is ruled out`, body: `${why}. He was on your boost list - pick another booster.`, url: '/boosts?sport=' + sp, tag: 'boostout-' + sp }); } catch (e) {} }
+        try { await pushTo(env, db, who, { title: `${r.name} is ruled out`, body: `${why}. This player was on your boost list - pick another booster.`, url: '/boosts?sport=' + sp, tag: 'boostout-' + sp }); } catch (e) {} }
       st.rec[sp] = [...new Set([...(st.rec[sp] || []), ...now])];
       await sleep(800);
     }
