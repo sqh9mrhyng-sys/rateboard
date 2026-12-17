@@ -61,7 +61,7 @@ html body :is(section,.card,.panel,.box,.tile){box-shadow:var(--ui-shadow)}
 /* The app bar (drawn by nav.js on every page with the menu): brand on the left, Menu and Scan on the right,
    frosted and pinned to the top. */
 html body .rbnav-top{position:sticky;top:0;z-index:60;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:nowrap;
-  padding:calc(10px + env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 10px max(16px,env(safe-area-inset-left));
+  padding:10px max(16px,env(safe-area-inset-right)) 10px max(16px,env(safe-area-inset-left));
   margin:0 0 6px;background:color-mix(in srgb,var(--bg,#141925) 72%,transparent);-webkit-backdrop-filter:saturate(160%) blur(14px);backdrop-filter:saturate(160%) blur(14px);
   border-bottom:1px solid color-mix(in srgb,var(--line,#2c3549) 70%,transparent)}
 .rbbrand{display:inline-flex;align-items:center;gap:9px;color:var(--ink,#e9e7e1)!important;text-decoration:none!important;font-weight:800;font-size:15.5px;letter-spacing:-.02em;white-space:nowrap;opacity:1!important}
@@ -120,3 +120,18 @@ details.rbhow[open] > summary{color:var(--ink,#e9e7e1)}
   a.open{padding:10px 12px;min-height:40px;box-sizing:border-box}
   summary{padding-top:10px;padding-bottom:10px}
 }
+
+/* The strip under the phone's clock (Dennis, 2026-12-17: "fix and fill that solid spot on top of screen and make it like the
+   rest of the background"). In the home-screen app the page now draws up behind the clock (black-translucent status
+   bar, viewport-fit=cover), so the clouds run to the top edge. The page starts below the clock. Pages with the top bar
+   let that frosted bar reach up behind the clock; other pages get a thin frosted strip there (#rbsat, added by
+   theme.js), so text scrolling up never runs into the time. */
+:root{--sat:env(safe-area-inset-top,0px)}
+html{padding-top:var(--sat)}
+html body{min-height:calc(100vh - var(--sat))}
+html:has(.rbnav-top){padding-top:0}
+html body .rbnav-top.rbnav-top{top:0!important;padding-top:calc(10px + var(--sat))!important}
+#rbsat{position:fixed;top:0;left:0;right:0;height:var(--sat);z-index:9998;pointer-events:none;
+  background:color-mix(in srgb,var(--bg,#141925) 12%,transparent);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);
+  -webkit-mask-image:linear-gradient(#000 75%,transparent);mask-image:linear-gradient(#000 75%,transparent)}
+html:has(.rbnav-top) #rbsat{display:none}

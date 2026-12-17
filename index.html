@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="google-adsense-account" content="ca-pub-9004770228790143">
 <meta name="impact-site-verification" value="2f842fae-b58c-4436-bc4a-6202b40c7648">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Rax Academy - Real Sports tools: boosts, swaps, packs and rax</title>
 <meta name="description" content="Free tools for the Real Sports app: daily booster picks, pack swaps, pack odds, Bulk prices, rax leaders and projections, OTD loadouts and more.">
 <style>
@@ -132,6 +132,12 @@
   .ab-links a:last-child{color:var(--accent);font-weight:700}
   .ab-chips{display:flex;flex-wrap:wrap;gap:8px}
   .ab-chips a{padding:7px 13px;border:1px solid var(--line);border-radius:999px;color:var(--ink);text-decoration:none;font-weight:600;font-size:13px}
+  /* Support sits on the account row (Dennis, 2026-12-17). */
+  html body .acct{grid-template-columns:minmax(0,1fr) auto auto auto;gap:8px}
+  html body .acct .supbtn{display:inline-flex;align-items:center;gap:4px;margin:0;padding:7px 12px;font-size:13px;line-height:1.2;white-space:nowrap}
+  html body .acct .mid{white-space:nowrap}
+  html body .acct .out{white-space:nowrap}
+  @media (max-width:370px){ html body .acct .supt{display:none} html body .acct .supbtn{padding:7px 11px} }
 </style>
 <script src="/theme.js?v=5"></script>
 <link rel="manifest" href="/manifest.webmanifest">
@@ -140,7 +146,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Rax Academy">
-<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#141925">
 <script>/* Glass look (2026-12-10: on for everyone). ?glass=0 turns it off on this device, ?glass=1 back on. */
 (function(){ try{ var q = new URLSearchParams(location.search).get('glass'); if(q === '1') localStorage.removeItem('rb_glass_off'); if(q === '0') localStorage.setItem('rb_glass_off', '1');
@@ -192,10 +198,10 @@
   </div>
 
   <div id="page" class="hide">
-    <a class="supbtn" id="supbtn" href="/support">&#9829; Support</a>
-    <!-- Row 2: active account · all accounts · sign out. -->
+    <!-- Row 1: active account · Support · all accounts · sign out (Support moved onto this row, 2026-12-17). -->
     <div class="acct">
-      <div class="who"><span class="lbl">Active account</span><b id="me"></b></div>
+      <div class="who"><span class="lbl">Account</span><b id="me"></b></div>
+      <a class="supbtn" id="supbtn" href="/support" aria-label="Support">&#9829;<span class="supt"> Support</span></a>
       <button class="mid" id="acctbtn" aria-haspopup="menu" aria-expanded="false">Accounts &#9662;</button>
       <button class="out" id="signout">Sign out</button>
     </div>

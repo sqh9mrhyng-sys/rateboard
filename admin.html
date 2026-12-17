@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Rate Board Admin</title>
 <style>
   :root{--bg:#141925;--panel:#1d2433;--panel2:#232b3d;--line:#2c3549;--ink:#e9e7e1;--mute:#9aa3b5;--accent:#E8A33D;--ok:#5fbf7a;--bad:#e5484d;--warn:#f0b43a}
@@ -112,7 +112,7 @@
      Inbox first, with a "needs you" strip; one tab per job; calmer cards; DM-era tools folded away. */
   .wrap{max-width:1040px;padding:6px 16px 60px}
   header{margin:10px 0 14px} header h1{font-size:28px;letter-spacing:-.025em}
-  .tabs{position:sticky;top:58px;z-index:20;display:flex;gap:4px;flex-wrap:nowrap;overflow-x:auto;margin:0 0 16px;padding:4px;border-radius:14px;
+  .tabs{position:sticky;top:calc(58px + var(--sat,0px));z-index:20;display:flex;gap:4px;flex-wrap:nowrap;overflow-x:auto;margin:0 0 16px;padding:4px;border-radius:14px;
     background:color-mix(in srgb,var(--panel) 88%,transparent);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border:1px solid var(--line);scrollbar-width:none}
   .tabs::-webkit-scrollbar{display:none}
   .tabs button{flex:1 0 auto;display:inline-flex;align-items:center;justify-content:center;gap:7px;border:0;background:none;color:var(--mute);font-weight:700;font-size:14px;padding:10px 14px;border-radius:10px;white-space:nowrap}
@@ -170,7 +170,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Rax Academy">
-<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#141925">
 </head>
 <body>

@@ -13,7 +13,7 @@
   a{color:var(--accent)} [hidden]{display:none!important}
   .wrap{max-width:860px;margin:0 auto;padding:16px 16px 60px}
   h1{font-size:26px;margin:4px 0 2px;letter-spacing:-.01em} .sub{color:var(--mute);font-size:13.5px;margin:0 0 12px}
-  .bar{position:sticky;top:58px;z-index:20;background:var(--bg);padding:8px 0 10px;display:grid;gap:8px;border-bottom:1px solid var(--line);margin-bottom:12px}
+  .bar{position:sticky;top:calc(58px + var(--sat,0px));z-index:20;background:var(--bg);padding:8px 0 10px;display:grid;gap:8px;border-bottom:1px solid var(--line);margin-bottom:12px}
   .seg{display:flex;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:3px;gap:3px}
   .seg button{flex:1;border:0;background:none;color:var(--mute);font:inherit;font-size:13px;font-weight:700;padding:7px 6px;border-radius:8px;cursor:pointer}
   .seg button[aria-pressed="true"]{background:var(--panel2);color:var(--ink)} .seg button i{font-style:normal;opacity:.7;font-weight:600}
@@ -62,7 +62,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Rax Academy">
-<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#141925">
 </head>
 <body>
