@@ -2,12 +2,7 @@ User-agent: *
 Disallow: /api/
 Disallow: /admin
 Disallow: /testers
-Disallow: /grpdm
-Disallow: /bulk
 Disallow: /market
-Disallow: /home-preview
-Disallow: /top500
-Disallow: /owners
 Disallow: /learn-preview
 Disallow: /preview/
 Allow: /
