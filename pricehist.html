@@ -102,7 +102,7 @@ async function openP(k){
   const series = (j.series || []).sort((a, b) => ORDER.indexOf(a.tier) - ORDER.indexOf(b.tier));
   $('#pname').innerHTML = j.u ? `<a href="${esc(j.u)}" target="_blank" rel="noopener">${esc(j.name || '')}</a>` : esc(j.name || '');
   $('#pmeta').textContent = `${SP[j.sport] || j.sport} ${lbl(j.sport, j.season)} · ${n0(j.sales)} sale${j.sales === 1 ? '' : 's'} in 90 days`;
-  $('#legend').innerHTML = series.map(s => { const last = s.pts[s.pts.length - 1]; return `<span><i style="background:${RC[s.tier] || RC.Other}"></i>${esc(s.tier)}${last ? ` · latest ${last.v}/1` : ''}</span>`; }).join('');
+  $('#legend').innerHTML = series.map(s => { const last = s.pts[s.pts.length - 1]; return `<span><i style="background:${RC[s.tier] || RC.Other}"></i>${esc(s.tier)}${last ? ` · latest ${Number(last.v).toFixed(1)}/1` : ''}</span>`; }).join('');
   $('#chart').innerHTML = chart(series);
   $('#cnote').textContent = 'Each dot is the middle (median) price per rating point that day; bigger dots had more sales. Tap a dot for its day.';
   const when = t => new Date(t).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
