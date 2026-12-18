@@ -4382,7 +4382,7 @@ export async function aiCheck1218e(env) {
   let names = []; try { names = (((await db.prepare('SELECT DISTINCT user FROM offers').all()).results) || []).map(r => String(r.user || '')).filter(n => n.length > 2); } catch (e) {}
   const blank = t => { let x = String(t || ''); for (const n of names) x = x.split(n).join('[user]'); return x.replace(/@[A-Za-z0-9_.]{2,}/g, '@[user]'); };
   const out = [];
-  for (const q of ["What's a Rare Wembanyama going for on Bulk?", "Is Wembanyama's Bulk price going up or down lately?", 'What are the pack odds for Cooper Flagg?', "What's Wembanyama projected for the rest of the season?",
+  for (const q of ['How much would it cost to swap JSN to iconic starting from 0', "What's a Rare Wemby going for on Bulk?", "Is Wembanyama's Bulk price going up or down lately?", 'What are the pack odds for Cooper Flagg?', "What's Wembanyama projected for the rest of the season?",
     'Who earned the most rax on this date last NBA season?', "Who are today's top NBA boosts?", "What are today's best predictions?", "What's the highest offer on the Board for NBA cards right now?", 'How many Yesterday packs can I open a day?', 'What polls are up today?', 'what is a 160']) {
     try { const req = new Request('https://raxacademy.app/api/swaps?op=ai', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ messages: [{ role: 'user', content: q }] }) });
       INTERNAL_AS.set(req, 'dennis'); const j = await (await onRequest({ request: req, env, waitUntil: () => {} })).json();
@@ -9541,12 +9541,18 @@ async function handle({ request, env, waitUntil }) {
      Cost (Dennis: "if the site grows ... 1000+ daily users, 4 questions a day"): the fixed reading is kept small
      (Real's docs are read a page at a time), answers are short, only the last few turns are sent back, a first
      question already answered from the pages is reused for everyone for 12 hours, and members get a daily cap. */
-  if (op === 'ai' || op === 'aistats') {
+  if (op === 'ai' || op === 'aistats' || op === 'aiwords') {
     const isOwner = String(acc.who || '').toLowerCase() === 'dennis';
     if (!isOwner) return json({ error: 'Only Dennis can use this for now.' }, 403);
     const kv = env.RATEBOARD_KV, now0 = Date.now(), mon = new Date(now0).toISOString().slice(0, 7), dayK = new Date(now0 - 9 * 3600000).toISOString().slice(0, 10);
     let use = {}; try { use = JSON.parse((await kv.get('ai_usage_v2')) || '{}') || {}; } catch (e) {}
-    if (op === 'aistats' || request.method !== 'POST') return json({ month: mon, usage: use[mon] || null, today: (use.days || {})[dayK] || null, keySet: !!(await kv.get('datakey_anthropic')) });
+    // Player names for the keyboard's autocorrect, so it never "fixes" Wembanyama (kept a day).
+    if (op === 'aiwords') { let w = null; try { w = JSON.parse((await kv.get('ai_words_v1')) || 'null'); } catch (e) {}
+      if (!w || now0 - w.at > 86400000) { const T = new Set(); try { for (const r of (((await db.prepare('SELECT player FROM swap_index ORDER BY rax DESC LIMIT 6000').all()).results) || [])) for (const t of String(r.player || '').toLowerCase().split(/[\s-]+/)) if (/^[a-z'.]{3,}$/.test(t)) T.add(t.replace(/\.$/, '')); } catch (e) {}
+        w = { at: now0, words: [...T].slice(0, 8000) }; try { await kv.put('ai_words_v1', JSON.stringify(w), { expirationTtl: 2 * 86400 }); } catch (e) {} }
+      return json(w); }
+    if (op === 'aistats' || request.method !== 'POST') { let sc = null; try { const u0 = await db.prepare('SELECT scannedAt FROM swap_users WHERE LOWER(key)=?').bind(String(acc.who).toLowerCase()).first(); sc = u0 ? Number(u0.scannedAt) || null : null; } catch (e) {}
+      return json({ month: mon, usage: use[mon] || null, today: (use.days || {})[dayK] || null, keySet: !!(await kv.get('datakey_anthropic')), scannedAt: sc }); }
     const key = await kv.get('datakey_anthropic'); if (!key) return json({ error: 'No Claude API key yet - add it in Admin > Data keys.' }, 400);
     if (!(await allow(url.origin, 'ai:' + acc.who, 60, 3600))) return json({ error: 'That is a lot of questions this hour - try again in a bit.' }, 429);
     // Members' daily cap (ai_cfg_v1.daily, default 15) - for when it opens up; Dennis has none.
@@ -9577,12 +9583,14 @@ Two kinds of questions, two kinds of answers:
 2. About Rax Academy - when they say "on the site", "on the app", "on Rax Academy", "here", or name a site page or feature: explain how the site does it, step by step.
 If it isn't clear which they mean, give the general Real idea briefly, then the site's side in a line or two.
 Sources: <site_knowledge> is Rax Academy's pages - the authority on the site. <real_docs_index> lists Real's own help docs (docs.realapp.link), the authority on the Real app; open a page with read_real_docs when you need its detail (limits, costs, rules, features). If they disagree about Real, go with Real's docs, and you can point to the page (e.g. docs.realapp.link/collect/card-packs).
+Math: never do cost or pack arithmetic yourself - use level_cost, and repeat its numbers and its cheapest-first order exactly (a smaller rax number is cheaper). Their account: for anything about their own passes, ratings or levels use my_passes; if it says the scan is stale, say the numbers may be out of date and to tap "Scan my account" at the top before trusting them.
+Players: people use initials and nicknames (JSN, CMC, SGA, Wemby). find_player handles initials; for other nicknames pass your best guess of the full name. If several players match, say which one you used or ask.
 Live numbers: for anything about a player's prices, value, Bulk market, marketplace listings, pack odds, projections, OTD earnings, today's top boosts, predictions, polls or Board offers, look it up with the tools - never guess a number. Find the player first with find_player. Say what the numbers are (e.g. "median of 12 sales this week") and that they're from the site's data. If a lookup fails or comes back empty, say so.
 Only use these sources. If they don't cover something, say you're not sure and point to /reports to ask Dennis. Never invent rules, times, numbers or features. For Real account problems, payouts or Real's policies, say that's Real's side and to contact Real's support. You can't see anyone's account, passes or swaps - say where on the site they can look. Put things in your own words; don't paste long passages.
 Style: short and plain, like a friendly helper in a group chat. Lead with the answer. Aim for under 120 words unless they ask for detail or a list is needed. Use page paths like /swaps when pointing somewhere. Times on the site are often Alaska time and ET. No markdown headings; short bullet lists are fine.`;
     const sys = [{ type: 'text', text: rules }, { type: 'text', text: '<site_knowledge>\n' + site + '\n</site_knowledge>\n\n<real_docs_index>\n' + (rdIdx || '(not loaded yet)') + '\n</real_docs_index>', cache_control: { type: 'ephemeral', ttl: '1h' } },
       { type: 'text', text: `Now: ${ak} (Alaska time). Today in ET: ${new Date(now0).toLocaleDateString('en-CA', { timeZone: 'America/New_York' })}.` }];
-    const tctx = { env, db,
+    const tctx = { env, db, who: acc.who,
       swaps: async (o, params) => { const u = new URL('https://raxacademy.app/api/swaps'); u.searchParams.set('op', o); for (const [k, v] of Object.entries(params || {})) if (v != null && v !== '') u.searchParams.set(k, String(v));
         const rq = new Request(u.toString()); INTERNAL_AS.set(rq, acc.who); const r = await onRequest({ request: rq, env, waitUntil }); try { return await r.json(); } catch (e) { return { error: 'bad reply' }; } },
       rax: async (params) => { const u = new URL('https://raxacademy.app/api/rax'); for (const [k, v] of Object.entries(params || {})) if (v != null && v !== '') u.searchParams.set(k, String(v));
