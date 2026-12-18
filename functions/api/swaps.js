@@ -4498,7 +4498,7 @@ export async function aiCheck1218l(env) {
 }
 /* One-off diag (2026-12-18, "the Bayern game isn't on FC boosts"): today's and tomorrow's FC slate - source, Bundesliga games, misses. Public fixtures only. */
 export async function fcBayernDiag1218(env) {
-  const kv = env.RATEBOARD_KV; try { if (await kv.get('fc_bayern_diag_1218d')) return; await kv.put('fc_bayern_diag_1218d', JSON.stringify({ pending: true }), { expirationTtl: 3 * 86400 }); } catch (e) { return; }
+  const kv = env.RATEBOARD_KV; try { if (await kv.get('fc_bayern_diag_1218e')) return; await kv.put('fc_bayern_diag_1218e', JSON.stringify({ pending: true }), { expirationTtl: 3 * 86400 }); } catch (e) { return; }
   const o = { at: Date.now(), days: [] };
   try { const c0 = await fcrTeams(env, 0); o.clubsBefore = Object.keys(c0.t || {}).length; o.completeBefore = !!c0.complete; const c1 = await fcrTeams(env, 30); o.clubsAfter = Object.keys(c1.t || {}).length; } catch (e) { o.fillErr = String(e.message || e).slice(0, 100); }
   for (const d of [0, 1]) { const day = new Date(Date.now() + d * 86400000).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
@@ -4511,16 +4511,16 @@ export async function fcBayernDiag1218(env) {
     o.miss = ['West Brom', 'Sheffield Utd', 'Bristol City', 'Cardiff', 'Burnley', 'Stoke City', 'Middlesbrough', 'Portsmouth', 'Norwich', 'Wolves', 'Valencia', 'Espanyol'].map(n => { const [b, sc] = fcrMatchScore(n, T, null); return `${n} -> ${b ? b.n + ' (' + b.k + ')' : '-'} ${Math.round(sc * 100) / 100}`; });
     o.clubs = Object.keys(T).length; o.likeNames = Object.values(T).filter(t => /brom|sheff|bristol|cardiff|burnley|stoke|middles|portsm|norwich|wolv|valenc|espan/i.test(`${t.n} ${t.sn}`)).map(t => `${t.n} / ${t.sn} / ${t.k}`);
     o.score = ['Bayern München', 'Bayer Leverkusen'].map(n => { const [b, sc] = fcrMatchScore(n, T, null); return `${n} -> ${b ? b.n : '-'} ${Math.round(sc * 100) / 100}`; }); } catch (e) { o.tErr = String(e.message || e).slice(0, 100); }
-  await kv.put('fc_bayern_diag_1218d', JSON.stringify(o), { expirationTtl: 3 * 86400 });
+  await kv.put('fc_bayern_diag_1218e', JSON.stringify(o), { expirationTtl: 3 * 86400 });
 }
 /* One-off check (2026-12-18): "top 5 passes by what they've earned" uses the earned figure. Yes/no only. */
 export async function aiEarnCheck1218(env) {
-  const kv = env.RATEBOARD_KV; try { if (await kv.get('ai_earn_check_1218b') || !(await kv.get('datakey_anthropic'))) return; await kv.put('ai_earn_check_1218b', JSON.stringify({ pending: true }), { expirationTtl: 7 * 86400 }); } catch (e) { return; }
+  const kv = env.RATEBOARD_KV; try { if (await kv.get('ai_earn_check_1218c') || !(await kv.get('datakey_anthropic'))) return; await kv.put('ai_earn_check_1218c', JSON.stringify({ pending: true }), { expirationTtl: 7 * 86400 }); } catch (e) { return; }
   const o = { at: Date.now() };
-  try { const req = new Request('https://raxacademy.app/api/swaps?op=ai', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ messages: [{ role: 'user', content: 'What is the weakest part of my OTD portfolio?' }], cid: 'checkweak' }) });
+  try { const req = new Request('https://raxacademy.app/api/swaps?op=ai', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ messages: [{ role: 'user', content: 'Do cfb players make more rax in the postseason' }, { role: 'assistant', content: 'Yes - CFB players average about 18% more per game in the postseason (12.49 vs 7.76 rax per game).' }, { role: 'user', content: 'What about just players that made 200+ in the regular season' }], cid: 'check200' }) });
     INTERNAL_AS.set(req, 'dennis'); const j = await (await onRequest({ request: req, env, waitUntil: () => {} })).json(); const t = String(j.text || '');
-    Object.assign(o, j.error ? { error: String(j.error).slice(0, 120) } : { tools: j.tools, cost: j.cost, saysCant: /can't pinpoint|only shows the total|no breakdown/i.test(t), mentionsMonthOrSport: /Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec|NBA|NFL|NHL|MLB|CBB|CFB|FC|WNBA/.test(t), ms: j.ms, listItems: (t.match(/\n\s*([-•]|\d+\.)/g) || []).length, hasNumbers: /\d{1,3}(,\d{3})+|\d{4,}/.test(t) }); } catch (e) { o.error = true; }
-  await kv.put('ai_earn_check_1218b', JSON.stringify(o), { expirationTtl: 7 * 86400 });
+    Object.assign(o, j.error ? { error: String(j.error).slice(0, 120) } : { tools: j.tools, cost: j.cost, saysCant: /don't have a filter|can't give you|Dennis can add/i.test(t), sentMin: JSON.stringify(j.toolInputs || '').includes('200'), mentionsMonthOrSport: /Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec|NBA|NFL|NHL|MLB|CBB|CFB|FC|WNBA/.test(t), ms: j.ms, listItems: (t.match(/\n\s*([-•]|\d+\.)/g) || []).length, hasNumbers: /\d{1,3}(,\d{3})+|\d{4,}/.test(t) }); } catch (e) { o.error = true; }
+  await kv.put('ai_earn_check_1218c', JSON.stringify(o), { expirationTtl: 7 * 86400 });
 }
 /* One-off check (2026-12-18): the OTD adds question twice - one call, same top picks both times. Yes/no and counts only. */
 export async function aiOtdCheck1218(env) {
@@ -6729,6 +6729,10 @@ async function afCodes(env, lgId) {
   try { await env.RATEBOARD_KV.put(key, JSON.stringify({ at: Date.now(), m })); } catch (e) {}
   return m;
 }
+/* A national team, not a club that shares its key (2026-12-18: Portsmouth is POR like Portugal and Norwich NOR like
+   Norway, so their league games were dropped). */
+const FC_NAT_NAME = /^(netherlands|holland|germany|serbia|greece|norway|denmark|portugal|wales|italy|belgium|turkey|turkiye|france|czech|czechia|croatia|england|spain)\b/;
+const fcIsNat = t => !!FC_NATS[t.k] && FC_NAT_NAME.test(fcTokens(t.n || t.sn).join(' '));
 async function fcScheduleAF(env, day) {
   if (!(await afKey(env))) return null;
   const T = (await fcrTeams(env, 0)).t || {}; if (Object.keys(T).length < 40) return null;
@@ -6736,7 +6740,7 @@ async function fcScheduleAF(env, day) {
   const events = [], miss = []; let gotAll = true, fcrUnknown = false;
   for (const d of ds) { const fx = await afFixtures(env, d); if (!fx) gotAll = false; for (const x of fx || []) {
     if (etDayOf(x.at) !== day) continue; const lg = AF_LG[x.lgId]; if (!lg) continue;
-    const natComp = /^(uefa\.nations|fifa\.)/.test(lg), TT = Object.fromEntries(Object.entries(T).filter(([, t]) => !!FC_NATS[t.k] === natComp));
+    const natComp = /^(uefa\.nations|fifa\.)/.test(lg), TT = Object.fromEntries(Object.entries(T).filter(([, t]) => fcIsNat(t) === natComp));
     const cm = await afCodes(env, x.lgId), [h, hs] = fcrMatchScore(x.h, TT, cm[x.hid]), [a, as2] = fcrMatchScore(x.a, TT, cm[x.aid]);
     const side = t => ({ id: String((FC_CLUBS[t.k] && FC_CLUBS[t.k][0]) || 'r' + t.id), ab: t.k, nm: t.n });
     /* One club not in Real's club list yet (2026-12-18: West Brom v Sheffield Utd dropped whole because Sheffield wasn't
