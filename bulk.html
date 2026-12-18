@@ -220,15 +220,23 @@ function worth(book, r, loose){
      90,000, but under 5 sales it fell to every NFL Iconic 1's average, which cheap players drag down). Now: his own sales
      at this rarity, even 1-4; else his other rarities scaled by how a rating point's price differs between the two
      rarities across the market; only then the rarity average. */
-  if(t && t.length && r.rating) return { v: med(t) * r.rating, lo: Math.min(...t) * r.rating, n: t.length, basis: 'this player, few sales' };
-  if(r.rating){ const tr = tierOf(r), mkT = book.mkTier.get(`${r.sport}:${r.season}|${tr}`), ests = [];
-    if(mkT && mkT.length >= 5) for (const [k, L] of book.byTier) { const [pk, ot] = k.split('|'); if(pk !== kOf(r) || ot === tr || L.length < 3) continue;
-      const mkO = book.mkTier.get(`${r.sport}:${r.season}|${ot}`); if(!mkO || mkO.length < 5) continue;
-      const f = med(mkT) / med(mkO); ests.push([med(L) * f, pct(L, .25) * f, L.length]); }
-    if(ests.length){ const n = ests.reduce((a, e) => a + e[2], 0), v = ests.reduce((a, e) => a + e[0] * e[2], 0) / n, lo = ests.reduce((a, e) => a + e[1] * e[2], 0) / n;
-      return { v: v * r.rating, lo: lo * r.rating, n, basis: 'his other rarities' }; } }
-  const rr = book.byRar.get(`${r.sport}:${r.season}:${r.rarity || r.label}`);
-  if(rr && rr.length >= 8 && r.rating) return { v: med(rr) * r.rating, lo: pct(rr, .25) * r.rating, n: rr.length, basis: 'rough: no sales of him, rarity average' };
+  const own = t && t.length && r.rating ? { v: med(t) * r.rating, lo: Math.min(...t) * r.rating, n: t.length, basis: 'this player, few sales' } : null;
+  const alt = (() => {
+    if(r.rating){ const tr = tierOf(r), mkT = book.mkTier.get(`${r.sport}:${r.season}|${tr}`), ests = [];
+      if(mkT && mkT.length >= 5) for (const [k, L] of book.byTier) { const [pk, ot] = k.split('|'); if(pk !== kOf(r) || ot === tr || L.length < 3) continue;
+        const mkO = book.mkTier.get(`${r.sport}:${r.season}|${ot}`); if(!mkO || mkO.length < 5) continue;
+        const f = med(mkT) / med(mkO); ests.push([med(L) * f, pct(L, .25) * f, L.length]); }
+      if(ests.length){ const n = ests.reduce((a, e) => a + e[2], 0), v = ests.reduce((a, e) => a + e[0] * e[2], 0) / n, lo = ests.reduce((a, e) => a + e[1] * e[2], 0) / n;
+        return { v: v * r.rating, lo: lo * r.rating, n, basis: 'his other rarities' }; } }
+    const rr = book.byRar.get(`${r.sport}:${r.season}:${r.rarity || r.label}`);
+    if(rr && rr.length >= 8 && r.rating) return { v: med(rr) * r.rating, lo: pct(rr, .25) * r.rating, n: rr.length, basis: 'rough: no sales of him, rarity average' };
+    return null; })();
+  /* One odd sale (2026-12-18, a member: a Pollard Iconic 1 showed 184k from his one Iconic sale at 54 rax a point, 5x what
+     NFL Iconics go for - "maybe worth 30k"): a single sale more than 2.5x off the other estimate gives way to it. Two or more
+     of his own sales still win (the Smith-Njigba case above). */
+  if(own && alt && own.n < 2 && (own.v > 2.5 * alt.v || own.v * 2.5 < alt.v)) return { ...alt, basis: alt.basis + ' (his one sale at this rarity looked out of line)' };
+  if(own) return own;
+  if(alt) return alt;
   return null;
 }
 const CHECKED = new Set();

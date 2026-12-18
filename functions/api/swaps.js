@@ -4571,6 +4571,17 @@ export async function aiTokDiag1218(env) {
   } catch (e) { o.err = String(e.message || e).slice(0, 120); }
   await kv.put('ai_tok_diag_1218b', JSON.stringify(o), { expirationTtl: 7 * 86400 });
 }
+/* One-off check (2026-12-18): no-Pro advice skips Bulk/FC buying; FC upgrades say there are no player packs. Yes/no only. */
+export async function aiProCheck1218(env) {
+  const kv = env.RATEBOARD_KV; try { if (await kv.get('ai_pro_check_1218') || !(await kv.get('datakey_anthropic'))) return; await kv.put('ai_pro_check_1218', JSON.stringify({ pending: true }), { expirationTtl: 7 * 86400 }); } catch (e) { return; }
+  const out = []; const run = async (q, cid) => { const req = new Request('https://raxacademy.app/api/swaps?op=ai', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ messages: [{ role: 'user', content: q }], cid }) }); INTERNAL_AS.set(req, 'dennis'); return (await onRequest({ request: req, env, waitUntil: () => {} })).json(); };
+  try { const a = await run("I don't have Real Pro. Which current season NBA players should I build to Legendary to sell?", 'checkpro'); const t = String(a.text || '');
+    out.push({ q: 'nopro-sell', tools: a.tools, mentionsPro: /pro/i.test(t), suggestsSellingOnBulk: /sell (it |them )?on bulk|list (it|them) on bulk/i.test(t) && !/can't|cannot|need|without/i.test(t) });
+    const b = await run('How much would it cost to get Michael Olise to Legendary?', 'checkfc'); const u = String(b.text || '');
+    out.push({ q: 'fc', tools: b.tools, saysNoPacks: /no player packs|no packs|can't be (built|packed)|don't have (player )?packs/i.test(u), mentionsPro: /pro/i.test(u) });
+  } catch (e) { out.push({ error: String(e.message || e).slice(0, 100) }); }
+  await kv.put('ai_pro_check_1218', JSON.stringify({ at: Date.now(), out }), { expirationTtl: 7 * 86400 });
+}
 /* One-off diag (2026-12-18, a member: "says my Tony Pollard is my most valuable at 184k... maybe worth 30k"): Pollard's Bulk
    market by rarity (public sales) and which pricing rule his pass falls under. No account data beyond the rule and rarity. */
 export async function pollardDiag1218(env) {
@@ -9991,6 +10002,7 @@ Two kinds of questions, two kinds of answers:
 2. About Rax Academy - when they say "on the site", "on the app", "on Rax Academy", "here", or name a site page or feature: explain how the site does it, step by step.
 If it isn't clear which they mean, give the general Real idea briefly, then the site's side in a line or two. Never say which kind of question it is or explain how you chose to answer (no "This is a general question, so...") - just answer. When the sources don't spell something out but the site's data can show it (e.g. whether CBB players earn more in March Madness, which month or the playoffs pay most), look it up with the tools - season_by_month for anything about time of season (March Madness and playoffs are its postseason figures, not the calendar month) - instead of saying you don't have it.
 Sources: <site_knowledge> has a glossary of member terms, the menu, recent news and an index of every Rax Academy page with what it covers - the authority on the site. For how something on the site works, open the page with read_site_page unless the glossary already answers it. <real_docs_index> lists Real's own help docs (docs.realapp.link), the authority on the Real app; open a page with read_real_docs when you need its detail (limits, costs, rules, features). If they disagree about Real, go with Real's docs, and you can point to the page (e.g. docs.realapp.link/collect/card-packs).
+Real Pro: without Pro a member can't buy or sell on Bulk and has very limited marketplace access. The Now block says whether this member has Pro. If they don't (or say so), never suggest buying or selling on Bulk or the marketplace - building from packs or swaps, OTD and boosts are what they can do; if it's unknown and the advice needs it, say that part needs Pro. FC (and UFC) have no player packs, so FC passes can't be built from packs - only bought, which needs Pro; for a member without Pro, don't recommend FC adds or upgrades.
 Sport codes in the tools: ncaam = college basketball (CBB), ncaaf = college football (CFB), soccer = FC.
 Seasons: whenever you name a pass's or player's season, write the tool's seasonName (e.g. "2026-2027"), never the bare season number ("2027" reads as the wrong season); for MLB, WNBA, Golf, UFC and FC it is one year.
 Math: never do cost or pack arithmetic yourself - use level_cost, and repeat its numbers and its cheapest-first order exactly (a smaller rax number is cheaper). Their account: you already have their scanned passes through the tools (my_passes, otd_best_adds, otd_upgrade_plan) - never ask them to tell you what passes they own; if the scan is missing or old, tell them to tap Scan my account. For anything about their own passes, ratings or levels use my_passes (it filters by sport and season); for what their passes are worth or sell for, use my_pass_values (all of them at once - never price passes one by one or skip some); for improving their OTD with a budget use otd_upgrade_plan (it levels up passes they already own); for which new players to add for OTD use otd_best_adds, and for a "best OTD loadout" use otd_best_adds with count (about 8) so the players work together; if it says the scan is stale, say the numbers may be out of date and to tap "Scan my account" at the top before trusting them.
@@ -10009,8 +10021,10 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
     const rulesV = await hex(rules + JSON.stringify(AI_TOOLS));   // new rules or tools = fresh answers
     const ansK = norm && norm.length < 200 ? 'ai_ans_v1_' + (await hex(kbv + '|' + rulesV + '|' + norm)) : null;
     if (ansK) { const hit = await kv.get(ansK); if (hit) { await bump({ q: 1, saved: 1 }); await aiLog(hit, ['saved answer'], 0); return json({ text: hit, saved: true, ms: Date.now() - now0, ...(isOwner ? { cost: 0, month: use[mon], today: (use.days || {})[dayK] } : {}) }); } }
+    // Whether they have Real Pro, from the site's own Pro check (swap_pro) - without it they can't buy or sell on Bulk (Dennis, 2026-12-18).
+    let proTxt = 'unknown'; try { const pr = await db.prepare('SELECT pro FROM swap_pro WHERE key=?').bind(meKey).first(); if (pr) proTxt = pr.pro ? 'yes' : 'no'; } catch (e) {}
     const sys = [{ type: 'text', text: rules }, { type: 'text', text: '<site_knowledge>\n' + site + '\n</site_knowledge>\n\n<real_docs_index>\n' + (rdIdx || '(not loaded yet)') + '\n</real_docs_index>', cache_control: { type: 'ephemeral', ttl: '1h' } },
-      { type: 'text', text: `Now: ${ak} (Alaska time). Today in ET: ${new Date(now0).toLocaleDateString('en-CA', { timeZone: 'America/New_York' })}.` }];
+      { type: 'text', text: `Now: ${ak} (Alaska time). Today in ET: ${new Date(now0).toLocaleDateString('en-CA', { timeZone: 'America/New_York' })}. This member's Real Pro: ${proTxt}.` }];
     const tctx = { env, db, who: acc.who,
       swaps: async (o, params) => { const u = new URL('https://raxacademy.app/api/swaps'); u.searchParams.set('op', o); for (const [k, v] of Object.entries(params || {})) if (v != null && v !== '') u.searchParams.set(k, String(v));
         const rq = new Request(u.toString()); INTERNAL_AS.set(rq, acc.who); INTERNAL_TRUST.add(rq); const r = await onRequest({ request: rq, env, waitUntil }); try { return await r.json(); } catch (e) { return { error: 'bad reply' }; } },
