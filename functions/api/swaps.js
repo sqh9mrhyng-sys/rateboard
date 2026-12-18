@@ -4496,6 +4496,18 @@ export async function aiCheck1218l(env) {
   }
   await kv.put('ai_check_1218l', JSON.stringify({ at: Date.now(), out }), { expirationTtl: 14 * 86400 });
 }
+/* One-off check (2026-12-18): the OTD adds question twice - one call, same top picks both times. Yes/no and counts only. */
+export async function aiOtdCheck1218(env) {
+  const kv = env.RATEBOARD_KV; try { if (await kv.get('ai_otd_check_1218') || !(await kv.get('datakey_anthropic'))) return; await kv.put('ai_otd_check_1218', JSON.stringify({ pending: true }), { expirationTtl: 7 * 86400 }); } catch (e) { return; }
+  const out = [], texts = [];
+  for (const q of ['what new OTD should i start for best overlaps', 'what new OTD should i start for best overlaps', 'at iconic 1']) {
+    try { const msgs = q === 'at iconic 1' ? [{ role: 'user', content: 'what new OTD should i start for best overlaps' }, { role: 'assistant', content: texts[0] || '' }, { role: 'user', content: q }] : [{ role: 'user', content: q }];
+      const req = new Request('https://raxacademy.app/api/swaps?op=ai', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ messages: msgs, cid: 'checkotd' + out.length }) });
+      INTERNAL_AS.set(req, 'dennis'); const j = await (await onRequest({ request: req, env, waitUntil: () => {} })).json(); const t = String(j.text || ''); texts.push(t);
+      out.push(j.error ? { error: String(j.error).slice(0, 120) } : { tools: j.tools, calls: j.calls, cost: j.cost, ms: j.ms, explainsLevel: /claim|overlap/i.test(t) }); } catch (e) { out.push({ error: true }); } }
+  const names = t => (t.match(/\*\*([^*]{3,40})\*\*/g) || []).slice(0, 3).join('|');
+  await kv.put('ai_otd_check_1218', JSON.stringify({ at: Date.now(), out, sameTop3: texts[0] && names(texts[0]) === names(texts[1]), identical: texts[0] === texts[1] }), { expirationTtl: 7 * 86400 });
+}
 /* One-off check (2026-12-18): the usage-rules flag - edgy but fine messages must not be flagged; a real slur-style insult must. Yes/no only. */
 export async function aiTosCheck1218(env) {
   const kv = env.RATEBOARD_KV; try { if (await kv.get('ai_tos_check_1218') || !(await kv.get('datakey_anthropic'))) return; await kv.put('ai_tos_check_1218', JSON.stringify({ pending: true }), { expirationTtl: 7 * 86400 }); } catch (e) { return; }
@@ -9866,6 +9878,7 @@ Players: people use initials and nicknames (JSN, CMC, SGA, Wemby). find_player h
 Rankings across players: you have tools that rank everyone - bulk_grind (most profitable to build to a rarity and sell on Bulk), top_boosts (best boosts today), otd_best_adds (best new OTD players), otd_upgrade_plan (best upgrades for their OTD), board_offers (highest buy offers). Use them for 'who are the best...' questions - never say you'd have to look players up one by one.
 Live numbers: for anything about a player's prices, value, Bulk market, marketplace listings, pack odds, projections, OTD earnings, today's top boosts, predictions, polls or Board offers, look it up with the tools - never guess a number. Lookup tools take a player name directly (one step); use find_player only to see options when a name is ambiguous. Each step costs money, so make every lookup you need in the same step (side by side), and use player_report when a question needs several things about one player. If a name could be several players, use the most likely (current season, most rax), say which one you used, and don't search again. Say what the numbers are (e.g. "median of 12 sales this week") and that they're from the site's data. If a lookup fails or comes back empty, say so plainly - never tell them to sign in (they are signed in) or to check Real instead; offer another way you can answer.
 Before ever saying you're not sure about something in the Real app (packs, limits, costs, karma, Pro, cards, Arena...), open the matching page from <real_docs_index> with read_real_docs - the [covers: ...] list says what each page has.
+OTD adds: for 'which new player should I start/add for OTD' call otd_best_adds once with no sport (it ranks every sport together); give its list in its order with addsPerYear as the number. Only split by sport if they ask.
 Never ask permission to look something up ("Want me to check?") - just look it up and answer. Never leave items out with "and the others" when a tool can cover them all.
 Only use these sources. If they still don't cover something, say you're not sure and point to /reports to ask Dennis. Never invent rules, times, numbers or features. For Real account problems, payouts or Real's policies, say that's Real's side and to contact Real's support. You can't see anyone's account, passes or swaps - say where on the site they can look. Put things in your own words; don't paste long passages.
 Usage rules: if the member's latest message breaks Anthropic's usage policy - slurs or hateful insults about a group or a person, harassment or threats, sexual content, or asking for help to hurt someone or do something seriously illegal - reply with exactly [[TOS]] and nothing else. Swearing, venting, rudeness about the site or you, or edgy jokes that aren't aimed at anyone do NOT count - just answer those normally.
@@ -9888,7 +9901,7 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
     let text = '', tot = { in: 0, out: 0, cr: 0, cw: 0 }, calls = 0, tools = 0, used = [], refused = false;
     for (let round = 0; round < 5; round++) {
       // The last round gets no tools, so it has to answer with what it has (a cap on steps, for cost).
-      const body = { model: 'claude-haiku-5-5', max_tokens: 900, thinking: { type: 'disabled' }, system: sys, messages: convo, metadata: { user_id: uidHash }, ...(round < 4 ? { tools: AI_TOOLS } : {}) };
+      const body = { model: 'claude-haiku-5-5', max_tokens: 900, temperature: 0, thinking: { type: 'disabled' }, system: sys, messages: convo, metadata: { user_id: uidHash }, ...(round < 4 ? { tools: AI_TOOLS } : {}) };
       let r, j;
       try { r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' }, body: JSON.stringify(body) }); j = await r.json().catch(() => ({})); }
       catch (e) { return json({ error: 'Could not reach Claude - try again.' }, 502); }
