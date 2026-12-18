@@ -40,7 +40,7 @@
   .send:disabled{opacity:.45;cursor:default}
   .top{display:flex;align-items:center;gap:8px;justify-content:space-between}
   .empty{color:var(--mute);padding:6px 2px}
-  .sugg[hidden],.composer[hidden],.scanbar[hidden],.note[hidden],.fbbar[hidden],.sheet[hidden],#fbmem[hidden],#fbown[hidden],#fbin[hidden],#fbacc[hidden],.fbn[hidden]{display:none}
+  .sugg[hidden],.composer[hidden],.scanbar[hidden],.note[hidden],.fbbar[hidden],.sheet[hidden],#fbmem[hidden],#fbown[hidden],#fbin[hidden],#fbacc[hidden],.fbn[hidden],#fbq[hidden],#fbv[hidden],#savednote[hidden]{display:none}
   /* Feedback (Dennis, 2026-12-18): a bar under the top bar - members send feedback, Dennis reads it and manages who has access. */
   .fbbar{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin:2px 0 10px;padding:11px 14px;border-radius:14px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:inherit;font-size:15px;cursor:pointer}
   .fbbar b{font-weight:800}.fbn{background:var(--accent);color:#141925;border-radius:999px;padding:1px 9px;font-size:12.5px;font-weight:800}
@@ -58,7 +58,10 @@
   .fi .t{margin:4px 0;white-space:pre-wrap}.fi .a{display:flex;gap:6px;flex-wrap:wrap}.fi .a .chip{font-size:12.5px;padding:5px 10px}
   .fi .c{margin:6px 0;padding:8px 10px;border-radius:10px;background:var(--panel2);font-size:13px;white-space:pre-wrap}.fi .c[hidden]{display:none}
   .addrow{display:flex;gap:8px}.addrow input{flex:1;min-width:0;font:inherit;font-size:16px;padding:9px 12px;border-radius:999px;border:1px solid var(--line);background:var(--panel2);color:var(--ink)}
-  .am{display:flex;justify-content:space-between;align-items:center;padding:8px 2px;border-top:1px solid var(--line)}.am:first-child{border-top:0}
+  .am{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 2px;border-top:1px solid var(--line)}.am:first-child{border-top:0}
+  .am .who{all:unset;cursor:pointer;flex:1;min-width:0}.am .who small{display:block;color:var(--mute);font-size:12.5px}
+  .ql{all:unset;display:block;box-sizing:border-box;border-radius:0;cursor:pointer;padding:9px 2px;border-top:1px solid var(--line);width:100%}.ql:first-child{border-top:0}.ql small{display:block;color:var(--mute);font-size:12.5px}
+  .vb{display:flex;flex-direction:column;gap:8px;margin-top:8px}.vb .msg{max-width:92%;font-size:14px}.vb .meta{display:block;margin-top:4px;color:var(--mute);font-size:11.5px}
   /* Usage (Dennis, 2026-12-18): a dropdown in the top bar, left of Menu. */
   .aiu{position:relative}
   .aiu-p{position:fixed;z-index:9600;width:min(300px,calc(100vw - 16px));padding:8px 14px;border-radius:14px;background:var(--panel);border:1px solid var(--line);box-shadow:0 10px 30px rgba(0,0,0,.45)}
@@ -83,6 +86,7 @@
   <div class="top"><h1>Ask Rax Academy</h1><button class="chip" type="button" id="new">New chat</button></div>
   <div class="scanbar" id="scanbar" hidden><span id="scanst">Checking your last scan…</span><button class="chip" type="button" id="scanbtn">Scan my account</button></div>
   <p class="note" id="sub" hidden></p>
+  <p class="note" id="savednote" hidden>Your questions and the answers are saved for 90 days, and Dennis can read them to improve the helper. <a href="/privacy" style="color:inherit">Privacy</a></p>
   <div class="log" id="log"></div>
   <div class="sugg" id="sugg">
     <button class="chip" type="button">How do swaps work?</button>
@@ -103,7 +107,8 @@
     <div class="brow"><span class="note" id="fbmsg"></span><button type="button" class="chip on" id="fbsend">Send</button></div>
   </div>
   <div id="fbown" hidden>
-    <div class="chips"><button type="button" class="chip" data-ft="in" aria-pressed="true">Feedback</button><button type="button" class="chip" data-ft="acc" aria-pressed="false">Who has access</button><button type="button" class="chip" data-ft="new" aria-pressed="false">Write one</button></div>
+    <div class="chips" id="fbtabs"><button type="button" class="chip" data-ft="in" aria-pressed="true">Feedback</button><button type="button" class="chip" data-ft="q" aria-pressed="false">Questions</button><button type="button" class="chip" data-ft="acc" aria-pressed="false">Who has access</button><button type="button" class="chip" data-ft="new" aria-pressed="false">Write one</button></div>
+    <div id="fbq" hidden></div><div id="fbv" hidden></div>
     <div id="fbin"></div>
     <div id="fbacc" hidden><form class="addrow" id="fbadd"><input id="fbaddn" placeholder="@username" autocomplete="off" data-rbkb><button class="chip on" type="submit">Give access</button></form><p class="note" id="fbaccmsg"></p><div id="fbaccl"></div></div>
   </div>
@@ -116,6 +121,10 @@ const tok = () => { try { return localStorage.getItem('ratebrd_token_v1') || '';
 const H = () => { const t = tok(); return t ? { 'x-rb-token': t } : {}; };
 const SK = 'rb_ai_chat_v1';
 let chat = []; try { chat = JSON.parse(localStorage.getItem(SK) || '[]') || []; } catch (e) { chat = []; }
+// Which conversation a question belongs to (a new one on New chat), so saved chats read as conversations.
+let CID = ''; try { CID = localStorage.getItem('rb_ai_cid_v1') || ''; } catch (e) {}
+const newCid = () => { CID = 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); try { localStorage.setItem('rb_ai_cid_v1', CID); } catch (e) {} };
+if (!CID) newCid();
 const keep = () => { try { localStorage.setItem(SK, JSON.stringify(chat.slice(-40))); } catch (e) {} };
 // Small, safe formatting: escape first, then **bold**, bullet lines, and /page paths as links.
 function fmt(t) {
@@ -151,7 +160,7 @@ function stats(mo, day) {
     ['Of $100 credit', ((m.cost || 0) / 100 * 100 < 0.1 ? '<0.1' : ((m.cost || 0)).toFixed(1)) + '%']].map(([a, b]) => `<div class="row"><span>${a}</span><b>${b}</b></div>`).join('');
 }
 // The Usage button goes into the top bar, left of Menu, once nav.js has drawn it.
-(function addUsage() {
+function addUsage() {
   const menu = document.querySelector('.rbnav-top .rbnav');
   if (!menu) return setTimeout(addUsage, 80);
   const w = document.createElement('span'); w.className = 'aiu';
@@ -166,7 +175,7 @@ function stats(mo, day) {
   addEventListener('resize', () => { if (!p.hidden) place(); }); addEventListener('scroll', () => { if (!p.hidden) place(); }, { passive: true });
   document.addEventListener('click', e => { if (!w.contains(e.target)) { p.hidden = true; b.setAttribute('aria-expanded', 'false'); } });
   stats();
-})();
+}
 let busy = false;
 async function ask(text) {
   text = String(text || '').trim(); if (!text || busy) return;
@@ -178,7 +187,7 @@ async function ask(text) {
   scrollDown();
   // Leave out failed turns (the question and its error), so Claude sees a clean back-and-forth.
   const msgs = chat.filter((m, i) => !m.err && !(chat[i + 1] && chat[i + 1].err)).map(m => ({ role: m.role, content: m.content }));
-  let j; try { j = await (await fetch('/api/swaps?op=ai', { method: 'POST', headers: Object.assign({ 'content-type': 'application/json' }, H()), body: JSON.stringify({ messages: msgs }) })).json(); }
+  let j; try { j = await (await fetch('/api/swaps?op=ai', { method: 'POST', headers: Object.assign({ 'content-type': 'application/json' }, H()), body: JSON.stringify({ messages: msgs, cid: CID }) })).json(); }
   catch (e) { j = { error: 'Could not reach the site - try again.' }; }
   if (j.error) chat.push({ role: 'assistant', content: j.error, err: true });
   else { chat.push({ role: 'assistant', content: j.text, cost: j.cost, ms: j.ms, cached: j.cached, saved: j.saved, tools: j.tools }); stats(j.month, j.today); }
@@ -190,7 +199,7 @@ const grow = () => { const q = $('#q'); q.style.height = 'auto'; q.style.height 
 $('#q').addEventListener('input', grow);
 $('#q').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !matchMedia('(pointer:coarse)').matches) { e.preventDefault(); $('#f').requestSubmit(); } });
 $('#sugg').addEventListener('click', e => { const b = e.target.closest('.chip'); if (b) ask(b.textContent); });
-$('#new').onclick = () => { chat = []; keep(); draw(); };
+$('#new').onclick = () => { chat = []; newCid(); keep(); draw(); };
 // Scan my account (Dennis, 2026-12-18): the same scan as the Swaps page, so answers about their own passes are current.
 const ago = t => { const m = (Date.now() - t) / 60000; return m < 2 ? 'just now' : m < 60 ? Math.round(m) + ' min ago' : m < 1440 ? Math.round(m / 60) + 'h ago' : Math.round(m / 1440) + ' day' + (Math.round(m / 1440) === 1 ? '' : 's') + ' ago'; };
 function scanLabel(at) { $('#scanbar').hidden = false; $('#scanbar').classList.toggle('old', !at || Date.now() - at > 86400000);
@@ -244,18 +253,45 @@ $('#fbin').addEventListener('click', async e => {
 });
 // Delete asks once on the button itself (no pop-up).
 function confirmDel(b) { if (b.dataset.sure) return true; b.dataset.sure = '1'; b.textContent = 'Tap again to delete'; setTimeout(() => { if (b.isConnected) { delete b.dataset.sure; b.textContent = 'Delete'; } }, 3000); return false; }
-document.querySelectorAll('#fbown [data-ft]').forEach(c => c.onclick = () => {
-  document.querySelectorAll('#fbown [data-ft]').forEach(x => x.setAttribute('aria-pressed', String(x === c)));
-  const t = c.dataset.ft; $('#fbin').hidden = t !== 'in'; $('#fbacc').hidden = t !== 'acc'; $('#fbmem').hidden = t !== 'new';
-  if (t === 'acc') loadAcc(); if (t === 'in') loadIn(); });
+function fbTab(t) {
+  document.querySelectorAll('#fbown [data-ft]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.ft === t)));
+  $('#fbin').hidden = t !== 'in'; $('#fbacc').hidden = t !== 'acc'; $('#fbmem').hidden = t !== 'new'; $('#fbq').hidden = t !== 'q'; $('#fbv').hidden = t !== 'v';
+  if (t === 'acc') loadAcc(); if (t === 'in') loadIn(); if (t === 'q') loadQ();
+}
+document.querySelectorAll('#fbown [data-ft]').forEach(c => c.onclick = () => fbTab(c.dataset.ft));
+const getJ = u => fetch(u, { headers: H() }).then(r => r.json()).catch(() => ({ error: 'Could not reach the site.' }));
+// Everyone's latest questions; tap one for the whole chat.
+async function loadQ() {
+  const j = await getJ('/api/swaps?op=ailog'); if (j.error) { $('#fbq').innerHTML = `<p class="note">${esc(j.error)}</p>`; return; }
+  $('#fbq').innerHTML = (j.recent || []).map(r => `<button class="ql" data-who="${esc(r.who)}" data-cid="${esc(r.cid)}"><small>@${esc(r.who)} · ${ago(r.ts)}</small>${esc(r.q)}</button>`).join('') || '<p class="note">No questions from members yet.</p>';
+}
+// One member: their chats, newest first.
+let backTo = 'acc';
+async function viewWho(who, from) {
+  backTo = from || backTo; fbTab('v'); $('#fbv').innerHTML = '<p class="note">Loading…</p>';
+  const j = await getJ('/api/swaps?op=ailog&who=' + encodeURIComponent(who)); if (j.error) { $('#fbv').innerHTML = `<p class="note">${esc(j.error)}</p>`; return; }
+  $('#fbv').innerHTML = `<button class="chip" data-back="1">&larr; Back</button><h3 style="margin:10px 0 4px">@${esc(who)}</h3><p class="note">${(j.chats || []).length} chat${(j.chats || []).length === 1 ? '' : 's'}</p>`
+    + ((j.chats || []).map(c => `<button class="ql" data-who="${esc(who)}" data-cid="${esc(c.cid)}"><small>${ago(c.last)} · ${c.n} question${c.n === 1 ? '' : 's'}</small>${esc(c.q || '')}</button>`).join('') || '<p class="note">No questions yet.</p>');
+}
+// One chat, as they saw it.
+async function viewChat(who, cid, from) {
+  const prev = from || 'q'; fbTab('v'); $('#fbv').innerHTML = '<p class="note">Loading…</p>';
+  const j = await getJ(`/api/swaps?op=ailog&who=${encodeURIComponent(who)}&cid=${encodeURIComponent(cid)}`); if (j.error) { $('#fbv').innerHTML = `<p class="note">${esc(j.error)}</p>`; return; }
+  $('#fbv').innerHTML = `<button class="chip" data-back="${prev === 'who' ? 'who:' + esc(who) : '1'}">&larr; Back</button><h3 style="margin:10px 0 4px">@${esc(who)}</h3>
+    <div class="vb">${(j.msgs || []).map(m => `<div class="msg me">${esc(m.q)}</div><div class="msg ai">${fmt(m.a)}<span class="meta">${ago(m.ts)}${m.tools && m.tools.length ? ' · looked up: ' + esc([...new Set(m.tools)].join(', ').replace(/_/g, ' ')) : ''}</span></div>`).join('')}</div>`;
+}
+$('#fbv').addEventListener('click', e => { const bk = e.target.closest('[data-back]'); if (bk) { const v = bk.dataset.back; if (v.startsWith('who:')) viewWho(v.slice(4)); else fbTab(backTo); return; }
+  const q = e.target.closest('.ql'); if (q) viewChat(q.dataset.who, q.dataset.cid, 'who'); });
+$('#fbq').addEventListener('click', e => { const q = e.target.closest('.ql'); if (q) { backTo = 'q'; viewChat(q.dataset.who, q.dataset.cid, 'q'); } });
+
 async function loadAcc(j) {
   j = j || await fetch('/api/swaps?op=aiaccess', { headers: H() }).then(r => r.json()).catch(() => ({ error: 'Could not reach the site.' }));
   if (j.error) { $('#fbaccmsg').textContent = j.error; return; }
-  $('#fbaccl').innerHTML = (j.members || []).map(m => `<div class="am"><span>@${esc(m.name)}</span><button class="chip" data-rm="${esc(m.key)}">Remove</button></div>`).join('') || '<p class="note">Only you so far.</p>';
+  $('#fbaccl').innerHTML = (j.members || []).map(m => `<div class="am"><button class="who" data-view="${esc(m.key)}">@${esc(m.name)}<small>${m.msgs ? `${m.msgs} message${m.msgs === 1 ? '' : 's'} · ${m.chats} chat${m.chats === 1 ? '' : 's'} · last ${ago(m.last)}` : 'No messages yet'}</small></button><button class="chip" data-rm="${esc(m.key)}">Remove</button></div>`).join('') || '<p class="note">Only you so far.</p>';
   $('#fbaccmsg').textContent = `${(j.members || []).length} member${(j.members || []).length === 1 ? '' : 's'} besides you. They see Ask Rax Academy on Home and in the menu.`;
 }
 $('#fbadd').onsubmit = async e => { e.preventDefault(); const n = $('#fbaddn').value.trim(); if (!n) return; const j = await post('aiaccess', { add: n }); if (j.error) { $('#fbaccmsg').textContent = j.error; return; } $('#fbaddn').value = ''; loadAcc(j); };
-$('#fbaccl').addEventListener('click', async e => { const b = e.target.closest('[data-rm]'); if (!b) return; if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'Tap again to remove'; return; } const j = await post('aiaccess', { remove: b.dataset.rm }); loadAcc(j); });
+$('#fbaccl').addEventListener('click', async e => { const v = e.target.closest('[data-view]'); if (v) { backTo = 'acc'; viewWho(v.dataset.view, 'acc'); return; } const b = e.target.closest('[data-rm]'); if (!b) return; if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'Tap again to remove'; return; } const j = await post('aiaccess', { remove: b.dataset.rm }); loadAcc(j); });
 
 document.addEventListener('focusin', e => { if (e.target === $('#q')) setTimeout(scrollDown, 220); });
 (async () => {
@@ -264,8 +300,8 @@ document.addEventListener('focusin', e => { if (e.target === $('#q')) setTimeout
   let j; try { j = await (await fetch('/api/swaps?op=aistats', { headers: H() })).json(); } catch (e) { j = { error: 'Could not reach the site.' }; }
   if (j.error) { $('#sub').hidden = false; $('#sub').textContent = /early access|Dennis|Sign in/i.test(j.error) ? 'Ask Rax Academy is in early access - it isn\'t open to your account yet.' : j.error; const u = document.querySelector('.aiu'); if (u) u.remove(); $('#f').hidden = true; $('#sugg').hidden = true; return; }
   OWNER = !!j.owner; $('#fbbar').hidden = false;
-  if (OWNER) { $('#fbl').textContent = 'Feedback'; fbCount(j.fbOpen); stats(j.usage, j.today); if (location.hash === '#feedback') openFb(); }
-  else { const u = document.querySelector('.aiu'); if (u) u.remove(); const sup = document.querySelector('.rbnav-top .rbsup'); if (sup) sup.classList.remove('ic2'); }
+  if (OWNER) { addUsage(); $('#fbl').textContent = 'Feedback'; fbCount(j.fbOpen); stats(j.usage, j.today); if (location.hash === '#feedback') openFb(); }
+  else { $('#savednote').hidden = false; }
   scanLabel(j.scannedAt);
   if (j.owner && !j.keySet) { $('#sub').hidden = false; } if (j.owner && !j.keySet) $('#sub').textContent = 'No Claude API key yet - add it in Admin > Data keys.';
 })();

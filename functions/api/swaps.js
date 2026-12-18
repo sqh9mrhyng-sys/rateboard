@@ -5209,7 +5209,7 @@ export async function swapAccess(env, request) {
 // What a member (not an admin) may do: their own swap and nothing else, and
 // for OTD their own passes and games.
 const MEMBER_OPS = new Set(['savewants', 'confirm', 'recbuys', 'myhour', 'me', 'save', 'keep', 'touch', 'giveprefs', 'packstoday', 'scan', 'scanstatus', 'search', 'connect', 'whynot', 'hourcounts', 'wantcounts', 'ownercounts', 'usersearch', 'report', 'myswaps', 'dropwant', 'pause', 'endall', 'saveslots']);
-const AI_OPS = new Set(['ai', 'aistats', 'aiwords', 'aifeedback', 'aiaccess']);
+const AI_OPS = new Set(['ai', 'aistats', 'aiwords', 'aifeedback', 'aiaccess', 'ailog']);
 const OTD_OPS = new Set(['me', 'scan', 'scanstatus', 'games', 'boostplan', 'search', 'otdpool']);
 // Open to every signed-in member: OTD's page, and the Rate Board's Exclude owned list (2026-11-25: members without Swaps got a 403 and "0 passes left out").
 const PUBLIC_OPS = new Set(['pricehist', 'jserr', 'projections', 'boardtop', 'swapwall', 'tagview', 'g16', 'passlb', 'ownerlist', 'supporters', 'movers']);   // tagview, g16: signed-out visitors too (2026-12-10)
@@ -9631,6 +9631,21 @@ async function handle({ request, env, waitUntil }) {
     const isOwner = String(acc.who || '').toLowerCase() === 'dennis', meKey = String(acc.who || '').toLowerCase().replace(/^@/, '');
     let aiList = []; try { aiList = JSON.parse((await env.RATEBOARD_KV.get('ai_access_v1')) || '[]') || []; } catch (e) {}
     if (!isOwner && !(meKey && aiList.includes(meKey))) return json({ error: 'Ask Rax Academy is in early access - not open to your account yet.' }, 403);
+    /* Every question and answer is saved for 90 days (Dennis, 2026-12-18: "view what other people are asking their bot");
+       members are told on the page and in the privacy policy. */
+    const LOG_DDL = 'CREATE TABLE IF NOT EXISTS ai_log (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER, who TEXT, cid TEXT, q TEXT, a TEXT, tools TEXT, cost REAL)';
+    if (op === 'ailog') {
+      if (!isOwner) return json({ error: 'Only Dennis can do this.' }, 403);
+      await db.prepare(LOG_DDL).run();
+      const w = String(url.searchParams.get('who') || '').toLowerCase(), cid = String(url.searchParams.get('cid') || '');
+      if (w && cid) { const rows = ((await db.prepare('SELECT ts, q, a, tools FROM ai_log WHERE who=? AND cid=? ORDER BY id').bind(w, cid).all()).results) || [];
+        return json({ who: w, cid, msgs: rows.map(r => ({ ts: r.ts, q: r.q, a: r.a, tools: parse(r.tools, []) })) }); }
+      if (w) { const rows = ((await db.prepare('SELECT cid, MIN(ts) AS first, MAX(ts) AS last, COUNT(*) AS n, (SELECT q FROM ai_log b WHERE b.who=a.who AND b.cid=a.cid ORDER BY id LIMIT 1) AS q FROM ai_log a WHERE who=? GROUP BY cid ORDER BY last DESC LIMIT 60').bind(w).all()).results) || [];
+        return json({ who: w, chats: rows }); }
+      // Everyone's latest questions.
+      const rows = ((await db.prepare("SELECT who, cid, ts, q FROM ai_log WHERE who <> 'dennis' ORDER BY id DESC LIMIT 100").all()).results) || [];
+      return json({ recent: rows });
+    }
     if (op === 'aiaccess') {
       if (!isOwner) return json({ error: 'Only Dennis can do this.' }, 403);
       if (request.method === 'POST') { let b = {}; try { b = await request.json(); } catch (e) {}
@@ -9639,7 +9654,9 @@ async function handle({ request, env, waitUntil }) {
         let key = nm; try { const u = await db.prepare('SELECT key FROM users WHERE LOWER(key)=? OR LOWER(name)=? OR LOWER(rsName)=?').bind(nm, nm, nm).first() || await db.prepare('SELECT key FROM swap_users WHERE LOWER(key)=? OR LOWER(rsUser)=?').bind(nm, nm).first(); if (u) key = String(u.key).toLowerCase(); else if (b.add) return json({ error: `No account called @${nm}.` }, 404); } catch (e) {}
         aiList = b.add ? [...new Set([...aiList, key])] : aiList.filter(k => k !== key && k !== nm);
         await env.RATEBOARD_KV.put('ai_access_v1', JSON.stringify(aiList)); }
-      const who = []; for (const k of aiList) { let nmv = k; try { const r = await db.prepare('SELECT rsName, name FROM users WHERE key=?').bind(k).first(); if (r) nmv = r.rsName || r.name || k; } catch (e) {} who.push({ key: k, name: nmv }); }
+      await db.prepare(LOG_DDL).run();
+      const cnt = new Map((((await db.prepare('SELECT who, COUNT(*) AS n, MAX(ts) AS last, COUNT(DISTINCT cid) AS chats FROM ai_log GROUP BY who').all()).results) || []).map(r => [r.who, r]));
+      const who = []; for (const k of aiList) { let nmv = k; try { const r = await db.prepare('SELECT rsName, name FROM users WHERE key=?').bind(k).first(); if (r) nmv = r.rsName || r.name || k; } catch (e) {} const c = cnt.get(k) || {}; who.push({ key: k, name: nmv, msgs: Number(c.n) || 0, chats: Number(c.chats) || 0, last: c.last || null }); }
       return json({ members: who });
     }
     if (op === 'aifeedback') {
@@ -9681,6 +9698,10 @@ async function handle({ request, env, waitUntil }) {
     const msgs = (Array.isArray(b.messages) ? b.messages : []).slice(-8).map(m => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: String(m.content || '').slice(0, m.role === 'assistant' ? 1500 : 2000) })).filter(m => m.content.trim());
     while (msgs.length && msgs[0].role !== 'user') msgs.shift();
     if (!msgs.length || msgs[msgs.length - 1].role !== 'user') return json({ error: 'Ask a question.' }, 400);
+    const cid = String(b.cid || '').replace(/[^a-z0-9-]/gi, '').slice(0, 40) || 'c' + now0;
+    const aiLog = async (ans, tl, cst) => { try { await db.prepare(LOG_DDL).run();
+      await db.prepare('INSERT INTO ai_log (ts, who, cid, q, a, tools, cost) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(Date.now(), meKey, cid, msgs[msgs.length - 1].content.slice(0, 2000), String(ans || '').slice(0, 6000), JSON.stringify(tl || []), cst || 0).run();
+      if (Math.random() < 0.05) await db.prepare('DELETE FROM ai_log WHERE ts < ?').bind(Date.now() - 90 * 86400000).run(); } catch (e) {} };
     const { siteIndex } = await import('../../lib/aikb.js'), RD = await import('../../lib/realdocs.js'), { AI_TOOLS, runAiTool } = await import('../../lib/aitools.js');
     const site = siteIndex(SITE_NEWS), rdIdx = await RD.realDocsIndex(env);
     const hex = async t => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)))].slice(0, 12).map(x => x.toString(16).padStart(2, '0')).join('');
@@ -9692,7 +9713,7 @@ async function handle({ request, env, waitUntil }) {
     // A first question someone already asked, answered from the pages alone (no live numbers): the same answer, free.
     const norm = msgs.length === 1 ? msgs[0].content.toLowerCase().replace(/[’']/g, "'").replace(/\b(what|how|who|where|when|it|that|there)'s\b/g, '$1 is').replace(/\b(\w+)n't\b/g, '$1 not').replace(/\bwhats\b/g, 'what is').replace(/[^a-z0-9 ]+/g, ' ').replace(/\b(please|pls|thanks|thank you|hey|hi)\b/g, ' ').replace(/\s+/g, ' ').trim() : '';
     const ansK = norm && norm.length < 200 ? 'ai_ans_v1_' + (await hex(kbv + '|' + norm)) : null;
-    if (ansK) { const hit = await kv.get(ansK); if (hit) { await bump({ q: 1, saved: 1 }); return json({ text: hit, saved: true, ms: Date.now() - now0, ...(isOwner ? { cost: 0, month: use[mon], today: (use.days || {})[dayK] } : {}) }); } }
+    if (ansK) { const hit = await kv.get(ansK); if (hit) { await bump({ q: 1, saved: 1 }); await aiLog(hit, ['saved answer'], 0); return json({ text: hit, saved: true, ms: Date.now() - now0, ...(isOwner ? { cost: 0, month: use[mon], today: (use.days || {})[dayK] } : {}) }); } }
     const ak = new Date(now0).toLocaleString('en-US', { timeZone: 'America/Sitka', dateStyle: 'full', timeStyle: 'short' });
     const rules = `You are the help desk for Rax Academy (raxacademy.app), a fan-made site and app for the Real Sports app, run by Dennis.
 Two kinds of questions, two kinds of answers:
@@ -9736,6 +9757,7 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
     // Haiku 5.5, prompts up to 100k tokens: $0.10 in, $0.50 out, $0.20 cache write (1h), $0.01 cache read, per million.
     const cost = (tot.in * 0.10 + tot.out * 0.50 + tot.cw * 0.20 + tot.cr * 0.01) / 1e6;
     await bump({ q: 1, calls, tools, in: tot.in, out: tot.out, cr: tot.cr, cw: tot.cw, cost });
+    await aiLog(text, used, cost);
     if (ansK && !tools) { try { await kv.put(ansK, text, { expirationTtl: 12 * 3600 }); } catch (e) {} }
     return json({ text, tools: used, ms: Date.now() - now0, ...(isOwner ? { usage: tot, cached: tot.cr > 0, calls, cost: Math.round(cost * 1e6) / 1e6, month: use[mon], today: (use.days || {})[dayK] } : {}) });   // the money figures are Dennis's
   }
