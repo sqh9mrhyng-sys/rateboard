@@ -4458,6 +4458,18 @@ export async function aiInvite1218(env) {
   st.listSize = list.length;
   await kv.put('ai_invite_1218', JSON.stringify(st), { expirationTtl: 30 * 86400 });
 }
+/* One-off: the question the bot couldn't answer (Dennis, 2026-12-18) - Bulk grind ranking. Public data only. */
+export async function aiCheck1218j(env) {
+  const kv = env.RATEBOARD_KV; try { if (await kv.get('ai_check_1218j') || !(await kv.get('datakey_anthropic'))) return; } catch (e) { return; }
+  await kv.put('ai_check_1218j', JSON.stringify({ pending: true }), { expirationTtl: 14 * 86400 });
+  const out = [];
+  for (const q of ['Who are the top players to go to rare and sell bulk right now?', 'Best NFL players to grind to epic and flip if I use swaps?']) {
+    try { const req = new Request('https://raxacademy.app/api/swaps?op=ai', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ messages: [{ role: 'user', content: q }] }) });
+      INTERNAL_AS.set(req, 'dennis'); const j = await (await onRequest({ request: req, env, waitUntil: () => {} })).json();
+      out.push(j.error ? { q, error: j.error } : { q, answer: String(j.text || '').slice(0, 900), tools: j.tools, calls: j.calls, cost: j.cost, ms: j.ms }); } catch (e) { out.push({ q, error: String(e.message || e).slice(0, 160) }); }
+  }
+  await kv.put('ai_check_1218j', JSON.stringify({ at: Date.now(), out }), { expirationTtl: 14 * 86400 });
+}
 export async function requestReplies1218(env) {
   const db = env.RATEBOARD_DB, kv = env.RATEBOARD_KV; if (!db) return;
   try { if (await kv.get('rr1218_done')) return; await kv.put('rr1218_done', String(Date.now())); } catch (e) { return; }
@@ -9690,6 +9702,7 @@ If it isn't clear which they mean, give the general Real idea briefly, then the 
 Sources: <site_knowledge> has a glossary of member terms, the menu, recent news and an index of every Rax Academy page with what it covers - the authority on the site. For how something on the site works, open the page with read_site_page unless the glossary already answers it. <real_docs_index> lists Real's own help docs (docs.realapp.link), the authority on the Real app; open a page with read_real_docs when you need its detail (limits, costs, rules, features). If they disagree about Real, go with Real's docs, and you can point to the page (e.g. docs.realapp.link/collect/card-packs).
 Math: never do cost or pack arithmetic yourself - use level_cost, and repeat its numbers and its cheapest-first order exactly (a smaller rax number is cheaper). Their account: for anything about their own passes, ratings or levels use my_passes; for improving their OTD with a budget use otd_upgrade_plan (it levels up passes they already own); for which new players to add for OTD use otd_best_adds; if it says the scan is stale, say the numbers may be out of date and to tap "Scan my account" at the top before trusting them.
 Players: people use initials and nicknames (JSN, CMC, SGA, Wemby). find_player handles initials; for other nicknames pass your best guess of the full name. If several players match, say which one you used or ask.
+Rankings across players: you have tools that rank everyone - bulk_grind (most profitable to build to a rarity and sell on Bulk), top_boosts (best boosts today), otd_best_adds (best new OTD players), otd_upgrade_plan (best upgrades for their OTD), board_offers (highest buy offers). Use them for 'who are the best...' questions - never say you'd have to look players up one by one.
 Live numbers: for anything about a player's prices, value, Bulk market, marketplace listings, pack odds, projections, OTD earnings, today's top boosts, predictions, polls or Board offers, look it up with the tools - never guess a number. Lookup tools take a player name directly (one step); use find_player only to see options when a name is ambiguous. Each step costs money, so make every lookup you need in the same step (side by side), and use player_report when a question needs several things about one player. If a name could be several players, use the most likely (current season, most rax), say which one you used, and don't search again. Say what the numbers are (e.g. "median of 12 sales this week") and that they're from the site's data. If a lookup fails or comes back empty, say so.
 Before ever saying you're not sure about something in the Real app (packs, limits, costs, karma, Pro, cards, Arena...), open the matching page from <real_docs_index> with read_real_docs - the [covers: ...] list says what each page has.
 Only use these sources. If they still don't cover something, say you're not sure and point to /reports to ask Dennis. Never invent rules, times, numbers or features. For Real account problems, payouts or Real's policies, say that's Real's side and to contact Real's support. You can't see anyone's account, passes or swaps - say where on the site they can look. Put things in your own words; don't paste long passages.
