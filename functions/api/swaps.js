@@ -4347,6 +4347,21 @@ export async function aiCheck1218(env) {
     out = j.error ? { error: j.error } : { answer: String(j.text || '').slice(0, 700), usage: j.usage, cost: j.cost, ms: j.ms }; } catch (e) { out = { error: String(e.message || e).slice(0, 160) }; }
   await kv.put('ai_check_1218', JSON.stringify({ at: Date.now(), ...out }), { expirationTtl: 14 * 86400 });
 }
+/* One-off: how Haiku 5.5 takes the thinking settings (tiny prompts, no site text). Statuses and block types only. */
+export async function aiProbe1218(env) {
+  const kv = env.RATEBOARD_KV; let key; try { if (await kv.get('ai_probe_1218')) return; key = await kv.get('datakey_anthropic'); if (!key) return; } catch (e) { return; }
+  await kv.put('ai_probe_1218', JSON.stringify({ pending: true }), { expirationTtl: 14 * 86400 });
+  const V = { none: {}, disabled: { thinking: { type: 'disabled' } }, between: { thinking: { type: 'between_tools' } }, low: { output_config: { effort: 'low' } }, disLow: { thinking: { type: 'disabled' }, output_config: { effort: 'low' } } };
+  const out = {};
+  for (const [k, extra] of Object.entries(V)) {
+    try { const r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+        body: JSON.stringify({ model: 'claude-haiku-5-5', max_tokens: 600, messages: [{ role: 'user', content: 'In one sentence: what is a sports trading card?' }], ...extra }) });
+      const j = await r.json().catch(() => ({}));
+      out[k] = { status: r.status, err: j.error ? String(j.error.message || '').slice(0, 200) : undefined, blocks: (j.content || []).map(c => c.type), stop: j.stop_reason, out: j.usage && j.usage.output_tokens, text: (j.content || []).filter(c => c.type === 'text').map(c => c.text).join(' ').slice(0, 120) };
+    } catch (e) { out[k] = { err: String(e.message || e).slice(0, 120) }; }
+  }
+  await kv.put('ai_probe_1218', JSON.stringify({ at: Date.now(), ...out }), { expirationTtl: 14 * 86400 });
+}
 export async function requestReplies1218(env) {
   const db = env.RATEBOARD_DB, kv = env.RATEBOARD_KV; if (!db) return;
   try { if (await kv.get('rr1218_done')) return; await kv.put('rr1218_done', String(Date.now())); } catch (e) { return; }
@@ -9511,7 +9526,7 @@ Answer from the site knowledge below. It is the text of the site's own pages and
 Rax Academy is not made by Real; for questions about the Real app itself (payouts, Real's rules, account problems on Real), say that's Real's side and to contact Real's support, and only add what the site knowledge says.
 You can't see anyone's account, swaps, ratings or other member data - if a question needs that, say where on the site they can look.
 Style: short and plain, like a friendly helper in a group chat. Lead with the answer. Use page paths like /swaps or /boosts when pointing somewhere. Times on the site are often in Alaska time and ET. No markdown headings; short bullet lists are fine.`;
-    const body = { model: 'claude-haiku-5-5', max_tokens: 1200,
+    const body = { model: 'claude-haiku-5-5', max_tokens: 4000,
       system: [{ type: 'text', text: rules }, { type: 'text', text: '<site_knowledge>\n' + siteKnowledge(typeof SITE_NEWS !== 'undefined' ? SITE_NEWS : []) + '\n</site_knowledge>', cache_control: { type: 'ephemeral' } },
         { type: 'text', text: `Now: ${ak} (Alaska time).` }],
       messages: msgs };
@@ -9521,6 +9536,7 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
     if (!r.ok) { const m = String((j && j.error && j.error.message) || '').slice(0, 200);
       return json({ error: r.status === 429 ? 'Claude is busy or the monthly credit is used up - try again later.' : r.status === 401 ? 'Claude did not accept the saved key - add a new one in Admin > Data keys.' : r.status === 529 ? 'Claude is overloaded right now - try again in a minute.' : `Claude error (${r.status})${m ? ': ' + m : ''}` }, 502); }
     const text = (j.content || []).filter(c => c.type === 'text').map(c => c.text).join('\n').trim();
+    if (!text && j.stop_reason === 'max_tokens') return json({ error: 'Claude ran out of room before answering - try asking a narrower question.' }, 502);
     const u = j.usage || {}, inp = Number(u.input_tokens) || 0, out = Number(u.output_tokens) || 0, cr = Number(u.cache_read_input_tokens) || 0, cw = Number(u.cache_creation_input_tokens) || 0;
     // Haiku 5.5, prompts up to 100k tokens: $0.10 in, $0.50 out, $0.125 cache write (5m), $0.01 cache read, per million.
     const cost = (inp * 0.10 + out * 0.50 + cw * 0.125 + cr * 0.01) / 1e6;
