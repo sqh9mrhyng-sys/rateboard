@@ -4556,7 +4556,10 @@ export async function feedWatch(env) {
   const j = async k => { try { return JSON.parse((await kv.get(k)) || 'null'); } catch (e) { return null; } };
   const now = Date.now(), bad = {};
   const bu = await j('bulk_state_v2'); if (bu && bu.lastAt && now - bu.lastAt > 90 * 60000) bad.bulk = `Bulk market scan last ran ${Math.round((now - bu.lastAt) / 60000)} minutes ago.`;
-  const bm = await j('botmain_last'); if (bm && bm.at && now - bm.at > 6 * 3600000) bad.games = `Game data collector last finished a job ${Math.round((now - bm.at) / 3600000)} hours ago.`;
+  /* The bot lane only works while the main collector rests, so its last run alone says little (2026-12-18): the newest
+     of it and the main collector's last game-log run counts. */
+  const bm0 = await j('botmain_last'), gl0 = await j('gl_lastrun'), bm = (bm0 || gl0) && { at: Math.max((bm0 && bm0.at) || 0, (gl0 && gl0.at) || 0) };
+  if (bm && bm.at && now - bm.at > 6 * 3600000) bad.games = `Game data collector last finished a job ${Math.round((now - bm.at) / 3600000)} hours ago.`;
   const od = await j('pred_odds_v2'); if (od && Number(od.credits) > 0 && Number(od.credits) < 300000) bad.odds = `The Odds API has ${Math.round(Number(od.credits)).toLocaleString('en-US')} credits left.`;
   try { const st = await realSchedStatus(env); const off = Object.entries(st || {}).filter(([, v]) => v && v.teams && v.schedules < v.teams * 0.6).map(([k]) => k); if (off.length) bad.sched = `Real schedules are incomplete for ${off.join(', ')}.`; } catch (e) {}
   try { const r = await db.prepare("SELECT MAX(day) AS d FROM owners").first(); if (r && r.d && now - Date.parse(r.d + 'T12:00:00Z') > 3 * 86400000) bad.owners = `Owner counts last saved ${r.d}.`; } catch (e) {}

@@ -7157,6 +7157,11 @@ async function handleGet({ request, env, waitUntil }) {
       for (const k of Object.keys(stuck.skip)) if (/:gamelog$/.test(k)) delete stuck.skip[k];
       try { await env.RATEBOARD_KV.put(STUCK_KEY, JSON.stringify(stuck)); await env.RATEBOARD_KV.put('unstick_gamelog_1128', '1', { expirationTtl: 7 * 86400 }); } catch (e) {}
     }
+    // One-off (2026-12-18): today's whole-day rax / blank-fill / owner set-asides let back now.
+    if (!(await env.RATEBOARD_KV.get('unstick_rax_1218'))) {
+      for (const k of Object.keys(stuck.skip)) if (/:(rax|zerofill|owners)$/.test(k) && stuck.skip[k] === today) delete stuck.skip[k];
+      try { await env.RATEBOARD_KV.put(STUCK_KEY, JSON.stringify(stuck)); await env.RATEBOARD_KV.put('unstick_rax_1218', '1', { expirationTtl: 7 * 86400 }); } catch (e) {}
+    }
     const setAside = (sp, se, phase) => { const v = stuck.skip[`${sp}:${se}:${phase}`]; if (v === today) return true;
       if (typeof v === 'string' && v.startsWith(today + '|')) return Date.now() - Number(v.split('|')[1]) < 2 * 3600000; return false; };
 
@@ -7167,7 +7172,9 @@ async function handleGet({ request, env, waitUntil }) {
       else { stuck.tag = tag; stuck.progress = progress; stuck.n = 1; }
       let out = false;
       if (stuck.n > STUCK_PASSES) {
-        stuck.skip[tag] = phase === 'gamelog' ? `${today}|${Date.now()}` : today;
+        /* 2026-12-18: rax, blank-fill and owner counts too sit out 2 hours, not the rest of the UTC day - a night of
+           Real's "high volume" errors set NBA, NHL and FC rax aside at 9pm Alaska and the Dec 17 games waited till 3pm. */
+        stuck.skip[tag] = ['gamelog', 'rax', 'zerofill', 'owners'].includes(phase) ? `${today}|${Date.now()}` : today;
         stuck.tag = ''; stuck.n = 0; stuck.progress = null;
         out = true;
       }
