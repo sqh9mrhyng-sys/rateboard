@@ -4571,6 +4571,11 @@ export async function aiTokDiag1218(env) {
   } catch (e) { o.err = String(e.message || e).slice(0, 120); }
   await kv.put('ai_tok_diag_1218b', JSON.stringify(o), { expirationTtl: 7 * 86400 });
 }
+/* One-off (2026-12-18): open Ask Rax Academy to every signed-in member (Dennis: "open it to everyone"). */
+export async function aiOpen1218(env) {
+  const kv = env.RATEBOARD_KV; try { if (await kv.get('ai_open_1218')) return; let c = {}; try { c = JSON.parse((await kv.get('ai_cfg_v1')) || '{}') || {}; } catch (e) {}
+    c.open = true; await kv.put('ai_cfg_v1', JSON.stringify(c)); await kv.put('ai_open_1218', JSON.stringify({ at: Date.now(), open: true, daily: c.daily || 15 }), { expirationTtl: 7 * 86400 }); } catch (e) {}
+}
 /* One-off diag (2026-12-18 b): cost per question since the prompt was trimmed. Totals only. */
 export async function aiCostDiag1218b(env) {
   const kv = env.RATEBOARD_KV, db = env.RATEBOARD_DB; try { if (await kv.get('ai_cost_diag_1218b')) return; await kv.put('ai_cost_diag_1218b', JSON.stringify({ pending: true }), { expirationTtl: 7 * 86400 }); } catch (e) { return; }
@@ -9830,7 +9835,9 @@ async function handle({ request, env, waitUntil }) {
        ai_strikes_v1 = { key: { n, at: [ts] } }, ai_banned_v1 = { key: ts }. Giving access again clears both. */
     let aiStrikes = {}, aiBanned = {}; try { aiStrikes = JSON.parse((await env.RATEBOARD_KV.get('ai_strikes_v1')) || '{}') || {}; aiBanned = JSON.parse((await env.RATEBOARD_KV.get('ai_banned_v1')) || '{}') || {}; } catch (e) {}
     if (!isOwner && meKey && aiBanned[meKey]) return json({ error: 'Your access to Ask Rax Academy was removed for breaking the usage rules twice.', banned: true }, 403);
-    if (!isOwner && !(meKey && aiList.includes(meKey))) return json({ error: 'Ask Rax Academy is in early access - not open to your account yet.' }, 403);
+    // Open to every signed-in member (Dennis, 2026-12-18: "open it to everyone"), switched in Who has access (ai_cfg_v1.open).
+    let aiOpen = false; try { aiOpen = !!(JSON.parse((await env.RATEBOARD_KV.get('ai_cfg_v1')) || '{}') || {}).open; } catch (e) {}
+    if (!isOwner && !(meKey && (aiList.includes(meKey) || aiOpen))) return json({ error: meKey ? 'Ask Rax Academy is in early access - not open to your account yet.' : 'Sign in to use Ask Rax Academy.' }, 403);
     /* Every question and answer is saved for 90 days (Dennis, 2026-12-18: "view what other people are asking their bot");
        members are told on the page and in the privacy policy. */
     const LOG_DDL = 'CREATE TABLE IF NOT EXISTS ai_log (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER, who TEXT, cid TEXT, q TEXT, a TEXT, tools TEXT, cost REAL)';
@@ -9850,6 +9857,8 @@ async function handle({ request, env, waitUntil }) {
       if (!isOwner) return json({ error: 'Only Dennis can do this.' }, 403);
       let notified = null;
       if (request.method === 'POST') { let b = {}; try { b = await request.json(); } catch (e) {}
+        if (typeof b.open === 'boolean') { let c0 = {}; try { c0 = JSON.parse((await env.RATEBOARD_KV.get('ai_cfg_v1')) || '{}') || {}; } catch (e) {} c0.open = b.open; await env.RATEBOARD_KV.put('ai_cfg_v1', JSON.stringify(c0)); aiOpen = b.open; }
+        else {
         const nm = String(b.add || b.remove || '').trim().toLowerCase().replace(/^@/, '');
         if (!nm) return json({ error: 'Which member?' }, 400);
         let key = nm; try { const u = await db.prepare('SELECT key FROM users WHERE LOWER(key)=? OR LOWER(name)=? OR LOWER(rsName)=?').bind(nm, nm, nm).first() || await db.prepare('SELECT key FROM swap_users WHERE LOWER(key)=? OR LOWER(rsUser)=?').bind(nm, nm).first(); if (u) key = String(u.key).toLowerCase(); else if (b.add) return json({ error: `No account called @${nm}.` }, 404); } catch (e) {}
@@ -9861,12 +9870,12 @@ async function handle({ request, env, waitUntil }) {
            right? If not make it so it does"). Same words as the first seven got; tapping it opens the page. */
         if (isNew) { let sent = 0; try { const { pushTo } = await import('../../lib/webpush.js'); sent = await pushTo(env, db, key, { title: 'Ask Rax Academy - early access', body: AI_INVITE_TEXT, url: '/ai', tag: 'aiinvite' }); } catch (e) {}
           let hasSub = false; try { hasSub = !!(await db.prepare('SELECT 1 AS x FROM push_subs WHERE key=? LIMIT 1').bind(key).first()); } catch (e) {}
-          notified = sent ? 'sent' : hasSub ? 'held' : 'off'; } }
+          notified = sent ? 'sent' : hasSub ? 'held' : 'off'; } } }
       await db.prepare(LOG_DDL).run();
       const cnt = new Map((((await db.prepare('SELECT who, COUNT(*) AS n, MAX(ts) AS last, COUNT(DISTINCT cid) AS chats FROM ai_log GROUP BY who').all()).results) || []).map(r => [r.who, r]));
       const who = []; for (const k of aiList) { let nmv = k; try { const r = await db.prepare('SELECT rsName, name FROM users WHERE key=?').bind(k).first(); if (r) nmv = r.rsName || r.name || k; } catch (e) {} const c = cnt.get(k) || {}; who.push({ key: k, name: nmv, msgs: Number(c.n) || 0, chats: Number(c.chats) || 0, last: c.last || null, warned: aiStrikes[k] ? aiStrikes[k].n : 0 }); }
       const banned = Object.entries(aiBanned).map(([k, ts]) => { const c = cnt.get(k) || {}; return { key: k, ts, msgs: Number(c.n) || 0 }; }).sort((a, b) => b.ts - a.ts);
-      return json({ members: who, banned, notified });
+      return json({ members: who, banned, notified, open: aiOpen });
     }
     if (op === 'aifeedback') {
       await db.prepare('CREATE TABLE IF NOT EXISTS ai_feedback (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER, who TEXT, text TEXT, chat TEXT, done INTEGER DEFAULT 0)').run();
@@ -9961,6 +9970,8 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
       try { r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' }, body: JSON.stringify(body) }); j = await r.json().catch(() => ({})); }
       catch (e) { return json({ error: 'Could not reach Claude - try again.' }, 502); }
       if (!r.ok) { const m = String((j && j.error && j.error.message) || '').slice(0, 200);
+        // Credit used up or expired: a plain "paused" for members, the real reason for Dennis.
+        if (/credit|balance|billing|payment/i.test(m) && r.status !== 401) return json({ error: isOwner ? `Claude says: ${m} - add credits in the Claude Console.` : 'Ask Rax Academy is paused for now - check back soon.', paused: true }, 503);
         return json({ error: r.status === 429 ? 'Claude is busy or the monthly credit is used up - try again later.' : r.status === 401 ? 'Claude did not accept the saved key - add a new one in Admin > Data keys.' : r.status === 529 ? 'Claude is overloaded right now - try again in a minute.' : `Claude error (${r.status})${m ? ': ' + m : ''}` }, 502); }
       calls++; const u = j.usage || {}; tot.in += Number(u.input_tokens) || 0; tot.out += Number(u.output_tokens) || 0; tot.cr += Number(u.cache_read_input_tokens) || 0; tot.cw += Number(u.cache_creation_input_tokens) || 0;
       const blocks = j.content || [], uses = blocks.filter(c => c.type === 'tool_use');

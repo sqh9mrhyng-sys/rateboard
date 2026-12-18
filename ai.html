@@ -108,7 +108,7 @@
     <div class="chips" id="fbtabs"><button type="button" class="chip" data-ft="in" aria-pressed="true">Feedback</button><button type="button" class="chip" data-ft="q" aria-pressed="false">Questions</button><button type="button" class="chip" data-ft="acc" aria-pressed="false">Who has access</button><button type="button" class="chip" data-ft="new" aria-pressed="false">Write one</button></div>
     <div id="fbq" hidden></div><div id="fbv" hidden></div>
     <div id="fbin"></div>
-    <div id="fbacc" hidden><form class="addrow" id="fbadd"><input id="fbaddn" placeholder="@username" autocomplete="off"><button class="chip on" type="submit">Give access</button></form><p class="note" id="fbaccmsg"></p><div id="fbaccl"></div></div>
+    <div id="fbacc" hidden><div class="addrow" style="align-items:center;margin-bottom:10px"><span class="note" id="fbopenmsg" style="flex:1">Who can use it</span><button type="button" class="chip" id="fbopen" aria-pressed="false">Open to everyone</button></div><form class="addrow" id="fbadd"><input id="fbaddn" placeholder="@username" autocomplete="off"><button class="chip on" type="submit">Give access</button></form><p class="note" id="fbaccmsg"></p><div id="fbaccl"></div></div>
   </div>
 </div></div>
 <form class="composer" id="f"><div class="in"><textarea id="q" rows="1" maxlength="2000" placeholder="Ask anything about the site…" enterkeyhint="send"></textarea><button class="send" id="go" type="submit" aria-label="Send">↑</button></div></form>
@@ -288,8 +288,13 @@ async function loadAcc(j) {
   // Warned once / removed for breaking the usage rules (giving access again clears it).
   $('#fbaccl').querySelectorAll('[data-view]').forEach(b => { const m = (j.members || []).find(x => x.key === b.dataset.view); if (m && m.warned) { const w = document.createElement('small'); w.style.color = 'var(--bad, #e66)'; w.textContent = 'Warned once for breaking the usage rules'; b.appendChild(w); } });
   if ((j.banned || []).length) $('#fbaccl').insertAdjacentHTML('beforeend', '<p class="note" style="margin-top:14px">Removed for breaking the usage rules twice</p>' + j.banned.map(m => `<div class="am"><button class="who" data-view="${esc(m.key)}">@${esc(m.key)}<small>Removed ${ago(m.ts)} · ${m.msgs} message${m.msgs === 1 ? '' : 's'}</small></button><button class="chip" data-readd="${esc(m.key)}">Give access back</button></div>`).join(''));
-  $('#fbaccmsg').textContent = `${(j.members || []).length} member${(j.members || []).length === 1 ? '' : 's'} besides you. They see Ask Rax Academy on Home and in the menu.`;
+  $('#fbaccmsg').textContent = j.open ? `Open to every signed-in member (15 questions a day each). ${(j.members || []).length} on your list below.` : `${(j.members || []).length} member${(j.members || []).length === 1 ? '' : 's'} besides you. They see Ask Rax Academy on Home and in the menu.`;
+  const ob = $('#fbopen'); ob.setAttribute('aria-pressed', String(!!j.open)); ob.classList.toggle('on', !!j.open); ob.textContent = j.open ? 'Open to everyone: on' : 'Open to everyone: off'; ob.dataset.sure = '';
+  $('#fbopenmsg').textContent = j.open ? 'Every signed-in member can use it.' : 'Only you and the members below.';
 }
+$('#fbopen').onclick = async () => { const ob = $('#fbopen'), on = ob.getAttribute('aria-pressed') === 'true';
+  if (!ob.dataset.sure) { ob.dataset.sure = '1'; ob.textContent = on ? 'Tap again to close it' : 'Tap again to open to everyone'; return; }
+  const j = await post('aiaccess', { open: !on }); if (j.error) { $('#fbaccmsg').textContent = j.error; return; } loadAcc(j); };
 $('#fbadd').onsubmit = async e => { e.preventDefault(); const n = $('#fbaddn').value.trim(); if (!n) return; const j = await post('aiaccess', { add: n }); if (j.error) { $('#fbaccmsg').textContent = j.error; return; } $('#fbaddn').value = ''; await loadAcc(j);
   // Say whether the invite notification went out.
   const nm = n.replace(/^@/, ''); $('#fbaccmsg').textContent = j.notified === 'sent' ? `Gave @${nm} access - they got a notification.` : j.notified === 'held' ? `Gave @${nm} access - their notification arrives when their quiet time ends.` : j.notified === 'off' ? `Gave @${nm} access - they don't have notifications on, so they'll see it on Home and in the menu.` : `@${nm} already has access.`; };
