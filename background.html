@@ -45,6 +45,13 @@
   .rowb{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
   .tg{display:flex;align-items:center;gap:8px;font-weight:700;font-size:14px;margin:8px 0}
   .warn{color:var(--accent);font-size:13px}
+  /* Preview (Dennis, 2026-12-18): everything hidden but the clouds; a tap anywhere comes back. */
+  html.bgpv body > *:not(#bgexit){visibility:hidden!important}
+  html.bgpv body{overflow:hidden}
+  #bgexit{position:fixed;inset:0;z-index:2147483000;display:none;align-items:flex-end;justify-content:center;padding-bottom:calc(28px + env(safe-area-inset-bottom));background:transparent;border:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
+  html.bgpv #bgexit{display:flex}
+  #bgexit span{font:700 13px system-ui,-apple-system,sans-serif;color:rgba(255,255,255,.75);background:rgba(0,0,0,.28);padding:8px 14px;border-radius:999px;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);transition:opacity .4s}
+  html.bgpv.bgpv-quiet #bgexit span{opacity:0}
 </style>
 <script src="/theme.js?v=5"></script>
 <script src="/nav.js?v=43"></script>
@@ -64,13 +71,14 @@
         <label class="sl" style="margin-top:14px">Cloud texture <span id="texv"></span><input type="range" id="tex" min="0" max="1" step="0.05"></label>
         <label class="sl" style="margin-top:10px">Speed <span id="spv"></span><input type="range" id="sp" min="0.25" max="3" step="0.25"></label>
         <label class="tg"><input type="checkbox" id="move"> Clouds move</label>
-        <div class="rowb"><button class="chip" type="button" id="add">+ Add a cloud</button><button class="chip" type="button" id="reset">Reset to default</button></div>
+        <div class="rowb"><button class="chip on" type="button" id="prev">Preview</button><button class="chip" type="button" id="add">+ Add a cloud</button><button class="chip" type="button" id="reset">Reset to default</button></div>
         <p class="note" id="saved" style="margin:8px 0 0"></p>
       </div>
     </div>
   </section>
   <section><h3>Clouds</h3><div id="list"></div></section>
 </div>
+<button type="button" id="bgexit" aria-label="Back"><span>Tap anywhere to go back</span></button>
 <script>
 const $ = s => document.querySelector(s);
 const ls = { get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} } };
@@ -146,6 +154,11 @@ $('#move').onchange = e => { UI.still = !e.target.checked; ls.set('rb_ui_v1', JS
 $('#add').onclick = () => { if (C.list.length >= 12) { $('#saved').textContent = '12 clouds at most.'; return; } C.list.push({ x: 50, y: 50, r: 60, a: .55, c: PALETTE[(C.list.length + 2) % PALETTE.length] }); sel = C.list.length - 1; paint(); changed(); };
 $('#reset').onclick = () => { C = DEF(); sel = 0; custom = false; paint(); clearTimeout(saveT); save().then(() => { $('#saved').textContent = 'Back to the default'; }); };
 $('#presets').addEventListener('click', e => { const b = e.target.closest('[data-p]'); if (!b) return; C = PRESETS[b.dataset.p](); sel = 0; custom = b.dataset.p !== 'Default'; paint(); if (custom) changed(); else { clearTimeout(saveT); save(); } });
+let pvT = 0;
+$('#prev').onclick = () => { const h = document.documentElement; h.classList.add('bgpv'); h.classList.remove('bgpv-quiet'); window.scrollTo(0, 0);
+  clearTimeout(pvT); pvT = setTimeout(() => h.classList.add('bgpv-quiet'), 2500); };   // the hint fades so nothing is in the way
+const exitPv = () => { clearTimeout(pvT); document.documentElement.classList.remove('bgpv', 'bgpv-quiet'); };
+$('#bgexit').onclick = exitPv; addEventListener('keydown', e => { if (e.key === 'Escape') exitPv(); });
 paint();
 </script>
 <script src="/tabs.js?v=9" defer></script>
