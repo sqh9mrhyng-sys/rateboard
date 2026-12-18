@@ -248,7 +248,7 @@ async function load(){
   catch(e){ j = { error: 'Could not reach the site - try again.' }; }
   if(j.error){ $('#msg').innerHTML = /sign in/i.test(j.error) ? 'Sign in first - <a href="/?next=/bulk">go to sign in</a>.' : esc(j.error); return; }
   D = j; $('#msg').hidden = true;
-  // Grind is Dennis's only for now (2026-11-15).
+  // Grind was Dennis's only (2026-11-15); open to everyone since 2026-12-17 - the server says grind:true for all.
   if(!D.grind){ const gb = document.querySelector('#seg [data-v="grind"]'); if(gb) gb.remove(); $('#seg').style.gridTemplateColumns = 'repeat(4,1fr)'; if(view === 'grind') view = 'deals'; }
   for (const r of D.rows.concat(D.ended)) { r.sp = SPN[r.sport] || r.sport; r.url = pUrl(r); r.link = aUrl(r); }
   const sps = [...new Set(j.rows.concat(j.ended, j.mine).map(r => r.sp).filter(Boolean))].sort();

@@ -9027,7 +9027,7 @@ async function handle({ request, env, waitUntil }) {
       }
       BULK_MEMO.inj = JSON.stringify(inj); BULK_MEMO.injAt = Date.now();
     }
-    return new Response(BULK_MEMO.text + `,"inj":${BULK_MEMO.inj},"signedIn":${acc.who ? 'true' : 'false'},"grind":${String(acc.who || '').toLowerCase() === 'dennis' ? 'true' : 'false'},"mine":${JSON.stringify(mine)},"own":${JSON.stringify(own)}}`, { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+    return new Response(BULK_MEMO.text + `,"inj":${BULK_MEMO.inj},"signedIn":${acc.who ? 'true' : 'false'},"grind":true,"mine":${JSON.stringify(mine)},"own":${JSON.stringify(own)}}`, { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
   }
   /* Push notifications (2026-11-16): the public key, turning a browser on or off, a test, and status. */
   if (op === 'pushkey') return json({ key: (await vapidKeys(env)).pub });
