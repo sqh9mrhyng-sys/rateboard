@@ -6876,8 +6876,9 @@ async function fcTeamOn(env, sched, sides, name, jersey, lineups) {
    stopped updating). Each player's own status on Real (realInjuries, kept 2 hours) is added by name; the hand list
    still wins. */
 async function injWithReal(env, sp, inj, players) {
-  let at = 0; try { at = Number((JSON.parse((await env.RATEBOARD_KV.get(`boostinj_v3_${sp}`)) || 'null') || {}).at) || 0; } catch (e) {}
-  if (Date.now() - at < 3 * 3600000) return inj;
+  // ESPN's list fresh AND holding players: it's enough. A fresh but empty list (ESPN refusing us) no longer counts (2026-12-17).
+  let at = 0, nE = 0; try { const o = JSON.parse((await env.RATEBOARD_KV.get(`boostinj_v3_${sp}`)) || 'null') || {}; at = Number(o.at) || 0; nE = Object.keys(o.map || {}).length; } catch (e) {}
+  if (Date.now() - at < 3 * 3600000 && nE > 20) return inj;
   const list = players.filter(p => p && Number.isFinite(Number(p.id))).slice(0, 400);   // was 160 of an unsorted list (Wagner missed)
   let r = {}; try { r = await realInjuries(env, sp, list.map(p => Number(p.id))); } catch (e) {}
   for (const p of list) { const c = r[Number(p.id)]; if (!c || !c.s) continue; const k = boostName(p.name || '');
