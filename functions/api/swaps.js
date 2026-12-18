@@ -876,6 +876,19 @@ const RATE_ON_MEMBERS = 10, RATE_ON_VOTES = 20;
 const RATE_OFF_UNTIL = Date.UTC(2026, 10, 7, 12);
 const ratingsOff = () => Date.now() < RATE_OFF_UNTIL;   // ratings count in matching once 10 members have 20+ ratings each
 const RATE_DDL = 'CREATE TABLE IF NOT EXISTS swap_ratings (rater TEXT, ratee TEXT, stars INTEGER, at INTEGER, matchId INTEGER, PRIMARY KEY (rater, ratee))';
+/* Reported -> can't rate the reporter (Dennis, 2026-12-18, after a retaliatory 1 star on a 160):
+   if a member reported you (a user report or a late heads-up, not withdrawn or declined), you
+   can't rate them. Returns the set of member keys who reported `key`. */
+export async function reportersOf(db, key, rsUser) {
+  const out = new Set();
+  try {
+    await db.prepare(SREPORT_DDL).run();
+    const names = [String(key || '').toLowerCase(), String(rsUser || key || '').toLowerCase()];
+    const rows = ((await db.prepare("SELECT DISTINCT by_user FROM swap_reports WHERE kind IN ('user','late') AND COALESCE(status,'') NOT IN ('withdrawn','declined') AND LOWER(REPLACE(target,'@','')) IN (?, ?)").bind(names[0], names[1]).all()).results) || [];
+    for (const r of rows) if (r.by_user) out.add(String(r.by_user));
+  } catch (e) {}
+  return out;
+}
 const RATE_BLOCK_DDL = 'CREATE TABLE IF NOT EXISTS swap_rate_block (key TEXT PRIMARY KEY, at INTEGER, why TEXT)';
 async function ratingScores(db) {
   const out = new Map();
@@ -4258,6 +4271,32 @@ const SUPSKIP_DDL = 'CREATE TABLE IF NOT EXISTS supnudge_skip (who TEXT PRIMARY 
 const RR1218 = [
   { k: 'R', by: 'lasvegasllama', re: /quick bar|claims|otd/i, close: true, msg: 'Fixed - on OTD, a day\'s claims now open on top of the bottom bar, so every claim shows (all 4 on a 4-claim day). The same fix went to the other pop-up windows on the site. Thanks for reporting it!' },
 ];
+/* One-off (Dennis, 2026-12-18: "clear all stars that have done that"): ratings a reported member
+   gave their reporter at or after the report are removed. The removed rows are kept in KV
+   (retal_rows_1218, 90 days) so they can be put back; health shows counts only. */
+export async function retalClear1218(env) {
+  const db = env.RATEBOARD_DB, kv = env.RATEBOARD_KV; if (!db) return;
+  try { if (await kv.get('retal_1218_done')) return; await kv.put('retal_1218_done', String(Date.now()), { expirationTtl: 30 * 86400 }); } catch (e) { return; }
+  const st = { at: Date.now(), reports: 0, removed: 0, stars: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }, kept: 0 };
+  try {
+    await db.prepare(SREPORT_DDL).run(); await db.prepare(RATE_DDL).run();
+    const reps = ((await db.prepare("SELECT by_user, target, MIN(ts) AS ts FROM swap_reports WHERE kind IN ('user','late') AND COALESCE(status,'') NOT IN ('withdrawn','declined') AND target IS NOT NULL GROUP BY LOWER(by_user), LOWER(REPLACE(target,'@',''))").all()).results) || [];
+    st.reports = reps.length;
+    const rows = [];
+    for (const r of reps) {
+      const t = String(r.target).replace(/^@/, '').toLowerCase();
+      const m = await db.prepare('SELECT key FROM swap_users WHERE LOWER(key)=? OR LOWER(rsUser)=?').bind(t, t).first();
+      if (!m) continue;
+      const rt = await db.prepare('SELECT rater, ratee, stars, at, matchId FROM swap_ratings WHERE rater=? AND LOWER(ratee)=?').bind(m.key, String(r.by_user).toLowerCase()).first();
+      if (!rt) continue;
+      if (Number(rt.at) >= Number(r.ts)) { rows.push(rt); st.stars[rt.stars] = (st.stars[rt.stars] || 0) + 1; }
+      else st.kept++;
+    }
+    if (rows.length) await kv.put('retal_rows_1218', JSON.stringify(rows), { expirationTtl: 90 * 86400 });
+    for (const rt of rows) { await db.prepare('DELETE FROM swap_ratings WHERE rater=? AND ratee=?').bind(rt.rater, rt.ratee).run(); st.removed++; }
+  } catch (e) { st.err = String(e.message || e).slice(0, 160); }
+  await kv.put('retal_clear_1218', JSON.stringify(st), { expirationTtl: 14 * 86400 });
+}
 export async function requestReplies1218(env) {
   const db = env.RATEBOARD_DB, kv = env.RATEBOARD_KV; if (!db) return;
   try { if (await kv.get('rr1218_done')) return; await kv.put('rr1218_done', String(Date.now())); } catch (e) { return; }
@@ -8252,7 +8291,8 @@ async function handle({ request, env, waitUntil }) {
     // Each partner's trust level (2026-11-11), shown by their name.
     try { const tm = await trustMap(env, db); for (const x of out) x.lv = (tm[x.partnerKey] || {}).lv || 'new'; } catch (e) {}
     // Stars they gave, on swaps and 160s alike (2026-11-12); the partner keys stay on the server.
-    for (const x of [...out, ...sell160, ...buy160, ...nicheBuy, ...nicheGet]) { if (x.partnerKey) x.myStars = rated[x.partnerKey] || null; delete x.partnerKey; }
+    const repBy = await reportersOf(db, u.key, me && me.rsUser), repL = new Set([...repBy].map(k => k.toLowerCase()));
+    for (const x of [...out, ...sell160, ...buy160, ...nicheBuy, ...nicheGet]) { if (x.partnerKey) { x.myStars = rated[x.partnerKey] || null; if (repL.has(String(x.partnerKey).toLowerCase())) x.reportedMe = true; } delete x.partnerKey; }
     return json({ user: (me && me.rsUser) || u.key, due, swaps: out, sell160, buy160, nicheBuy, nicheGet, canRate, ratingsOff: ratingsOff() || undefined, admin: ADMINS.includes(u.key.toLowerCase()) || undefined });
   }
   /* Most picked players, for everyone on the hour page (Dennis, 2026-11-05):
@@ -8426,6 +8466,9 @@ async function handle({ request, env, waitUntil }) {
     { const rbk = u && await db.prepare('SELECT why FROM swap_rate_block WHERE key=?').bind(u.key).first(); if (rbk) return json({ error: /by admin/i.test(String(rbk.why || '')) ? 'Your ability to rate has been removed.' : 'Your rating was turned off for rating unfairly.' }, 403); }
     if (!(await allow(url.origin, 'rate:' + u.key, 60, 3600))) return json({ error: 'Too many ratings at once - try again later.' }, 429);
     const ratee = m.a === u.key ? m.b : m.a;
+    { const me1 = await db.prepare('SELECT rsUser FROM swap_users WHERE key=?').bind(u.key).first();
+      const rep = await reportersOf(db, u.key, me1 && me1.rsUser);
+      if ([...rep].some(k => k.toLowerCase() === String(ratee).toLowerCase())) return json({ error: "They reported you, so you can't rate them." }, 403); }
     await db.prepare('INSERT INTO swap_ratings (rater, ratee, stars, at, matchId) VALUES (?, ?, ?, ?, ?) ON CONFLICT(rater, ratee) DO UPDATE SET stars=excluded.stars, at=excluded.at, matchId=excluded.matchId').bind(u.key, ratee, stars, Date.now(), m.id).run();
     await stat(db, 'rate_' + stars);
     if (stars === 1 && await rateModerate(db, u.key)) return json({ ok: true, blocked: true });
