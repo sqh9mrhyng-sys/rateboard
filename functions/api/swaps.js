@@ -4338,6 +4338,15 @@ export async function reporterRateCount1218(env) {
   } catch (e) { st.err = String(e.message || e).slice(0, 160); }
   await kv.put('rrc_1218', JSON.stringify(st), { expirationTtl: 14 * 86400 });
 }
+/* One-off: one real question through op=ai as Dennis, to confirm the key and the answer (site text only). */
+export async function aiCheck1218(env) {
+  const kv = env.RATEBOARD_KV; try { if (await kv.get('ai_check_1218') || !(await kv.get('datakey_anthropic'))) return; } catch (e) { return; }
+  await kv.put('ai_check_1218', JSON.stringify({ at: Date.now(), pending: true }), { expirationTtl: 14 * 86400 });
+  let out = {}; try { const req = new Request('https://raxacademy.app/api/swaps?op=ai', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ messages: [{ role: 'user', content: "What's a 160 and how do I get one?" }] }) });
+    INTERNAL_AS.set(req, 'dennis'); const j = await (await onRequest({ request: req, env, waitUntil: () => {} })).json();
+    out = j.error ? { error: j.error } : { answer: String(j.text || '').slice(0, 700), usage: j.usage, cost: j.cost, ms: j.ms }; } catch (e) { out = { error: String(e.message || e).slice(0, 160) }; }
+  await kv.put('ai_check_1218', JSON.stringify({ at: Date.now(), ...out }), { expirationTtl: 14 * 86400 });
+}
 export async function requestReplies1218(env) {
   const db = env.RATEBOARD_DB, kv = env.RATEBOARD_KV; if (!db) return;
   try { if (await kv.get('rr1218_done')) return; await kv.put('rr1218_done', String(Date.now())); } catch (e) { return; }
@@ -9482,6 +9491,44 @@ async function handle({ request, env, waitUntil }) {
      Anyone can read the links; only Dennis can change them. */
   /* Data keys (Dennis, 2026-12-14): a paid feed's key saved from the Admin page into the server's own store - for when
      the server's settings file can't be edited from a phone. Never shown back, only whether it's set. */
+  /* AI helper (Dennis, 2026-12-18: "make it private to only me" for now). Claude Haiku answers from
+     the site's own pages (lib/aikb.js). The key is the one saved in Data keys; usage and cost are
+     totalled by month in KV (ai_usage_v1). */
+  if (op === 'ai' || op === 'aistats') {
+    if (String(acc.who || '').toLowerCase() !== 'dennis') return json({ error: 'Only Dennis can use this for now.' }, 403);
+    const kv = env.RATEBOARD_KV, mon = new Date().toISOString().slice(0, 7);
+    let use = {}; try { use = JSON.parse((await kv.get('ai_usage_v1')) || '{}') || {}; } catch (e) {}
+    if (op === 'aistats' || request.method !== 'POST') return json({ month: mon, usage: use[mon] || null, months: use, keySet: !!(await kv.get('datakey_anthropic')) });
+    const key = await kv.get('datakey_anthropic'); if (!key) return json({ error: 'No Claude API key yet - add it in Admin > Data keys.' }, 400);
+    if (!(await allow(url.origin, 'ai:' + acc.who, 60, 3600))) return json({ error: 'That is a lot of questions this hour - try again in a bit.' }, 429);
+    let b = {}; try { b = await request.json(); } catch (e) {}
+    const msgs = (Array.isArray(b.messages) ? b.messages : []).slice(-20).map(m => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: String(m.content || '').slice(0, 4000) })).filter(m => m.content.trim());
+    if (!msgs.length || msgs[msgs.length - 1].role !== 'user') return json({ error: 'Ask a question.' }, 400);
+    const { siteKnowledge } = await import('../../lib/aikb.js');
+    const now = new Date(), ak = now.toLocaleString('en-US', { timeZone: 'America/Sitka', dateStyle: 'full', timeStyle: 'short' });
+    const rules = `You are the help desk for Rax Academy (raxacademy.app), a fan-made site for the Real Sports app, run by Dennis. People ask how the site works: Swaps, 160s, Boosts/Buys, Bulk ratings, OTD, Packs, Predictions, Polls, Graphics, their account, notifications, reports, donations and so on.
+Answer from the site knowledge below. It is the text of the site's own pages and the help lines they show, plus the site's "What's new" list. If it doesn't cover something, say you're not sure rather than guessing, and point them to the Reports page (/reports) to ask Dennis. Never invent rules, times, numbers or features.
+Rax Academy is not made by Real; for questions about the Real app itself (payouts, Real's rules, account problems on Real), say that's Real's side and to contact Real's support, and only add what the site knowledge says.
+You can't see anyone's account, swaps, ratings or other member data - if a question needs that, say where on the site they can look.
+Style: short and plain, like a friendly helper in a group chat. Lead with the answer. Use page paths like /swaps or /boosts when pointing somewhere. Times on the site are often in Alaska time and ET. No markdown headings; short bullet lists are fine.`;
+    const body = { model: 'claude-haiku-5-5', max_tokens: 1200,
+      system: [{ type: 'text', text: rules }, { type: 'text', text: '<site_knowledge>\n' + siteKnowledge(typeof SITE_NEWS !== 'undefined' ? SITE_NEWS : []) + '\n</site_knowledge>', cache_control: { type: 'ephemeral' } },
+        { type: 'text', text: `Now: ${ak} (Alaska time).` }],
+      messages: msgs };
+    let r, j; const t0 = Date.now();
+    try { r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' }, body: JSON.stringify(body) }); j = await r.json().catch(() => ({})); }
+    catch (e) { return json({ error: 'Could not reach Claude - try again.' }, 502); }
+    if (!r.ok) { const m = String((j && j.error && j.error.message) || '').slice(0, 200);
+      return json({ error: r.status === 429 ? 'Claude is busy or the monthly credit is used up - try again later.' : r.status === 401 ? 'Claude did not accept the saved key - add a new one in Admin > Data keys.' : r.status === 529 ? 'Claude is overloaded right now - try again in a minute.' : `Claude error (${r.status})${m ? ': ' + m : ''}` }, 502); }
+    const text = (j.content || []).filter(c => c.type === 'text').map(c => c.text).join('\n').trim();
+    const u = j.usage || {}, inp = Number(u.input_tokens) || 0, out = Number(u.output_tokens) || 0, cr = Number(u.cache_read_input_tokens) || 0, cw = Number(u.cache_creation_input_tokens) || 0;
+    // Haiku 5.5, prompts up to 100k tokens: $0.10 in, $0.50 out, $0.125 cache write (5m), $0.01 cache read, per million.
+    const cost = (inp * 0.10 + out * 0.50 + cw * 0.125 + cr * 0.01) / 1e6;
+    const m0 = use[mon] || { q: 0, in: 0, out: 0, cr: 0, cw: 0, cost: 0 };
+    use[mon] = { q: m0.q + 1, in: m0.in + inp, out: m0.out + out, cr: m0.cr + cr, cw: m0.cw + cw, cost: Math.round((m0.cost + cost) * 1e6) / 1e6 };
+    try { await kv.put('ai_usage_v1', JSON.stringify(use)); } catch (e) {}
+    return json({ text: text || '(no answer)', usage: { in: inp, out, cacheRead: cr, cacheWrite: cw }, cost: Math.round(cost * 1e6) / 1e6, ms: Date.now() - t0, month: use[mon] });
+  }
   if (op === 'datakey') {
     if (String(acc.who || '').toLowerCase() !== 'dennis') return json({ error: 'Only Dennis can do this.' }, 403);
     if (request.method === 'POST') { let b = {}; try { b = await request.json(); } catch (e) {}

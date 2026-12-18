@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Ask Rax Academy - Rax Academy</title>
+<!-- Dennis only for now (2026-12-18): the site's AI helper. Answers come from the site's own pages (lib/aikb.js), via op=ai. -->
+<style>
+  :root{--bg:#141925;--panel:#1d2433;--panel2:#232b3d;--line:#2c3549;--ink:#e9e7e1;--mute:#9aa3b5;--accent:#E8A33D;--good:#5fd38d;--bad:#ef6b6b}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+  .wrap{max-width:760px;margin:0 auto;padding:16px 16px 190px}
+  h1{font-size:28px;margin:6px 0 2px;font-weight:900;letter-spacing:-.01em}
+  .note{color:var(--mute);font-size:13px;margin:4px 0}
+  .tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}
+  .tile{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px 12px}
+  .tile small{display:block;color:var(--mute);font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
+  .tile b{display:block;font-size:20px;font-weight:900;font-variant-numeric:tabular-nums}
+  .log{display:flex;flex-direction:column;gap:10px;margin-top:8px}
+  .msg{max-width:88%;padding:10px 13px;border-radius:16px;white-space:normal;overflow-wrap:anywhere}
+  .msg.me{align-self:flex-end;background:var(--accent);color:#141925;border-bottom-right-radius:6px;font-weight:600;white-space:pre-wrap}
+  .msg.ai{align-self:flex-start;background:var(--panel);border:1px solid var(--line);border-bottom-left-radius:6px}
+  .msg.ai p{margin:0 0 8px} .msg.ai p:last-child{margin:0}
+  .msg.ai ul{margin:4px 0 8px;padding-left:20px} .msg.ai li{margin:2px 0}
+  .msg.ai a{color:var(--accent);font-weight:700;text-decoration:none}
+  .msg.ai .meta{display:block;margin-top:6px;color:var(--mute);font-size:11.5px}
+  .msg.err{align-self:flex-start;background:none;border:1px solid color-mix(in srgb,var(--bad) 55%,transparent);color:var(--bad)}
+  .dots span{display:inline-block;width:7px;height:7px;margin:0 2px;border-radius:50%;background:var(--mute);animation:bl 1.2s infinite}
+  .dots span:nth-child(2){animation-delay:.2s} .dots span:nth-child(3){animation-delay:.4s}
+  @keyframes bl{0%,80%,100%{opacity:.25}40%{opacity:1}}
+  .sugg{display:flex;flex-wrap:wrap;gap:6px;margin:14px 0 4px}
+  .chip{border:1px solid var(--line);background:var(--panel2);color:var(--ink);font:inherit;font-size:13px;font-weight:700;padding:7px 12px;border-radius:999px;cursor:pointer}
+  .composer{position:fixed;left:0;right:0;bottom:0;padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-top:1px solid var(--line);z-index:40}
+  body.rbtab-on .composer{bottom:calc(80px + env(safe-area-inset-bottom));padding-bottom:10px;border:1px solid var(--line);border-radius:16px;left:8px;right:8px}
+  .composer .in{max-width:760px;margin:0 auto;display:flex;gap:8px;align-items:flex-end}
+  textarea{flex:1;min-width:0;font:inherit;font-size:16px;resize:none;max-height:140px;padding:10px 14px;border-radius:20px;border:1px solid var(--line);background:var(--panel2);color:var(--ink)}
+  .send{flex:none;width:44px;height:44px;border-radius:50%;border:0;background:var(--accent);color:#141925;font-size:20px;font-weight:900;cursor:pointer}
+  .send:disabled{opacity:.45;cursor:default}
+  .top{display:flex;align-items:center;gap:8px;justify-content:space-between}
+  .empty{color:var(--mute);padding:6px 2px}
+  .sugg[hidden],.composer[hidden]{display:none}
+</style>
+<script src="/theme.js?v=5"></script>
+<script src="/nav.js?v=45"></script>
+<link rel="manifest" href="/manifest.webmanifest">
+</head>
+<body>
+<div class="wrap">
+  <div class="top"><h1>Ask Rax Academy</h1><button class="chip" type="button" id="new">New chat</button></div>
+  <p class="note" id="sub">Private to you while we test it. Answers come from the site's own pages, so it knows what the pages say, not anyone's account.</p>
+  <div class="tiles"><div class="tile"><small>Questions this month</small><b id="tq">–</b></div><div class="tile"><small>Cost this month</small><b id="tc">–</b></div><div class="tile"><small>Of $100 credit</small><b id="tp">–</b></div></div>
+  <div class="log" id="log"></div>
+  <div class="sugg" id="sugg">
+    <button class="chip" type="button">How do swaps work?</button>
+    <button class="chip" type="button">What's a 160?</button>
+    <button class="chip" type="button">How do I set my swap hours?</button>
+    <button class="chip" type="button">How do I report someone?</button>
+    <button class="chip" type="button">How do Boosts/Buys work?</button>
+  </div>
+</div>
+<form class="composer" id="f"><div class="in"><textarea id="q" rows="1" maxlength="2000" placeholder="Ask anything about the site…"></textarea><button class="send" id="go" type="submit" aria-label="Send">↑</button></div></form>
+<script>
+const $ = s => document.querySelector(s);
+const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const tok = () => { try { return localStorage.getItem('ratebrd_token_v1') || ''; } catch (e) { return ''; } };
+const H = () => { const t = tok(); return t ? { 'x-rb-token': t } : {}; };
+const SK = 'rb_ai_chat_v1';
+let chat = []; try { chat = JSON.parse(localStorage.getItem(SK) || '[]') || []; } catch (e) { chat = []; }
+const keep = () => { try { localStorage.setItem(SK, JSON.stringify(chat.slice(-40))); } catch (e) {} };
+// Small, safe formatting: escape first, then **bold**, bullet lines, and /page paths as links.
+function fmt(t) {
+  const lines = esc(t).split('\n'); let html = '', ul = false, para = [];
+  const inline = s => s.replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/(^|[\s(>])(\/[a-z0-9][a-z0-9-]*(?:\/[a-z0-9-]+)?(?:#[a-z0-9-]+)?)(?=[\s).,;:!?<]|$)/gi, '$1<a href="$2">$2</a>');
+  const flush = () => { if (para.length) { html += '<p>' + inline(para.join('<br>')) + '</p>'; para = []; } };
+  for (const l of lines) {
+    const m = /^\s*(?:[-•*]|\d+\.)\s+(.*)$/.exec(l);
+    if (m) { flush(); if (!ul) { html += '<ul>'; ul = true; } html += '<li>' + inline(m[1]) + '</li>'; continue; }
+    if (ul) { html += '</ul>'; ul = false; }
+    if (!l.trim()) { flush(); continue; }
+    para.push(l);
+  }
+  flush(); if (ul) html += '</ul>';
+  return html;
+}
+const cents = c => c < 0.01 ? (c * 100).toFixed(2) + '¢' : '$' + c.toFixed(2);
+function draw() {
+  $('#log').innerHTML = chat.map(m => m.role === 'user' ? `<div class="msg me">${esc(m.content)}</div>`
+    : m.err ? `<div class="msg err">${esc(m.content)}</div>`
+    : `<div class="msg ai">${fmt(m.content)}${m.cost != null ? `<span class="meta">${cents(m.cost)}${m.ms ? ' · ' + (m.ms / 1000).toFixed(1) + 's' : ''}</span>` : ''}</div>`).join('');
+  $('#sugg').hidden = chat.length > 0;
+}
+function stats(mo) {
+  if (!mo) { $('#tq').textContent = '0'; $('#tc').textContent = '$0.00'; $('#tp').textContent = '0%'; return; }
+  $('#tq').textContent = mo.q; $('#tc').textContent = mo.cost < 0.01 ? cents(mo.cost) : '$' + mo.cost.toFixed(2);
+  const p = mo.cost / 100 * 100; $('#tp').textContent = p < 0.1 ? '<0.1%' : p.toFixed(1) + '%';
+}
+let busy = false;
+async function ask(text) {
+  text = String(text || '').trim(); if (!text || busy) return;
+  busy = true; $('#go').disabled = true;
+  chat.push({ role: 'user', content: text }); keep(); draw();
+  $('#log').insertAdjacentHTML('beforeend', '<div class="msg ai" id="wait"><span class="dots"><span></span><span></span><span></span></span></div>');
+  scrollDown();
+  // Leave out failed turns (the question and its error), so Claude sees a clean back-and-forth.
+  const msgs = chat.filter((m, i) => !m.err && !(chat[i + 1] && chat[i + 1].err)).map(m => ({ role: m.role, content: m.content }));
+  let j; try { j = await (await fetch('/api/swaps?op=ai', { method: 'POST', headers: Object.assign({ 'content-type': 'application/json' }, H()), body: JSON.stringify({ messages: msgs }) })).json(); }
+  catch (e) { j = { error: 'Could not reach the site - try again.' }; }
+  if (j.error) chat.push({ role: 'assistant', content: j.error, err: true });
+  else { chat.push({ role: 'assistant', content: j.text, cost: j.cost, ms: j.ms }); stats(j.month); }
+  keep(); draw(); scrollDown(); busy = false; $('#go').disabled = false;
+}
+const scrollDown = () => requestAnimationFrame(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'smooth' }));
+$('#f').onsubmit = e => { e.preventDefault(); const v = $('#q').value; $('#q').value = ''; grow(); ask(v); };
+const grow = () => { const q = $('#q'); q.style.height = 'auto'; q.style.height = Math.min(q.scrollHeight, 140) + 'px'; };
+$('#q').addEventListener('input', grow);
+$('#q').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !matchMedia('(pointer:coarse)').matches) { e.preventDefault(); $('#f').requestSubmit(); } });
+$('#sugg').addEventListener('click', e => { const b = e.target.closest('.chip'); if (b) ask(b.textContent); });
+$('#new').onclick = () => { chat = []; keep(); draw(); };
+(async () => {
+  draw(); if (chat.length) scrollDown();
+  let j; try { j = await (await fetch('/api/swaps?op=aistats', { headers: H() })).json(); } catch (e) { j = { error: 'Could not reach the site.' }; }
+  if (j.error) { $('#sub').textContent = /Dennis|access|Sign in/i.test(j.error) ? "This page is private for now." : j.error; $('#f').hidden = true; $('#sugg').hidden = true; return; }
+  stats(j.usage);
+  if (!j.keySet) $('#sub').textContent = 'No Claude API key yet - add it in Admin > Data keys.';
+})();
+</script>
+<script src="/tabs.js?v=10" defer></script>
+</body>
+</html>

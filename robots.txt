@@ -8,3 +8,4 @@ Allow: /
 
 Sitemap: https://raxacademy.app/sitemap.xml
 Disallow: /supportbar
+Disallow: /ai
