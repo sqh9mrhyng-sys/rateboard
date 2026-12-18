@@ -4522,6 +4522,28 @@ export async function leakDiag1218(env) {
   } catch (e) { o.err = String(e.message || e).slice(0, 200); }
   await kv.put('leak_diag_1218c', JSON.stringify(o), { expirationTtl: 7 * 86400 });
 }
+/* One-off diag (2026-12-18): do members' scans share one rating for the same pass (Real giving the reader's own pass
+   details instead of the member's)? Counts only. */
+export async function scanDiag1218(env) {
+  const kv = env.RATEBOARD_KV, db = env.RATEBOARD_DB; try { if (await kv.get('scan_diag_1218')) return; await kv.put('scan_diag_1218', JSON.stringify({ pending: true }), { expirationTtl: 7 * 86400 }); } catch (e) { return; }
+  const o = { at: Date.now() };
+  try {
+    const rows = ((await db.prepare("SELECT key, passes, scannedAt FROM swap_users WHERE passes IS NOT NULL AND passes <> '[]'").all()).results) || [];
+    const by = new Map();   // pass key -> [rating, scannedAt]
+    for (const r of rows) for (const p of parse(r.passes, [])) { if (p.kind === 'team' || p.rating == null) continue; const k = p.key || `${p.sport}:${p.season}:${p.id}`; (by.get(k) || by.set(k, []).get(k)).push([Math.round(Number(p.rating)), Number(r.scannedAt) || 0, p.levelLabel || '']); }
+    // Wemby 2026 in particular.
+    const wk = [...by.keys()].find(k => k.startsWith('nba:2026:') && rows.some(r => parse(r.passes, []).some(p => (p.key || '') === k && /wembanyama/i.test(p.name || ''))));
+    const w = wk ? by.get(wk) : [];
+    o.wemby2026Holders = w.length; o.wemby2026Near579 = w.filter(x => Math.abs(x[0] - 579) <= 1).length;
+    const cnt = new Map(); for (const x of w) cnt.set(x[0], (cnt.get(x[0]) || 0) + 1);
+    o.wemby2026MostCommonShare = w.length ? Math.round(Math.max(...cnt.values()) / w.length * 100) : null; o.wemby2026DistinctRatings = cnt.size;
+    // Across all widely held passes: how often is the most common rating shared by most holders?
+    let checked = 0, sameMost = 0; const examples = [];
+    for (const [k, L] of by) { if (L.length < 8) continue; checked++; const c = new Map(); for (const x of L) c.set(x[0], (c.get(x[0]) || 0) + 1); const top = Math.max(...c.values()); if (top / L.length >= 0.5) { sameMost++; if (examples.length < 5) examples.push({ holders: L.length, shareSame: Math.round(top / L.length * 100) }); } }
+    o.passesWith8PlusHolders = checked; o.passesWhereHalfShareOneRating = sameMost; o.examples = examples;
+  } catch (e) { o.err = String(e.message || e).slice(0, 200); }
+  await kv.put('scan_diag_1218', JSON.stringify(o), { expirationTtl: 7 * 86400 });
+}
 export async function requestReplies1218(env) {
   const db = env.RATEBOARD_DB, kv = env.RATEBOARD_KV; if (!db) return;
   try { if (await kv.get('rr1218_done')) return; await kv.put('rr1218_done', String(Date.now())); } catch (e) { return; }
