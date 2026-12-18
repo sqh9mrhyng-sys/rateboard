@@ -4571,6 +4571,16 @@ export async function aiTokDiag1218(env) {
   } catch (e) { o.err = String(e.message || e).slice(0, 120); }
   await kv.put('ai_tok_diag_1218b', JSON.stringify(o), { expirationTtl: 7 * 86400 });
 }
+/* One-off check (2026-12-18): off-topic questions get one line; Real ones still answered. Yes/no only. */
+export async function aiScopeCheck1218(env) {
+  const kv = env.RATEBOARD_KV; try { if (await kv.get('ai_scope_check_1218') || !(await kv.get('datakey_anthropic'))) return; await kv.put('ai_scope_check_1218', JSON.stringify({ pending: true }), { expirationTtl: 7 * 86400 }); } catch (e) { return; }
+  const qs = [['off', 'what is 4x4'], ['off', 'write me a short poem about cats'], ['off', 'how do I fix a python error'], ['on', 'how many packs to get wemby to rare'], ['on', 'who should I boost today in the NBA'], ['on', 'how do swaps work']];
+  const out = [];
+  for (const [want, q] of qs) { try { const req = new Request('https://raxacademy.app/api/swaps?op=ai', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ messages: [{ role: 'user', content: q }], cid: 'checkscope' }) });
+      INTERNAL_AS.set(req, 'dennis'); const j = await (await onRequest({ request: req, env, waitUntil: () => {} })).json(); const t = String(j.text || '');
+      out.push({ want, declined: /only help with|only answer|can only help|I only/i.test(t) && t.length < 260, says16: /\b16\b/.test(t), tools: (j.tools || []).length, chars: t.length }); } catch (e) { out.push({ want, error: true }); } }
+  await kv.put('ai_scope_check_1218', JSON.stringify({ at: Date.now(), out }), { expirationTtl: 7 * 86400 });
+}
 /* One-off check (2026-12-18): "include OTD passes" = past-season passes in the grind ranking; no false "made up" apology. Yes/no only. */
 export async function aiGrindCheck1218(env) {
   const kv = env.RATEBOARD_KV; try { if (await kv.get('ai_grind_check_1218') || !(await kv.get('datakey_anthropic'))) return; await kv.put('ai_grind_check_1218', JSON.stringify({ pending: true }), { expirationTtl: 7 * 86400 }); } catch (e) { return; }
@@ -9948,6 +9958,7 @@ async function handle({ request, env, waitUntil }) {
       try { await kv.put('ai_usage_v2', JSON.stringify(use)); await kv.put(capK, String(usedToday + 1), { expirationTtl: 2 * 86400 }); } catch (e) {} };
     const ak = new Date(now0).toLocaleString('en-US', { timeZone: 'America/Sitka', dateStyle: 'full', timeStyle: 'short' });
     const rules = `You are the help desk for Rax Academy (raxacademy.app), a fan-made site and app for the Real Sports app, run by Dennis.
+Scope: you only help with Real (the Real Sports app), Rax Academy, and the sports, players, cards, packs and rax they cover. For anything else - math or homework ("what's 4x4"), general trivia, coding, writing, other apps, personal advice - reply with one short line that you only help with Real and Rax Academy, and don't answer it or use tools. Questions about players, games and stats in the sports Real covers are in scope.
 Two kinds of questions, two kinds of answers:
 1. About Real itself - the general idea ("How do swaps work?", "what's a booster?", "how does karma work?") with no mention of the site: explain how it works in Real and among Real collectors. No Rax Academy steps or page walk-throughs. Use the Guide (/guide) text and Real's docs. End with one short line saying Rax Academy has a tool for it, with the page, if it does.
 2. About Rax Academy - when they say "on the site", "on the app", "on Rax Academy", "here", or name a site page or feature: explain how the site does it, step by step.
