@@ -4496,6 +4496,23 @@ export async function aiCheck1218l(env) {
   }
   await kv.put('ai_check_1218l', JSON.stringify({ at: Date.now(), out }), { expirationTtl: 14 * 86400 });
 }
+/* One-off diag (2026-12-18): where the AI money goes. Totals and counts only - no names, no questions. */
+export async function aiCostDiag1218(env) {
+  const kv = env.RATEBOARD_KV, db = env.RATEBOARD_DB; try { if (await kv.get('ai_cost_diag_1218')) return; await kv.put('ai_cost_diag_1218', JSON.stringify({ pending: true }), { expirationTtl: 7 * 86400 }); } catch (e) { return; }
+  const o = { at: Date.now() };
+  try { const u = JSON.parse((await kv.get('ai_usage_v2')) || '{}'); const m = u[new Date().toISOString().slice(0, 7)] || {};
+    o.month = m; o.costSplit = { input: r6(m.in * 0.10 / 1e6), output: r6(m.out * 0.50 / 1e6), cacheWrite: r6(m.cw * 0.20 / 1e6), cacheRead: r6(m.cr * 0.01 / 1e6) }; } catch (e) { o.uErr = true; }
+  try { const rows = ((await db.prepare("SELECT ts, who, cid, tools, cost, LENGTH(a) AS al FROM ai_log WHERE ts > ?").bind(Date.now() - 3 * 86400000).all()).results) || [];
+    const g = {}; let tests = 0, owner = 0, member = 0; const byHour = {};
+    for (const r of rows) { const t = parse(r.tools, []); const k = t.length ? [...new Set(t)].sort().join('+') : 'none'; const isTest = /^check/.test(r.cid || ''); if (isTest) tests++; else if (r.who === 'dennis') owner++; else member++;
+      const x = g[k] || (g[k] = { n: 0, cost: 0, tests: 0 }); x.n++; x.cost += Number(r.cost) || 0; if (isTest) x.tests++;
+      const h = new Date(Number(r.ts)).toISOString().slice(0, 13); byHour[h] = (byHour[h] || 0) + 1; }
+    o.questions = rows.length; o.testQuestions = tests; o.ownerQuestions = owner; o.memberQuestions = member;
+    o.byTools = Object.entries(g).map(([k, x]) => ({ tools: k, n: x.n, tests: x.tests, cost: r6(x.cost), avgCents: r6(x.cost / x.n * 100) })).sort((a, b) => b.cost - a.cost).slice(0, 25);
+    o.hoursWithQuestions = Object.keys(byHour).length; } catch (e) { o.lErr = String(e.message || e).slice(0, 120); }
+  await kv.put('ai_cost_diag_1218', JSON.stringify(o), { expirationTtl: 7 * 86400 });
+}
+const r6 = n => Math.round((Number(n) || 0) * 1e6) / 1e6;
 /* One-off check (2026-12-18): the March Madness question uses season_by_month and doesn't narrate. Counts/yes-no only. */
 export async function aiCheck1218n(env) {
   const kv = env.RATEBOARD_KV; try { if (await kv.get('ai_check_1218n2') || !(await kv.get('datakey_anthropic'))) return; } catch (e) { return; }
