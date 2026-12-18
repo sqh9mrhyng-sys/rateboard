@@ -35,6 +35,8 @@
   .composer{position:fixed;left:0;right:0;bottom:0;padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-top:1px solid var(--line);z-index:40}
   body.rbtab-on .composer{bottom:calc(80px + env(safe-area-inset-bottom));padding-bottom:10px;border:1px solid var(--line);border-radius:16px;left:8px;right:8px}
   .composer .in{max-width:760px;margin:0 auto;display:flex;gap:8px;align-items:flex-end}
+  /* The phone's own keyboard (Dennis, 2026-12-18); color-scheme asks iPhone for its dark one, to match. */
+  textarea,input{color-scheme:dark}
   textarea{flex:1;min-width:0;font:inherit;font-size:16px;resize:none;max-height:140px;padding:10px 14px;border-radius:20px;border:1px solid var(--line);background:var(--panel2);color:var(--ink)}
   .send{flex:none;width:44px;height:44px;border-radius:50%;border:0;background:var(--accent);color:#141925;font-size:20px;font-weight:900;cursor:pointer}
   .send:disabled{opacity:.45;cursor:default}
@@ -46,7 +48,6 @@
   .fbbar b{font-weight:800}.fbn{background:var(--accent);color:#141925;border-radius:999px;padding:1px 9px;font-size:12.5px;font-weight:800}
   .sheet{position:fixed;inset:0;z-index:9560;background:rgba(0,0,0,.5);display:flex;align-items:flex-end;justify-content:center}
   .sheet-in{width:100%;max-width:760px;max-height:86vh;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:18px 18px 0 0;padding:14px 14px calc(18px + env(safe-area-inset-bottom))}
-  body.rbkb-open .sheet{bottom:var(--rbkbh)} body.rbkb-open .sheet-in{max-height:calc(86vh - var(--rbkbh))}
   .sh-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}.sh-top b{font-size:18px}
   .sheet textarea{width:100%;font:inherit;font-size:16px;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--panel2);color:var(--ink);resize:vertical}
   .fbchk{display:flex;align-items:center;gap:8px;margin:8px 0}
@@ -72,12 +73,9 @@
   .scanbar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:10px 0 2px;padding:8px 8px 8px 14px;border-radius:14px;background:var(--panel);border:1px solid var(--line);font-size:13.5px;color:var(--mute)}
   .scanbar.old{border-color:color-mix(in srgb,var(--accent) 60%,transparent);color:var(--ink)}
   .scanbar .chip{flex:none}
-  body.rbkb-open .composer{bottom:var(--rbkbh)!important;left:0!important;right:0!important;border-radius:0!important;border-width:1px 0 0!important}
-  body.rbkb-open .wrap{padding-bottom:calc(var(--rbkbh) + 110px)}
 </style>
 <script src="/theme.js?v=6"></script>
 <script src="/nav.js?v=46"></script>
-<script src="/kb.js?v=3"></script>
 <link rel="manifest" href="/manifest.webmanifest">
 </head>
 <body>
@@ -102,7 +100,7 @@
   <div class="sh-top"><b id="fbt">Submit feedback</b><button type="button" class="chip" id="fbx">Close</button></div>
   <div id="fbmem">
     <p class="note">Goes straight to Dennis - what worked, what it got wrong, what you wish it could do.</p>
-    <textarea id="fbtext" rows="4" maxlength="2000" placeholder="Your feedback…" data-rbkb></textarea>
+    <textarea id="fbtext" rows="4" maxlength="2000" placeholder="Your feedback…"></textarea>
     <label class="note fbchk"><input type="checkbox" id="fbchat" checked> Include this conversation</label>
     <div class="brow"><span class="note" id="fbmsg"></span><button type="button" class="chip on" id="fbsend">Send</button></div>
   </div>
@@ -110,10 +108,10 @@
     <div class="chips" id="fbtabs"><button type="button" class="chip" data-ft="in" aria-pressed="true">Feedback</button><button type="button" class="chip" data-ft="q" aria-pressed="false">Questions</button><button type="button" class="chip" data-ft="acc" aria-pressed="false">Who has access</button><button type="button" class="chip" data-ft="new" aria-pressed="false">Write one</button></div>
     <div id="fbq" hidden></div><div id="fbv" hidden></div>
     <div id="fbin"></div>
-    <div id="fbacc" hidden><form class="addrow" id="fbadd"><input id="fbaddn" placeholder="@username" autocomplete="off" data-rbkb><button class="chip on" type="submit">Give access</button></form><p class="note" id="fbaccmsg"></p><div id="fbaccl"></div></div>
+    <div id="fbacc" hidden><form class="addrow" id="fbadd"><input id="fbaddn" placeholder="@username" autocomplete="off"><button class="chip on" type="submit">Give access</button></form><p class="note" id="fbaccmsg"></p><div id="fbaccl"></div></div>
   </div>
 </div></div>
-<form class="composer" id="f"><div class="in"><textarea id="q" rows="1" maxlength="2000" placeholder="Ask anything about the site…" data-rbkb></textarea><button class="send" id="go" type="submit" aria-label="Send">↑</button></div></form>
+<form class="composer" id="f"><div class="in"><textarea id="q" rows="1" maxlength="2000" placeholder="Ask anything about the site…" enterkeyhint="send"></textarea><button class="send" id="go" type="submit" aria-label="Send">↑</button></div></form>
 <script>
 const $ = s => document.querySelector(s);
 const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -197,7 +195,7 @@ const scrollDown = () => requestAnimationFrame(() => window.scrollTo({ top: docu
 $('#f').onsubmit = e => { e.preventDefault(); const v = $('#q').value; $('#q').value = ''; $('#q').dispatchEvent(new Event('input')); ask(v); };
 const grow = () => { const q = $('#q'); q.style.height = 'auto'; q.style.height = Math.min(q.scrollHeight, 140) + 'px'; };
 $('#q').addEventListener('input', grow);
-$('#q').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !matchMedia('(pointer:coarse)').matches) { e.preventDefault(); $('#f').requestSubmit(); } });
+$('#q').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('#f').requestSubmit(); } });
 $('#sugg').addEventListener('click', e => { const b = e.target.closest('.chip'); if (b) ask(b.textContent); });
 $('#new').onclick = () => { chat = []; newCid(); keep(); draw(); };
 // Scan my account (Dennis, 2026-12-18): the same scan as the Swaps page, so answers about their own passes are current.
@@ -221,12 +219,11 @@ $('#scanbtn').onclick = async () => {
   if (j && j.error) { $('#scanst').textContent = j.error; return; }
   scanLabel(Date.now());
 };
-if (window.RBKB) RBKB.onSend = el => { if (el && el.id === 'q') $('#f').requestSubmit(); else if (el && el.id === 'fbtext') $('#fbsend').click(); else if (el && el.id === 'fbaddn') $('#fbadd').requestSubmit(); };
 // ---- Feedback ----
 let OWNER = false;
 const post = (op, body) => fetch('/api/swaps?op=' + op, { method: 'POST', headers: Object.assign({ 'content-type': 'application/json' }, H()), body: JSON.stringify(body) }).then(r => r.json()).catch(() => ({ error: 'Could not reach the site.' }));
 const openFb = () => { $('#fbs').hidden = false; $('#fbmem').hidden = OWNER; $('#fbown').hidden = !OWNER; $('#fbt').textContent = OWNER ? 'Feedback' : 'Submit feedback'; if (OWNER) loadIn(); };
-const closeFb = () => { $('#fbs').hidden = true; if (window.RBKB && RBKB.close) RBKB.close(); };
+const closeFb = () => { $('#fbs').hidden = true; };
 $('#fbbar').onclick = openFb; $('#fbx').onclick = closeFb; $('#fbs').addEventListener('click', e => { if (e.target === $('#fbs')) closeFb(); });
 $('#fbsend').onclick = async () => {
   const text = $('#fbtext').value.trim(); if (text.length < 3) { $('#fbmsg').textContent = 'Write a little more first.'; return; }
@@ -296,7 +293,6 @@ $('#fbaccl').addEventListener('click', async e => { const v = e.target.closest('
 document.addEventListener('focusin', e => { if (e.target === $('#q')) setTimeout(scrollDown, 220); });
 (async () => {
   draw(); if (chat.length) scrollDown();
-  fetch('/api/swaps?op=aiwords', { headers: H() }).then(r => r.json()).then(w => { if (w && w.words && window.RBKB) RBKB.addWords(w.words); }).catch(() => {});
   let j; try { j = await (await fetch('/api/swaps?op=aistats', { headers: H() })).json(); } catch (e) { j = { error: 'Could not reach the site.' }; }
   if (j.error) { $('#sub').hidden = false; $('#sub').textContent = /early access|Dennis|Sign in/i.test(j.error) ? 'Ask Rax Academy is in early access - it isn\'t open to your account yet.' : j.error; const u = document.querySelector('.aiu'); if (u) u.remove(); $('#f').hidden = true; $('#sugg').hidden = true; return; }
   OWNER = !!j.owner; $('#fbbar').hidden = false;
