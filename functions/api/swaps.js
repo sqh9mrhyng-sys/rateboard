@@ -4496,6 +4496,19 @@ export async function aiCheck1218l(env) {
   }
   await kv.put('ai_check_1218l', JSON.stringify({ at: Date.now(), out }), { expirationTtl: 14 * 86400 });
 }
+/* One-off check (2026-12-18): full season names and no sign-in text. Yes/no and counts only. */
+export async function aiCheck1218m(env) {
+  const kv = env.RATEBOARD_KV; try { if (await kv.get('ai_check_1218m') || !(await kv.get('datakey_anthropic'))) return; } catch (e) { return; }
+  await kv.put('ai_check_1218m', JSON.stringify({ pending: true }), { expirationTtl: 14 * 86400 });
+  const out = []; const msgs = [{ role: 'user', content: 'Which of my NBA passes are worth the most rax per point' }];
+  for (const next of ['And how many wembanyama rares are up?', null]) {
+    try { const req = new Request('https://raxacademy.app/api/swaps?op=ai', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ messages: msgs, cid: 'check1218m' }) });
+      INTERNAL_AS.set(req, 'dennis'); const j = await (await onRequest({ request: req, env, waitUntil: () => {} })).json(); const t = String(j.text || '');
+      out.push(j.error ? { error: true } : { tools: j.tools, fullSeason: /20\d\d-20\d\d/.test(t), bareYear: (t.match(/(?<![-\d])20(26|27)(?![-\d])/g) || []).length, signIn: /sign.?in|log.?in/i.test(t), chars: t.length });
+      if (!next) break; msgs.push({ role: 'assistant', content: t }, { role: 'user', content: next }); } catch (e) { out.push({ error: true }); break; }
+  }
+  await kv.put('ai_check_1218m', JSON.stringify({ at: Date.now(), out }), { expirationTtl: 14 * 86400 });
+}
 /* One-off diag (2026-12-18, @lasvegasllama's Wemby showed Dennis's 579 / Legendary 2): yes/no answers only - no pass data. */
 export async function leakDiag1218(env) {
   const kv = env.RATEBOARD_KV, db = env.RATEBOARD_DB; try { if (await kv.get('leak_diag_1218c')) return; await kv.put('leak_diag_1218c', JSON.stringify({ pending: true }), { expirationTtl: 7 * 86400 }); } catch (e) { return; }
@@ -4521,28 +4534,6 @@ export async function leakDiag1218(env) {
     o.cacheKeysForMy = 0;
   } catch (e) { o.err = String(e.message || e).slice(0, 200); }
   await kv.put('leak_diag_1218c', JSON.stringify(o), { expirationTtl: 7 * 86400 });
-}
-/* One-off diag (2026-12-18): do members' scans share one rating for the same pass (Real giving the reader's own pass
-   details instead of the member's)? Counts only. */
-export async function scanDiag1218(env) {
-  const kv = env.RATEBOARD_KV, db = env.RATEBOARD_DB; try { if (await kv.get('scan_diag_1218')) return; await kv.put('scan_diag_1218', JSON.stringify({ pending: true }), { expirationTtl: 7 * 86400 }); } catch (e) { return; }
-  const o = { at: Date.now() };
-  try {
-    const rows = ((await db.prepare("SELECT key, passes, scannedAt FROM swap_users WHERE passes IS NOT NULL AND passes <> '[]'").all()).results) || [];
-    const by = new Map();   // pass key -> [rating, scannedAt]
-    for (const r of rows) for (const p of parse(r.passes, [])) { if (p.kind === 'team' || p.rating == null) continue; const k = p.key || `${p.sport}:${p.season}:${p.id}`; (by.get(k) || by.set(k, []).get(k)).push([Math.round(Number(p.rating)), Number(r.scannedAt) || 0, p.levelLabel || '']); }
-    // Wemby 2026 in particular.
-    const wk = [...by.keys()].find(k => k.startsWith('nba:2026:') && rows.some(r => parse(r.passes, []).some(p => (p.key || '') === k && /wembanyama/i.test(p.name || ''))));
-    const w = wk ? by.get(wk) : [];
-    o.wemby2026Holders = w.length; o.wemby2026Near579 = w.filter(x => Math.abs(x[0] - 579) <= 1).length;
-    const cnt = new Map(); for (const x of w) cnt.set(x[0], (cnt.get(x[0]) || 0) + 1);
-    o.wemby2026MostCommonShare = w.length ? Math.round(Math.max(...cnt.values()) / w.length * 100) : null; o.wemby2026DistinctRatings = cnt.size;
-    // Across all widely held passes: how often is the most common rating shared by most holders?
-    let checked = 0, sameMost = 0; const examples = [];
-    for (const [k, L] of by) { if (L.length < 8) continue; checked++; const c = new Map(); for (const x of L) c.set(x[0], (c.get(x[0]) || 0) + 1); const top = Math.max(...c.values()); if (top / L.length >= 0.5) { sameMost++; if (examples.length < 5) examples.push({ holders: L.length, shareSame: Math.round(top / L.length * 100) }); } }
-    o.passesWith8PlusHolders = checked; o.passesWhereHalfShareOneRating = sameMost; o.examples = examples;
-  } catch (e) { o.err = String(e.message || e).slice(0, 200); }
-  await kv.put('scan_diag_1218', JSON.stringify(o), { expirationTtl: 7 * 86400 });
 }
 export async function requestReplies1218(env) {
   const db = env.RATEBOARD_DB, kv = env.RATEBOARD_KV; if (!db) return;
@@ -9802,6 +9793,7 @@ Two kinds of questions, two kinds of answers:
 2. About Rax Academy - when they say "on the site", "on the app", "on Rax Academy", "here", or name a site page or feature: explain how the site does it, step by step.
 If it isn't clear which they mean, give the general Real idea briefly, then the site's side in a line or two.
 Sources: <site_knowledge> has a glossary of member terms, the menu, recent news and an index of every Rax Academy page with what it covers - the authority on the site. For how something on the site works, open the page with read_site_page unless the glossary already answers it. <real_docs_index> lists Real's own help docs (docs.realapp.link), the authority on the Real app; open a page with read_real_docs when you need its detail (limits, costs, rules, features). If they disagree about Real, go with Real's docs, and you can point to the page (e.g. docs.realapp.link/collect/card-packs).
+Seasons: whenever you name a pass's or player's season, write the tool's seasonName (e.g. "2026-2027"), never the bare season number ("2027" reads as the wrong season); for MLB, WNBA, Golf, UFC and FC it is one year.
 Math: never do cost or pack arithmetic yourself - use level_cost, and repeat its numbers and its cheapest-first order exactly (a smaller rax number is cheaper). Their account: you already have their scanned passes through the tools (my_passes, otd_best_adds, otd_upgrade_plan) - never ask them to tell you what passes they own; if the scan is missing or old, tell them to tap Scan my account. For anything about their own passes, ratings or levels use my_passes (it filters by sport and season); for what their passes are worth or sell for, use my_pass_values (all of them at once - never price passes one by one or skip some); for improving their OTD with a budget use otd_upgrade_plan (it levels up passes they already own); for which new players to add for OTD use otd_best_adds, and for a "best OTD loadout" use otd_best_adds with count (about 8) so the players work together; if it says the scan is stale, say the numbers may be out of date and to tap "Scan my account" at the top before trusting them.
 Players: people use initials and nicknames (JSN, CMC, SGA, Wemby). find_player handles initials; for other nicknames pass your best guess of the full name. If several players match, say which one you used or ask.
 Rankings across players: you have tools that rank everyone - bulk_grind (most profitable to build to a rarity and sell on Bulk), top_boosts (best boosts today), otd_best_adds (best new OTD players), otd_upgrade_plan (best upgrades for their OTD), board_offers (highest buy offers). Use them for 'who are the best...' questions - never say you'd have to look players up one by one.
