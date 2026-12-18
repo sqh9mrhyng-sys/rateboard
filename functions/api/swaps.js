@@ -4571,6 +4571,11 @@ export async function aiTokDiag1218(env) {
   } catch (e) { o.err = String(e.message || e).slice(0, 120); }
   await kv.put('ai_tok_diag_1218b', JSON.stringify(o), { expirationTtl: 7 * 86400 });
 }
+/* One-off (2026-12-18): members' daily cap 15 -> 150 while this month's credit lasts (Dennis: "Increase cap by 10x for current run"). */
+export async function aiCap1218(env) {
+  const kv = env.RATEBOARD_KV; try { if (await kv.get('ai_cap_1218')) return; let c = {}; try { c = JSON.parse((await kv.get('ai_cfg_v1')) || '{}') || {}; } catch (e) {}
+    c.daily = 150; await kv.put('ai_cfg_v1', JSON.stringify(c)); await kv.put('ai_cap_1218', JSON.stringify({ at: Date.now(), daily: c.daily, open: !!c.open }), { expirationTtl: 7 * 86400 }); } catch (e) {}
+}
 /* One-off (2026-12-18): open Ask Rax Academy to every signed-in member (Dennis: "open it to everyone"). */
 export async function aiOpen1218(env) {
   const kv = env.RATEBOARD_KV; try { if (await kv.get('ai_open_1218')) return; let c = {}; try { c = JSON.parse((await kv.get('ai_cfg_v1')) || '{}') || {}; } catch (e) {}
@@ -9875,7 +9880,8 @@ async function handle({ request, env, waitUntil }) {
       const cnt = new Map((((await db.prepare('SELECT who, COUNT(*) AS n, MAX(ts) AS last, COUNT(DISTINCT cid) AS chats FROM ai_log GROUP BY who').all()).results) || []).map(r => [r.who, r]));
       const who = []; for (const k of aiList) { let nmv = k; try { const r = await db.prepare('SELECT rsName, name FROM users WHERE key=?').bind(k).first(); if (r) nmv = r.rsName || r.name || k; } catch (e) {} const c = cnt.get(k) || {}; who.push({ key: k, name: nmv, msgs: Number(c.n) || 0, chats: Number(c.chats) || 0, last: c.last || null, warned: aiStrikes[k] ? aiStrikes[k].n : 0 }); }
       const banned = Object.entries(aiBanned).map(([k, ts]) => { const c = cnt.get(k) || {}; return { key: k, ts, msgs: Number(c.n) || 0 }; }).sort((a, b) => b.ts - a.ts);
-      return json({ members: who, banned, notified, open: aiOpen });
+      let dailyCap = 15; try { dailyCap = Number((JSON.parse((await env.RATEBOARD_KV.get('ai_cfg_v1')) || '{}') || {}).daily) || 15; } catch (e) {}
+      return json({ members: who, banned, notified, open: aiOpen, daily: dailyCap });
     }
     if (op === 'aifeedback') {
       await db.prepare('CREATE TABLE IF NOT EXISTS ai_feedback (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER, who TEXT, text TEXT, chat TEXT, done INTEGER DEFAULT 0)').run();
