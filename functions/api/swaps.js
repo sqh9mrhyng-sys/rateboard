@@ -4358,6 +4358,12 @@ export async function pollProbe1217f(env) {
   }
   try { await kv.put('pollprobe_1217f', JSON.stringify(out), { expirationTtl: 7 * 86400 }); } catch (e) {}
 }
+// DigitalOcean from Dennis's bill (2026-12-18): $24 droplet + $4.80 weekly backups, about 1.5% tax = $29.25. Once.
+export async function budgetDo1218(env) {
+  const kv = env.RATEBOARD_KV; try { if (await kv.get('budget_do_1218')) return; await kv.put('budget_do_1218', '1', { expirationTtl: 30 * 86400 }); } catch (e) { return; }
+  try { const items = JSON.parse((await kv.get('budget_v1')) || 'null'); if (!Array.isArray(items)) return;   // not saved yet: the default already says 29.25
+    const d = items.find(x => x.id === 'do'); if (d) { d.amt = 29.25; d.name = 'DigitalOcean (droplet $24 + weekly backups $4.80, ~1.5% tax)'; await kv.put('budget_v1', JSON.stringify(items)); } } catch (e) {}
+}
 // Self-check of Dennis's budget (2026-12-18). Totals only. Once.
 export async function budgetCheck1218(env) {
   const kv = env.RATEBOARD_KV; try { if (await kv.get('budget_check_1218')) return; await kv.put('budget_check_1218', JSON.stringify({ running: 1 }), { expirationTtl: 3 * 86400 }); } catch (e) { return; }
@@ -9032,7 +9038,7 @@ async function handle({ request, env, waitUntil }) {
     if (String(acc.who || '').toLowerCase() !== 'dennis') return forbidden('Only Dennis can see this.');
     const BK = 'budget_v1';
     const DEF = [
-      { id: 'do', name: 'DigitalOcean', amt: 40, next: '2027-01-01', every: 'month' },
+      { id: 'do', name: 'DigitalOcean (droplet $24 + weekly backups $4.80, ~1.5% tax)', amt: 29.25, next: '2027-01-01', every: 'month' },
       { id: 'claude', name: 'Claude (Max)', amt: 105.5, next: '2026-12-18', every: 'month' },
       { id: 'odds', name: 'The Odds API (with fees)', amt: 122.57, next: '2027-01-17', every: 'month' },
       { id: 'soccer', name: 'Soccer data', amt: 17, next: '2027-01-15', every: 'month' },

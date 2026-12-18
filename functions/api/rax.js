@@ -1,5 +1,5 @@
 import { isAdminRequest, allow, clientIp, forbidden, sessionKey, ADMINS, touchSeen, userStats, sessionState } from '../../lib/auth.js';
-import { budgetCheck1218, supSkip1218, supLogCheck1218, supNudgeCheck1218, activeDiag1218, injCheck1217, injProbe1217, haliDiag1217, pollProbe1217f, pollProbe1217e, pollProbe1217d, pollProbe1217c, pollProbe1217b, pollProbe1217, requestReplies1217d, requestReplies1218, requestReplies1217c, cfbFaceCheck, requestReplies1217b, fcLineupPushTick, avFillTick, pastDayNudge, requestReplies1217, feedWatch, boostOutTick, ownerListWarm, fcrSchedWarm, ufcFighterTick, passLbBuild, fcRealCheck, realSchedTick, realSchedStatus, boostTopBuild, boardAutoMod, swapCommentSweep, bulkWatchTick, nicheNudge, otdReminders, grpDmTick, grpDmStatus, draftScan, draftCheck, draftGap, swapTick, dmTickKey, boostRefresh, swapAccess, fcKeysOf, fcLineupTick, fcSchedule, whyNotFull, TAG_DEFS, scanProbe, boostProbe, wiltProbe, multProbe, untouchProbe, keepProbe, dennisProbe, pfpProbe, dmOwner, testPredPushOnce, tzProbe, cfbPassProbe, routeId, realWait, realBusy } from './swaps.js';
+import { budgetDo1218, budgetCheck1218, supSkip1218, supLogCheck1218, supNudgeCheck1218, activeDiag1218, injCheck1217, injProbe1217, haliDiag1217, pollProbe1217f, pollProbe1217e, pollProbe1217d, pollProbe1217c, pollProbe1217b, pollProbe1217, requestReplies1217d, requestReplies1218, requestReplies1217c, cfbFaceCheck, requestReplies1217b, fcLineupPushTick, avFillTick, pastDayNudge, requestReplies1217, feedWatch, boostOutTick, ownerListWarm, fcrSchedWarm, ufcFighterTick, passLbBuild, fcRealCheck, realSchedTick, realSchedStatus, boostTopBuild, boardAutoMod, swapCommentSweep, bulkWatchTick, nicheNudge, otdReminders, grpDmTick, grpDmStatus, draftScan, draftCheck, draftGap, swapTick, dmTickKey, boostRefresh, swapAccess, fcKeysOf, fcLineupTick, fcSchedule, whyNotFull, TAG_DEFS, scanProbe, boostProbe, wiltProbe, multProbe, untouchProbe, keepProbe, dennisProbe, pfpProbe, dmOwner, testPredPushOnce, tzProbe, cfbPassProbe, routeId, realWait, realBusy } from './swaps.js';
 import { watchEnv, readSlow, readUse, jobOverBudget, addJobUse, jobUse, jobHistory, capNow } from '../../lib/dbwatch.js';
 import { packAllowed } from './kv.js';
 import { testerPagesFor } from '../../lib/testers.js';
@@ -10402,6 +10402,7 @@ export async function onRequestGet(ctx) {
     ctx.waitUntil(supLogCheck1218(env).catch(() => {}));
     ctx.waitUntil(supSkip1218(env).catch(() => {}));
     ctx.waitUntil(budgetCheck1218(env).catch(() => {}));
+    ctx.waitUntil(budgetDo1218(env).catch(() => {}));
     ctx.waitUntil(pastDayNudge(env).catch(() => {}));
     ctx.waitUntil(avFillTick(env).catch(() => {}));
     ctx.waitUntil(fcLineupPushTick(env).catch(() => {}));
