@@ -40,7 +40,25 @@
   .send:disabled{opacity:.45;cursor:default}
   .top{display:flex;align-items:center;gap:8px;justify-content:space-between}
   .empty{color:var(--mute);padding:6px 2px}
-  .sugg[hidden],.composer[hidden],.scanbar[hidden],.note[hidden]{display:none}
+  .sugg[hidden],.composer[hidden],.scanbar[hidden],.note[hidden],.fbbar[hidden],.sheet[hidden],#fbmem[hidden],#fbown[hidden],#fbin[hidden],#fbacc[hidden],.fbn[hidden]{display:none}
+  /* Feedback (Dennis, 2026-12-18): a bar under the top bar - members send feedback, Dennis reads it and manages who has access. */
+  .fbbar{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin:2px 0 10px;padding:11px 14px;border-radius:14px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:inherit;font-size:15px;cursor:pointer}
+  .fbbar b{font-weight:800}.fbn{background:var(--accent);color:#141925;border-radius:999px;padding:1px 9px;font-size:12.5px;font-weight:800}
+  .sheet{position:fixed;inset:0;z-index:9560;background:rgba(0,0,0,.5);display:flex;align-items:flex-end;justify-content:center}
+  .sheet-in{width:100%;max-width:760px;max-height:86vh;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:18px 18px 0 0;padding:14px 14px calc(18px + env(safe-area-inset-bottom))}
+  body.rbkb-open .sheet{bottom:var(--rbkbh)} body.rbkb-open .sheet-in{max-height:calc(86vh - var(--rbkbh))}
+  .sh-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}.sh-top b{font-size:18px}
+  .sheet textarea{width:100%;font:inherit;font-size:16px;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--panel2);color:var(--ink);resize:vertical}
+  .fbchk{display:flex;align-items:center;gap:8px;margin:8px 0}
+  .brow{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:6px}
+  .chip.on{background:var(--accent);border-color:transparent;color:#141925}
+  .chips{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 10px}.chips .chip[aria-pressed="true"]{background:var(--accent);border-color:transparent;color:#141925}
+  .fi{border-top:1px solid var(--line);padding:10px 0}.fi:first-child{border-top:0}.fi.done{opacity:.55}
+  .fi .h{display:flex;justify-content:space-between;gap:8px;font-size:13px;color:var(--mute)}.fi .h b{color:var(--ink)}
+  .fi .t{margin:4px 0;white-space:pre-wrap}.fi .a{display:flex;gap:6px;flex-wrap:wrap}.fi .a .chip{font-size:12.5px;padding:5px 10px}
+  .fi .c{margin:6px 0;padding:8px 10px;border-radius:10px;background:var(--panel2);font-size:13px;white-space:pre-wrap}.fi .c[hidden]{display:none}
+  .addrow{display:flex;gap:8px}.addrow input{flex:1;min-width:0;font:inherit;font-size:16px;padding:9px 12px;border-radius:999px;border:1px solid var(--line);background:var(--panel2);color:var(--ink)}
+  .am{display:flex;justify-content:space-between;align-items:center;padding:8px 2px;border-top:1px solid var(--line)}.am:first-child{border-top:0}
   /* Usage (Dennis, 2026-12-18): a dropdown in the top bar, left of Menu. */
   .aiu{position:relative}
   .aiu-p{position:fixed;z-index:9600;width:min(300px,calc(100vw - 16px));padding:8px 14px;border-radius:14px;background:var(--panel);border:1px solid var(--line);box-shadow:0 10px 30px rgba(0,0,0,.45)}
@@ -55,12 +73,13 @@
   body.rbkb-open .wrap{padding-bottom:calc(var(--rbkbh) + 110px)}
 </style>
 <script src="/theme.js?v=5"></script>
-<script src="/nav.js?v=45"></script>
+<script src="/nav.js?v=46"></script>
 <script src="/kb.js?v=3"></script>
 <link rel="manifest" href="/manifest.webmanifest">
 </head>
 <body>
 <div class="wrap">
+  <button type="button" class="fbbar" id="fbbar" hidden><span>&#9993;</span> <b id="fbl">Submit feedback</b><span class="fbn" id="fbn" hidden></span></button>
   <div class="top"><h1>Ask Rax Academy</h1><button class="chip" type="button" id="new">New chat</button></div>
   <div class="scanbar" id="scanbar" hidden><span id="scanst">Checking your last scan…</span><button class="chip" type="button" id="scanbtn">Scan my account</button></div>
   <p class="note" id="sub" hidden></p>
@@ -75,6 +94,20 @@
     <button class="chip" type="button">Who are today's top boosts in the NBA?</button>
   </div>
 </div>
+<div class="sheet" id="fbs" hidden><div class="sheet-in">
+  <div class="sh-top"><b id="fbt">Submit feedback</b><button type="button" class="chip" id="fbx">Close</button></div>
+  <div id="fbmem">
+    <p class="note">Goes straight to Dennis - what worked, what it got wrong, what you wish it could do.</p>
+    <textarea id="fbtext" rows="4" maxlength="2000" placeholder="Your feedback…" data-rbkb></textarea>
+    <label class="note fbchk"><input type="checkbox" id="fbchat" checked> Include this conversation</label>
+    <div class="brow"><span class="note" id="fbmsg"></span><button type="button" class="chip on" id="fbsend">Send</button></div>
+  </div>
+  <div id="fbown" hidden>
+    <div class="chips"><button type="button" class="chip" data-ft="in" aria-pressed="true">Feedback</button><button type="button" class="chip" data-ft="acc" aria-pressed="false">Who has access</button><button type="button" class="chip" data-ft="new" aria-pressed="false">Write one</button></div>
+    <div id="fbin"></div>
+    <div id="fbacc" hidden><form class="addrow" id="fbadd"><input id="fbaddn" placeholder="@username" autocomplete="off" data-rbkb><button class="chip on" type="submit">Give access</button></form><p class="note" id="fbaccmsg"></p><div id="fbaccl"></div></div>
+  </div>
+</div></div>
 <form class="composer" id="f"><div class="in"><textarea id="q" rows="1" maxlength="2000" placeholder="Ask anything about the site…" data-rbkb></textarea><button class="send" id="go" type="submit" aria-label="Send">↑</button></div></form>
 <script>
 const $ = s => document.querySelector(s);
@@ -179,15 +212,62 @@ $('#scanbtn').onclick = async () => {
   if (j && j.error) { $('#scanst').textContent = j.error; return; }
   scanLabel(Date.now());
 };
-if (window.RBKB) RBKB.onSend = () => { $('#f').requestSubmit(); };
+if (window.RBKB) RBKB.onSend = el => { if (el && el.id === 'q') $('#f').requestSubmit(); else if (el && el.id === 'fbtext') $('#fbsend').click(); else if (el && el.id === 'fbaddn') $('#fbadd').requestSubmit(); };
+// ---- Feedback ----
+let OWNER = false;
+const post = (op, body) => fetch('/api/swaps?op=' + op, { method: 'POST', headers: Object.assign({ 'content-type': 'application/json' }, H()), body: JSON.stringify(body) }).then(r => r.json()).catch(() => ({ error: 'Could not reach the site.' }));
+const openFb = () => { $('#fbs').hidden = false; $('#fbmem').hidden = OWNER; $('#fbown').hidden = !OWNER; $('#fbt').textContent = OWNER ? 'Feedback' : 'Submit feedback'; if (OWNER) loadIn(); };
+const closeFb = () => { $('#fbs').hidden = true; if (window.RBKB && RBKB.close) RBKB.close(); };
+$('#fbbar').onclick = openFb; $('#fbx').onclick = closeFb; $('#fbs').addEventListener('click', e => { if (e.target === $('#fbs')) closeFb(); });
+$('#fbsend').onclick = async () => {
+  const text = $('#fbtext').value.trim(); if (text.length < 3) { $('#fbmsg').textContent = 'Write a little more first.'; return; }
+  $('#fbsend').disabled = true; $('#fbmsg').textContent = 'Sending…';
+  const j = await post('aifeedback', { text, chat: $('#fbchat').checked ? chat.filter(m => !m.err).map(m => ({ role: m.role, content: m.content })) : [] });
+  $('#fbsend').disabled = false;
+  if (j.error) { $('#fbmsg').textContent = j.error; return; }
+  $('#fbtext').value = ''; $('#fbmsg').textContent = 'Sent - thank you!'; if (OWNER) loadIn(); else setTimeout(closeFb, 900);
+};
+async function loadIn() {
+  const j = await fetch('/api/swaps?op=aifeedback', { headers: H() }).then(r => r.json()).catch(() => ({ error: 'Could not reach the site.' }));
+  if (j.error) { $('#fbin').innerHTML = `<p class="note">${esc(j.error)}</p>`; return; }
+  fbCount(j.open);
+  $('#fbin').innerHTML = (j.items || []).map(x => `<div class="fi${x.done ? ' done' : ''}" data-id="${x.id}"><div class="h"><span><b>@${esc(x.who)}</b> · ${ago(x.ts)}</span>${x.done ? '<span>handled</span>' : ''}</div><div class="t">${esc(x.text)}</div>
+    ${x.chat && x.chat.length ? `<div class="c" hidden>${x.chat.map(m => `<b>${m.role === 'user' ? 'Them' : 'Bot'}:</b> ${esc(m.content)}`).join('\n\n')}</div>` : ''}
+    <div class="a">${x.chat && x.chat.length ? '<button class="chip" data-a="chat">Show chat</button>' : ''}<button class="chip" data-a="done">${x.done ? 'Mark open' : 'Mark handled'}</button><button class="chip" data-a="del">Delete</button></div></div>`).join('') || '<p class="note">No feedback yet.</p>';
+}
+function fbCount(n) { $('#fbn').hidden = !n; $('#fbn').textContent = n ? n + ' new' : ''; }
+$('#fbin').addEventListener('click', async e => {
+  const b = e.target.closest('[data-a]'); if (!b) return; const it = b.closest('.fi'), id = Number(it.dataset.id);
+  if (b.dataset.a === 'chat') { const c = it.querySelector('.c'); c.hidden = !c.hidden; b.textContent = c.hidden ? 'Show chat' : 'Hide chat'; return; }
+  if (b.dataset.a === 'del' && !confirmDel(b)) return;
+  await post('aifeedback', b.dataset.a === 'del' ? { id, del: true } : { id, done: !it.classList.contains('done') }); loadIn();
+});
+// Delete asks once on the button itself (no pop-up).
+function confirmDel(b) { if (b.dataset.sure) return true; b.dataset.sure = '1'; b.textContent = 'Tap again to delete'; setTimeout(() => { if (b.isConnected) { delete b.dataset.sure; b.textContent = 'Delete'; } }, 3000); return false; }
+document.querySelectorAll('#fbown [data-ft]').forEach(c => c.onclick = () => {
+  document.querySelectorAll('#fbown [data-ft]').forEach(x => x.setAttribute('aria-pressed', String(x === c)));
+  const t = c.dataset.ft; $('#fbin').hidden = t !== 'in'; $('#fbacc').hidden = t !== 'acc'; $('#fbmem').hidden = t !== 'new';
+  if (t === 'acc') loadAcc(); if (t === 'in') loadIn(); });
+async function loadAcc(j) {
+  j = j || await fetch('/api/swaps?op=aiaccess', { headers: H() }).then(r => r.json()).catch(() => ({ error: 'Could not reach the site.' }));
+  if (j.error) { $('#fbaccmsg').textContent = j.error; return; }
+  $('#fbaccl').innerHTML = (j.members || []).map(m => `<div class="am"><span>@${esc(m.name)}</span><button class="chip" data-rm="${esc(m.key)}">Remove</button></div>`).join('') || '<p class="note">Only you so far.</p>';
+  $('#fbaccmsg').textContent = `${(j.members || []).length} member${(j.members || []).length === 1 ? '' : 's'} besides you. They see Ask Rax Academy on Home and in the menu.`;
+}
+$('#fbadd').onsubmit = async e => { e.preventDefault(); const n = $('#fbaddn').value.trim(); if (!n) return; const j = await post('aiaccess', { add: n }); if (j.error) { $('#fbaccmsg').textContent = j.error; return; } $('#fbaddn').value = ''; loadAcc(j); };
+$('#fbaccl').addEventListener('click', async e => { const b = e.target.closest('[data-rm]'); if (!b) return; if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'Tap again to remove'; return; } const j = await post('aiaccess', { remove: b.dataset.rm }); loadAcc(j); });
+
 document.addEventListener('focusin', e => { if (e.target === $('#q')) setTimeout(scrollDown, 220); });
 (async () => {
   draw(); if (chat.length) scrollDown();
   fetch('/api/swaps?op=aiwords', { headers: H() }).then(r => r.json()).then(w => { if (w && w.words && window.RBKB) RBKB.addWords(w.words); }).catch(() => {});
   let j; try { j = await (await fetch('/api/swaps?op=aistats', { headers: H() })).json(); } catch (e) { j = { error: 'Could not reach the site.' }; }
-  if (j.error) { $('#sub').hidden = false; $('#sub').textContent = /Dennis|access|Sign in/i.test(j.error) ? "This page is private for now." : j.error; $('#f').hidden = true; $('#sugg').hidden = true; return; }
-  stats(j.usage, j.today); scanLabel(j.scannedAt);
-  if (!j.keySet) { $('#sub').hidden = false; } if (!j.keySet) $('#sub').textContent = 'No Claude API key yet - add it in Admin > Data keys.';
+  if (j.error) { $('#sub').hidden = false; $('#sub').textContent = /early access|Dennis|Sign in/i.test(j.error) ? 'Ask Rax Academy is in early access - it isn\'t open to your account yet.' : j.error; const u = document.querySelector('.aiu'); if (u) u.remove(); $('#f').hidden = true; $('#sugg').hidden = true; return; }
+  OWNER = !!j.owner; $('#fbbar').hidden = false;
+  if (OWNER) { $('#fbl').textContent = 'Feedback'; fbCount(j.fbOpen); stats(j.usage, j.today); if (location.hash === '#feedback') openFb(); }
+  else { const u = document.querySelector('.aiu'); if (u) u.remove(); const sup = document.querySelector('.rbnav-top .rbsup'); if (sup) sup.classList.remove('ic2'); }
+  scanLabel(j.scannedAt);
+  if (j.owner && !j.keySet) { $('#sub').hidden = false; } if (j.owner && !j.keySet) $('#sub').textContent = 'No Claude API key yet - add it in Admin > Data keys.';
 })();
 </script>
 <script src="/tabs.js?v=10" defer></script>

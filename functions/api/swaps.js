@@ -4440,6 +4440,24 @@ export async function aiCheck1218i(env) {
     o = j.error ? { q, error: j.error } : { q, tools: j.tools, calls: j.calls, cost: j.cost, ms: j.ms, chars: String(j.text || '').length, mentionsUpgrade: /→|->| to (Legendary|Mystic|Iconic|Epic)/i.test(j.text || ''), bullets: (String(j.text || '').match(/\n\s*[-•\d]/g) || []).length }; } catch (e) { o = { q, error: String(e.message || e).slice(0, 160) }; }
   await kv.put('ai_check_1218i', JSON.stringify({ at: Date.now(), ...o }), { expirationTtl: 14 * 86400 });
 }
+/* One-off (Dennis, 2026-12-18): early access to Ask Rax Academy for seven members, and a notification to each that
+   opens the page. Counts only go to health. Dennis can remove anyone from the page's Feedback panel. */
+const AI_INVITE_1218 = ['shel6', 'phillynative', 'wembanyama', 'quas23', 'lasvegasllama', 'topfloorboss', 'lach1an'];
+export async function aiInvite1218(env) {
+  const kv = env.RATEBOARD_KV, db = env.RATEBOARD_DB; try { if (await kv.get('ai_invite_1218')) return; await kv.put('ai_invite_1218', JSON.stringify({ pending: true }), { expirationTtl: 30 * 86400 }); } catch (e) { return; }
+  let list = []; try { list = JSON.parse((await kv.get('ai_access_v1')) || '[]') || []; } catch (e) {}
+  const { pushTo } = await import('../../lib/webpush.js');
+  const st = { at: Date.now(), asked: AI_INVITE_1218.length, found: 0, pushed: 0, missing: 0 };
+  for (const nm of AI_INVITE_1218) {
+    let key = null; try { const u = await db.prepare('SELECT key FROM users WHERE LOWER(key)=? OR LOWER(name)=? OR LOWER(rsName)=?').bind(nm, nm, nm).first() || await db.prepare('SELECT key FROM swap_users WHERE LOWER(key)=? OR LOWER(rsUser)=?').bind(nm, nm).first(); if (u) key = String(u.key).toLowerCase(); } catch (e) {}
+    if (!key) { st.missing++; continue; }
+    st.found++; if (!list.includes(key)) list.push(key);
+    try { const n = await pushTo(env, db, key, { title: 'Ask Rax Academy - early access', body: "You're one of a very few members with early access to Rax Academy AI. It's in early development, but try asking it anything about Rax Academy (the site), Real, or your account. Feel free to submit any feedback - thank you for being a big part of the community!", url: '/ai', tag: 'aiinvite' }); if (n) st.pushed++; } catch (e) {}
+  }
+  await kv.put('ai_access_v1', JSON.stringify(list));
+  st.listSize = list.length;
+  await kv.put('ai_invite_1218', JSON.stringify(st), { expirationTtl: 30 * 86400 });
+}
 export async function requestReplies1218(env) {
   const db = env.RATEBOARD_DB, kv = env.RATEBOARD_KV; if (!db) return;
   try { if (await kv.get('rr1218_done')) return; await kv.put('rr1218_done', String(Date.now())); } catch (e) { return; }
@@ -5135,6 +5153,9 @@ const ACCESS_MEMO = new Map();
 let ACCESS_DDL_OK = false;
 // Calls the server makes for a member itself (the ruled-out job): only server code can put a request in here.
 const INTERNAL_AS = new WeakMap();
+/* The AI helper's own lookups for a member (2026-12-18): run as that member - their own passes and calendar - but past
+   the op gate, since they only read. Only server code can put a request in here. */
+const INTERNAL_TRUST = new WeakSet();
 export async function swapAccess(env, request) {
   const who = INTERNAL_AS.get(request) || await sessionKey(env, request);
   if (!who) return { who: null, admin: false, ok: false, swaps: false, otd: false };
@@ -5176,6 +5197,7 @@ export async function swapAccess(env, request) {
 // What a member (not an admin) may do: their own swap and nothing else, and
 // for OTD their own passes and games.
 const MEMBER_OPS = new Set(['savewants', 'confirm', 'recbuys', 'myhour', 'me', 'save', 'keep', 'touch', 'giveprefs', 'packstoday', 'scan', 'scanstatus', 'search', 'connect', 'whynot', 'hourcounts', 'wantcounts', 'ownercounts', 'usersearch', 'report', 'myswaps', 'dropwant', 'pause', 'endall', 'saveslots']);
+const AI_OPS = new Set(['ai', 'aistats', 'aiwords', 'aifeedback', 'aiaccess']);
 const OTD_OPS = new Set(['me', 'scan', 'scanstatus', 'games', 'boostplan', 'search', 'otdpool']);
 // Open to every signed-in member: OTD's page, and the Rate Board's Exclude owned list (2026-11-25: members without Swaps got a 403 and "0 passes left out").
 const PUBLIC_OPS = new Set(['pricehist', 'jserr', 'projections', 'boardtop', 'swapwall', 'tagview', 'g16', 'passlb', 'ownerlist', 'supporters', 'movers']);   // tagview, g16: signed-out visitors too (2026-12-10)
@@ -9591,9 +9613,39 @@ async function handle({ request, env, waitUntil }) {
      Cost (Dennis: "if the site grows ... 1000+ daily users, 4 questions a day"): the fixed reading is kept small
      (Real's docs are read a page at a time), answers are short, only the last few turns are sent back, a first
      question already answered from the pages is reused for everyone for 12 hours, and members get a daily cap. */
-  if (op === 'ai' || op === 'aistats' || op === 'aiwords') {
-    const isOwner = String(acc.who || '').toLowerCase() === 'dennis';
-    if (!isOwner) return json({ error: 'Only Dennis can use this for now.' }, 403);
+  if (AI_OPS.has(op)) {
+    /* Who can use it (Dennis, 2026-12-18): Dennis, and the members on his list (ai_access_v1), which he edits from the
+       page's Feedback panel. Feedback goes to ai_feedback; he reads it there. */
+    const isOwner = String(acc.who || '').toLowerCase() === 'dennis', meKey = String(acc.who || '').toLowerCase().replace(/^@/, '');
+    let aiList = []; try { aiList = JSON.parse((await env.RATEBOARD_KV.get('ai_access_v1')) || '[]') || []; } catch (e) {}
+    if (!isOwner && !(meKey && aiList.includes(meKey))) return json({ error: 'Ask Rax Academy is in early access - not open to your account yet.' }, 403);
+    if (op === 'aiaccess') {
+      if (!isOwner) return json({ error: 'Only Dennis can do this.' }, 403);
+      if (request.method === 'POST') { let b = {}; try { b = await request.json(); } catch (e) {}
+        const nm = String(b.add || b.remove || '').trim().toLowerCase().replace(/^@/, '');
+        if (!nm) return json({ error: 'Which member?' }, 400);
+        let key = nm; try { const u = await db.prepare('SELECT key FROM users WHERE LOWER(key)=? OR LOWER(name)=? OR LOWER(rsName)=?').bind(nm, nm, nm).first() || await db.prepare('SELECT key FROM swap_users WHERE LOWER(key)=? OR LOWER(rsUser)=?').bind(nm, nm).first(); if (u) key = String(u.key).toLowerCase(); else if (b.add) return json({ error: `No account called @${nm}.` }, 404); } catch (e) {}
+        aiList = b.add ? [...new Set([...aiList, key])] : aiList.filter(k => k !== key && k !== nm);
+        await env.RATEBOARD_KV.put('ai_access_v1', JSON.stringify(aiList)); }
+      const who = []; for (const k of aiList) { let nmv = k; try { const r = await db.prepare('SELECT rsName, name FROM users WHERE key=?').bind(k).first(); if (r) nmv = r.rsName || r.name || k; } catch (e) {} who.push({ key: k, name: nmv }); }
+      return json({ members: who });
+    }
+    if (op === 'aifeedback') {
+      await db.prepare('CREATE TABLE IF NOT EXISTS ai_feedback (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER, who TEXT, text TEXT, chat TEXT, done INTEGER DEFAULT 0)').run();
+      let b = {}; if (request.method === 'POST') { try { b = await request.json(); } catch (e) {} }
+      if (request.method === 'POST' && (b.text != null)) {
+        const text = String(b.text || '').trim().slice(0, 2000); if (text.length < 3) return json({ error: 'Write a little more first.' }, 400);
+        if (!(await allow(url.origin, 'aifb:' + meKey, 10, 3600))) return json({ error: 'Lots of feedback this hour - thank you! Try again later.' }, 429);
+        const chat = Array.isArray(b.chat) ? b.chat.slice(-6).map(m => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: String(m.content || '').slice(0, 1200) })) : [];
+        await db.prepare('INSERT INTO ai_feedback (ts, who, text, chat) VALUES (?, ?, ?, ?)').bind(Date.now(), meKey, text, JSON.stringify(chat)).run();
+        if (!isOwner) { try { const { pushTo } = await import('../../lib/webpush.js'); await pushTo(env, db, 'dennis', { title: 'Ask Rax Academy feedback', body: `@${meKey}: ${text.slice(0, 140)}`, url: '/ai#feedback', tag: 'aifb' }); } catch (e) {} }
+        return json({ ok: true });
+      }
+      if (!isOwner) return json({ error: 'Only Dennis can read feedback.' }, 403);
+      if (request.method === 'POST' && b.id) { if (b.del) await db.prepare('DELETE FROM ai_feedback WHERE id=?').bind(Number(b.id)).run(); else await db.prepare('UPDATE ai_feedback SET done=? WHERE id=?').bind(b.done ? 1 : 0, Number(b.id)).run(); }
+      const rows = ((await db.prepare('SELECT id, ts, who, text, chat, done FROM ai_feedback ORDER BY id DESC LIMIT 100').all()).results) || [];
+      return json({ items: rows.map(r => ({ id: r.id, ts: r.ts, who: r.who, text: r.text, chat: parse(r.chat, []), done: !!r.done })), open: rows.filter(r => !r.done).length });
+    }
     const kv = env.RATEBOARD_KV, now0 = Date.now(), mon = new Date(now0).toISOString().slice(0, 7), dayK = new Date(now0 - 9 * 3600000).toISOString().slice(0, 10);
     let use = {}; try { use = JSON.parse((await kv.get('ai_usage_v2')) || '{}') || {}; } catch (e) {}
     // Player names for the keyboard's autocorrect, so it never "fixes" Wembanyama (kept a day).
@@ -9601,8 +9653,11 @@ async function handle({ request, env, waitUntil }) {
       if (!w || now0 - w.at > 86400000) { const T = new Set(); try { for (const r of (((await db.prepare('SELECT player FROM swap_index ORDER BY rax DESC LIMIT 6000').all()).results) || [])) for (const t of String(r.player || '').toLowerCase().split(/[\s-]+/)) if (/^[a-z'.]{3,}$/.test(t)) T.add(t.replace(/\.$/, '')); } catch (e) {}
         w = { at: now0, words: [...T].slice(0, 8000) }; try { await kv.put('ai_words_v1', JSON.stringify(w), { expirationTtl: 2 * 86400 }); } catch (e) {} }
       return json(w); }
-    if (op === 'aistats' || request.method !== 'POST') { let sc = null; try { const u0 = await db.prepare('SELECT scannedAt FROM swap_users WHERE LOWER(key)=?').bind(String(acc.who).toLowerCase()).first(); sc = u0 ? Number(u0.scannedAt) || null : null; } catch (e) {}
-      return json({ month: mon, usage: use[mon] || null, today: (use.days || {})[dayK] || null, keySet: !!(await kv.get('datakey_anthropic')), scannedAt: sc }); }
+    if (op === 'aistats' || request.method !== 'POST') { let cfg0 = {}; try { cfg0 = JSON.parse((await kv.get('ai_cfg_v1')) || '{}') || {}; } catch (e) {} let sc = null; try { const u0 = await db.prepare('SELECT scannedAt FROM swap_users WHERE LOWER(key)=?').bind(String(acc.who).toLowerCase()).first(); sc = u0 ? Number(u0.scannedAt) || null : null; } catch (e) {}
+      let fbOpen = 0; if (isOwner) { try { await db.prepare('CREATE TABLE IF NOT EXISTS ai_feedback (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER, who TEXT, text TEXT, chat TEXT, done INTEGER DEFAULT 0)').run(); const r = await db.prepare('SELECT COUNT(*) AS n FROM ai_feedback WHERE done=0').first(); fbOpen = Number(r && r.n) || 0; } catch (e) {} }
+      // Members see only their own day; the money figures are Dennis's.
+      if (!isOwner) return json({ owner: false, scannedAt: sc, left: Math.max(0, (Number(cfg0.daily) || 15) - (Number(await kv.get(`ai_n_${dayK}_${meKey}`)) || 0)) });
+      return json({ owner: true, month: mon, usage: use[mon] || null, today: (use.days || {})[dayK] || null, keySet: !!(await kv.get('datakey_anthropic')), scannedAt: sc, fbOpen }); }
     const key = await kv.get('datakey_anthropic'); if (!key) return json({ error: 'No Claude API key yet - add it in Admin > Data keys.' }, 400);
     if (!(await allow(url.origin, 'ai:' + acc.who, 60, 3600))) return json({ error: 'That is a lot of questions this hour - try again in a bit.' }, 429);
     // Members' daily cap (ai_cfg_v1.daily, default 15) - for when it opens up; Dennis has none.
@@ -9625,7 +9680,7 @@ async function handle({ request, env, waitUntil }) {
     // A first question someone already asked, answered from the pages alone (no live numbers): the same answer, free.
     const norm = msgs.length === 1 ? msgs[0].content.toLowerCase().replace(/[’']/g, "'").replace(/\b(what|how|who|where|when|it|that|there)'s\b/g, '$1 is').replace(/\b(\w+)n't\b/g, '$1 not').replace(/\bwhats\b/g, 'what is').replace(/[^a-z0-9 ]+/g, ' ').replace(/\b(please|pls|thanks|thank you|hey|hi)\b/g, ' ').replace(/\s+/g, ' ').trim() : '';
     const ansK = norm && norm.length < 200 ? 'ai_ans_v1_' + (await hex(kbv + '|' + norm)) : null;
-    if (ansK) { const hit = await kv.get(ansK); if (hit) { await bump({ q: 1, saved: 1 }); return json({ text: hit, saved: true, cost: 0, ms: Date.now() - now0, month: use[mon], today: (use.days || {})[dayK] }); } }
+    if (ansK) { const hit = await kv.get(ansK); if (hit) { await bump({ q: 1, saved: 1 }); return json({ text: hit, saved: true, ms: Date.now() - now0, ...(isOwner ? { cost: 0, month: use[mon], today: (use.days || {})[dayK] } : {}) }); } }
     const ak = new Date(now0).toLocaleString('en-US', { timeZone: 'America/Sitka', dateStyle: 'full', timeStyle: 'short' });
     const rules = `You are the help desk for Rax Academy (raxacademy.app), a fan-made site and app for the Real Sports app, run by Dennis.
 Two kinds of questions, two kinds of answers:
@@ -9643,7 +9698,7 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
       { type: 'text', text: `Now: ${ak} (Alaska time). Today in ET: ${new Date(now0).toLocaleDateString('en-CA', { timeZone: 'America/New_York' })}.` }];
     const tctx = { env, db, who: acc.who,
       swaps: async (o, params) => { const u = new URL('https://raxacademy.app/api/swaps'); u.searchParams.set('op', o); for (const [k, v] of Object.entries(params || {})) if (v != null && v !== '') u.searchParams.set(k, String(v));
-        const rq = new Request(u.toString()); INTERNAL_AS.set(rq, acc.who); const r = await onRequest({ request: rq, env, waitUntil }); try { return await r.json(); } catch (e) { return { error: 'bad reply' }; } },
+        const rq = new Request(u.toString()); INTERNAL_AS.set(rq, acc.who); INTERNAL_TRUST.add(rq); const r = await onRequest({ request: rq, env, waitUntil }); try { return await r.json(); } catch (e) { return { error: 'bad reply' }; } },
       rax: async (params) => { const u = new URL('https://raxacademy.app/api/rax'); for (const [k, v] of Object.entries(params || {})) if (v != null && v !== '') u.searchParams.set(k, String(v));
         const R = await import('./rax.js'); const r = await R.onRequestGet({ request: new Request(u.toString()), env, waitUntil, params: {} }); try { return await r.json(); } catch (e) { return { error: 'bad reply' }; } } };
     const convo = msgs.map(m => ({ role: m.role, content: m.content }));
@@ -9669,7 +9724,7 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
     const cost = (tot.in * 0.10 + tot.out * 0.50 + tot.cw * 0.20 + tot.cr * 0.01) / 1e6;
     await bump({ q: 1, calls, tools, in: tot.in, out: tot.out, cr: tot.cr, cw: tot.cw, cost });
     if (ansK && !tools) { try { await kv.put(ansK, text, { expirationTtl: 12 * 3600 }); } catch (e) {} }
-    return json({ text, usage: tot, cached: tot.cr > 0, tools: used, calls, cost: Math.round(cost * 1e6) / 1e6, ms: Date.now() - now0, month: use[mon], today: (use.days || {})[dayK] });
+    return json({ text, tools: used, ms: Date.now() - now0, ...(isOwner ? { usage: tot, cached: tot.cr > 0, calls, cost: Math.round(cost * 1e6) / 1e6, month: use[mon], today: (use.days || {})[dayK] } : {}) });   // the money figures are Dennis's
   }
   if (op === 'datakey') {
     if (String(acc.who || '').toLowerCase() !== 'dennis') return json({ error: 'Only Dennis can do this.' }, 403);
@@ -9920,8 +9975,8 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
   if (publicCall && !(await allow(url.origin, 'pub:' + op + ':' + (request.headers.get('cf-connecting-ip') || ''), 120, 60))) return json({ error: 'Too many loads - wait a minute.' }, 429);
   /* What signed-out visitors can open, signed-in members can too (2026-12-17, @sofakingsunited: Projections added to
      Your account said "Your account does not have this" - only the Projections page itself passed page=boosts). */
-  const memberPub = !!acc.who && (PUBLIC_OPS.has(op) || op === 'supnudge' || op === 'supporterme');   // + any signed-in member's own support bar and badge
-  if (testCall || publicCall || g16Call || memberPub) { /* allowed */ }
+  const memberPub = !!acc.who && (PUBLIC_OPS.has(op) || op === 'supnudge' || op === 'supporterme' || AI_OPS.has(op));   // + any signed-in member's own support bar and badge; the AI ops check their own access list
+  if (testCall || publicCall || g16Call || memberPub || INTERNAL_TRUST.has(request)) { /* allowed */ }
   else if (acc.busy && !boostCall && !packCall) return json({ error: 'The site is busy for a moment - trying again…', busy: true }, 503);
   else if (!acc.ok && !boostCall && !packCall && !publicCall) {
     /* Which calls members get turned away on, counted by call and page only (no names) for the health page
