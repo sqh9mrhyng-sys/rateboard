@@ -4356,6 +4356,12 @@ export async function pollProbe1217f(env) {
   }
   try { await kv.put('pollprobe_1217f', JSON.stringify(out), { expirationTtl: 7 * 86400 }); } catch (e) {}
 }
+// Self-check of the support bar as Dennis (2026-12-18). Once.
+export async function supNudgeCheck1218(env) {
+  const kv = env.RATEBOARD_KV; try { if (await kv.get('supnudge_check_1218')) return; await kv.put('supnudge_check_1218', JSON.stringify({ running: 1 }), { expirationTtl: 3 * 86400 }); } catch (e) { return; }
+  let out = {}; try { const req = new Request('https://raxacademy.app/api/swaps?op=supnudge'); INTERNAL_AS.set(req, 'dennis'); out = await (await onRequest({ request: req, env, waitUntil: () => {} })).json(); } catch (e) { out = { err: String(e.message).slice(0, 80) }; }
+  out.at = Date.now(); try { await kv.put('supnudge_check_1218', JSON.stringify(out), { expirationTtl: 3 * 86400 }); } catch (e) {}
+}
 // Counts only, no names (Dennis, 2026-12-18: "do we have the data of users active the last 30 days"). Once.
 export async function activeDiag1218(env) {
   const db = env.RATEBOARD_DB, kv = env.RATEBOARD_KV; try { if (await kv.get('active_diag_1218')) return; await kv.put('active_diag_1218', JSON.stringify({ running: 1 }), { expirationTtl: 3 * 86400 }); } catch (e) { return; }
@@ -8937,6 +8943,27 @@ async function handle({ request, env, waitUntil }) {
   /* Supporter badge (Dennis, 2026-12-17: "supporter 🐐"): a member who donated can show it next to their @username
      across the site. A donor is someone whose Rax Academy username came through Stripe, or who reached the thank-you
      screen signed in. Off until they switch it on. */
+  /* Support bar for the most active members (Dennis, 2026-12-18): "the people that use the app the most ... a bar at
+     the top: enjoy the app? donate to keep it running". Days used in the last 30 (the day log the privacy policy
+     describes); off for members until switched on, always shown to Dennis as a preview. Never shown to a donor. */
+  if (op === 'supnudge') {
+    if (!acc.who) return json({ error: 'Sign in first.' }, 401);
+    const who = String(acc.who).toLowerCase(), CK = 'supnudge_cfg_v1';
+    let cfg = { on: false, min: 20 }; try { cfg = Object.assign(cfg, JSON.parse((await env.RATEBOARD_KV.get(CK)) || '{}')); } catch (e) {}
+    if (request.method === 'POST' && acc.admin) { const b = await request.json().catch(() => ({}));
+      if (b.on != null) cfg.on = !!b.on; if (Number(b.min) >= 1 && Number(b.min) <= 30) cfg.min = Math.round(Number(b.min));
+      await env.RATEBOARD_KV.put(CK, JSON.stringify(cfg)); }
+    const from = etDay(Date.now() - 29 * 86400000);
+    let days = 0; try { days = Number((await db.prepare('SELECT COUNT(*) AS n FROM user_days WHERE key=? AND day >= ?').bind(who, from).first()).n) || 0; } catch (e) {}
+    let donated = false; try { donated = !!(await db.prepare('SELECT 1 FROM donations WHERE lower(user)=? LIMIT 1').bind(who).first()); } catch (e) {}
+    if (!donated) { try { donated = !!(await db.prepare('SELECT 1 FROM support_thanks WHERE lower(who)=? LIMIT 1').bind(who).first()); } catch (e) {} }
+    const preview = who === 'dennis';
+    const out = { show: preview || (cfg.on && !donated && days >= cfg.min), days, of: 30, preview };
+    if (acc.admin) { out.cfg = cfg;
+      try { out.qualify = Number((await db.prepare(`SELECT COUNT(*) AS n FROM (SELECT key FROM user_days WHERE day >= ? GROUP BY key HAVING COUNT(*) >= ?) k
+        WHERE k.key NOT IN (SELECT lower(user) FROM donations WHERE user IS NOT NULL) AND k.key NOT IN (SELECT lower(who) FROM support_thanks WHERE who IS NOT NULL)`).bind(from, cfg.min).first()).n) || 0; } catch (e) { out.qErr = String(e.message).slice(0, 80); } }
+    return json(out);
+  }
   if (op === 'supporterme' || op === 'supporters') {
     const DDL = 'CREATE TABLE IF NOT EXISTS supporters (who TEXT PRIMARY KEY, isOn INTEGER, at INTEGER)';
     try { await db.prepare(DDL).run(); } catch (e) {}
@@ -9514,7 +9541,7 @@ async function handle({ request, env, waitUntil }) {
   if (publicCall && !(await allow(url.origin, 'pub:' + op + ':' + (request.headers.get('cf-connecting-ip') || ''), 120, 60))) return json({ error: 'Too many loads - wait a minute.' }, 429);
   /* What signed-out visitors can open, signed-in members can too (2026-12-17, @sofakingsunited: Projections added to
      Your account said "Your account does not have this" - only the Projections page itself passed page=boosts). */
-  const memberPub = !!acc.who && PUBLIC_OPS.has(op);
+  const memberPub = !!acc.who && (PUBLIC_OPS.has(op) || op === 'supnudge' || op === 'supporterme');   // + any signed-in member's own support bar and badge
   if (testCall || publicCall || g16Call || memberPub) { /* allowed */ }
   else if (acc.busy && !boostCall && !packCall) return json({ error: 'The site is busy for a moment - trying again…', busy: true }, 503);
   else if (!acc.ok && !boostCall && !packCall && !publicCall) {

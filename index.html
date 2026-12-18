@@ -138,6 +138,13 @@
   html body .acct .mid{white-space:nowrap}
   html body .acct .out{white-space:nowrap}
   @media (max-width:370px){ html body .acct .supt{display:none} html body .acct .supbtn{padding:7px 11px} }
+  /* Support bar (2026-12-18): a slim, closable note for the members who use the site the most. */
+  .supnudge{display:flex;align-items:center;gap:10px;margin:0 0 14px;padding:10px 10px 10px 14px;border-radius:14px;border:1px solid color-mix(in srgb,var(--accent,#E9C46A) 45%,transparent);background:color-mix(in srgb,var(--accent,#E9C46A) 12%,color-mix(in srgb,var(--panel,#1e2432) 70%,transparent));-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+  .supnudge[hidden]{display:none}
+  .supnudge .t{flex:1;min-width:0;font-size:13.5px;line-height:1.35}
+  .supnudge .t small{display:block;color:var(--mute);font-size:11.5px;margin-top:2px}
+  .supnudge a.go{flex:0 0 auto;padding:7px 12px;border-radius:999px;background:var(--accent,#E9C46A);color:#141414;font-weight:800;font-size:13px;text-decoration:none;white-space:nowrap}
+  .supnudge button.x{flex:0 0 auto;width:30px;height:30px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--mute);font-size:16px;line-height:1}
 </style>
 <script src="/theme.js?v=5"></script>
 <link rel="manifest" href="/manifest.webmanifest">
@@ -198,6 +205,8 @@
   </div>
 
   <div id="page" class="hide">
+    <!-- Support bar for the most active members (2026-12-18): filled by supNudge() below. -->
+    <div id="supnudge" class="supnudge" hidden></div>
     <!-- Row 1: active account · Support · all accounts · sign out (Support moved onto this row, 2026-12-17). -->
     <div class="acct">
       <div class="who"><span class="lbl">Account</span><b id="me"></b></div>
@@ -507,11 +516,32 @@ try { if (/[?&]ui=1/.test(location.search)) setTimeout(openUI, 400); } catch (e)
   // "Customize this menu" in the page menu lands here (2026-11-17): opens the UI panel.
   if(/[?&]ui=/.test(location.search)){ try{ history.replaceState(null, '', '/'); }catch(e){} openUI(); }
   $('#lock').classList.add('hide'); $('#hs-about').hidden = true; $('#page').classList.remove('hide');
+  supNudge();
   // Unseen notifications: a count on the Notifications box (cleared when the page is opened).
   try{ const n = await api('/api/swaps?op=notifs'); const seen = Number(ls.get('rb_notifs_seen_v1') || 0);
     const c = [...(n.notes || []), ...(n.news || [])].filter(x => x.ts > seen).length;
     const b = $('#notifbtn'); if(c && b) b.insertAdjacentHTML('beforeend', `<span class="ndot">${c > 9 ? '9+' : c}</span>`); }catch(e){}
 })();
+
+/* Support bar (Dennis, 2026-12-18). The server says who sees it (most-active members, never a donor; off for members
+   until switched on, always a preview for Dennis). At most once a week a member; closing it hides it 2 weeks. */
+async function supNudge(){
+  const el = $('#supnudge'); if(!el) return;
+  const KS = 'rb_supnudge_v1'; let st = {}; try{ st = JSON.parse(ls.get(KS) || '{}') || {}; }catch(e){}
+  const j = await api('/api/swaps?op=supnudge'); if(!j || j.error || !j.show) { el.hidden = true; return; }
+  const now = Date.now();
+  // A member sees it on one day a week (all that day), and not for 2 weeks after closing it.
+  const today = new Date().toDateString();
+  if(!j.preview){
+    if(st.closed && now - st.closed < 14 * 86400000) { el.hidden = true; return; }
+    if(st.day !== today){ if(st.shown && now - st.shown < 7 * 86400000) { el.hidden = true; return; } st.shown = now; st.day = today; ls.set(KS, JSON.stringify(st)); }
+  }
+  const adm = j.preview && j.cfg ? `<small>Preview - only you see this. For members: ${j.cfg.on ? 'on' : 'off'} · ${j.cfg.min}+ days of 30 · ${j.qualify != null ? j.qualify.toLocaleString() + ' would see it' : ''}</small>` : '';
+  el.innerHTML = `<div class="t">You've used Rax Academy <b>${j.days} of the last ${j.of} days</b>. If it helps you, a few dollars keeps it running.${adm}</div>
+    <a class="go" href="/support" id="supnudge-go">&#9829; Support</a><button type="button" class="x" id="supnudge-x" aria-label="Close">&times;</button>`;
+  el.hidden = false;
+  $('#supnudge-x').onclick = () => { el.hidden = true; if(!j.preview){ st.closed = Date.now(); ls.set(KS, JSON.stringify(st)); } };
+}
 </script>
 <script src="/sponsor.js" data-page="home" defer></script>
 <script src="/tabs.js?v=9" defer></script>
