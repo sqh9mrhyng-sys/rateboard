@@ -4356,6 +4356,18 @@ export async function pollProbe1217f(env) {
   }
   try { await kv.put('pollprobe_1217f', JSON.stringify(out), { expirationTtl: 7 * 86400 }); } catch (e) {}
 }
+// Counts only, no names (Dennis, 2026-12-18: "do we have the data of users active the last 30 days"). Once.
+export async function activeDiag1218(env) {
+  const db = env.RATEBOARD_DB, kv = env.RATEBOARD_KV; try { if (await kv.get('active_diag_1218')) return; await kv.put('active_diag_1218', JSON.stringify({ running: 1 }), { expirationTtl: 3 * 86400 }); } catch (e) { return; }
+  const out = { at: Date.now() };
+  try { const f = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }), from = f.format(new Date(Date.now() - 29 * 86400000));
+    out.first = (await db.prepare('SELECT MIN(day) AS d FROM user_days').first()).d; out.from = from;
+    const r = (await db.prepare('SELECT n, COUNT(*) AS m FROM (SELECT key, COUNT(*) AS n FROM user_days WHERE day >= ? GROUP BY key) GROUP BY n ORDER BY n').bind(from).all()).results || [];
+    out.hist = Object.fromEntries(r.map(x => [x.n, x.m])); let c = 0; out.atLeast = {};
+    for (let d = 30; d >= 1; d--) { c += out.hist[d] || 0; if ([30, 28, 25, 20, 15, 10, 5, 1].includes(d)) out.atLeast[d] = c; }
+  } catch (e) { out.err = String(e.message).slice(0, 100); }
+  try { await kv.put('active_diag_1218', JSON.stringify(out), { expirationTtl: 3 * 86400 }); } catch (e) {}
+}
 // Check after the fix (2026-12-17 night): Dennis's own NBA and FC boost plans - are Wagner / Zielinski left out now. Once.
 export async function injCheck1217(env) {
   const kv = env.RATEBOARD_KV; try { if (await kv.get('inj_check_1217c')) return; await kv.put('inj_check_1217c', JSON.stringify({ at: Date.now(), running: 1 }), { expirationTtl: 3 * 86400 }); } catch (e) { return; }
