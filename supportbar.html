@@ -114,9 +114,9 @@ function draw() {
     if (o.closed) ev.push(`<span class="tag b">Pressed ✕ · ${when(o.lastClosed)}</span>`);
     if (o.go) ev.push(`<span class="tag g">Tapped Support · ${when(o.lastGo)}</span>`);
     else if (wentSup(o)) ev.push(`<span class="tag g">Opened Support page · ${when(o.svLast)}</span>`);
-    if (o.donated) ev.push(`<span class="tag g">Donated${o.amt ? ' $' + Number(o.amt).toFixed(2) : ''} · ${when(o.donated)}</span>`);
+    if (o.donated) ev.push(`<span class="tag g">Donated${o.amt ? ' $' + Number(o.amt).toFixed(2) : ''} · ${when(o.donated)}</span>`, '<span class="tag">Bar off automatically</span>');
     return `<div class="r${o.skip ? ' off' : ''}"><b>@${esc(o.who)}</b><span class="d">${o.days}/30 days</span><div class="ev">${ev.join('')}</div>
-      <div class="act"><button type="button" class="sk" data-who="${esc(o.who)}" data-skip="${o.skip ? '0' : '1'}">${o.skip ? 'Put the bar back' : 'Take the bar off their screen'}</button></div></div>`;
+      ${o.donated && !o.skip ? '' : `<div class="act"><button type="button" class="sk" data-who="${esc(o.who)}" data-skip="${o.skip ? '0' : '1'}">${o.skip ? 'Put the bar back' : 'Take the bar off their screen'}</button></div>`}</div>`;
   }).join('') : '<p class="empty">No one here yet.</p>';
 }
 (async () => {
