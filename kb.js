@@ -71,7 +71,7 @@
 
   // ---- look ----
   var css = '' +
-    '#rbkb{position:fixed;left:0;right:0;bottom:0;z-index:9500;padding:6px 4px calc(6px + env(safe-area-inset-bottom));background:color-mix(in srgb,var(--bg,#141925) 86%,transparent);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border-top:1px solid var(--line,#2c3549);touch-action:manipulation;user-select:none;-webkit-user-select:none;transform:translateY(105%);transition:transform .18s ease}' +
+    '#rbkb{position:fixed;left:0;right:0;bottom:0;z-index:9500;padding:6px 4px calc(6px + env(safe-area-inset-bottom));background:color-mix(in srgb,var(--bg,#141925) 86%,transparent);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border-top:1px solid var(--line,#2c3549);touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;transform:translateY(105%);transition:transform .32s cubic-bezier(.32,.72,0,1);will-change:transform}' +
     '#rbkb.on{transform:none}' +
     '#rbkb .sg{display:grid;grid-template-columns:1fr 1fr 1fr;height:40px;margin:0 2px 6px;align-items:center}' +
     '#rbkb .sg button{all:unset;text-align:center;color:var(--ink,#e9e7e1);font:600 16px system-ui,-apple-system,sans-serif;height:36px;line-height:36px;border-radius:8px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;padding:0 4px}' +
@@ -81,8 +81,10 @@
     '#rbkb .k{flex:1 1 0;max-width:42px;height:44px;border-radius:7px;background:var(--panel2,#232b3d);color:var(--ink,#e9e7e1);font:400 23px system-ui,-apple-system,sans-serif;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 0 rgba(0,0,0,.35);position:relative}' +
     '#rbkb .k.f{background:var(--panel,#1d2433);font-size:15px;font-weight:600;max-width:none}' +
     '#rbkb .k.w{flex:1.45 1 0}#rbkb .k.sp{flex:5 1 0;max-width:none;font-size:15px}#rbkb .k.go{flex:2.2 1 0;background:var(--accent,#E8A33D);color:#141925;font-weight:800}' +
-    '#rbkb .k.dn{filter:brightness(1.45)}#rbkb .k.on{background:var(--ink,#e9e7e1);color:var(--bg,#141925)}' +
-    '#rbkb .pop{position:absolute;bottom:100%;left:50%;transform:translateX(-50%);margin-bottom:6px;min-width:46px;height:54px;border-radius:9px;background:var(--panel2,#232b3d);color:var(--ink,#e9e7e1);font:400 32px system-ui,-apple-system,sans-serif;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 14px rgba(0,0,0,.45);pointer-events:none}' +
+    '#rbkb .k.f.dn,#rbkb .k.sp.dn{background:var(--panel2,#232b3d);filter:brightness(1.35)}#rbkb .k.go.dn{filter:brightness(1.15)}#rbkb .k.on{background:var(--ink,#e9e7e1);color:var(--bg,#141925)}' +
+    '#rbkb .pop{position:absolute;z-index:3;border-radius:11px;background:var(--panel2,#232b3d);color:var(--ink,#e9e7e1);font:400 34px system-ui,-apple-system,sans-serif;display:flex;align-items:flex-start;justify-content:center;padding-top:8px;box-shadow:0 2px 10px rgba(0,0,0,.45),0 0 0 .5px rgba(0,0,0,.3);pointer-events:none}#rbkb .pop[hidden]{display:none}' +
+    '#rbkb.tp .k{color:transparent;box-shadow:none}#rbkb.tp .k.sp{color:transparent}' +
+    '#rbkb .sg button.dn{background:var(--panel2,#232b3d)}' +
     '#rbkb .r.mid{padding:0 4%}';
   var st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
 
@@ -92,32 +94,36 @@
     sym: [['[',']','{','}','#','%','^','*','+','='], ['_','\\','|','~','<','>','€','£','¥','•'], ['123','.',',','?','!',"'",'⌫'], ['ABC','space','send']]
   };
   var kb = document.createElement('div'); kb.id = 'rbkb'; kb.setAttribute('aria-hidden', 'true');
-  var page = 'abc', shift = 1, lock = false, lastShift = 0, el = null, undo = null, lastSpace = 0;
+  var page = 'abc', shift = 1, lock = false, lastShift = 0, el = null, undo = null, lastSpace = 0, lastTouch = 0;
 
   // Shift on/off: change the letters in place (rebuilding the keys under a finger lost the text box on iPhone).
-  function shiftLabels() {
-    if (page !== 'abc' || !kb.firstChild) return draw();
-    kb.querySelectorAll('[data-k]').forEach(function (x) { var k = x.dataset.k;
-      if (k.length === 1 && /[a-z]/.test(k)) { var lab = (shift || lock) ? k.toUpperCase() : k; if (x.firstChild && x.firstChild.nodeType === 3) x.firstChild.nodeValue = lab; else x.insertBefore(document.createTextNode(lab), x.firstChild); }
-      if (k === '⇧') { x.classList.toggle('on', !!(shift || lock)); x.textContent = lock ? '⇪' : '⇧'; } });
+  function shiftLabels() { draw(); }
+  /* Pages switch by relabelling the keys that are already there, never by rebuilding them: a key rebuilt under a
+     finger takes the rest of that touch with it (no lift, no slide). 123/ABC and shift sit in the same place on
+     every page, so the key being pressed always stays. */
+  function keyClass(k, y) {
+    var c = 'k';
+    if (k === '⇧' || k === '⌫' || k === '#+=' || ((k === '123' || k === 'ABC') && y === 2)) c += ' f w';
+    else if (k === '123' || k === 'ABC') c += ' f w';
+    else if (k === 'space') c += ' sp';
+    else if (k === 'send') c += ' f go';
+    if (k === '⇧' && (shift || lock)) c += ' on';
+    return c;
   }
+  function keyLabel(k) { if (k === '⇧') return lock ? '⇪' : '⇧'; if (page === 'abc' && /^[a-z]$/.test(k) && (shift || lock)) return k.toUpperCase(); return k; }
   function draw() {
-    var h = '<div class="sg"><button data-s="0"></button><button data-s="1"></button><button data-s="2"></button></div>';
+    if (!kb.querySelector('.sg')) {
+      kb.innerHTML = '<div class="sg"><button data-s="0"></button><button data-s="1"></button><button data-s="2"></button></div><div class="r"></div><div class="r"></div><div class="r"></div><div class="r"></div>';
+      pop = null;
+    }
+    var rows = kb.querySelectorAll('.r');
     P[page].forEach(function (row, y) {
-      h += '<div class="r' + (page === 'abc' && y === 1 ? ' mid' : '') + '">';
-      row.forEach(function (k) {
-        var c = 'k', lab = k;
-        if (k === '⇧' || k === '⌫' || k === '#+=' || k === '123' && y === 2) c += ' f w';
-        else if (k === '123' || k === 'ABC') c += ' f w';
-        else if (k === 'space') { c += ' sp'; lab = 'space'; }
-        else if (k === 'send') { c += ' f go'; lab = 'send'; }
-        if (k === '⇧' && (shift || lock)) c += ' on';
-        if (page === 'abc' && k.length === 1 && /[a-z]/.test(k) && (shift || lock)) lab = k.toUpperCase();
-        h += '<div class="' + c + '" data-k="' + k.replace(/"/g, '&quot;') + '">' + (lab === '⇧' && lock ? '⇪' : lab.replace(/&/g, '&amp;').replace(/</g, '&lt;')) + '</div>';
-      });
-      h += '</div>';
+      var R = rows[y]; R.className = 'r' + (page === 'abc' && y === 1 ? ' mid' : '');
+      while (R.children.length > row.length) R.removeChild(R.lastChild);
+      while (R.children.length < row.length) { var d = document.createElement('div'); R.appendChild(d); }
+      row.forEach(function (k, x) { var d = R.children[x], wasDn = d.classList.contains('dn'); d.className = keyClass(k, y) + (wasDn ? ' dn' : ''); d.dataset.k = k; d.textContent = keyLabel(k); });
     });
-    kb.innerHTML = h; suggest();
+    rects = []; measure(); suggest();
   }
   // ---- text editing ----
   var val = function () { return el ? el.value : ''; };
@@ -179,33 +185,83 @@
     if (btn.dataset.lit) learn(v);
     put(v + ' ', w.length); undo = null; lastSpace = Date.now(); autoShift(); suggest();
   }
-  // ---- touch ----
-  var rep = null, repT = null, popEl = null;
-  var clear = function () { clearTimeout(repT); clearInterval(rep); rep = repT = null; if (popEl) { popEl.remove(); popEl = null; } kb.querySelectorAll('.dn').forEach(function (x) { x.classList.remove('dn'); }); };
-  var lastTouch = 0;
-  function down(e) {
-    e.preventDefault();   // keeps the text box focused - on iPhone only a cancelled touchstart stops the tap from moving focus
-    lastTouch = Date.now();
-    var t0 = e.changedTouches ? document.elementFromPoint(e.changedTouches[0].clientX, e.changedTouches[0].clientY) || e.target : e.target;
-    var key = t0.closest && t0.closest('[data-k]'), sg = t0.closest && t0.closest('[data-s]');
-    if (sg) { pick(sg); return; }
-    if (!key) return;
-    clear(); key.classList.add('dn');
-    var k = key.dataset.k;
-    if (k.length === 1 && k !== '⇧' && k !== '⌫') { popEl = document.createElement('div'); popEl.className = 'pop'; popEl.textContent = key.textContent; key.appendChild(popEl); }
-    try { if (navigator.vibrate) navigator.vibrate(6); } catch (x) {}
-    press(k);
-    if (k === '⌫') repT = setTimeout(function () { rep = setInterval(function () { press('⌫'); }, 70); }, 420);
+  // ---- touch, the way an iPhone keyboard behaves (Dennis, 2026-12-18: "make the feel and functionality the same as apples") ----
+  // Letters go in when the finger lifts, and you can slide onto the right key first; a second finger landing commits
+  // the first (fast two-thumb typing); taps in the gaps go to the nearest key; delete fires on touch-down, repeats,
+  // then takes whole words; holding space turns the keyboard into a trackpad for the cursor; sliding from 123 onto a
+  // number types it and goes back to letters.
+  var T = new Map(), rects = [], pop = null;
+  function measure() { rects = []; kb.querySelectorAll('[data-k]').forEach(function (x) { rects.push({ el: x, r: x.getBoundingClientRect() }); }); }
+  function keyAt(x, y) { var best = null, bd = 1e9; for (var i = 0; i < rects.length; i++) { var r = rects[i].r, dx = x < r.left ? r.left - x : x > r.right ? x - r.right : 0, dy = y < r.top ? r.top - y : y > r.bottom ? y - r.bottom : 0, d = dx * dx + dy * dy * 2; if (d < bd) { bd = d; best = rects[i].el; } } return bd < 26 * 26 ? best : null; }
+  var isChar = function (k) { return k.length === 1 && k !== '⇧' && k !== '⌫'; };
+  function showPop(el) {
+    if (!pop) { pop = document.createElement('div'); pop.className = 'pop'; kb.appendChild(pop); }
+    var r = el.getBoundingClientRect(), kr = kb.getBoundingClientRect(), w = r.width + 22, h = r.height * 2.15;
+    var left = Math.max(2, Math.min(kr.width - w - 2, r.left - kr.left - 11));
+    pop.style.cssText = 'left:' + left + 'px;top:' + (r.bottom - kr.top - h) + 'px;width:' + w + 'px;height:' + h + 'px';
+    pop.textContent = el.textContent; pop.hidden = false;
   }
-  if ('ontouchstart' in window) kb.addEventListener('touchstart', down, { passive: false });
-  else kb.addEventListener('pointerdown', down);
-  ['touchend', 'touchcancel', 'pointerup', 'pointercancel', 'pointerleave'].forEach(function (ev) { kb.addEventListener(ev, function (e) { if (e.cancelable && /^touch/.test(e.type)) e.preventDefault(); setTimeout(clear, 60); }, { passive: false }); });
+  var hidePop = function () { if (pop) pop.hidden = true; };
+  function lit(rec, el) { if (rec.el && rec.el !== el) rec.el.classList.remove('dn'); rec.el = el; if (!el) { hidePop(); return; } if (isChar(el.dataset.k)) showPop(el); else { hidePop(); el.classList.add('dn'); } }
+  function commit(rec) { if (rec.done || !rec.el) return; rec.done = true; var k = rec.el.dataset.k; rec.el.classList.remove('dn'); hidePop(); press(k); if (rec.slidFrom && isChar(k)) { page = 'abc'; draw(); autoShift(); } }
+  function delWord() { var b = before(); var m = /(\S+\s*|\s+)$/.exec(b); if (m) put('', m[0].length); autoShift(); suggest(); }
+  function tstart(e) {
+    e.preventDefault(); lastTouch = Date.now(); if (!rects.length) measure();
+    for (var i = 0; i < e.changedTouches.length; i++) {
+      var t = e.changedTouches[i], tgt = document.elementFromPoint(t.clientX, t.clientY), sg = tgt && tgt.closest && tgt.closest('[data-s]');
+      if (sg) { T.set(t.identifier, { sg: sg }); sg.classList.add('dn'); continue; }
+      var el = keyAt(t.clientX, t.clientY); if (!el) continue;
+      T.forEach(function (o) { if (o.kind === 'char' && !o.done) commit(o); });   // rollover
+      var k = el.dataset.k, rec = { el: null, x0: t.clientX, lx: t.clientX };
+      T.set(t.identifier, rec);
+      if (k === '⌫') { rec.kind = 'del'; lit(rec, el); press('⌫'); var t0 = Date.now();
+        rec.rt = setTimeout(function () { rec.ri = setInterval(function () { if (Date.now() - t0 > 2200) delWord(); else press('⌫'); }, 95); }, 480); }
+      else if (k === '⇧' || k === '123' || k === 'ABC' || k === '#+=') { var from = page; rec.kind = 'switch'; press(k); rec.el = el; el.classList.add('dn'); rec.from = from; }
+      else if (k === 'space') { rec.kind = 'space'; lit(rec, el); rec.lt = setTimeout(function () { rec.tp = true; kb.classList.add('tp'); hidePop(); }, 420); }
+      else if (k === 'send') { rec.kind = 'send'; lit(rec, el); }
+      else { rec.kind = 'char'; lit(rec, el); }
+    }
+  }
+  function tmove(e) {
+    e.preventDefault();
+    for (var i = 0; i < e.changedTouches.length; i++) {
+      var t = e.changedTouches[i], rec = T.get(t.identifier); if (!rec || rec.sg) continue;
+      if (rec.kind === 'space' && !rec.tp && Math.abs(t.clientX - rec.x0) > 14) { clearTimeout(rec.lt); rec.tp = true; kb.classList.add('tp'); }
+      if (rec.tp) { var steps = Math.trunc((t.clientX - rec.lx) / 9); if (steps && el) { var c = Math.max(0, Math.min(el.value.length, el.selectionStart + steps)); el.setSelectionRange(c, c); rec.lx += steps * 9; suggest(); } continue; }
+      if (rec.kind === 'char' || rec.kind === 'switch') { var n = keyAt(t.clientX, t.clientY);
+        if (n && n !== rec.el) { if (rec.kind === 'switch') { if (!isChar(n.dataset.k)) continue; rec.kind = 'char'; rec.slidFrom = rec.from; } lit(rec, n); } }
+    }
+  }
+  function tend(e) {
+    e.preventDefault();
+    for (var i = 0; i < e.changedTouches.length; i++) {
+      var t = e.changedTouches[i], rec = T.get(t.identifier); T.delete(t.identifier); if (!rec) continue;
+      if (rec.sg) { rec.sg.classList.remove('dn'); var g = document.elementFromPoint(t.clientX, t.clientY); if (e.type === 'touchend' && g && g.closest && g.closest('[data-s]') === rec.sg) pick(rec.sg); continue; }
+      clearTimeout(rec.rt); clearInterval(rec.ri); clearTimeout(rec.lt);
+      if (rec.tp) { kb.classList.remove('tp'); if (rec.el) rec.el.classList.remove('dn'); continue; }
+      if (e.type === 'touchend' && (rec.kind === 'char' || rec.kind === 'space' || rec.kind === 'send')) commit(rec);
+      if (rec.el) rec.el.classList.remove('dn'); hidePop();
+    }
+  }
+  if ('ontouchstart' in window) {
+    kb.addEventListener('touchstart', tstart, { passive: false });
+    /* Moves and lifts are heard on the whole page: when a key is rebuilt under the finger (123, ABC), the rest of
+       that touch goes to the old key, which is no longer in the keyboard - listening only there lost it. */
+    var mine = function (f) { return function (e) { for (var i = 0; i < e.changedTouches.length; i++) if (T.has(e.changedTouches[i].identifier)) { f(e); return; } }; };
+    document.addEventListener('touchmove', mine(tmove), { passive: false });
+    document.addEventListener('touchend', mine(tend), { passive: false });
+    document.addEventListener('touchcancel', mine(tend), { passive: false });
+  } else {   // a touch laptop or a desktop test: the same, from pointer events
+    var P2T = function (f) { return function (e) { if (e.pointerType === 'mouse' && e.buttons === 0 && e.type !== 'pointerup') return; e.preventDefault(); f({ preventDefault: function () {}, type: e.type === 'pointerup' ? 'touchend' : e.type, changedTouches: [{ identifier: e.pointerId, clientX: e.clientX, clientY: e.clientY }] }); }; };
+    kb.addEventListener('pointerdown', P2T(tstart)); document.addEventListener('pointermove', function (e) { if (T.has(e.pointerId)) P2T(tmove)(e); }); document.addEventListener('pointerup', function (e) { if (T.has(e.pointerId)) P2T(tend)(e); }); document.addEventListener('pointercancel', function (e) { if (T.has(e.pointerId)) P2T(tend)(e); });
+  }
   ['mousedown', 'click'].forEach(function (ev) { kb.addEventListener(ev, function (e) { e.preventDefault(); }); });
+  window.addEventListener('resize', function () { rects = []; });
 
   // ---- open / close ----
   var place = function () { var h = kb.classList.contains('on') ? kb.offsetHeight : 0; document.documentElement.style.setProperty('--rbkbh', h + 'px'); document.body.classList.toggle('rbkb-open', !!h); };
-  function open(t) { if (el === t && kb.classList.contains('on')) return; el = t; loadWords().then(function () { suggest(); }); if (!kb.parentNode) document.body.appendChild(kb); page = 'abc'; lock = false; draw(); autoShift(); kb.classList.add('on'); requestAnimationFrame(place); }
-  function close() { kb.classList.remove('on'); el = null; undo = null; clear(); place(); }
+  function open(t) { if (el === t && kb.classList.contains('on')) return; el = t; loadWords().then(function () { suggest(); }); if (!kb.parentNode) document.body.appendChild(kb); page = 'abc'; lock = false; draw(); autoShift(); kb.classList.add('on'); requestAnimationFrame(place); setTimeout(measure, 300); }
+  function close() { kb.classList.remove('on'); el = null; undo = null; T.clear(); hidePop(); place(); }
   API.close = function () { if (el) { el.blur(); close(); } };
   function wire(t) {
     if (t.dataset.rbkbOn) return; t.dataset.rbkbOn = '1';
@@ -217,6 +273,7 @@
       setTimeout(function () { if (document.activeElement !== t) close(); }, 0); });
     t.addEventListener('click', function () { suggest(); autoShift(); });
     t.addEventListener('keyup', suggest);
+    t.addEventListener('input', function () { if (el === t) { autoShift(); suggest(); } });   // also after a send clears the box
   }
   var scan = function () { document.querySelectorAll('[data-rbkb]').forEach(wire); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', scan); else scan();
