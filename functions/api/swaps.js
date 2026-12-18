@@ -4571,6 +4571,21 @@ export async function aiTokDiag1218(env) {
   } catch (e) { o.err = String(e.message || e).slice(0, 120); }
   await kv.put('ai_tok_diag_1218b', JSON.stringify(o), { expirationTtl: 7 * 86400 });
 }
+/* One-off diag (2026-12-18 b): cost per question since the prompt was trimmed. Totals only. */
+export async function aiCostDiag1218b(env) {
+  const kv = env.RATEBOARD_KV, db = env.RATEBOARD_DB; try { if (await kv.get('ai_cost_diag_1218b')) return; await kv.put('ai_cost_diag_1218b', JSON.stringify({ pending: true }), { expirationTtl: 7 * 86400 }); } catch (e) { return; }
+  const o = { at: Date.now() };
+  try { const since = Date.parse('2026-12-18T18:30:00Z');
+    const rows = ((await db.prepare("SELECT cid, tools, cost FROM ai_log WHERE ts > ? AND cost > 0").bind(since).all()).results) || [];
+    const real = rows.filter(r => !/^check/.test(r.cid || '')), c = real.map(r => Number(r.cost)).sort((a, b) => a - b), q = f => c.length ? Math.round(c[Math.min(c.length - 1, Math.floor(c.length * f))] * 1e6) / 1e4 : null;
+    o.questions = real.length; o.tests = rows.length - real.length; o.avgCents = c.length ? Math.round(c.reduce((a, x) => a + x, 0) / c.length * 1e6) / 1e4 : null; o.medianCents = q(0.5); o.p90Cents = q(0.9); o.maxCents = q(0.999);
+    const g = {}; for (const r of real) { const t = parse(r.tools, []); const k = t.length ? [...new Set(t)].sort().join('+') : 'none'; const x = g[k] || (g[k] = { n: 0, c: 0 }); x.n++; x.c += Number(r.cost); }
+    o.byTools = Object.entries(g).map(([k, x]) => ({ k, n: x.n, avgCents: Math.round(x.c / x.n * 1e6) / 1e4 })).sort((a, b) => b.n - a.n);
+    const u = JSON.parse((await kv.get('ai_usage_v2')) || '{}'), d = (u.days || {})['2026-12-18'] || {}; o.today = d;
+    o.todaySplitCents = { input: Math.round(d.in * 0.10 / 1e6 * 1e4) / 100, output: Math.round(d.out * 0.50 / 1e6 * 1e4) / 100, cacheWrite: Math.round(d.cw * 0.20 / 1e6 * 1e4) / 100, cacheRead: Math.round(d.cr * 0.01 / 1e6 * 1e4) / 100 };
+  } catch (e) { o.err = String(e.message || e).slice(0, 120); }
+  await kv.put('ai_cost_diag_1218b', JSON.stringify(o), { expirationTtl: 7 * 86400 });
+}
 /* One-off diag (2026-12-18): where the AI money goes. Totals and counts only - no names, no questions. */
 export async function aiCostDiag1218(env) {
   const kv = env.RATEBOARD_KV, db = env.RATEBOARD_DB; try { if (await kv.get('ai_cost_diag_1218')) return; await kv.put('ai_cost_diag_1218', JSON.stringify({ pending: true }), { expirationTtl: 7 * 86400 }); } catch (e) { return; }
