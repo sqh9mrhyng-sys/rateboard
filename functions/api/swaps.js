@@ -4543,13 +4543,13 @@ export async function aiCostDiag1218(env) {
 const r6 = n => Math.round((Number(n) || 0) * 1e6) / 1e6;
 /* One-off check (2026-12-18): the March Madness question uses season_by_month and doesn't narrate. Counts/yes-no only. */
 export async function aiCheck1218n(env) {
-  const kv = env.RATEBOARD_KV; try { if (await kv.get('ai_check_1218n2') || !(await kv.get('datakey_anthropic'))) return; } catch (e) { return; }
-  await kv.put('ai_check_1218n2', JSON.stringify({ pending: true }), { expirationTtl: 14 * 86400 });
+  const kv = env.RATEBOARD_KV; try { if (await kv.get('ai_check_1218n3') || !(await kv.get('datakey_anthropic'))) return; } catch (e) { return; }
+  await kv.put('ai_check_1218n3', JSON.stringify({ pending: true }), { expirationTtl: 14 * 86400 });
   const o = { at: Date.now() };
   try { const req = new Request('https://raxacademy.app/api/swaps?op=ai', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ messages: [{ role: 'user', content: 'Do cbb players make more rax in March madness' }], cid: 'check1218n' }) });
     INTERNAL_AS.set(req, 'dennis'); const j = await (await onRequest({ request: req, env, waitUntil: () => {} })).json(); const t = String(j.text || '');
     Object.assign(o, j.error ? { error: true } : { tools: j.tools, cost: j.cost, ms: j.ms, tools: j.tools, narrates: /general question|I'll answer|from Real's side|doesn't mention the site/i.test(t), hasPercent: /\d+\s*%/.test(t), saysNoData: /don't have|can't say/i.test(t), chars: t.length }); } catch (e) { o.error = true; }
-  await kv.put('ai_check_1218n2', JSON.stringify(o), { expirationTtl: 14 * 86400 });
+  await kv.put('ai_check_1218n3', JSON.stringify(o), { expirationTtl: 14 * 86400 });
 }
 /* One-off check (2026-12-18): full season names and no sign-in text. Yes/no and counts only. */
 export async function aiCheck1218m(env) {
