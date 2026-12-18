@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Background - Rax Academy</title>
+<meta name="description" content="Make the moving cloud background on Rax Academy your own: move clouds, add more, change their colours, or reset to the default.">
+<!-- Misc > Background (Dennis, 2026-12-18): each member's own clouds behind every page. Saved with their look settings. -->
+<style>
+  :root{--bg:#141925;--panel:#1d2433;--panel2:#232b3d;--line:#2c3549;--ink:#e9e7e1;--mute:#9aa3b5;--accent:#E8A33D}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+  .wrap{max-width:760px;margin:0 auto;padding:16px 16px 120px}
+  h1{font-size:28px;margin:6px 0 2px;font-weight:900;letter-spacing:-.01em}
+  .note{color:var(--mute);font-size:13.5px;margin:4px 0 12px}
+  section{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px;margin:12px 0}
+  h3{margin:0 0 10px;font-size:15px}
+  .top{display:grid;grid-template-columns:auto 1fr;gap:16px;align-items:start}
+  @media (max-width:560px){.top{grid-template-columns:1fr}}
+  /* The preview: a little phone screen drawing the same two cloud layers. */
+  .pv{position:relative;width:200px;aspect-ratio:9/16;border-radius:22px;overflow:hidden;background:var(--bg);border:1px solid var(--line);margin:0 auto;touch-action:none;isolation:isolate}
+  .pv::before,.pv::after{content:"";position:absolute;inset:-45%;pointer-events:none;will-change:transform}
+  .pv::before{z-index:0;animation:rbcloud1 20s ease-in-out infinite alternate}
+  .pv::after{z-index:1;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1000' height='1000'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.0035' numOctaves='5' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 3.2 -1.1'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url%28%23n%29'/%3E%3C/svg%3E") 0 0/520px 520px repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1000' height='1000'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.0035' numOctaves='5' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 3.2 -1.1'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url%28%23n%29'/%3E%3C/svg%3E") 0 0/520px 520px repeat;animation:rbcloud2 27s ease-in-out infinite alternate}
+  .pv.still::before,.pv.still::after{animation:none}
+  .pv .box{position:absolute;left:12%;right:12%;height:9%;border-radius:10px;background:color-mix(in srgb,var(--panel) 62%,transparent);border:1px solid color-mix(in srgb,var(--line) 70%,transparent);z-index:2}
+  .dot{position:absolute;z-index:3;width:26px;height:26px;margin:-13px 0 0 -13px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 2px rgba(0,0,0,.45),0 2px 8px rgba(0,0,0,.5);cursor:grab;touch-action:none}
+  .dot.on{outline:3px solid var(--accent);outline-offset:2px}
+  .dot b{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:900;color:#fff;text-shadow:0 1px 2px #000}
+  .chips{display:flex;flex-wrap:wrap;gap:6px}
+  .chip{border:1px solid var(--line);background:var(--panel2);color:var(--ink);font:inherit;font-size:13px;font-weight:700;padding:7px 12px;border-radius:999px;cursor:pointer}
+  .chip.on,.chip[aria-pressed="true"]{background:var(--accent);border-color:transparent;color:#141925}
+  .cl{display:grid;grid-template-columns:30px 1fr auto;gap:8px 10px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+  .cl:first-child{border-top:0}
+  .cl.on{background:color-mix(in srgb,var(--accent) 8%,transparent);border-radius:12px;padding:10px 8px}
+  .sw{width:30px;height:30px;border-radius:50%;border:2px solid var(--line)}
+  .cl .rm{border:1px solid var(--line);background:none;color:var(--mute);border-radius:999px;font:inherit;font-size:12.5px;padding:5px 10px;cursor:pointer}
+  .cl .row2{grid-column:1 / -1;display:grid;grid-template-columns:1fr 1fr;gap:8px 14px}
+  .cl .cols{grid-column:1 / -1;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+  .cs{width:26px;height:26px;border-radius:50%;border:2px solid transparent;cursor:pointer;padding:0}
+  .cs.on{border-color:#fff;box-shadow:0 0 0 2px var(--accent)}
+  .cols input[type=color]{width:34px;height:28px;border:0;padding:0;background:none;cursor:pointer}
+  label.sl{display:block;font-size:12px;color:var(--mute);font-weight:700}
+  label.sl input{width:100%;accent-color:var(--accent)}
+  .rowb{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+  .tg{display:flex;align-items:center;gap:8px;font-weight:700;font-size:14px;margin:8px 0}
+  .warn{color:var(--accent);font-size:13px}
+</style>
+<script src="/theme.js?v=5"></script>
+<script src="/nav.js?v=43"></script>
+<link rel="manifest" href="/manifest.webmanifest">
+</head>
+<body>
+<div class="wrap">
+  <h1>Background</h1>
+  <p class="note">Make the moving clouds behind the site your own. Drag a cloud's dot to move it, add more, change colours, or go back to the default. Changes show behind this page as you make them and are saved to your account.</p>
+  <p class="warn" id="glassoff" hidden>The see-through look is off on this device, so the clouds don't show. <a href="?glass=1" style="color:inherit">Turn it back on</a></p>
+  <section>
+    <div class="top">
+      <div><div class="pv" id="pv"></div><p class="note" style="text-align:center;margin:8px 0 0">Drag the dots</p></div>
+      <div>
+        <h3>Looks</h3>
+        <div class="chips" id="presets"></div>
+        <label class="sl" style="margin-top:14px">Cloud texture <span id="texv"></span><input type="range" id="tex" min="0" max="1" step="0.05"></label>
+        <label class="sl" style="margin-top:10px">Speed <span id="spv"></span><input type="range" id="sp" min="0.25" max="3" step="0.25"></label>
+        <label class="tg"><input type="checkbox" id="move"> Clouds move</label>
+        <div class="rowb"><button class="chip" type="button" id="add">+ Add a cloud</button><button class="chip" type="button" id="reset">Reset to default</button></div>
+        <p class="note" id="saved" style="margin:8px 0 0"></p>
+      </div>
+    </div>
+  </section>
+  <section><h3>Clouds</h3><div id="list"></div></section>
+</div>
+<script>
+const $ = s => document.querySelector(s);
+const ls = { get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} } };
+const tok = () => ls.get('ratebrd_token_v1') || '';
+const clone = o => JSON.parse(JSON.stringify(o));
+const DEF = () => clone(window.RB_CLOUDS_DEFAULT);
+const PALETTE = ['tile', 'accent', '#a56bff', '#ff5aa5', '#ff6b4a', '#ffb020', '#3fd68a', '#22d3ee', '#4f7cff', '#ffffff'];
+const sty = getComputedStyle(document.documentElement);
+const show = c => c === 'tile' ? (sty.getPropertyValue('--tile').trim() || '#3d6fd6') : c === 'accent' ? (sty.getPropertyValue('--accent').trim() || '#E9C46A') : c;
+const PRESETS = {
+  Default: () => DEF(),
+  Sunset: () => ({ tex: .95, speed: 1, list: [{ x: 5, y: 5, r: 70, a: .7, c: '#ff6b4a' }, { x: 95, y: 30, r: 65, a: .6, c: '#ff5aa5' }, { x: 30, y: 95, r: 75, a: .55, c: '#ffb020' }, { x: 100, y: 100, r: 55, a: .4, c: '#a56bff' }] }),
+  Aurora: () => ({ tex: .9, speed: .75, list: [{ x: 10, y: 10, r: 75, a: .65, c: '#3fd68a' }, { x: 90, y: 40, r: 65, a: .55, c: '#22d3ee' }, { x: 35, y: 90, r: 70, a: .5, c: '#a56bff' }] }),
+  Ocean: () => ({ tex: .95, speed: 1, list: [{ x: 5, y: 10, r: 75, a: .7, c: '#4f7cff' }, { x: 95, y: 45, r: 65, a: .6, c: '#22d3ee' }, { x: 40, y: 100, r: 70, a: .5, c: '#3d6fd6' }] }),
+  Ember: () => ({ tex: 1, speed: 1.25, list: [{ x: 10, y: 5, r: 65, a: .7, c: '#ff6b4a' }, { x: 90, y: 60, r: 70, a: .6, c: '#ffb020' }, { x: 20, y: 100, r: 60, a: .45, c: '#ff5aa5' }] }),
+  Mono: () => ({ tex: .8, speed: 1, list: [{ x: 10, y: 10, r: 75, a: .35, c: '#ffffff' }, { x: 90, y: 60, r: 70, a: .25, c: '#ffffff' }] }),
+  Calm: () => ({ tex: .45, speed: .5, list: [{ x: 15, y: 15, r: 70, a: .45, c: 'tile' }, { x: 85, y: 75, r: 70, a: .35, c: '#a56bff' }] })
+};
+let UI = {}; try { UI = JSON.parse(ls.get('rb_ui_v1') || '{}') || {}; } catch (e) {}
+let C = UI.clouds ? clone(UI.clouds) : DEF(), sel = 0, saveT = 0, custom = !!UI.clouds;
+if (ls.get('rb_glass_off') === '1') $('#glassoff').hidden = false;
+
+const pvStyle = document.createElement('style'); document.head.appendChild(pvStyle);
+function paint() {
+  pvStyle.textContent = window.rbCloudCSS(C, '.pv');
+  if (window.rbApplyClouds) window.rbApplyClouds(custom ? C : null);
+  $('#pv').classList.toggle('still', !!UI.still);
+  const pv = $('#pv');
+  pv.innerHTML = '<div class="box" style="top:10%"></div><div class="box" style="top:24%"></div><div class="box" style="top:38%"></div><div class="box" style="top:52%"></div>'
+    + C.list.map((c, i) => `<div class="dot${i === sel ? ' on' : ''}" data-i="${i}" style="left:${Math.max(0, Math.min(100, c.x))}%;top:${Math.max(0, Math.min(100, c.y))}%;background:${show(c.c)}"><b>${i + 1}</b></div>`).join('');
+  $('#tex').value = C.tex; $('#texv').textContent = Math.round(C.tex * 100) + '%';
+  $('#sp').value = C.speed; $('#spv').textContent = C.speed + '×';
+  $('#move').checked = !UI.still;
+  $('#presets').innerHTML = Object.keys(PRESETS).map(k => `<button class="chip" type="button" data-p="${k}">${k}</button>`).join('');
+  drawList();
+}
+function drawList() {
+  $('#list').innerHTML = C.list.length ? C.list.map((c, i) => `<div class="cl${i === sel ? ' on' : ''}" data-i="${i}"><span class="sw" style="background:${show(c.c)}"></span><b>Cloud ${i + 1}</b><button class="rm" type="button" data-rm="${i}">Remove</button>
+    <div class="cols">${PALETTE.map(p => `<button type="button" class="cs${c.c === p ? ' on' : ''}" data-c="${p}" title="${p === 'tile' ? 'Theme colour' : p === 'accent' ? 'Theme highlight' : p}" style="background:${show(p)}"></button>`).join('')}<input type="color" data-own value="${/^#/.test(c.c) ? c.c : '#a56bff'}" title="Any colour"></div>
+    <div class="row2"><label class="sl">Size<input type="range" data-k="r" min="20" max="120" step="1" value="${c.r}"></label><label class="sl">Strength<input type="range" data-k="a" min="0.05" max="1" step="0.05" value="${c.a}"></label></div></div>`).join('')
+    : '<p class="note">No clouds - just your theme colour. Add one above.</p>';
+}
+function changed() { custom = true; clearTimeout(saveT); $('#saved').textContent = 'Saving…'; saveT = setTimeout(save, 700); }
+async function save() {
+  UI.clouds = custom ? C : null; if (!custom) delete UI.clouds; ls.set('rb_ui_v1', JSON.stringify(UI));
+  const t = tok(); if (!t) { $('#saved').textContent = 'Saved on this device. Sign in to keep it on your account.'; return; }
+  try { await fetch('/api/kv', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-rb-token': t }, body: JSON.stringify({ op: 'uiPrefs', set: { clouds: custom ? C : null } }) }); $('#saved').textContent = 'Saved'; }
+  catch (e) { $('#saved').textContent = 'Saved on this device - could not reach the site.'; }
+}
+// Dragging a dot moves its cloud.
+let drag = null;
+$('#pv').addEventListener('pointerdown', e => { const d = e.target.closest('.dot'); if (!d) return; e.preventDefault(); sel = Number(d.dataset.i); drag = { i: sel }; d.setPointerCapture(e.pointerId); paintSel(); });
+$('#pv').addEventListener('pointermove', e => { if (!drag) return; const r = $('#pv').getBoundingClientRect(); const c = C.list[drag.i];
+  c.x = Math.round(Math.max(-10, Math.min(110, (e.clientX - r.left) / r.width * 100))); c.y = Math.round(Math.max(-10, Math.min(110, (e.clientY - r.top) / r.height * 100)));
+  const d = $(`.dot[data-i="${drag.i}"]`); if (d) { d.style.left = Math.max(0, Math.min(100, c.x)) + '%'; d.style.top = Math.max(0, Math.min(100, c.y)) + '%'; }
+  custom = true; pvStyle.textContent = window.rbCloudCSS(C, '.pv'); window.rbApplyClouds(C); });
+const endDrag = () => { if (drag) { drag = null; changed(); } };
+$('#pv').addEventListener('pointerup', endDrag); $('#pv').addEventListener('pointercancel', endDrag);
+function paintSel() { document.querySelectorAll('.dot').forEach(d => d.classList.toggle('on', Number(d.dataset.i) === sel)); document.querySelectorAll('.cl').forEach(d => d.classList.toggle('on', Number(d.dataset.i) === sel)); }
+$('#list').addEventListener('click', e => { const row = e.target.closest('.cl'); if (!row) return; const i = Number(row.dataset.i);
+  if (e.target.dataset.rm != null) { C.list.splice(i, 1); sel = Math.max(0, Math.min(sel, C.list.length - 1)); paint(); changed(); return; }
+  if (e.target.dataset.c) { C.list[i].c = e.target.dataset.c; sel = i; paint(); changed(); return; }
+  if (sel !== i) { sel = i; paintSel(); } });
+$('#list').addEventListener('input', e => { const row = e.target.closest('.cl'); if (!row) return; const i = Number(row.dataset.i);
+  if (e.target.dataset.own != null) { C.list[i].c = e.target.value; row.querySelector('.sw').style.background = e.target.value; const d = $(`.dot[data-i="${i}"]`); if (d) d.style.background = e.target.value; }
+  if (e.target.dataset.k) C.list[i][e.target.dataset.k] = Number(e.target.value);
+  custom = true; pvStyle.textContent = window.rbCloudCSS(C, '.pv'); window.rbApplyClouds(C); changed(); });
+$('#list').addEventListener('change', e => { if (e.target.dataset.own != null) drawList(); });
+$('#tex').oninput = e => { C.tex = Number(e.target.value); $('#texv').textContent = Math.round(C.tex * 100) + '%'; custom = true; pvStyle.textContent = window.rbCloudCSS(C, '.pv'); window.rbApplyClouds(C); changed(); };
+$('#sp').oninput = e => { C.speed = Number(e.target.value); $('#spv').textContent = C.speed + '×'; custom = true; pvStyle.textContent = window.rbCloudCSS(C, '.pv'); window.rbApplyClouds(C); changed(); };
+$('#move').onchange = e => { UI.still = !e.target.checked; ls.set('rb_ui_v1', JSON.stringify(UI)); document.documentElement.classList.toggle('rb-still', UI.still); $('#pv').classList.toggle('still', UI.still);
+  const t = tok(); if (t) fetch('/api/kv', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-rb-token': t }, body: JSON.stringify({ op: 'uiPrefs', set: { still: UI.still } }) }).catch(() => {}); };
+$('#add').onclick = () => { if (C.list.length >= 12) { $('#saved').textContent = '12 clouds at most.'; return; } C.list.push({ x: 50, y: 50, r: 60, a: .55, c: PALETTE[(C.list.length + 2) % PALETTE.length] }); sel = C.list.length - 1; paint(); changed(); };
+$('#reset').onclick = () => { C = DEF(); sel = 0; custom = false; paint(); clearTimeout(saveT); save().then(() => { $('#saved').textContent = 'Back to the default'; }); };
+$('#presets').addEventListener('click', e => { const b = e.target.closest('[data-p]'); if (!b) return; C = PRESETS[b.dataset.p](); sel = 0; custom = b.dataset.p !== 'Default'; paint(); if (custom) changed(); else { clearTimeout(saveT); save(); } });
+paint();
+</script>
+<script src="/tabs.js?v=9" defer></script>
+</body>
+</html>

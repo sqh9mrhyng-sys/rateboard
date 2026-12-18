@@ -34,6 +34,31 @@
   /* Moving background (2026-12-17): on unless the member switched it off on Home's UI panel. */
   if (p.still) document.documentElement.classList.add('rb-still');
 })();
+/* Background clouds (2026-12-18, Misc > Background). A member's own clouds replace the default ones: each has a spot on
+   the screen (x, y in % of the screen), a size, a strength and a colour ('tile' / 'accent' follow the theme). The cloud
+   layers reach 45% past each edge so they can drift, so a spot on the screen is mapped into that bigger box. */
+(function () {
+  var col = function (c) { return c === 'tile' ? 'var(--tile,#3d6fd6)' : c === 'accent' ? 'var(--accent,#E9C46A)' : c; };
+  var box = function (v) { return Math.round((45 + Number(v)) / 1.9 * 10) / 10; };
+  window.RB_CLOUDS_DEFAULT = { tex: 0.95, speed: 1, list: [
+    { x: 2, y: 2, r: 72, a: 0.7, c: 'tile' }, { x: 97, y: 31, r: 65, a: 0.55, c: '#a56bff' },
+    { x: 31, y: 97, r: 76, a: 0.55, c: 'tile' }, { x: 103, y: 107, r: 57, a: 0.3, c: 'accent' } ] };
+  window.rbCloudCSS = function (cl, sel) {
+    if (!cl || !Array.isArray(cl.list)) return '';
+    var soft = [], strong = [];
+    cl.list.forEach(function (c) { var r = Number(c.r) / 1.9, a = Math.max(0, Math.min(1, Number(c.a))), x = box(c.x), y = box(c.y), k = col(c.c);
+      soft.push('radial-gradient(' + (r * .8).toFixed(1) + '% ' + (r * .64).toFixed(1) + '% at ' + x + '% ' + y + '%,color-mix(in srgb,' + k + ' ' + Math.round(a * 50) + '%,transparent),transparent 72%)');
+      strong.push('radial-gradient(' + r.toFixed(1) + '% ' + (r * .8).toFixed(1) + '% at ' + x + '% ' + y + '%,color-mix(in srgb,' + k + ' ' + Math.round(a * 100) + '%,transparent),transparent 75%)'); });
+    var sp = Math.max(.25, Math.min(3, Number(cl.speed) || 1)), none = 'radial-gradient(transparent,transparent)';
+    return sel + '::before{background:' + (soft.join(',') || none) + ';animation-duration:' + (20 / sp).toFixed(1) + 's}'
+      + sel + '::after{background:' + (strong.join(',') || none) + ';opacity:' + Math.max(0, Math.min(1, Number(cl.tex))) + ';animation-duration:' + (27 / sp).toFixed(1) + 's}';
+  };
+  window.rbApplyClouds = function (cl) {
+    var el = document.getElementById('rbclouds'); if (!el) { el = document.createElement('style'); el.id = 'rbclouds'; (document.head || document.documentElement).appendChild(el); }
+    el.textContent = cl ? window.rbCloudCSS(cl, 'html.glass-on:root body') : '';
+  };
+  try { var p = JSON.parse(localStorage.getItem('rb_ui_v1') || '{}') || {}; if (p.clouds) window.rbApplyClouds(p.clouds); } catch (e) {}
+})();
 /* Light theme fixes (2026-12-17): pages were drawn for dark, so white-on-white spots are turned dark here. */
 (function () {
   var c = 'html.rb-light{color-scheme:light}html.rb-light body{color:var(--ink)}'
@@ -52,7 +77,7 @@
 /* The site-wide finish (2026-11-30): Inter and ui.css on every page, written in while the page is still being read
    so nothing flashes unstyled. */
 (function () {
-  var V = '13';
+  var V = '14';
   var tags = '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
     + '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap">'
     + '<link rel="stylesheet" href="/ui.css?v=' + V + '">';

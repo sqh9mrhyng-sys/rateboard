@@ -759,6 +759,12 @@ export async function onRequestPost({ request, env, waitUntil }) {
       if (Array.isArray(s0.hideReps)) p.hideReps = s0.hideReps.filter(x => typeof x === 'string').slice(-300).map(x => x.slice(0, 60));
       if (Array.isArray(s0.mine)) p.mine = s0.mine.filter(x => typeof x === 'string').slice(0, 150).map(x => x.slice(0, 80));   // Your account shortcuts (2026-12-14)
       if (s0.compact != null) p.compact = !!s0.compact; if (s0.short != null) p.short = !!s0.short; if (s0.still != null) p.still = !!s0.still;   // moving background off (2026-12-17)
+      /* Background clouds (2026-12-18, Misc > Background): a member's own clouds, texture and speed; null = default. */
+      if (s0.clouds === null) delete p.clouds;
+      else if (s0.clouds && typeof s0.clouds === 'object') { const cl = (a, lo, hi, d) => { const n = Number(a); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
+        const list = (Array.isArray(s0.clouds.list) ? s0.clouds.list : []).slice(0, 12).map(c => ({ x: cl(c.x, -30, 130, 50), y: cl(c.y, -30, 130, 50), r: cl(c.r, 10, 120, 60), a: cl(c.a, 0, 1, .5),
+          c: /^(tile|accent)$/.test(String(c.c)) ? String(c.c) : /^#[0-9a-f]{6}$/i.test(String(c.c)) ? String(c.c) : '#a56bff' }));
+        p.clouds = { list, tex: cl(s0.clouds.tex, 0, 1, .95), speed: cl(s0.clouds.speed, .25, 3, 1) }; }
       if (s0.custom && typeof s0.custom === 'object') { const c = {}; for (const k of ['bg', 'accent', 'tile']) if (/^#?[0-9a-f]{6}$/i.test(String(s0.custom[k] || ''))) c[k] = '#' + String(s0.custom[k]).replace('#', ''); p.custom = c; }
       await env.RATEBOARD_KV.put(K, JSON.stringify(p));
     }

@@ -514,7 +514,7 @@ try { if (/[?&]ui=1/.test(location.search)) setTimeout(openUI, 400); } catch (e)
   $('#me').textContent = (d && (d.name || d.key)) || '';
   drawNav();
   // The account's saved look, from the server (it follows them to other devices).
-  api('/api/kv', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ op: 'uiPrefs' }) }).then(r => { if(r && r.prefs){ UI = r.prefs; ls.set('rb_ui_v1', JSON.stringify(UI)); if(window.rbApplyTheme) rbApplyTheme(UI.theme || '', UI.custom); document.documentElement.classList.toggle('rb-still', !!UI.still); drawNav(); } });
+  api('/api/kv', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ op: 'uiPrefs' }) }).then(r => { if(r && r.prefs){ UI = r.prefs; ls.set('rb_ui_v1', JSON.stringify(UI)); if(window.rbApplyTheme) rbApplyTheme(UI.theme || '', UI.custom); document.documentElement.classList.toggle('rb-still', !!UI.still); if(window.rbApplyClouds) rbApplyClouds(UI.clouds || null); drawNav(); } });
   // "Customize this menu" in the page menu lands here (2026-11-17): opens the UI panel.
   if(/[?&]ui=/.test(location.search)){ try{ history.replaceState(null, '', '/'); }catch(e){} openUI(); }
   $('#lock').classList.add('hide'); $('#hs-about').hidden = true; $('#page').classList.remove('hide');
