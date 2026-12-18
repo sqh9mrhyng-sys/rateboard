@@ -4571,6 +4571,23 @@ export async function aiTokDiag1218(env) {
   } catch (e) { o.err = String(e.message || e).slice(0, 120); }
   await kv.put('ai_tok_diag_1218b', JSON.stringify(o), { expirationTtl: 7 * 86400 });
 }
+/* One-off diag (2026-12-18, a member: "says my Tony Pollard is my most valuable at 184k... maybe worth 30k"): Pollard's Bulk
+   market by rarity (public sales) and which pricing rule his pass falls under. No account data beyond the rule and rarity. */
+export async function pollardDiag1218(env) {
+  const kv = env.RATEBOARD_KV, db = env.RATEBOARD_DB; try { if (await kv.get('pollard_diag_1218')) return; await kv.put('pollard_diag_1218', JSON.stringify({ pending: true }), { expirationTtl: 3 * 86400 }); } catch (e) { return; }
+  const o = { at: Date.now() };
+  try { const req = new Request('https://raxacademy.app/api/swaps?op=bulklist'); INTERNAL_AS.set(req, 'desean'); const j = await (await onRequest({ request: req, env, waitUntil: () => {} })).json();
+    const mine = (j.mine || []).filter(r => /pollard/i.test(r.name || '')); o.hisPollards = mine.map(r => ({ sport: r.sport, season: r.season, tier: r.label, ratingBucket: Math.round((Number(r.rating) || 0) / 100) * 100 }));
+    const a = Date.now() - 30 * 86400000, SOLD = r => r.price != null && /sold|buy now|last seen bid/.test(r.how || '');
+    const sales = (j.ended || []).filter(r => /pollard/i.test(r.name || '') && r.endsAt >= a && SOLD(r) && r.rating);
+    const g = {}; for (const r of sales) { const k = `${r.sport}:${r.season}|${String(r.rarity || '').split(/\s+/)[0]}`; (g[k] = g[k] || []).push(r.price / r.rating); }
+    const md = x => { const v = x.slice().sort((p, q) => p - q); return Math.round(v[v.length >> 1] * 10) / 10; };
+    o.pollardSales30d = Object.fromEntries(Object.entries(g).map(([k, v]) => [k, { n: v.length, medPerPoint: md(v), min: Math.round(Math.min(...v)), max: Math.round(Math.max(...v)) }]));
+    const mk = {}; for (const r of (j.ended || [])) { if (r.endsAt < a || !SOLD(r) || !r.rating || r.sport !== 'nfl') continue; const k = `${r.season}|${String(r.rarity || '').split(/\s+/)[0]}`; (mk[k] = mk[k] || []).push(r.price / r.rating); }
+    o.nflMarketPerPoint = Object.fromEntries(Object.entries(mk).map(([k, v]) => [k, { n: v.length, med: md(v) }]));
+  } catch (e) { o.err = String(e.message || e).slice(0, 120); }
+  await kv.put('pollard_diag_1218', JSON.stringify(o), { expirationTtl: 3 * 86400 });
+}
 /* One-off check (2026-12-18): top sales across players, auction links, player packs need 10+ plays. Yes/no only. */
 export async function aiSalesCheck1218(env) {
   const kv = env.RATEBOARD_KV; try { if (await kv.get('ai_sales_check_1218') || !(await kv.get('datakey_anthropic'))) return; await kv.put('ai_sales_check_1218', JSON.stringify({ pending: true }), { expirationTtl: 7 * 86400 }); } catch (e) { return; }
