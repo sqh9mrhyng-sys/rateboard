@@ -134,6 +134,7 @@
   .ab-chips a{padding:7px 13px;border:1px solid var(--line);border-radius:999px;color:var(--ink);text-decoration:none;font-weight:600;font-size:13px}
   /* Support sits on the account row (Dennis, 2026-12-17). */
   html body .acct{grid-template-columns:minmax(0,1fr) auto auto auto;gap:8px}
+  html body .acct .supbtn[hidden]{display:none}
   html body .acct .supbtn{display:inline-flex;align-items:center;gap:4px;margin:0;padding:7px 12px;font-size:13px;line-height:1.2;white-space:nowrap}
   html body .acct .mid{white-space:nowrap}
   html body .acct .out{white-space:nowrap}
@@ -537,10 +538,11 @@ async function supNudge(){
     if(st.day !== today){ if(st.shown && now - st.shown < 7 * 86400000) { el.hidden = true; return; } st.shown = now; st.day = today; ls.set(KS, JSON.stringify(st)); }
   }
   const adm = j.preview && j.cfg ? `<small>Preview - only you see this. For members: ${j.cfg.on ? 'on' : 'off'} · ${j.cfg.min}+ days of 30 · ${j.qualify != null ? j.qualify.toLocaleString() + ' would see it' : ''}</small>` : '';
-  el.innerHTML = `<div class="t">You've used Rax Academy <b>${j.days} of the last ${j.of} days</b>. If it helps you, a few dollars keeps it running.${adm}</div>
+  el.innerHTML = `<div class="t">You've used the app <b>${j.days}/${j.of} days</b>. If the site helps you or makes anything more convenient, a dollar or two is beyond appreciated to help with upkeep costs. Donations are the site's only form of revenue.${adm}</div>
     <a class="go" href="/support" id="supnudge-go">&#9829; Support</a><button type="button" class="x" id="supnudge-x" aria-label="Close">&times;</button>`;
-  el.hidden = false;
-  $('#supnudge-x').onclick = () => { el.hidden = true; if(!j.preview){ st.closed = Date.now(); ls.set(KS, JSON.stringify(st)); } };
+  // One Support button at a time (Dennis, 2026-12-18): the bar's, and the account row's comes back when it's closed.
+  el.hidden = false; const sb = $('#supbtn'); if(sb) sb.hidden = true;
+  $('#supnudge-x').onclick = () => { el.hidden = true; if(sb) sb.hidden = false; if(!j.preview){ st.closed = Date.now(); ls.set(KS, JSON.stringify(st)); } };
 }
 </script>
 <script src="/sponsor.js" data-page="home" defer></script>
