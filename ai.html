@@ -50,7 +50,7 @@
 <div class="wrap">
   <div class="top"><h1>Ask Rax Academy</h1><button class="chip" type="button" id="new">New chat</button></div>
   <p class="note" id="sub">Private to you while we test it. Answers come from the site's own pages, so it knows what the pages say, not anyone's account.</p>
-  <div class="tiles"><div class="tile"><small>Questions this month</small><b id="tq">–</b></div><div class="tile"><small>Cost this month</small><b id="tc">–</b></div><div class="tile"><small>Of $100 credit</small><b id="tp">–</b></div></div>
+  <div class="tiles"><div class="tile"><small>Questions this month</small><b id="tq">–</b></div><div class="tile"><small>Cost this month</small><b id="tc">–</b></div><div class="tile"><small>Avg per question</small><b id="tp">–</b></div></div>
   <div class="log" id="log"></div>
   <div class="sugg" id="sugg">
     <button class="chip" type="button">How do swaps work?</button>
@@ -58,6 +58,8 @@
     <button class="chip" type="button">How do I set my swap hours?</button>
     <button class="chip" type="button">How do I report someone?</button>
     <button class="chip" type="button">How do Boosts/Buys work?</button>
+    <button class="chip" type="button">What's a Rare Wembanyama going for on Bulk?</button>
+    <button class="chip" type="button">Who are today's top boosts in the NBA?</button>
   </div>
 </div>
 <form class="composer" id="f"><div class="in"><textarea id="q" rows="1" maxlength="2000" placeholder="Ask anything about the site…"></textarea><button class="send" id="go" type="submit" aria-label="Send">↑</button></div></form>
@@ -88,13 +90,13 @@ const cents = c => c < 0.01 ? (c * 100).toFixed(2) + '¢' : '$' + c.toFixed(2);
 function draw() {
   $('#log').innerHTML = chat.map(m => m.role === 'user' ? `<div class="msg me">${esc(m.content)}</div>`
     : m.err ? `<div class="msg err">${esc(m.content)}</div>`
-    : `<div class="msg ai">${fmt(m.content)}${m.cost != null ? `<span class="meta">${cents(m.cost)}${m.ms ? ' · ' + (m.ms / 1000).toFixed(1) + 's' : ''}${m.cached === false ? ' · loaded the site text (first question this hour)' : ''}</span>` : ''}</div>`).join('');
+    : `<div class="msg ai">${fmt(m.content)}${m.cost != null ? `<span class="meta">${m.saved ? 'saved answer · free' : cents(m.cost)}${m.ms ? ' · ' + (m.ms / 1000).toFixed(1) + 's' : ''}${m.tools && m.tools.length ? ' · looked up: ' + esc([...new Set(m.tools)].join(', ').replace(/_/g, ' ')) : ''}${m.cached === false && !m.saved ? ' · loaded the site text (first question this hour)' : ''}</span>` : ''}</div>`).join('');
   $('#sugg').hidden = chat.length > 0;
 }
 function stats(mo) {
-  if (!mo) { $('#tq').textContent = '0'; $('#tc').textContent = '$0.00'; $('#tp').textContent = '0%'; return; }
+  if (!mo) { $('#tq').textContent = '0'; $('#tc').textContent = '$0.00'; $('#tp').textContent = '–'; return; }
   $('#tq').textContent = mo.q; $('#tc').textContent = mo.cost < 0.01 ? cents(mo.cost) : '$' + mo.cost.toFixed(2);
-  const p = mo.cost / 100 * 100; $('#tp').textContent = p < 0.1 ? '<0.1%' : p.toFixed(1) + '%';
+  $('#tp').textContent = mo.q ? cents(mo.cost / mo.q) : '–';
 }
 let busy = false;
 async function ask(text) {
@@ -108,7 +110,7 @@ async function ask(text) {
   let j; try { j = await (await fetch('/api/swaps?op=ai', { method: 'POST', headers: Object.assign({ 'content-type': 'application/json' }, H()), body: JSON.stringify({ messages: msgs }) })).json(); }
   catch (e) { j = { error: 'Could not reach the site - try again.' }; }
   if (j.error) chat.push({ role: 'assistant', content: j.error, err: true });
-  else { chat.push({ role: 'assistant', content: j.text, cost: j.cost, ms: j.ms, cached: j.cached }); stats(j.month); }
+  else { chat.push({ role: 'assistant', content: j.text, cost: j.cost, ms: j.ms, cached: j.cached, saved: j.saved, tools: j.tools }); stats(j.month); }
   keep(); draw(); scrollDown(); busy = false; $('#go').disabled = false;
 }
 const scrollDown = () => requestAnimationFrame(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'smooth' }));

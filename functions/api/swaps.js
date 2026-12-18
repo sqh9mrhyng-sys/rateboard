@@ -4374,6 +4374,22 @@ export async function aiCheck1218c(env) {
   }
   await kv.put('ai_check_1218d', JSON.stringify({ at: Date.now(), out }), { expirationTtl: 14 * 86400 });
 }
+/* One-off: the AI's lookups against live data, one question per area. Usernames are blanked before it's saved
+   (health is public) - only the answers' shape and numbers are needed. */
+export async function aiCheck1218e(env) {
+  const kv = env.RATEBOARD_KV, db = env.RATEBOARD_DB; try { if (await kv.get('ai_check_1218e') || !(await kv.get('datakey_anthropic'))) return; } catch (e) { return; }
+  await kv.put('ai_check_1218e', JSON.stringify({ pending: true }), { expirationTtl: 14 * 86400 });
+  let names = []; try { names = (((await db.prepare('SELECT DISTINCT user FROM offers').all()).results) || []).map(r => String(r.user || '')).filter(n => n.length > 2); } catch (e) {}
+  const blank = t => { let x = String(t || ''); for (const n of names) x = x.split(n).join('[user]'); return x.replace(/@[A-Za-z0-9_.]{2,}/g, '@[user]'); };
+  const out = [];
+  for (const q of ["What's a Rare Wembanyama going for on Bulk?", "Is Wembanyama's Bulk price going up or down lately?", 'What are the pack odds for Cooper Flagg?', "What's Wembanyama projected for the rest of the season?",
+    'Who earned the most rax on this date last NBA season?', "Who are today's top NBA boosts?", "What are today's best predictions?", "What's the highest offer on the Board for NBA cards right now?", 'How many Yesterday packs can I open a day?', 'What polls are up today?', 'what is a 160']) {
+    try { const req = new Request('https://raxacademy.app/api/swaps?op=ai', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ messages: [{ role: 'user', content: q }] }) });
+      INTERNAL_AS.set(req, 'dennis'); const j = await (await onRequest({ request: req, env, waitUntil: () => {} })).json();
+      out.push(j.error ? { q, error: j.error } : { q, answer: blank(j.text).slice(0, 900), tools: j.tools, calls: j.calls, saved: j.saved, cost: j.cost, cr: j.usage && j.usage.cr, cw: j.usage && j.usage.cw, inp: j.usage && j.usage.in, ms: j.ms }); } catch (e) { out.push({ q, error: String(e.message || e).slice(0, 160) }); }
+  }
+  await kv.put('ai_check_1218e', JSON.stringify({ at: Date.now(), out }), { expirationTtl: 14 * 86400 });
+}
 export async function requestReplies1218(env) {
   const db = env.RATEBOARD_DB, kv = env.RATEBOARD_KV; if (!db) return;
   try { if (await kv.get('rr1218_done')) return; await kv.put('rr1218_done', String(Date.now())); } catch (e) { return; }
@@ -9518,52 +9534,83 @@ async function handle({ request, env, waitUntil }) {
      Anyone can read the links; only Dennis can change them. */
   /* Data keys (Dennis, 2026-12-14): a paid feed's key saved from the Admin page into the server's own store - for when
      the server's settings file can't be edited from a phone. Never shown back, only whether it's set. */
-  /* AI helper (Dennis, 2026-12-18: "make it private to only me" for now). Claude Haiku answers from
-     the site's own pages (lib/aikb.js). The key is the one saved in Data keys; usage and cost are
-     totalled by month in KV (ai_usage_v1). */
+  /* AI helper (Dennis, 2026-12-18; private to Dennis while it's tested). Claude Haiku 5.5 answers from:
+     - the site's own pages (lib/aikb.js) and an index of Real's help docs (lib/realdocs.js), cached for an hour;
+     - lookups it makes mid-answer (lib/aitools.js): Bulk market, prices, pack odds, projections, OTD, boosts,
+       predictions, polls, the Board, and Real doc pages - all from what the site already saved, never a call to Real.
+     Cost (Dennis: "if the site grows ... 1000+ daily users, 4 questions a day"): the fixed reading is kept small
+     (Real's docs are read a page at a time), answers are short, only the last few turns are sent back, a first
+     question already answered from the pages is reused for everyone for 12 hours, and members get a daily cap. */
   if (op === 'ai' || op === 'aistats') {
-    if (String(acc.who || '').toLowerCase() !== 'dennis') return json({ error: 'Only Dennis can use this for now.' }, 403);
-    const kv = env.RATEBOARD_KV, mon = new Date().toISOString().slice(0, 7);
-    let use = {}; try { use = JSON.parse((await kv.get('ai_usage_v1')) || '{}') || {}; } catch (e) {}
-    if (op === 'aistats' || request.method !== 'POST') return json({ month: mon, usage: use[mon] || null, months: use, keySet: !!(await kv.get('datakey_anthropic')) });
+    const isOwner = String(acc.who || '').toLowerCase() === 'dennis';
+    if (!isOwner) return json({ error: 'Only Dennis can use this for now.' }, 403);
+    const kv = env.RATEBOARD_KV, now0 = Date.now(), mon = new Date(now0).toISOString().slice(0, 7), dayK = new Date(now0 - 9 * 3600000).toISOString().slice(0, 10);
+    let use = {}; try { use = JSON.parse((await kv.get('ai_usage_v2')) || '{}') || {}; } catch (e) {}
+    if (op === 'aistats' || request.method !== 'POST') return json({ month: mon, usage: use[mon] || null, today: (use.days || {})[dayK] || null, keySet: !!(await kv.get('datakey_anthropic')) });
     const key = await kv.get('datakey_anthropic'); if (!key) return json({ error: 'No Claude API key yet - add it in Admin > Data keys.' }, 400);
     if (!(await allow(url.origin, 'ai:' + acc.who, 60, 3600))) return json({ error: 'That is a lot of questions this hour - try again in a bit.' }, 429);
+    // Members' daily cap (ai_cfg_v1.daily, default 15) - for when it opens up; Dennis has none.
+    let cfg = {}; try { cfg = JSON.parse((await kv.get('ai_cfg_v1')) || '{}') || {}; } catch (e) {}
+    const capK = `ai_n_${dayK}_${String(acc.who).toLowerCase()}`, usedToday = Number(await kv.get(capK)) || 0;
+    if (!isOwner && usedToday >= (Number(cfg.daily) || 15)) return json({ error: "That's today's questions used up - more tomorrow." }, 429);
     let b = {}; try { b = await request.json(); } catch (e) {}
-    const msgs = (Array.isArray(b.messages) ? b.messages : []).slice(-20).map(m => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: String(m.content || '').slice(0, 4000) })).filter(m => m.content.trim());
+    // Only the last 8 turns go back, long answers cut down: older turns rarely matter and every one is paid for again.
+    const msgs = (Array.isArray(b.messages) ? b.messages : []).slice(-8).map(m => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: String(m.content || '').slice(0, m.role === 'assistant' ? 1500 : 2000) })).filter(m => m.content.trim());
+    while (msgs.length && msgs[0].role !== 'user') msgs.shift();
     if (!msgs.length || msgs[msgs.length - 1].role !== 'user') return json({ error: 'Ask a question.' }, 400);
-    const { siteKnowledge } = await import('../../lib/aikb.js'), { realDocsText } = await import('../../lib/realdocs.js');
-    const now = new Date(), ak = now.toLocaleString('en-US', { timeZone: 'America/Sitka', dateStyle: 'full', timeStyle: 'short' });
+    const { siteKnowledge } = await import('../../lib/aikb.js'), RD = await import('../../lib/realdocs.js'), { AI_TOOLS, runAiTool } = await import('../../lib/aitools.js');
+    const site = siteKnowledge(SITE_NEWS), rdIdx = await RD.realDocsIndex(env);
+    const hex = async t => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)))].slice(0, 12).map(x => x.toString(16).padStart(2, '0')).join('');
+    const kbv = await hex(site + rdIdx);
+    const bump = async (add) => { const z = o => ({ q: 0, saved: 0, calls: 0, tools: 0, in: 0, out: 0, cr: 0, cw: 0, cost: 0, ...(o || {}) }); const m0 = z(use[mon]); use.days = use.days || {}; const d0 = z(use.days[dayK]);
+      for (const [k, v] of Object.entries(add)) { m0[k] += v; d0[k] += v; } m0.cost = Math.round(m0.cost * 1e6) / 1e6; d0.cost = Math.round(d0.cost * 1e6) / 1e6; use[mon] = m0; use.days[dayK] = d0;
+      for (const d of Object.keys(use.days)) if (d < new Date(now0 - 40 * 86400000).toISOString().slice(0, 10)) delete use.days[d];
+      try { await kv.put('ai_usage_v2', JSON.stringify(use)); await kv.put(capK, String(usedToday + 1), { expirationTtl: 2 * 86400 }); } catch (e) {} };
+    // A first question someone already asked, answered from the pages alone (no live numbers): the same answer, free.
+    const norm = msgs.length === 1 ? msgs[0].content.toLowerCase().replace(/[’']/g, "'").replace(/\b(what|how|who|where|when|it|that|there)'s\b/g, '$1 is').replace(/\b(\w+)n't\b/g, '$1 not').replace(/\bwhats\b/g, 'what is').replace(/[^a-z0-9 ]+/g, ' ').replace(/\b(please|pls|thanks|thank you|hey|hi)\b/g, ' ').replace(/\s+/g, ' ').trim() : '';
+    const ansK = norm && norm.length < 200 ? 'ai_ans_v1_' + (await hex(kbv + '|' + norm)) : null;
+    if (ansK) { const hit = await kv.get(ansK); if (hit) { await bump({ q: 1, saved: 1 }); return json({ text: hit, saved: true, cost: 0, ms: Date.now() - now0, month: use[mon] }); } }
+    const ak = new Date(now0).toLocaleString('en-US', { timeZone: 'America/Sitka', dateStyle: 'full', timeStyle: 'short' });
     const rules = `You are the help desk for Rax Academy (raxacademy.app), a fan-made site and app for the Real Sports app, run by Dennis.
-Two kinds of questions, two kinds of answers (Dennis, 2026-12-18):
-1. About Real itself - the general idea. "How do swaps work?", "what's a booster?", "how do rarities work?" with no mention of the site: explain how it works in Real and among Real collectors (rax, passes, rarities, packs, boosters, auctions, swapping packs, claims). Keep it general - no Rax Academy steps, buttons or page walk-throughs. The site's Guide (/guide) and Learn articles (/learn) are the best source for this. End with one short line saying Rax Academy has a tool for it, with the page (for example: "Rax Academy can match you with swap partners - ask how swaps work on the site if you want the steps.").
-2. About Rax Academy - when they say "on the site", "on the app", "on Rax Academy", "here", or name a site page or feature (Swaps page, /hour, Boosts/Buys, Bulk ratings, OTD, 160s, Predictions, Polls...): explain how the site handles it, step by step, from the site's pages.
-If it isn't clear which they mean, answer the general Real idea briefly, then the site's side in a line or two.
-Two sources are below. <real_docs> is Real's own help center (docs.realapp.link) - the authority on how the Real app works (rax, cards and levels, packs and their limits, boosters, karma, polls, Real Pro, Arena, Real Bot, rules). <site_knowledge> is Rax Academy's pages, the help lines they show, and its "What's new" list - the authority on how Rax Academy works. If they disagree about Real, go with Real's docs. When an answer comes from Real's docs, you can point to the page (for example docs.realapp.link/collect/card-packs). Put things in your own words - don't paste long passages.
-Answer only from these two sources. If it doesn't cover something, say you're not sure rather than guessing, and point them to /reports to ask Dennis. Never invent rules, times, numbers or features.
-For Real account problems, payouts or Real's own policies, say that's Real's side and to contact Real's support, adding only what the site knowledge says.
-You can't see anyone's account, swaps, ratings or other member data - if a question needs that, say where on the site they can look.
-Style: short and plain, like a friendly helper in a group chat. Lead with the answer. Match the length to the question - a simple question gets a few sentences. Use page paths like /swaps or /boosts when pointing somewhere. Times on the site are often in Alaska time and ET. No markdown headings; short bullet lists are fine.`;
-    // Thinking off (2026-12-18): left on its own, Haiku 5.5 spent the whole reply thinking on the big site prompt.
-    const body = { model: 'claude-haiku-5-5', max_tokens: 4000, thinking: { type: 'disabled' },
-      system: [{ type: 'text', text: rules }, { type: 'text', text: '<site_knowledge>\n' + siteKnowledge(typeof SITE_NEWS !== 'undefined' ? SITE_NEWS : []) + '\n</site_knowledge>' },
-        { type: 'text', text: '<real_docs>\n' + ((await realDocsText(env)) || '(not loaded yet)') + '\n</real_docs>', cache_control: { type: 'ephemeral', ttl: '1h' } },
-        { type: 'text', text: `Now: ${ak} (Alaska time).` }],
-      messages: msgs };
-    let r, j; const t0 = Date.now();
-    try { r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' }, body: JSON.stringify(body) }); j = await r.json().catch(() => ({})); }
-    catch (e) { return json({ error: 'Could not reach Claude - try again.' }, 502); }
-    if (!r.ok) { const m = String((j && j.error && j.error.message) || '').slice(0, 200);
-      return json({ error: r.status === 429 ? 'Claude is busy or the monthly credit is used up - try again later.' : r.status === 401 ? 'Claude did not accept the saved key - add a new one in Admin > Data keys.' : r.status === 529 ? 'Claude is overloaded right now - try again in a minute.' : `Claude error (${r.status})${m ? ': ' + m : ''}` }, 502); }
-    const text = (j.content || []).filter(c => c.type === 'text').map(c => c.text).join('\n').trim();
-    if (!text && j.stop_reason === 'max_tokens') return json({ error: 'Claude ran out of room before answering - try asking a narrower question.' }, 502);
-    const u = j.usage || {}, inp = Number(u.input_tokens) || 0, out = Number(u.output_tokens) || 0, cr = Number(u.cache_read_input_tokens) || 0, cw = Number(u.cache_creation_input_tokens) || 0;
+Two kinds of questions, two kinds of answers:
+1. About Real itself - the general idea ("How do swaps work?", "what's a booster?", "how does karma work?") with no mention of the site: explain how it works in Real and among Real collectors. No Rax Academy steps or page walk-throughs. Use the Guide (/guide) text and Real's docs. End with one short line saying Rax Academy has a tool for it, with the page, if it does.
+2. About Rax Academy - when they say "on the site", "on the app", "on Rax Academy", "here", or name a site page or feature: explain how the site does it, step by step.
+If it isn't clear which they mean, give the general Real idea briefly, then the site's side in a line or two.
+Sources: <site_knowledge> is Rax Academy's pages - the authority on the site. <real_docs_index> lists Real's own help docs (docs.realapp.link), the authority on the Real app; open a page with read_real_docs when you need its detail (limits, costs, rules, features). If they disagree about Real, go with Real's docs, and you can point to the page (e.g. docs.realapp.link/collect/card-packs).
+Live numbers: for anything about a player's prices, value, Bulk market, marketplace listings, pack odds, projections, OTD earnings, today's top boosts, predictions, polls or Board offers, look it up with the tools - never guess a number. Find the player first with find_player. Say what the numbers are (e.g. "median of 12 sales this week") and that they're from the site's data. If a lookup fails or comes back empty, say so.
+Only use these sources. If they don't cover something, say you're not sure and point to /reports to ask Dennis. Never invent rules, times, numbers or features. For Real account problems, payouts or Real's policies, say that's Real's side and to contact Real's support. You can't see anyone's account, passes or swaps - say where on the site they can look. Put things in your own words; don't paste long passages.
+Style: short and plain, like a friendly helper in a group chat. Lead with the answer. Aim for under 120 words unless they ask for detail or a list is needed. Use page paths like /swaps when pointing somewhere. Times on the site are often Alaska time and ET. No markdown headings; short bullet lists are fine.`;
+    const sys = [{ type: 'text', text: rules }, { type: 'text', text: '<site_knowledge>\n' + site + '\n</site_knowledge>\n\n<real_docs_index>\n' + (rdIdx || '(not loaded yet)') + '\n</real_docs_index>', cache_control: { type: 'ephemeral', ttl: '1h' } },
+      { type: 'text', text: `Now: ${ak} (Alaska time). Today in ET: ${new Date(now0).toLocaleDateString('en-CA', { timeZone: 'America/New_York' })}.` }];
+    const tctx = { env, db,
+      swaps: async (o, params) => { const u = new URL('https://raxacademy.app/api/swaps'); u.searchParams.set('op', o); for (const [k, v] of Object.entries(params || {})) if (v != null && v !== '') u.searchParams.set(k, String(v));
+        const rq = new Request(u.toString()); INTERNAL_AS.set(rq, acc.who); const r = await onRequest({ request: rq, env, waitUntil }); try { return await r.json(); } catch (e) { return { error: 'bad reply' }; } },
+      rax: async (params) => { const u = new URL('https://raxacademy.app/api/rax'); for (const [k, v] of Object.entries(params || {})) if (v != null && v !== '') u.searchParams.set(k, String(v));
+        const R = await import('./rax.js'); const r = await R.onRequestGet({ request: new Request(u.toString()), env, waitUntil, params: {} }); try { return await r.json(); } catch (e) { return { error: 'bad reply' }; } } };
+    const convo = msgs.map(m => ({ role: m.role, content: m.content }));
+    let text = '', tot = { in: 0, out: 0, cr: 0, cw: 0 }, calls = 0, tools = 0, used = [];
+    for (let round = 0; round < 6; round++) {
+      // The last round gets no tools, so it has to answer with what it has.
+      const body = { model: 'claude-haiku-5-5', max_tokens: 900, thinking: { type: 'disabled' }, system: sys, messages: convo, ...(round < 5 ? { tools: AI_TOOLS } : {}) };
+      let r, j;
+      try { r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' }, body: JSON.stringify(body) }); j = await r.json().catch(() => ({})); }
+      catch (e) { return json({ error: 'Could not reach Claude - try again.' }, 502); }
+      if (!r.ok) { const m = String((j && j.error && j.error.message) || '').slice(0, 200);
+        return json({ error: r.status === 429 ? 'Claude is busy or the monthly credit is used up - try again later.' : r.status === 401 ? 'Claude did not accept the saved key - add a new one in Admin > Data keys.' : r.status === 529 ? 'Claude is overloaded right now - try again in a minute.' : `Claude error (${r.status})${m ? ': ' + m : ''}` }, 502); }
+      calls++; const u = j.usage || {}; tot.in += Number(u.input_tokens) || 0; tot.out += Number(u.output_tokens) || 0; tot.cr += Number(u.cache_read_input_tokens) || 0; tot.cw += Number(u.cache_creation_input_tokens) || 0;
+      const blocks = j.content || [], uses = blocks.filter(c => c.type === 'tool_use');
+      text = blocks.filter(c => c.type === 'text').map(c => c.text).join('\n').trim();
+      if (j.stop_reason !== 'tool_use' || !uses.length) break;
+      convo.push({ role: 'assistant', content: blocks });
+      const results = await Promise.all(uses.map(async t => { tools++; used.push(t.name); return { type: 'tool_result', tool_use_id: t.id, content: await runAiTool(t.name, t.input, tctx) }; }));
+      convo.push({ role: 'user', content: results });
+    }
+    if (!text) return json({ error: 'Claude ran out of room before answering - try asking a narrower question.' }, 502);
     // Haiku 5.5, prompts up to 100k tokens: $0.10 in, $0.50 out, $0.20 cache write (1h), $0.01 cache read, per million.
-    // The site text is cached for an hour (2026-12-18): written once, then read for about a tenth of the price.
-    const cost = (inp * 0.10 + out * 0.50 + cw * 0.20 + cr * 0.01) / 1e6;
-    const m0 = use[mon] || { q: 0, in: 0, out: 0, cr: 0, cw: 0, cost: 0 };
-    use[mon] = { q: m0.q + 1, in: m0.in + inp, out: m0.out + out, cr: m0.cr + cr, cw: m0.cw + cw, cost: Math.round((m0.cost + cost) * 1e6) / 1e6 };
-    try { await kv.put('ai_usage_v1', JSON.stringify(use)); } catch (e) {}
-    return json({ text: text || '(no answer)', usage: { in: inp, out, cacheRead: cr, cacheWrite: cw }, cached: cr > 0, cost: Math.round(cost * 1e6) / 1e6, ms: Date.now() - t0, month: use[mon] });
+    const cost = (tot.in * 0.10 + tot.out * 0.50 + tot.cw * 0.20 + tot.cr * 0.01) / 1e6;
+    await bump({ q: 1, calls, tools, in: tot.in, out: tot.out, cr: tot.cr, cw: tot.cw, cost });
+    if (ansK && !tools) { try { await kv.put(ansK, text, { expirationTtl: 12 * 3600 }); } catch (e) {} }
+    return json({ text, usage: tot, cached: tot.cr > 0, tools: used, calls, cost: Math.round(cost * 1e6) / 1e6, ms: Date.now() - now0, month: use[mon] });
   }
   if (op === 'datakey') {
     if (String(acc.who || '').toLowerCase() !== 'dennis') return json({ error: 'Only Dennis can do this.' }, 403);
