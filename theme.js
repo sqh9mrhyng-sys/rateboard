@@ -109,7 +109,10 @@ function rbNavCheck() {
    again a few times over the next few seconds. */
 function rbNavServer() {
   try { if (!('Notification' in window) || Notification.permission !== 'granted') return; var t = localStorage.getItem('ratebrd_token_v1') || ''; if (!t) return;
-    fetch('/api/swaps?op=navtap', { headers: { 'x-rb-token': t }, cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) { if (j && j.url) rbNavOnce(j.url, j.nid); }).catch(function () {}); } catch (x) {}
+    fetch('/api/swaps?op=navtap', { headers: { 'x-rb-token': t }, cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) { if (!j || !j.url) return;
+      // A tap we heard about opens the page; "came back soon after a notification" (no tap seen) only offers it in the bar.
+      if (j.soft) { try { if (localStorage.getItem('rb_nav_done') === j.nid) return; localStorage.setItem('rb_nav_done', j.nid); } catch (x) {} if (location.pathname + location.hash !== j.url) rbAlertBar({ url: j.url, title: j.title }); }
+      else rbNavOnce(j.url, j.nid); }).catch(function () {}); } catch (x) {}
 }
 function rbNavSoon() { rbNavCheck(); rbNavServer(); [300, 900, 2000, 4000].forEach(function (ms) { setTimeout(rbNavCheck, ms); }); [1200, 3000, 6000].forEach(function (ms) { setTimeout(rbNavServer, ms); }); }
 try { if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('message', function (e) { var u = e.data && e.data.rbGo; if (!u) return; rbNavOnce(u, e.data.id); }); } catch (e) {}
@@ -138,7 +141,9 @@ function rbAlertCheck(barOnly) {
       localStorage.setItem('rb_alert_seen', String(j.at));
       var cur = (location.hash.match(/[#&]g=(\d+)/) || [])[1], nu = (String(j.url).match(/[#&]g=(\d+)/) || [])[1];
       if (cur && nu && cur === nu && /\/predictions/.test(location.pathname)) return;   // already looking at that game
-      if (barOnly || rbOnAlert()) rbAlertBar(j); else rbGo(j.url); }).catch(function () {}); } catch (x) {}
+      /* Never takes over the screen on its own any more (2026-12-18, a member: "when I'm in the middle of my boosts
+         it'll go to the prediction screen"): opening the app soon after an alert shows the bar; Open takes you there. */
+      rbAlertBar(j); }).catch(function () {}); } catch (x) {}
 }
 setInterval(function () { if (document.visibilityState === 'visible' && /\/predictions/.test(location.pathname)) rbAlertCheck(true); }, 20000);
 rbNavSoon(); rbAlertCheck();

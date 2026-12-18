@@ -8983,7 +8983,7 @@ async function handle({ request, env, waitUntil }) {
     /* No tap reached us: the app coming back within 2.5 minutes of a notification goes to it - on iPhone the tap
        handler doesn't run when the app was in the background (2026-11-20 tests). Once per notification. */
     let s2 = null; try { s2 = JSON.parse((await env.RATEBOARD_KV.get('navsent_' + who)) || 'null'); } catch (e) {}
-    if (s2 && Date.now() - s2.at <= 150000) { await env.RATEBOARD_KV.delete('navsent_' + who); await log('served-recent'); return json(s2); }
+    if (s2 && Date.now() - s2.at <= 150000) { await env.RATEBOARD_KV.delete('navsent_' + who); await log('served-recent'); return json({ ...s2, soft: true }); }   // offered in a bar, never a jump (2026-12-18)
     return json({});
   }
   if (op === 'lastalert') {
