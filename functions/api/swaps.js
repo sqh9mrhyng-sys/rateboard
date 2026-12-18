@@ -4496,9 +4496,23 @@ export async function aiCheck1218l(env) {
   }
   await kv.put('ai_check_1218l', JSON.stringify({ at: Date.now(), out }), { expirationTtl: 14 * 86400 });
 }
+/* One-off (2026-12-18, a member's Boosts showed 4 of ~30 players): his boost plan for each sport today and tomorrow,
+   counts only - passes, players shown, started, not playing and why. */
+export async function boostDiag1218(env) {
+  const kv = env.RATEBOARD_KV; try { if (await kv.get('boost_diag_1218')) return; await kv.put('boost_diag_1218', JSON.stringify({ pending: true }), { expirationTtl: 7 * 86400 }); } catch (e) { return; }
+  const o = { at: Date.now(), runs: [] };
+  const et = d => new Date(Date.now() + d * 86400000).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+  for (const sp of ['ncaam', 'nba', 'nhl', 'nfl', 'ncaaf']) for (const d of [0, 1]) {
+    try { const req = new Request(`https://raxacademy.app/api/swaps?op=boostplan&page=boosts&sport=${sp}&date=${et(d)}&mode=balanced`); INTERNAL_AS.set(req, 'brownpanda');
+      const j = await (await onRequest({ request: req, env, waitUntil: () => {} })).json();
+      o.runs.push(j.error ? { sp, d, error: String(j.error).slice(0, 80) } : { sp, d, passes: j.players, shown: (j.rows || []).length, started: (j.rows || []).filter(r => r.at && Date.parse(r.at) <= Date.now()).length, notPlaying: j.notPlaying, why: j.idleWhy, scanHoursAgo: j.cardsAt ? Math.round((Date.now() - j.cardsAt) / 36e5) : null });
+    } catch (e) { o.runs.push({ sp, d, error: String(e.message || e).slice(0, 80) }); }
+  }
+  await kv.put('boost_diag_1218', JSON.stringify(o), { expirationTtl: 7 * 86400 });
+}
 /* One-off (2026-12-18): token counts of the bot's fixed reading material, via Anthropic's free count endpoint. Counts only. */
 export async function aiTokDiag1218(env) {
-  const kv = env.RATEBOARD_KV; let key; try { if (await kv.get('ai_tok_diag_1218')) return; key = await kv.get('datakey_anthropic'); if (!key) return; await kv.put('ai_tok_diag_1218', JSON.stringify({ pending: true }), { expirationTtl: 7 * 86400 }); } catch (e) { return; }
+  const kv = env.RATEBOARD_KV; let key; try { if (await kv.get('ai_tok_diag_1218b')) return; key = await kv.get('datakey_anthropic'); if (!key) return; await kv.put('ai_tok_diag_1218b', JSON.stringify({ pending: true }), { expirationTtl: 7 * 86400 }); } catch (e) { return; }
   const o = { at: Date.now() };
   try { const { siteIndex } = await import('../../lib/aikb.js'), RD = await import('../../lib/realdocs.js'), { AI_TOOLS } = await import('../../lib/aitools.js');
     const cnt = async (extra) => { const r = await fetch('https://api.anthropic.com/v1/messages/count_tokens', { method: 'POST', headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' }, body: JSON.stringify({ model: 'claude-haiku-5-5', messages: [{ role: 'user', content: 'hi' }], ...extra }) }); const j = await r.json().catch(() => ({})); return j.input_tokens ?? ('err ' + r.status); };
@@ -4508,7 +4522,7 @@ export async function aiTokDiag1218(env) {
     o.realDocsIdx = (await cnt({ system: (await RD.realDocsIndex(env)) || 'x' })) - base;
     const per = {}; for (const t of AI_TOOLS) per[t.name] = (await cnt({ tools: [t] })) - base; o.perTool = per;
   } catch (e) { o.err = String(e.message || e).slice(0, 120); }
-  await kv.put('ai_tok_diag_1218', JSON.stringify(o), { expirationTtl: 7 * 86400 });
+  await kv.put('ai_tok_diag_1218b', JSON.stringify(o), { expirationTtl: 7 * 86400 });
 }
 /* One-off diag (2026-12-18): where the AI money goes. Totals and counts only - no names, no questions. */
 export async function aiCostDiag1218(env) {
@@ -12184,7 +12198,7 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
       .filter(p => p.sport === sp && (Number(p.season) === se || (sp === 'soccer' && Number(p.season) === FC_MLS_SEASON)) && p.kind !== 'team')   // FC: 2025 cards for MLS
       .map(p => ({ id: Number(p.id), name: p.name || '', passId: p.passId || null, season: Number(p.season),
         mult: cardMultOf(p), levelLabel: p.levelLabel || null })) };   // the card's own rarity multiplier, for "Include my card rarities" (2026-11-09)
-    let sched = null, depth = null, inv = null, rows = [], idle = [], invAt = null, binvMsg = null;
+    let sched = null, depth = null, inv = null, rows = [], idle = [], invAt = null, binvMsg = null; const idleWhy = { noTeam: 0, noGame: 0 };
     if (sp === 'golf') {
       // Golf: the tournament is the game; form plus course history (see golfRows).
       const gr = await golfRows(env, db, cards, day);
@@ -12322,7 +12336,7 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
           if (!same && cand.length === 1) { const nx = cand[0]; moved = { from: team, to: nx.ab }; tAb = boostAlias(sp, nx.ab); team = nx.ab; }
         }
         const g = tAb ? sched.teams[tAb] : null;
-        if (!g) { idle.push(name); continue; }
+        if (!g) { idle.push(name); idleWhy[tAb ? 'noGame' : 'noTeam']++; continue; }
         const pos = (lastG && lastG.position) || (o && o.position) || (ros && ros.pos) || '';
         const fm2 = FM && g.oppAb ? footMatch(FM, sp, p.id, (lastG && lastG.position) || (o && o.position) || (ros && ros.pos) || '', g.oppAb, g) : null;
         const mf = fm2 ? fm2.mf : g.oppAb && match[g.oppAb] ? match[g.oppAb] : 1;
@@ -12594,7 +12608,7 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
     if (inv) used = inv.map((b, i) => ({ ...b, used: b.count - left[i].count }));
 
     return json({ sport: sp, season: se, date: day, mode, binvMsg: binvMsg || undefined, bars: bars.map(x => Number.isFinite(x) ? x : null), cutAt, totals, lineups: sched.lineups ?? null, lineupsAt: sched.lineupsAt || null, started: sched.started ?? null, legCap: inv && Number.isFinite(dayCap[5]) ? dayCap[5] : null, inv: used, statMode: !!used, rsUser: u.rsUser, cardsAt: cards.at, invAt, games: sched.games, event: sched.event || null, course: sched.course || null, field: sched.field ?? null, depth: !!depth,
-      rows, notPlaying: idle.length, players: cards.players.length });
+      rows, notPlaying: idle.length, idleWhy, players: cards.players.length });
   }
 
   if (op === 'matches') {
