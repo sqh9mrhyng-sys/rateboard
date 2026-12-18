@@ -4254,6 +4254,7 @@ const RR1217C = [
   { k: 'P', by: 'scantrawn', re: /pack|limit|sport|keep|max/i, msg: 'Added - Swaps step 3 has "Packs I keep for myself each day": set a number per sport, and swaps will never use those packs (Real allows 30 a day per sport and season; swaps use at most 30 minus what you keep, and never more than 25).' },
 ];
 const SUPNUDGE_DDL = 'CREATE TABLE IF NOT EXISTS supnudge_log (who TEXT, ev TEXT, at INTEGER)';
+const SUPSKIP_DDL = 'CREATE TABLE IF NOT EXISTS supnudge_skip (who TEXT PRIMARY KEY, at INTEGER)';   // members Dennis took the bar off (2026-12-18)
 const RR1218 = [
   { k: 'R', by: 'lasvegasllama', re: /quick bar|claims|otd/i, close: true, msg: 'Fixed - on OTD, a day\'s claims now open on top of the bottom bar, so every claim shows (all 4 on a 4-claim day). The same fix went to the other pop-up windows on the site. Thanks for reporting it!' },
 ];
@@ -4356,6 +4357,17 @@ export async function pollProbe1217f(env) {
     await sleep(1200);
   }
   try { await kv.put('pollprobe_1217f', JSON.stringify(out), { expirationTtl: 7 * 86400 }); } catch (e) {}
+}
+// Dennis (2026-12-18): "lasvegasllama or Lachlan shouldn't see it". Lachlan only if exactly one active member matches. Once.
+export async function supSkip1218(env) {
+  const db = env.RATEBOARD_DB, kv = env.RATEBOARD_KV; try { if (await kv.get('supskip_1218')) return; await kv.put('supskip_1218', JSON.stringify({ running: 1 }), { expirationTtl: 3 * 86400 }); } catch (e) { return; }
+  const out = { at: Date.now() };
+  try { await db.prepare(SUPSKIP_DDL).run(); await db.prepare('INSERT OR REPLACE INTO supnudge_skip (who, at) VALUES (?, ?)').bind('lasvegasllama', Date.now()).run(); out.llama = 1;
+    const from = etDay(Date.now() - 29 * 86400000);
+    const m = ((await db.prepare("SELECT key FROM user_days WHERE day >= ? AND key LIKE '%lachlan%' GROUP BY key").bind(from).all()).results || []).map(r => r.key);
+    out.lachlanMatches = m.length; if (m.length === 1) { await db.prepare('INSERT OR REPLACE INTO supnudge_skip (who, at) VALUES (?, ?)').bind(String(m[0]).toLowerCase(), Date.now()).run(); out.lachlanHidden = 1; }
+  } catch (e) { out.err = String(e.message).slice(0, 80); }
+  try { await kv.put('supskip_1218', JSON.stringify(out), { expirationTtl: 3 * 86400 }); } catch (e) {}
 }
 // Self-check of Dennis's /supportbar list (2026-12-18). Counts only. Once.
 export async function supLogCheck1218(env) {
@@ -8972,7 +8984,8 @@ async function handle({ request, env, waitUntil }) {
     let donated = false; try { donated = !!(await db.prepare('SELECT 1 FROM donations WHERE lower(user)=? LIMIT 1').bind(who).first()); } catch (e) {}
     if (!donated) { try { donated = !!(await db.prepare('SELECT 1 FROM support_thanks WHERE lower(who)=? LIMIT 1').bind(who).first()); } catch (e) {} }
     const preview = who === 'dennis';
-    const out = { show: preview || (cfg.on && !donated && days >= cfg.min), days, of: 30, preview };
+    let skip = false; try { await db.prepare(SUPSKIP_DDL).run(); skip = !!(await db.prepare('SELECT 1 FROM supnudge_skip WHERE who=?').bind(who).first()); } catch (e) {}
+    const out = { show: preview || (cfg.on && !donated && !skip && days >= cfg.min), days, of: 30, preview };
     if (acc.admin) { out.cfg = cfg;
       try { out.qualify = Number((await db.prepare(`SELECT COUNT(*) AS n FROM (SELECT key FROM user_days WHERE day >= ? GROUP BY key HAVING COUNT(*) >= ?) k
         WHERE k.key NOT IN (SELECT lower(user) FROM donations WHERE user IS NOT NULL) AND k.key NOT IN (SELECT lower(who) FROM support_thanks WHERE who IS NOT NULL)`).bind(from, cfg.min).first()).n) || 0; } catch (e) { out.qErr = String(e.message).slice(0, 80); } }
@@ -8982,12 +8995,18 @@ async function handle({ request, env, waitUntil }) {
      tapped its Support button, opened the Support page, donated. Dennis only. */
   if (op === 'supnudgelog') {
     if (String(acc.who || '').toLowerCase() !== 'dennis') return forbidden('Only Dennis can see this.');
+    // Take the bar off (or put it back on) one member's screen.
+    if (request.method === 'POST') { const b = await request.json().catch(() => ({})); const w = String(b.who || '').toLowerCase().replace(/^@/, '').trim();
+      if (!w) return json({ error: 'Who?' }, 400); await db.prepare(SUPSKIP_DDL).run();
+      if (b.skip) await db.prepare('INSERT OR REPLACE INTO supnudge_skip (who, at) VALUES (?, ?)').bind(w, Date.now()).run(); else await db.prepare('DELETE FROM supnudge_skip WHERE who=?').bind(w).run();
+      return json({ ok: true, who: w, skip: !!b.skip }); }
     let cfg = { on: true, min: 20 }; try { cfg = Object.assign(cfg, JSON.parse((await env.RATEBOARD_KV.get('supnudge_cfg_v1')) || '{}')); } catch (e) {}
     const from = etDay(Date.now() - 29 * 86400000), M = new Map(), get = k => M.get(k) || M.set(k, { who: k, days: 0, shown: 0, closed: 0, go: 0 }).get(k);
     try { await db.prepare(SUPNUDGE_DDL).run(); } catch (e) {}
     try { for (const r of ((await db.prepare('SELECT key, COUNT(*) AS n FROM user_days WHERE day >= ? GROUP BY key HAVING COUNT(*) >= ?').bind(from, cfg.min).all()).results || [])) { const o = get(String(r.key).toLowerCase()); o.days = Number(r.n); o.elig = true; } } catch (e) {}
     try { for (const r of ((await db.prepare('SELECT who, ev, COUNT(*) AS n, MIN(at) AS a0, MAX(at) AS a1 FROM supnudge_log GROUP BY who, ev').all()).results || [])) {
       const o = get(String(r.who)); if (r.ev === 'shown') { o.shown = Number(r.n); o.firstShown = r.a0; o.lastShown = r.a1; } else if (r.ev === 'close') { o.closed = Number(r.n); o.lastClosed = r.a1; } else if (r.ev === 'go') { o.go = Number(r.n); o.lastGo = r.a1; } } } catch (e) {}
+    try { await db.prepare(SUPSKIP_DDL).run(); for (const r of ((await db.prepare('SELECT who, at FROM supnudge_skip').all()).results || [])) get(String(r.who)).skip = r.at; } catch (e) {}
     const keys = [...M.keys()];
     if (keys.length) {
       const inQ = (sql, arr) => db.prepare(sql.replace('(?)', '(' + arr.map(() => '?').join(',') + ')')).bind(...arr).all();

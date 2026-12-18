@@ -32,6 +32,10 @@
   .tag.b{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 50%,transparent)}
   .tag.a{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 50%,transparent)}
   .empty{color:var(--mute);padding:16px 4px}
+  .hf{display:flex;gap:6px;align-items:center;margin:0 0 8px} .hf input{margin:0}
+  .r .act{grid-column:1 / -1}
+  .r button.sk{font:inherit;font-size:12.5px;font-weight:700;padding:5px 11px;border-radius:999px;border:1px solid var(--line);background:var(--panel2);color:var(--ink);cursor:pointer}
+  .r.off{opacity:.6}
 </style>
 <script src="/theme.js?v=5"></script>
 <script src="/nav.js?v=42"></script>
@@ -50,8 +54,10 @@
       <button class="chip" data-f="go" aria-pressed="false">Went to Support</button>
       <button class="chip" data-f="donated" aria-pressed="false">Donated</button>
       <button class="chip" data-f="waiting" aria-pressed="false">Not seen yet</button>
+      <button class="chip" data-f="skip" aria-pressed="false">Taken off</button>
     </div>
     <input id="q" type="search" placeholder="Search a username" autocomplete="off">
+    <form id="hideform" class="hf"><input id="hidewho" placeholder="Take it off anyone: @username" autocomplete="off"><button class="chip" type="submit">Take off</button></form>
     <div id="list"><p class="empty">Loading…</p></div>
   </section>
 </div>
@@ -61,27 +67,30 @@ const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&a
 const tok = () => { try { return localStorage.getItem('ratebrd_token_v1') || ''; } catch (e) { return ''; } };
 const when = t => t ? new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
 let D = null, F = 'all';
+const alertMsg = m => { $('#sub').textContent = m; };
 // Went to Support: tapped the bar's button, or opened the Support page after first seeing the bar.
 const wentSup = o => o.go > 0 || (o.svLast && o.firstShown && o.svLast >= o.firstShown);
-const sees = o => o.elig && !o.donated;
+const sees = o => o.elig && !o.donated && !o.skip;
 function draw() {
   const rows = D.rows, q = $('#q').value.trim().toLowerCase();
   const n = f => rows.filter(f).length;
   $('#tiles').innerHTML = [
-    ['Sees it', n(sees)], ['Has seen it', n(o => o.shown > 0)], ['Pressed ✕', n(o => o.closed > 0)],
+    ['Sees it', n(sees)], ['Taken off', n(o => !!o.skip)], ['Has seen it', n(o => o.shown > 0)], ['Pressed ✕', n(o => o.closed > 0)],
     ['Went to Support', n(wentSup)], ['Donated after', n(o => o.donated && o.firstShown && o.donated >= o.firstShown)]
   ].map(([l, v]) => `<div class="tile"><small>${l}</small><b>${v.toLocaleString()}</b></div>`).join('');
-  const pick = { all: () => true, shown: o => o.shown > 0, closed: o => o.closed > 0, go: wentSup, donated: o => !!o.donated, waiting: o => sees(o) && !o.shown }[F];
+  const pick = { all: () => true, shown: o => o.shown > 0, closed: o => o.closed > 0, go: wentSup, donated: o => !!o.donated, waiting: o => sees(o) && !o.shown, skip: o => !!o.skip }[F];
   const l = rows.filter(o => pick(o) && (!q || o.who.includes(q)));
   $('#list').innerHTML = l.length ? l.slice(0, 600).map(o => {
     const ev = [];
+    if (o.skip) ev.push(`<span class="tag b">Taken off by you · ${when(o.skip)}</span>`);
     if (!o.elig) ev.push('<span class="tag">Under the day cutoff now</span>');
     if (o.shown) ev.push(`<span class="tag a">Seen ${o.shown}× · last ${when(o.lastShown)}</span>`); else if (sees(o)) ev.push('<span class="tag">Not seen yet</span>');
     if (o.closed) ev.push(`<span class="tag b">Pressed ✕ · ${when(o.lastClosed)}</span>`);
     if (o.go) ev.push(`<span class="tag g">Tapped Support · ${when(o.lastGo)}</span>`);
     else if (wentSup(o)) ev.push(`<span class="tag g">Opened Support page · ${when(o.svLast)}</span>`);
     if (o.donated) ev.push(`<span class="tag g">Donated${o.amt ? ' $' + Number(o.amt).toFixed(2) : ''} · ${when(o.donated)}</span>`);
-    return `<div class="r"><b>@${esc(o.who)}</b><span class="d">${o.days}/30 days</span><div class="ev">${ev.join('')}</div></div>`;
+    return `<div class="r${o.skip ? ' off' : ''}"><b>@${esc(o.who)}</b><span class="d">${o.days}/30 days</span><div class="ev">${ev.join('')}</div>
+      <div class="act"><button type="button" class="sk" data-who="${esc(o.who)}" data-skip="${o.skip ? '0' : '1'}">${o.skip ? 'Put the bar back' : 'Take the bar off their screen'}</button></div></div>`;
   }).join('') : '<p class="empty">No one here yet.</p>';
 }
 (async () => {
@@ -90,6 +99,12 @@ function draw() {
   D = j; $('#sub').textContent = `Members who used the site ${j.cfg.min}+ of the last 30 days (since ${j.from}) see the bar on Home, unless they've donated. Bar for members: ${j.cfg.on ? 'on' : 'off'}. Only you can see this page.`;
   document.querySelectorAll('#f .chip').forEach(b => b.onclick = () => { F = b.dataset.f; document.querySelectorAll('#f .chip').forEach(x => x.setAttribute('aria-pressed', String(x === b))); draw(); });
   $('#q').oninput = draw; draw();
+  const setSkip = async (who, skip) => { const t = tok(); const r = await (await fetch('/api/swaps?op=supnudgelog', { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json' }, t ? { 'x-rb-token': t } : {}), body: JSON.stringify({ who, skip }) })).json().catch(() => ({ error: 'Could not reach the site.' }));
+    if (r.error) { alertMsg(r.error); return; }
+    let o = D.rows.find(x => x.who === r.who); if (!o) { o = { who: r.who, days: 0, shown: 0, closed: 0, go: 0 }; D.rows.push(o); }
+    o.skip = r.skip ? Date.now() : null; draw(); };
+  $('#list').addEventListener('click', e => { const b = e.target.closest('button.sk'); if (b) setSkip(b.dataset.who, b.dataset.skip === '1'); });
+  $('#hideform').onsubmit = e => { e.preventDefault(); const w = $('#hidewho').value.trim().replace(/^@/, '').toLowerCase(); if (w) { setSkip(w, true); $('#hidewho').value = ''; } };
 })();
 </script>
 <script src="/tabs.js?v=9" defer></script>
