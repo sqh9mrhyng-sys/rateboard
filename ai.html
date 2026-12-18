@@ -127,7 +127,8 @@ const keep = () => { try { localStorage.setItem(SK, JSON.stringify(chat.slice(-4
 // Small, safe formatting: escape first, then **bold**, bullet lines, and /page paths as links.
 function fmt(t) {
   const lines = esc(t).split('\n'); let html = '', ul = false, para = [];
-  const inline = s => s.replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/(^|[\s(>])(\/[a-z0-9][a-z0-9-]*(?:\/[a-z0-9-]+)?(?:#[a-z0-9-]+)?)(?=[\s).,;:!?<]|$)/gi, '$1<a href="$2">$2</a>');
+  // Links to Real (auction pages) open in a new tab (2026-12-18); only realapp.com, so a reply can't link anywhere else.
+  const inline = s => s.replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/(^|[\s(>])(https:\/\/(?:www\.)?realapp\.com\/[A-Za-z0-9\/-]+)(?=[\s).,;:!?<]|$)/g, '$1<a href="$2" target="_blank" rel="noopener">open on Real</a>').replace(/(^|[\s(>])(\/[a-z0-9][a-z0-9-]*(?:\/[a-z0-9-]+)?(?:#[a-z0-9-]+)?)(?=[\s).,;:!?<]|$)/gi, '$1<a href="$2">$2</a>');
   const flush = () => { if (para.length) { html += '<p>' + inline(para.join('<br>')) + '</p>'; para = []; } };
   for (const l of lines) {
     const m = /^\s*(?:[-•*]|\d+\.)\s+(.*)$/.exec(l);
