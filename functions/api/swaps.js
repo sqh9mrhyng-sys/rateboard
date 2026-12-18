@@ -4496,6 +4496,18 @@ export async function aiCheck1218l(env) {
   }
   await kv.put('ai_check_1218l', JSON.stringify({ at: Date.now(), out }), { expirationTtl: 14 * 86400 });
 }
+/* One-off diag (2026-12-18, "the Bayern game isn't on FC boosts"): today's and tomorrow's FC slate - source, Bundesliga games, misses. Public fixtures only. */
+export async function fcBayernDiag1218(env) {
+  const kv = env.RATEBOARD_KV; try { if (await kv.get('fc_bayern_diag_1218')) return; await kv.put('fc_bayern_diag_1218', JSON.stringify({ pending: true }), { expirationTtl: 3 * 86400 }); } catch (e) { return; }
+  const o = { at: Date.now(), days: [] };
+  for (const d of [0, 1]) { const day = new Date(Date.now() + d * 86400000).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+    try { const c = JSON.parse((await kv.get(`boostsched_v2_soccer_${day}`)) || 'null');
+      const f = await fcSchedule(env, day);
+      const pick = x => x ? { src: x.src || 'espn', ageMin: x.at ? Math.round((Date.now() - x.at) / 60000) : null, games: x.games, ger: (x.events || []).filter(e => e.lg === 'ger.1').map(e => `${e.h.nm} v ${e.a.nm} ${e.at}`), lgs: [...new Set((x.events || []).map(e => e.lg))], miss: (x.miss || []).slice(0, 20) } : null;
+      o.days.push({ day, cached: pick(c), now: pick(f) });
+    } catch (e) { o.days.push({ day, err: String(e.message || e).slice(0, 120) }); } }
+  await kv.put('fc_bayern_diag_1218', JSON.stringify(o), { expirationTtl: 3 * 86400 });
+}
 /* One-off check (2026-12-18): "top 5 passes by what they've earned" uses the earned figure. Yes/no only. */
 export async function aiEarnCheck1218(env) {
   const kv = env.RATEBOARD_KV; try { if (await kv.get('ai_earn_check_1218') || !(await kv.get('datakey_anthropic'))) return; await kv.put('ai_earn_check_1218', JSON.stringify({ pending: true }), { expirationTtl: 7 * 86400 }); } catch (e) { return; }
