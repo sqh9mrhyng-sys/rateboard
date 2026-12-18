@@ -4498,7 +4498,7 @@ export async function aiCheck1218l(env) {
 }
 /* One-off check (2026-12-18): the OTD adds question twice - one call, same top picks both times. Yes/no and counts only. */
 export async function aiOtdCheck1218(env) {
-  const kv = env.RATEBOARD_KV; try { if (await kv.get('ai_otd_check_1218') || !(await kv.get('datakey_anthropic'))) return; await kv.put('ai_otd_check_1218', JSON.stringify({ pending: true }), { expirationTtl: 7 * 86400 }); } catch (e) { return; }
+  const kv = env.RATEBOARD_KV; try { if (await kv.get('ai_otd_check_1218b') || !(await kv.get('datakey_anthropic'))) return; await kv.put('ai_otd_check_1218b', JSON.stringify({ pending: true }), { expirationTtl: 7 * 86400 }); } catch (e) { return; }
   const out = [], texts = [];
   for (const q of ['what new OTD should i start for best overlaps', 'what new OTD should i start for best overlaps', 'at iconic 1']) {
     try { const msgs = q === 'at iconic 1' ? [{ role: 'user', content: 'what new OTD should i start for best overlaps' }, { role: 'assistant', content: texts[0] || '' }, { role: 'user', content: q }] : [{ role: 'user', content: q }];
@@ -4506,7 +4506,7 @@ export async function aiOtdCheck1218(env) {
       INTERNAL_AS.set(req, 'dennis'); const j = await (await onRequest({ request: req, env, waitUntil: () => {} })).json(); const t = String(j.text || ''); texts.push(t);
       out.push(j.error ? { error: String(j.error).slice(0, 120) } : { tools: j.tools, calls: j.calls, cost: j.cost, ms: j.ms, explainsLevel: /claim|overlap/i.test(t) }); } catch (e) { out.push({ error: true }); } }
   const names = t => (t.match(/\*\*([^*]{3,40})\*\*/g) || []).slice(0, 3).join('|');
-  await kv.put('ai_otd_check_1218', JSON.stringify({ at: Date.now(), out, sameTop3: texts[0] && names(texts[0]) === names(texts[1]), identical: texts[0] === texts[1] }), { expirationTtl: 7 * 86400 });
+  await kv.put('ai_otd_check_1218b', JSON.stringify({ at: Date.now(), out, sameTop3: texts[0] && names(texts[0]) === names(texts[1]), identical: texts[0] === texts[1] }), { expirationTtl: 7 * 86400 });
 }
 /* One-off check (2026-12-18): the usage-rules flag - edgy but fine messages must not be flagged; a real slur-style insult must. Yes/no only. */
 export async function aiTosCheck1218(env) {
@@ -9901,7 +9901,7 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
     let text = '', tot = { in: 0, out: 0, cr: 0, cw: 0 }, calls = 0, tools = 0, used = [], refused = false;
     for (let round = 0; round < 5; round++) {
       // The last round gets no tools, so it has to answer with what it has (a cap on steps, for cost).
-      const body = { model: 'claude-haiku-5-5', max_tokens: 900, temperature: 0, thinking: { type: 'disabled' }, system: sys, messages: convo, metadata: { user_id: uidHash }, ...(round < 4 ? { tools: AI_TOOLS } : {}) };
+      const body = { model: 'claude-haiku-5-5', max_tokens: 900, thinking: { type: 'disabled' }, system: sys, messages: convo, metadata: { user_id: uidHash }, ...(round < 4 ? { tools: AI_TOOLS } : {}) };
       let r, j;
       try { r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' }, body: JSON.stringify(body) }); j = await r.json().catch(() => ({})); }
       catch (e) { return json({ error: 'Could not reach Claude - try again.' }, 502); }
