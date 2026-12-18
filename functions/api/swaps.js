@@ -4366,10 +4366,10 @@ export async function budgetDo1218(env) {
 }
 // Self-check of Dennis's budget (2026-12-18). Totals only. Once.
 export async function budgetCheck1218(env) {
-  const kv = env.RATEBOARD_KV; try { if (await kv.get('budget_check_1218')) return; await kv.put('budget_check_1218', JSON.stringify({ running: 1 }), { expirationTtl: 3 * 86400 }); } catch (e) { return; }
+  const kv = env.RATEBOARD_KV; try { if (await kv.get('budget_check_1218b')) return; await kv.put('budget_check_1218b', JSON.stringify({ running: 1 }), { expirationTtl: 3 * 86400 }); } catch (e) { return; }
   let out = {}; try { const req = new Request('https://raxacademy.app/api/swaps?op=budget'); INTERNAL_AS.set(req, 'dennis'); const j = await (await onRequest({ request: req, env, waitUntil: () => {} })).json();
     out = { err: j.error || null, items: (j.items || []).length, monthly: Math.round((j.items || []).reduce((t, x) => t + x.amt, 0) * 100) / 100, donN30: j.don && j.don.n30 }; } catch (e) { out = { err: String(e.message).slice(0, 80) }; }
-  out.at = Date.now(); try { await kv.put('budget_check_1218', JSON.stringify(out), { expirationTtl: 3 * 86400 }); } catch (e) {}
+  out.at = Date.now(); try { await kv.put('budget_check_1218b', JSON.stringify(out), { expirationTtl: 3 * 86400 }); } catch (e) {}
 }
 // Dennis (2026-12-18): "lasvegasllama or Lachlan shouldn't see it". Lachlan only if exactly one active member matches. Once.
 export async function supSkip1218(env) {
