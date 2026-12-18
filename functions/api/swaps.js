@@ -4253,6 +4253,7 @@ const RR1217C = [
   { k: 'O', by: 'giddey', close: 1, re: /slot|time|hour|switch|change|look/i, msg: 'This is done - on Your swaps page, tap the time at the top (like "Sun, Dec 6 at 5:00 PM ▾") to switch to any of your other swap times. Closing this one; send a new request if anything is still missing.' },
   { k: 'P', by: 'scantrawn', re: /pack|limit|sport|keep|max/i, msg: 'Added - Swaps step 3 has "Packs I keep for myself each day": set a number per sport, and swaps will never use those packs (Real allows 30 a day per sport and season; swaps use at most 30 minus what you keep, and never more than 25).' },
 ];
+const SUPNUDGE_DDL = 'CREATE TABLE IF NOT EXISTS supnudge_log (who TEXT, ev TEXT, at INTEGER)';
 const RR1218 = [
   { k: 'R', by: 'lasvegasllama', re: /quick bar|claims|otd/i, close: true, msg: 'Fixed - on OTD, a day\'s claims now open on top of the bottom bar, so every claim shows (all 4 on a 4-claim day). The same fix went to the other pop-up windows on the site. Thanks for reporting it!' },
 ];
@@ -4355,6 +4356,13 @@ export async function pollProbe1217f(env) {
     await sleep(1200);
   }
   try { await kv.put('pollprobe_1217f', JSON.stringify(out), { expirationTtl: 7 * 86400 }); } catch (e) {}
+}
+// Self-check of Dennis's /supportbar list (2026-12-18). Counts only. Once.
+export async function supLogCheck1218(env) {
+  const kv = env.RATEBOARD_KV; try { if (await kv.get('suplog_check_1218')) return; await kv.put('suplog_check_1218', JSON.stringify({ running: 1 }), { expirationTtl: 3 * 86400 }); } catch (e) { return; }
+  let out = {}; try { const req = new Request('https://raxacademy.app/api/swaps?op=supnudgelog'); INTERNAL_AS.set(req, 'dennis'); const j = await (await onRequest({ request: req, env, waitUntil: () => {} })).json();
+    const r = j.rows || []; out = { err: j.error || null, cfg: j.cfg, rows: r.length, elig: r.filter(o => o.elig).length, sees: r.filter(o => o.elig && !o.donated).length, donated: r.filter(o => o.donated).length, svAny: r.filter(o => o.svN).length, shown: r.filter(o => o.shown).length }; } catch (e) { out = { err: String(e.message).slice(0, 80) }; }
+  out.at = Date.now(); try { await kv.put('suplog_check_1218', JSON.stringify(out), { expirationTtl: 3 * 86400 }); } catch (e) {}
 }
 // Self-check of the support bar as Dennis (2026-12-18). Once.
 export async function supNudgeCheck1218(env) {
@@ -8949,10 +8957,16 @@ async function handle({ request, env, waitUntil }) {
   if (op === 'supnudge') {
     if (!acc.who) return json({ error: 'Sign in first.' }, 401);
     const who = String(acc.who).toLowerCase(), CK = 'supnudge_cfg_v1';
-    let cfg = { on: false, min: 20 }; try { cfg = Object.assign(cfg, JSON.parse((await env.RATEBOARD_KV.get(CK)) || '{}')); } catch (e) {}
-    if (request.method === 'POST' && acc.admin) { const b = await request.json().catch(() => ({}));
-      if (b.on != null) cfg.on = !!b.on; if (Number(b.min) >= 1 && Number(b.min) <= 30) cfg.min = Math.round(Number(b.min));
-      await env.RATEBOARD_KV.put(CK, JSON.stringify(cfg)); }
+    // On for members since 2026-12-18 (Dennis: "I like it, display it").
+    let cfg = { on: true, min: 20 }; try { cfg = Object.assign(cfg, JSON.parse((await env.RATEBOARD_KV.get(CK)) || '{}')); } catch (e) {}
+    if (request.method === 'POST') { const b = await request.json().catch(() => ({}));
+      /* What each member did with the bar (shown / closed / tapped Support), for Dennis's page (/supportbar). */
+      if (['shown', 'close', 'go'].includes(b.ev)) {
+        if (!(await allow(url.origin, 'supnudge:' + who, 20, 3600))) return json({ ok: false });
+        try { await db.prepare(SUPNUDGE_DDL).run(); await db.prepare('INSERT INTO supnudge_log (who, ev, at) VALUES (?, ?, ?)').bind(who, b.ev, Date.now()).run(); } catch (e) {}
+        return json({ ok: true }); }
+      if (acc.admin) { if (b.on != null) cfg.on = !!b.on; if (Number(b.min) >= 1 && Number(b.min) <= 30) cfg.min = Math.round(Number(b.min));
+        await env.RATEBOARD_KV.put(CK, JSON.stringify(cfg)); } }
     const from = etDay(Date.now() - 29 * 86400000);
     let days = 0; try { days = Number((await db.prepare('SELECT COUNT(*) AS n FROM user_days WHERE key=? AND day >= ?').bind(who, from).first()).n) || 0; } catch (e) {}
     let donated = false; try { donated = !!(await db.prepare('SELECT 1 FROM donations WHERE lower(user)=? LIMIT 1').bind(who).first()); } catch (e) {}
@@ -8963,6 +8977,28 @@ async function handle({ request, env, waitUntil }) {
       try { out.qualify = Number((await db.prepare(`SELECT COUNT(*) AS n FROM (SELECT key FROM user_days WHERE day >= ? GROUP BY key HAVING COUNT(*) >= ?) k
         WHERE k.key NOT IN (SELECT lower(user) FROM donations WHERE user IS NOT NULL) AND k.key NOT IN (SELECT lower(who) FROM support_thanks WHERE who IS NOT NULL)`).bind(from, cfg.min).first()).n) || 0; } catch (e) { out.qErr = String(e.message).slice(0, 80); } }
     return json(out);
+  }
+  /* Dennis's page for the support bar (2026-12-18): everyone it shows for now, and what each did with it - closed it,
+     tapped its Support button, opened the Support page, donated. Dennis only. */
+  if (op === 'supnudgelog') {
+    if (String(acc.who || '').toLowerCase() !== 'dennis') return forbidden('Only Dennis can see this.');
+    let cfg = { on: true, min: 20 }; try { cfg = Object.assign(cfg, JSON.parse((await env.RATEBOARD_KV.get('supnudge_cfg_v1')) || '{}')); } catch (e) {}
+    const from = etDay(Date.now() - 29 * 86400000), M = new Map(), get = k => M.get(k) || M.set(k, { who: k, days: 0, shown: 0, closed: 0, go: 0 }).get(k);
+    try { await db.prepare(SUPNUDGE_DDL).run(); } catch (e) {}
+    try { for (const r of ((await db.prepare('SELECT key, COUNT(*) AS n FROM user_days WHERE day >= ? GROUP BY key HAVING COUNT(*) >= ?').bind(from, cfg.min).all()).results || [])) { const o = get(String(r.key).toLowerCase()); o.days = Number(r.n); o.elig = true; } } catch (e) {}
+    try { for (const r of ((await db.prepare('SELECT who, ev, COUNT(*) AS n, MIN(at) AS a0, MAX(at) AS a1 FROM supnudge_log GROUP BY who, ev').all()).results || [])) {
+      const o = get(String(r.who)); if (r.ev === 'shown') { o.shown = Number(r.n); o.firstShown = r.a0; o.lastShown = r.a1; } else if (r.ev === 'close') { o.closed = Number(r.n); o.lastClosed = r.a1; } else if (r.ev === 'go') { o.go = Number(r.n); o.lastGo = r.a1; } } } catch (e) {}
+    const keys = [...M.keys()];
+    if (keys.length) {
+      const inQ = (sql, arr) => db.prepare(sql.replace('(?)', '(' + arr.map(() => '?').join(',') + ')')).bind(...arr).all();
+      for (let i = 0; i < keys.length; i += 400) { const part = keys.slice(i, i + 400);
+        try { for (const r of ((await inQ('SELECT key, COUNT(*) AS n FROM user_days WHERE day >= \'' + from + '\' AND key IN (?) GROUP BY key', part)).results || [])) { const o = M.get(String(r.key).toLowerCase()); if (o && !o.days) o.days = Number(r.n); } } catch (e) {}
+        try { for (const r of ((await inQ('SELECT who, first, last, n FROM support_views WHERE who IN (?)', part.map(k => 'a:' + k))).results || [])) { const o = M.get(String(r.who).slice(2)); if (o) { o.svN = Number(r.n); o.svLast = r.last; } } } catch (e) {}
+        try { for (const r of ((await inQ('SELECT lower(user) AS u, MAX(ts) AS t, SUM(amt) AS a FROM donations WHERE lower(user) IN (?) GROUP BY lower(user)', part)).results || [])) { const o = M.get(r.u); if (o) { o.donated = r.t; o.amt = r.a; } } } catch (e) {}
+        try { for (const r of ((await inQ('SELECT lower(who) AS u, MAX(ts) AS t FROM support_thanks WHERE lower(who) IN (?) GROUP BY lower(who)', part)).results || [])) { const o = M.get(r.u); if (o && !o.donated) o.donated = r.t; } } catch (e) {} }
+    }
+    const rows = [...M.values()].filter(o => o.who !== 'dennis').sort((a, b) => (b.lastShown || 0) - (a.lastShown || 0) || b.days - a.days);
+    return json({ cfg, from, rows });
   }
   if (op === 'supporterme' || op === 'supporters') {
     const DDL = 'CREATE TABLE IF NOT EXISTS supporters (who TEXT PRIMARY KEY, isOn INTEGER, at INTEGER)';

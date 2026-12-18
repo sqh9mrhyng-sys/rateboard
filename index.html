@@ -526,6 +526,8 @@ try { if (/[?&]ui=1/.test(location.search)) setTimeout(openUI, 400); } catch (e)
 
 /* Support bar (Dennis, 2026-12-18). The server says who sees it (most-active members, never a donor; off for members
    until switched on, always a preview for Dennis). At most once a week a member; closing it hides it 2 weeks. */
+// What a member did with the bar, for Dennis's /supportbar page (2026-12-18). keepalive: the Support tap leaves the page.
+function supEv(ev){ try{ const t = getToken(); fetch('/api/swaps?op=supnudge', { method: 'POST', keepalive: true, headers: Object.assign({ 'Content-Type': 'application/json' }, t ? { 'x-rb-token': t } : {}), body: JSON.stringify({ ev }) }); }catch(e){} }
 async function supNudge(){
   const el = $('#supnudge'); if(!el) return;
   const KS = 'rb_supnudge_v1'; let st = {}; try{ st = JSON.parse(ls.get(KS) || '{}') || {}; }catch(e){}
@@ -535,14 +537,15 @@ async function supNudge(){
   const today = new Date().toDateString();
   if(!j.preview){
     if(st.closed && now - st.closed < 14 * 86400000) { el.hidden = true; return; }
-    if(st.day !== today){ if(st.shown && now - st.shown < 7 * 86400000) { el.hidden = true; return; } st.shown = now; st.day = today; ls.set(KS, JSON.stringify(st)); }
+    if(st.day !== today){ if(st.shown && now - st.shown < 7 * 86400000) { el.hidden = true; return; } st.shown = now; st.day = today; ls.set(KS, JSON.stringify(st)); supEv('shown'); }
   }
-  const adm = j.preview && j.cfg ? `<small>Preview - only you see this. For members: ${j.cfg.on ? 'on' : 'off'} · ${j.cfg.min}+ days of 30 · ${j.qualify != null ? j.qualify.toLocaleString() + ' would see it' : ''}</small>` : '';
+  const adm = j.preview && j.cfg ? `<small>Preview - you always see it. <a href="/supportbar" style="color:inherit">Who sees it →</a> For members: ${j.cfg.on ? 'on' : 'off'} · ${j.cfg.min}+ days of 30 · ${j.qualify != null ? j.qualify.toLocaleString() + ' would see it' : ''}</small>` : '';
   el.innerHTML = `<div class="t">You've used the app <b>${j.days}/${j.of} days</b>. If the site helps you or makes anything more convenient, a dollar or two is beyond appreciated to help with upkeep costs. Donations are the site's only form of revenue.${adm}</div>
     <a class="go" href="/support" id="supnudge-go">&#9829; Support</a><button type="button" class="x" id="supnudge-x" aria-label="Close">&times;</button>`;
   // One Support button at a time (Dennis, 2026-12-18): the bar's, and the account row's comes back when it's closed.
   el.hidden = false; const sb = $('#supbtn'); if(sb) sb.hidden = true;
-  $('#supnudge-x').onclick = () => { el.hidden = true; if(sb) sb.hidden = false; if(!j.preview){ st.closed = Date.now(); ls.set(KS, JSON.stringify(st)); } };
+  $('#supnudge-x').onclick = () => { el.hidden = true; if(sb) sb.hidden = false; if(!j.preview){ st.closed = Date.now(); ls.set(KS, JSON.stringify(st)); supEv('close'); } };
+  $('#supnudge-go').addEventListener('click', () => { if(!j.preview) supEv('go'); });
 }
 </script>
 <script src="/sponsor.js" data-page="home" defer></script>

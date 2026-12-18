@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>Support bar - Rax Academy</title>
+<!-- Dennis only (2026-12-18): who the support bar on Home shows for, and what each did with it. -->
+<style>
+  :root{--bg:#141925;--panel:#1d2433;--panel2:#232b3d;--line:#2c3549;--ink:#e9e7e1;--mute:#9aa3b5;--accent:#E8A33D;--good:#5fd38d;--bad:#ef6b6b}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+  .wrap{max-width:860px;margin:0 auto;padding:16px 16px 120px}
+  h1{font-size:28px;margin:6px 0 2px;font-weight:900;letter-spacing:-.01em}
+  .note{color:var(--mute);font-size:13px;margin:4px 0}
+  section{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px;margin:12px 0}
+  .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
+  .tile{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+  .tile small{display:block;color:var(--mute);font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
+  .tile b{display:block;font-size:24px;font-weight:900;font-variant-numeric:tabular-nums}
+  .chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+  .chip{border:1px solid var(--line);background:var(--panel2);color:var(--ink);font:inherit;font-size:13px;font-weight:700;padding:6px 12px;border-radius:999px;cursor:pointer}
+  .chip[aria-pressed="true"]{background:var(--accent);border-color:transparent;color:#141925}
+  input{font:inherit;width:100%;margin:0 0 8px;padding:9px 12px;border-radius:999px;border:1px solid var(--line);background:var(--panel2);color:var(--ink)}
+  .r{display:grid;grid-template-columns:1fr auto;gap:4px 10px;padding:10px 2px;border-top:1px solid var(--line)}
+  .r:first-child{border-top:0}
+  .r b a{color:inherit;text-decoration:none}
+  .r .d{text-align:right;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .r .ev{grid-column:1 / -1;display:flex;flex-wrap:wrap;gap:6px}
+  .tag{font-size:12px;font-weight:700;border-radius:999px;padding:2px 9px;border:1px solid var(--line);color:var(--mute)}
+  .tag.g{color:var(--good);border-color:color-mix(in srgb,var(--good) 50%,transparent)}
+  .tag.b{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 50%,transparent)}
+  .tag.a{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 50%,transparent)}
+  .empty{color:var(--mute);padding:16px 4px}
+</style>
+<script src="/theme.js?v=5"></script>
+<script src="/nav.js?v=42"></script>
+<link rel="manifest" href="/manifest.webmanifest">
+</head>
+<body>
+<div class="wrap">
+  <h1>Support bar</h1>
+  <p class="note" id="sub">Who the support bar on Home shows for, and what each did with it. Only you can see this page.</p>
+  <section><div class="tiles" id="tiles"></div></section>
+  <section>
+    <div class="chips" id="f">
+      <button class="chip" data-f="all" aria-pressed="true">All</button>
+      <button class="chip" data-f="shown" aria-pressed="false">Has seen it</button>
+      <button class="chip" data-f="closed" aria-pressed="false">Pressed ✕</button>
+      <button class="chip" data-f="go" aria-pressed="false">Went to Support</button>
+      <button class="chip" data-f="donated" aria-pressed="false">Donated</button>
+      <button class="chip" data-f="waiting" aria-pressed="false">Not seen yet</button>
+    </div>
+    <input id="q" type="search" placeholder="Search a username" autocomplete="off">
+    <div id="list"><p class="empty">Loading…</p></div>
+  </section>
+</div>
+<script>
+const $ = s => document.querySelector(s);
+const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const tok = () => { try { return localStorage.getItem('ratebrd_token_v1') || ''; } catch (e) { return ''; } };
+const when = t => t ? new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
+let D = null, F = 'all';
+// Went to Support: tapped the bar's button, or opened the Support page after first seeing the bar.
+const wentSup = o => o.go > 0 || (o.svLast && o.firstShown && o.svLast >= o.firstShown);
+const sees = o => o.elig && !o.donated;
+function draw() {
+  const rows = D.rows, q = $('#q').value.trim().toLowerCase();
+  const n = f => rows.filter(f).length;
+  $('#tiles').innerHTML = [
+    ['Sees it', n(sees)], ['Has seen it', n(o => o.shown > 0)], ['Pressed ✕', n(o => o.closed > 0)],
+    ['Went to Support', n(wentSup)], ['Donated after', n(o => o.donated && o.firstShown && o.donated >= o.firstShown)]
+  ].map(([l, v]) => `<div class="tile"><small>${l}</small><b>${v.toLocaleString()}</b></div>`).join('');
+  const pick = { all: () => true, shown: o => o.shown > 0, closed: o => o.closed > 0, go: wentSup, donated: o => !!o.donated, waiting: o => sees(o) && !o.shown }[F];
+  const l = rows.filter(o => pick(o) && (!q || o.who.includes(q)));
+  $('#list').innerHTML = l.length ? l.slice(0, 600).map(o => {
+    const ev = [];
+    if (!o.elig) ev.push('<span class="tag">Under the day cutoff now</span>');
+    if (o.shown) ev.push(`<span class="tag a">Seen ${o.shown}× · last ${when(o.lastShown)}</span>`); else if (sees(o)) ev.push('<span class="tag">Not seen yet</span>');
+    if (o.closed) ev.push(`<span class="tag b">Pressed ✕ · ${when(o.lastClosed)}</span>`);
+    if (o.go) ev.push(`<span class="tag g">Tapped Support · ${when(o.lastGo)}</span>`);
+    else if (wentSup(o)) ev.push(`<span class="tag g">Opened Support page · ${when(o.svLast)}</span>`);
+    if (o.donated) ev.push(`<span class="tag g">Donated${o.amt ? ' $' + Number(o.amt).toFixed(2) : ''} · ${when(o.donated)}</span>`);
+    return `<div class="r"><b>@${esc(o.who)}</b><span class="d">${o.days}/30 days</span><div class="ev">${ev.join('')}</div></div>`;
+  }).join('') : '<p class="empty">No one here yet.</p>';
+}
+(async () => {
+  let j; try { const t = tok(); j = await (await fetch('/api/swaps?op=supnudgelog', { headers: t ? { 'x-rb-token': t } : {} })).json(); } catch (e) { j = { error: 'Could not reach the site.' }; }
+  if (!j || j.error) { $('#list').innerHTML = `<p class="empty">${esc((j && j.error) || 'Only Dennis can see this.')}</p>`; $('#tiles').parentElement.hidden = true; return; }
+  D = j; $('#sub').textContent = `Members who used the site ${j.cfg.min}+ of the last 30 days (since ${j.from}) see the bar on Home, unless they've donated. Bar for members: ${j.cfg.on ? 'on' : 'off'}. Only you can see this page.`;
+  document.querySelectorAll('#f .chip').forEach(b => b.onclick = () => { F = b.dataset.f; document.querySelectorAll('#f .chip').forEach(x => x.setAttribute('aria-pressed', String(x === b))); draw(); });
+  $('#q').oninput = draw; draw();
+})();
+</script>
+<script src="/tabs.js?v=9" defer></script>
+</body>
+</html>

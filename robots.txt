@@ -7,3 +7,4 @@ Disallow: /preview/
 Allow: /
 
 Sitemap: https://raxacademy.app/sitemap.xml
+Disallow: /supportbar
