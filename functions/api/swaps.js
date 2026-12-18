@@ -4253,6 +4253,14 @@ const RR1217C = [
   { k: 'O', by: 'giddey', close: 1, re: /slot|time|hour|switch|change|look/i, msg: 'This is done - on Your swaps page, tap the time at the top (like "Sun, Dec 6 at 5:00 PM ▾") to switch to any of your other swap times. Closing this one; send a new request if anything is still missing.' },
   { k: 'P', by: 'scantrawn', re: /pack|limit|sport|keep|max/i, msg: 'Added - Swaps step 3 has "Packs I keep for myself each day": set a number per sport, and swaps will never use those packs (Real allows 30 a day per sport and season; swaps use at most 30 minus what you keep, and never more than 25).' },
 ];
+const RR1218 = [
+  { k: 'R', by: 'lasvegasllama', re: /quick bar|claims|otd/i, close: true, msg: 'Fixed - on OTD, a day\'s claims now open on top of the bottom bar, so every claim shows (all 4 on a 4-claim day). The same fix went to the other pop-up windows on the site. Thanks for reporting it!' },
+];
+export async function requestReplies1218(env) {
+  const db = env.RATEBOARD_DB, kv = env.RATEBOARD_KV; if (!db) return;
+  try { if (await kv.get('rr1218_done')) return; await kv.put('rr1218_done', String(Date.now())); } catch (e) { return; }
+  await sendRequestReplies(env, db, RR1218, 'rr1218');
+}
 const RR1217D = [
   { k: 'Q', by: 'wtephwurry', re: /reed|2016|golf|season/i, msg: 'Patrick Reed\'s 2016 season is there - 2016 golf passes are posted on their own page (Menu > 2016 golf > Buy), not the main board. The main board\'s player search now says so when you type a name with a 2016 golf season.' },
 ];
