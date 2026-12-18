@@ -4350,14 +4350,20 @@ export async function pollProbe1217f(env) {
 }
 // Check after the fix (2026-12-17 night): Dennis's own NBA and FC boost plans - are Wagner / Zielinski left out now. Once.
 export async function injCheck1217(env) {
-  const kv = env.RATEBOARD_KV; try { if (await kv.get('inj_check_1217b')) return; await kv.put('inj_check_1217b', JSON.stringify({ at: Date.now(), running: 1 }), { expirationTtl: 3 * 86400 }); } catch (e) { return; }
+  const kv = env.RATEBOARD_KV; try { if (await kv.get('inj_check_1217c')) return; await kv.put('inj_check_1217c', JSON.stringify({ at: Date.now(), running: 1 }), { expirationTtl: 3 * 86400 }); } catch (e) { return; }
   const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date()), out = { at: Date.now(), day };
   for (const sp of ['nba', 'soccer']) { try { const req = new Request(`https://raxacademy.app/api/swaps?op=boostplan&page=boosts&sport=${sp}&date=${day}&mode=balanced`); INTERNAL_AS.set(req, 'dennis');
     const j = await (await onRequest({ request: req, env, waitUntil: () => {} })).json(); const rows = (j && j.rows) || [];
     out[sp] = { err: j && j.error ? String(j.error).slice(0, 80) : null, rows: rows.length, skipped: rows.filter(r => r.skip).length,
       outFlags: rows.filter(r => (r.flags || []).some(f => /^out/i.test(f))).length,
       who: rows.filter(r => /wagner|zieli/i.test(r.name || r.n || '')).map(r => ({ n: r.name || r.n, skip: !!r.skip, boost: r.boost || null, flags: r.flags || [] })) }; } catch (e) { out[sp] = { err: String(e.message).slice(0, 80) }; } }
-  try { await kv.put('inj_check_1217b', JSON.stringify(out), { expirationTtl: 3 * 86400 }); } catch (e) {}
+  // Top players (shared lists) for today and tomorrow.
+  const f = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' });
+  out.top = {};
+  for (const d of [f.format(new Date()), f.format(new Date(Date.now() + 86400000))]) { try { const c = JSON.parse((await kv.get(BOOSTTOP_KEY + d)) || 'null'); if (!c) { out.top[d] = null; continue; }
+    const hit = []; for (const [sp, v] of Object.entries(c.sports || {})) { const l = Array.isArray(v) ? v : (v && (v.list || v.rows)) || []; for (const x of l) if (/wagner|zieli/i.test(x.n || x.name || '')) hit.push({ sp, n: x.n || x.name, inj: x.inj || x.injNow || null, keys: Object.keys(x).slice(0, 20) }); }
+    out.top[d] = { at: c.at, hit, shapes: Object.fromEntries(Object.entries(c.sports || {}).map(([k, v]) => [k, Array.isArray(v) ? 'arr ' + v.length : Object.keys(v || {}).slice(0, 8).join(',')])) }; } catch (e) { out.top[d] = { err: String(e.message).slice(0, 60) }; } }
+  try { await kv.put('inj_check_1217c', JSON.stringify(out), { expirationTtl: 3 * 86400 }); } catch (e) {}
 }
 // Diag (2026-12-17 night, Dennis: Franz Wagner and Piotr Zielinski - both Out on Real - on boost lists). Once, read-only.
 export async function injProbe1217(env) {
