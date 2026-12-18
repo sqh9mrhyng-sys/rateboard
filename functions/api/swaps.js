@@ -4348,6 +4348,17 @@ export async function pollProbe1217f(env) {
   }
   try { await kv.put('pollprobe_1217f', JSON.stringify(out), { expirationTtl: 7 * 86400 }); } catch (e) {}
 }
+// Check after the fix (2026-12-17 night): Dennis's own NBA and FC boost plans - are Wagner / Zielinski left out now. Once.
+export async function injCheck1217(env) {
+  const kv = env.RATEBOARD_KV; try { if (await kv.get('inj_check_1217b')) return; await kv.put('inj_check_1217b', JSON.stringify({ at: Date.now(), running: 1 }), { expirationTtl: 3 * 86400 }); } catch (e) { return; }
+  const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date()), out = { at: Date.now(), day };
+  for (const sp of ['nba', 'soccer']) { try { const req = new Request(`https://raxacademy.app/api/swaps?op=boostplan&page=boosts&sport=${sp}&date=${day}&mode=balanced`); INTERNAL_AS.set(req, 'dennis');
+    const j = await (await onRequest({ request: req, env, waitUntil: () => {} })).json(); const rows = (j && j.rows) || [];
+    out[sp] = { err: j && j.error ? String(j.error).slice(0, 80) : null, rows: rows.length, skipped: rows.filter(r => r.skip).length,
+      outFlags: rows.filter(r => (r.flags || []).some(f => /^out/i.test(f))).length,
+      who: rows.filter(r => /wagner|zieli/i.test(r.name || r.n || '')).map(r => ({ n: r.name || r.n, skip: !!r.skip, boost: r.boost || null, flags: r.flags || [] })) }; } catch (e) { out[sp] = { err: String(e.message).slice(0, 80) }; } }
+  try { await kv.put('inj_check_1217b', JSON.stringify(out), { expirationTtl: 3 * 86400 }); } catch (e) {}
+}
 // Diag (2026-12-17 night, Dennis: Franz Wagner and Piotr Zielinski - both Out on Real - on boost lists). Once, read-only.
 export async function injProbe1217(env) {
   const kv = env.RATEBOARD_KV, db = env.RATEBOARD_DB; try { if (await kv.get('inj_probe_1217')) return; await kv.put('inj_probe_1217', JSON.stringify({ at: Date.now(), running: 1 }), { expirationTtl: 3 * 86400 }); } catch (e) { return; }
@@ -6861,7 +6872,7 @@ async function fcTeamOn(env, sched, sides, name, jersey, lineups) {
 async function injWithReal(env, sp, inj, players) {
   let at = 0; try { at = Number((JSON.parse((await env.RATEBOARD_KV.get(`boostinj_v3_${sp}`)) || 'null') || {}).at) || 0; } catch (e) {}
   if (Date.now() - at < 3 * 3600000) return inj;
-  const list = players.filter(p => p && Number.isFinite(Number(p.id))).slice(0, 160);
+  const list = players.filter(p => p && Number.isFinite(Number(p.id))).slice(0, 400);   // was 160 of an unsorted list (Wagner missed)
   let r = {}; try { r = await realInjuries(env, sp, list.map(p => Number(p.id))); } catch (e) {}
   for (const p of list) { const c = r[Number(p.id)]; if (!c || !c.s) continue; const k = boostName(p.name || '');
     if (!k || (inj[k] && inj[k].manual)) continue;
@@ -6871,7 +6882,10 @@ async function injWithReal(env, sp, inj, players) {
 async function realInjuries(env, sp, ids) {
   const out = {}, need = [];
   await Promise.all([...new Set(ids.map(Number).filter(Number.isFinite))].map(async id => {
-    try { const c = JSON.parse((await env.RATEBOARD_KV.get(`rinj_v1_${sp}_${id}`)) || 'null'); if (c) { if (c.s) out[id] = c; return; } } catch (e) {}
+    /* Kept 36 hours, re-read after 2 (2026-12-17 night, Wagner and Zielinski Out on Real but boosted): with Real
+       turning reads away for hours, a 2-hour copy ran out and the player read as healthy. Now the last status stands
+       until a fresh read replaces it. */
+    try { const c = JSON.parse((await env.RATEBOARD_KV.get(`rinj_v1_${sp}_${id}`)) || 'null'); if (c) { if (c.s) out[id] = c; if (c.at && Date.now() - c.at > 2 * 3600000) need.push(id); return; } } catch (e) {}
     need.push(id); }));
   /* The missing ones are read in the background now (2026-12-15): waiting up to 9 seconds for them made every
      boost list that slow - and with Real busy, nothing got saved, so the next one waited again. The list uses what's
@@ -6881,8 +6895,8 @@ async function realInjuries(env, sp, ids) {
       const tok = scanTok(env), q = need.slice(0, 80);
       const work = async () => { while (q.length) { const id = q.shift();
         try { const d = await rsGetJson(`https://web.realapp.com/players/${id}/sport/${sp}`, tok), p = (d && d.player) || {};
-          const c = { s: p.injuryStatus || null, b: p.injuryBodyPart || null, n: p.injuryNotes || null };
-          await env.RATEBOARD_KV.put(`rinj_v1_${sp}_${id}`, JSON.stringify(c), { expirationTtl: 7200 });
+          const c = { s: p.injuryStatus || null, b: p.injuryBodyPart || null, n: p.injuryNotes || null, at: Date.now() };
+          await env.RATEBOARD_KV.put(`rinj_v1_${sp}_${id}`, JSON.stringify(c), { expirationTtl: 36 * 3600 });
         } catch (e) { q.length = 0; } await sleep(300); } };   // Real refusing: stop and try on a later look
       Promise.all([work(), work()]).finally(() => env.RATEBOARD_KV.delete('rinj_lock_' + sp).catch(() => {})); } }
   return out;
@@ -11552,7 +11566,6 @@ async function handle({ request, env, waitUntil }) {
       sched = await boostSchedule(env, sp, day);
       if (sched.error) return json({ error: sched.error }, 502);
       const inj = await boostInjuries(env, sp);
-      try { await injWithReal(env, sp, inj, cards.players.map(p => ({ id: p.id, name: p.name }))); } catch (e) {}
       // The hand list wins over ESPN's (college lists are nearly empty).
       try { Object.assign(inj, await boostManualOut(env, sp, day)); } catch (e) {}
       // Game-by-game for this season and averages for last, from the game log.
@@ -11640,6 +11653,13 @@ async function handle({ request, env, waitUntil }) {
       }
       let glDone = null;
       if (sp === 'ncaaf' || sp === 'nfl') { try { const o = JSON.parse((await env.RATEBOARD_KV.get(`gamelog_done_${sp}_${se}`)) || 'null'); glDone = (o && o.done) || null; } catch (e) {} }
+      /* Real's own injury status (2026-12-17 night: Franz Wagner, Out on Real, was on boost lists - only the first 160
+         players of an unsorted list were checked). Players whose team plays this day go first. */
+      try { const play = [], rest = [];
+        for (const p of cards.players) { const gs = games.get(Number(p.id)) || [], o = old.get(Number(p.id)), lg = gs[gs.length - 1];
+          const tm = lg && lg.team ? boostAlias(sp, lg.team) : o && o.team ? boostAlias(sp, o.team) : null;
+          (tm && sched.teams && sched.teams[tm] ? play : rest).push({ id: p.id, name: p.name || (lg && lg.player) || (o && o.player) || '' }); }
+        await injWithReal(env, sp, inj, play.concat(rest)); } catch (e) {}
       rows = []; idle = [];
       for (const p of cards.players) {
         const gs = games.get(Number(p.id)) || [], o = old.get(Number(p.id));
