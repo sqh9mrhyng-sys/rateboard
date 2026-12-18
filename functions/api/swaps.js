@@ -4348,6 +4348,30 @@ export async function pollProbe1217f(env) {
   }
   try { await kv.put('pollprobe_1217f', JSON.stringify(out), { expirationTtl: 7 * 86400 }); } catch (e) {}
 }
+// Diag (2026-12-17 night, Dennis: Franz Wagner and Piotr Zielinski - both Out on Real - on boost lists). Once, read-only.
+export async function injProbe1217(env) {
+  const kv = env.RATEBOARD_KV, db = env.RATEBOARD_DB; try { if (await kv.get('inj_probe_1217')) return; await kv.put('inj_probe_1217', JSON.stringify({ at: Date.now(), running: 1 }), { expirationTtl: 3 * 86400 }); } catch (e) { return; }
+  const out = { at: Date.now() }, tok = scanTok(env);
+  const injK = o => Object.fromEntries(Object.entries(o || {}).filter(([k]) => /injur|status|team|active/i.test(k)).map(([k, v]) => [k, v && typeof v === 'object' ? (Array.isArray(v) ? 'arr ' + v.length : Object.keys(v).slice(0, 8).join(',')) : v]));
+  for (const [sp, nm] of [['nba', 'Franz Wagner'], ['soccer', '%Zieli%']]) {
+    const o = out[sp] = {};
+    try { const r = await db.prepare("SELECT playerId, player, team, day FROM gamelog WHERE sport=? AND player LIKE ? ORDER BY day DESC LIMIT 1").bind(sp, nm).all(); o.row = r && r.results && r.results[0]; } catch (e) { o.dbErr = String(e.message).slice(0, 80); }
+    const id = o.row && o.row.playerId; if (!id) continue;
+    try { o.cache = JSON.parse((await kv.get(`rinj_v1_${sp}_${id}`)) || 'null'); } catch (e) {}
+    try { o.lock = await kv.get('rinj_lock_' + sp); } catch (e) {}
+    try { const r = await fetch(`https://web.realapp.com/players/${id}/sport/${sp}`, { headers: rsHeaders(tok) }); o.status = r.status; const j = await r.json().catch(() => null);
+      const pl = (j && j.player) || {}; o.inj = injK(pl); o.keys = Object.keys(pl).slice(0, 60);
+      const tid = pl.teamId || (pl.team && pl.team.id); o.tid = tid;
+      if (tid) for (const path of [`teams/${tid}/sport/${sp}`, `teams/${tid}/sport/${sp}/roster`, `teams/${tid}/sport/${sp}/players`]) {
+        await sleep(1200);
+        try { const r2 = await fetch('https://web.realapp.com/' + path, { headers: rsHeaders(tok) }); const j2 = await r2.json().catch(() => null);
+          const txt = j2 ? JSON.stringify(j2) : ''; o[path] = { status: r2.status, keys: j2 && !Array.isArray(j2) ? Object.keys(j2).slice(0, 15) : null, len: txt.length, injuryHits: (txt.match(/injuryStatus/g) || []).length, outHits: (txt.match(/"injuryStatus":"Out"/g) || []).length }; } catch (e) { o[path] = { err: String(e.message).slice(0, 60) }; }
+      }
+    } catch (e) { o.err = String(e.message).slice(0, 80); }
+    await sleep(1500);
+  }
+  try { await kv.put('inj_probe_1217', JSON.stringify(out), { expirationTtl: 3 * 86400 }); } catch (e) {}
+}
 // Diag (2026-12-17, @cook: Haliburton boosted but out): what each injury source says about him. Once.
 export async function haliDiag1217(env) {
   const kv = env.RATEBOARD_KV; try { if (await kv.get('hali_diag_1217')) return; await kv.put('hali_diag_1217', JSON.stringify({ at: Date.now(), running: 1 }), { expirationTtl: 3 * 86400 }); } catch (e) { return; }
