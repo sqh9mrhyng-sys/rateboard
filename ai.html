@@ -139,7 +139,9 @@ async function ask(text) {
   text = String(text || '').trim(); if (!text || busy) return;
   busy = true; $('#go').disabled = true;
   chat.push({ role: 'user', content: text }); keep(); draw();
-  $('#log').insertAdjacentHTML('beforeend', '<div class="msg ai" id="wait"><span class="dots"><span></span><span></span><span></span></span></div>');
+  $('#log').insertAdjacentHTML('beforeend', '<div class="msg ai" id="wait"><span class="dots"><span></span><span></span><span></span></span><span class="meta" id="waitt" hidden></span></div>');
+  // Long answers (an OTD plan over a whole collection) say so instead of looking stuck.
+  const wt = [[6000, 'Looking things up…'], [15000, 'Working through your collection - bigger questions take a little longer…'], [35000, 'Almost there…']].map(([ms, t]) => setTimeout(() => { const w = document.getElementById('waitt'); if (w) { w.hidden = false; w.textContent = t; } }, ms));
   scrollDown();
   // Leave out failed turns (the question and its error), so Claude sees a clean back-and-forth.
   const msgs = chat.filter((m, i) => !m.err && !(chat[i + 1] && chat[i + 1].err)).map(m => ({ role: m.role, content: m.content }));
@@ -147,7 +149,7 @@ async function ask(text) {
   catch (e) { j = { error: 'Could not reach the site - try again.' }; }
   if (j.error) chat.push({ role: 'assistant', content: j.error, err: true });
   else { chat.push({ role: 'assistant', content: j.text, cost: j.cost, ms: j.ms, cached: j.cached, saved: j.saved, tools: j.tools }); stats(j.month, j.today); }
-  keep(); draw(); scrollDown(); busy = false; $('#go').disabled = false;
+  wt.forEach(clearTimeout); keep(); draw(); scrollDown(); busy = false; $('#go').disabled = false;
 }
 const scrollDown = () => requestAnimationFrame(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'smooth' }));
 $('#f').onsubmit = e => { e.preventDefault(); const v = $('#q').value; $('#q').value = ''; $('#q').dispatchEvent(new Event('input')); ask(v); };
