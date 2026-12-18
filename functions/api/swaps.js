@@ -4442,6 +4442,7 @@ export async function aiCheck1218i(env) {
 }
 /* One-off (Dennis, 2026-12-18): early access to Ask Rax Academy for seven members, and a notification to each that
    opens the page. Counts only go to health. Dennis can remove anyone from the page's Feedback panel. */
+const AI_INVITE_TEXT = "You're one of a very few members with early access to Rax Academy AI. It's in early development, but try asking it anything about Rax Academy (the site), Real, or your account. Feel free to submit any feedback - thank you for being a big part of the community!";
 const AI_INVITE_1218 = ['shel6', 'phillynative', 'wembanyama', 'quas23', 'lasvegasllama', 'topfloorboss', 'lach1an'];
 export async function aiInvite1218(env) {
   const kv = env.RATEBOARD_KV, db = env.RATEBOARD_DB; try { if (await kv.get('ai_invite_1218')) return; await kv.put('ai_invite_1218', JSON.stringify({ pending: true }), { expirationTtl: 30 * 86400 }); } catch (e) { return; }
@@ -4452,7 +4453,7 @@ export async function aiInvite1218(env) {
     let key = null; try { const u = await db.prepare('SELECT key FROM users WHERE LOWER(key)=? OR LOWER(name)=? OR LOWER(rsName)=?').bind(nm, nm, nm).first() || await db.prepare('SELECT key FROM swap_users WHERE LOWER(key)=? OR LOWER(rsUser)=?').bind(nm, nm).first(); if (u) key = String(u.key).toLowerCase(); } catch (e) {}
     if (!key) { st.missing++; continue; }
     st.found++; if (!list.includes(key)) list.push(key);
-    try { const n = await pushTo(env, db, key, { title: 'Ask Rax Academy - early access', body: "You're one of a very few members with early access to Rax Academy AI. It's in early development, but try asking it anything about Rax Academy (the site), Real, or your account. Feel free to submit any feedback - thank you for being a big part of the community!", url: '/ai', tag: 'aiinvite' }); if (n) st.pushed++; } catch (e) {}
+    try { const n = await pushTo(env, db, key, { title: 'Ask Rax Academy - early access', body: AI_INVITE_TEXT, url: '/ai', tag: 'aiinvite' }); if (n) st.pushed++; } catch (e) {}
   }
   await kv.put('ai_access_v1', JSON.stringify(list));
   st.listSize = list.length;
@@ -9660,16 +9661,23 @@ async function handle({ request, env, waitUntil }) {
     }
     if (op === 'aiaccess') {
       if (!isOwner) return json({ error: 'Only Dennis can do this.' }, 403);
+      let notified = null;
       if (request.method === 'POST') { let b = {}; try { b = await request.json(); } catch (e) {}
         const nm = String(b.add || b.remove || '').trim().toLowerCase().replace(/^@/, '');
         if (!nm) return json({ error: 'Which member?' }, 400);
         let key = nm; try { const u = await db.prepare('SELECT key FROM users WHERE LOWER(key)=? OR LOWER(name)=? OR LOWER(rsName)=?').bind(nm, nm, nm).first() || await db.prepare('SELECT key FROM swap_users WHERE LOWER(key)=? OR LOWER(rsUser)=?').bind(nm, nm).first(); if (u) key = String(u.key).toLowerCase(); else if (b.add) return json({ error: `No account called @${nm}.` }, 404); } catch (e) {}
+        const isNew = b.add && !aiList.includes(key);
         aiList = b.add ? [...new Set([...aiList, key])] : aiList.filter(k => k !== key && k !== nm);
-        await env.RATEBOARD_KV.put('ai_access_v1', JSON.stringify(aiList)); }
+        await env.RATEBOARD_KV.put('ai_access_v1', JSON.stringify(aiList));
+        /* Giving access sends the invite (Dennis, 2026-12-18: "When I give someone the ability ... it gives them a notification
+           right? If not make it so it does"). Same words as the first seven got; tapping it opens the page. */
+        if (isNew) { let sent = 0; try { const { pushTo } = await import('../../lib/webpush.js'); sent = await pushTo(env, db, key, { title: 'Ask Rax Academy - early access', body: AI_INVITE_TEXT, url: '/ai', tag: 'aiinvite' }); } catch (e) {}
+          let hasSub = false; try { hasSub = !!(await db.prepare('SELECT 1 AS x FROM push_subs WHERE key=? LIMIT 1').bind(key).first()); } catch (e) {}
+          notified = sent ? 'sent' : hasSub ? 'held' : 'off'; } }
       await db.prepare(LOG_DDL).run();
       const cnt = new Map((((await db.prepare('SELECT who, COUNT(*) AS n, MAX(ts) AS last, COUNT(DISTINCT cid) AS chats FROM ai_log GROUP BY who').all()).results) || []).map(r => [r.who, r]));
       const who = []; for (const k of aiList) { let nmv = k; try { const r = await db.prepare('SELECT rsName, name FROM users WHERE key=?').bind(k).first(); if (r) nmv = r.rsName || r.name || k; } catch (e) {} const c = cnt.get(k) || {}; who.push({ key: k, name: nmv, msgs: Number(c.n) || 0, chats: Number(c.chats) || 0, last: c.last || null }); }
-      return json({ members: who });
+      return json({ members: who, notified });
     }
     if (op === 'aifeedback') {
       await db.prepare('CREATE TABLE IF NOT EXISTS ai_feedback (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER, who TEXT, text TEXT, chat TEXT, done INTEGER DEFAULT 0)').run();

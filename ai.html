@@ -287,7 +287,9 @@ async function loadAcc(j) {
   $('#fbaccl').innerHTML = (j.members || []).map(m => `<div class="am"><button class="who" data-view="${esc(m.key)}">@${esc(m.name)}<small>${m.msgs ? `${m.msgs} message${m.msgs === 1 ? '' : 's'} · ${m.chats} chat${m.chats === 1 ? '' : 's'} · last ${ago(m.last)}` : 'No messages yet'}</small></button><button class="chip" data-rm="${esc(m.key)}">Remove</button></div>`).join('') || '<p class="note">Only you so far.</p>';
   $('#fbaccmsg').textContent = `${(j.members || []).length} member${(j.members || []).length === 1 ? '' : 's'} besides you. They see Ask Rax Academy on Home and in the menu.`;
 }
-$('#fbadd').onsubmit = async e => { e.preventDefault(); const n = $('#fbaddn').value.trim(); if (!n) return; const j = await post('aiaccess', { add: n }); if (j.error) { $('#fbaccmsg').textContent = j.error; return; } $('#fbaddn').value = ''; loadAcc(j); };
+$('#fbadd').onsubmit = async e => { e.preventDefault(); const n = $('#fbaddn').value.trim(); if (!n) return; const j = await post('aiaccess', { add: n }); if (j.error) { $('#fbaccmsg').textContent = j.error; return; } $('#fbaddn').value = ''; await loadAcc(j);
+  // Say whether the invite notification went out.
+  const nm = n.replace(/^@/, ''); $('#fbaccmsg').textContent = j.notified === 'sent' ? `Gave @${nm} access - they got a notification.` : j.notified === 'held' ? `Gave @${nm} access - their notification arrives when their quiet time ends.` : j.notified === 'off' ? `Gave @${nm} access - they don't have notifications on, so they'll see it on Home and in the menu.` : `@${nm} already has access.`; };
 $('#fbaccl').addEventListener('click', async e => { const v = e.target.closest('[data-view]'); if (v) { backTo = 'acc'; viewWho(v.dataset.view, 'acc'); return; } const b = e.target.closest('[data-rm]'); if (!b) return; if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'Tap again to remove'; return; } const j = await post('aiaccess', { remove: b.dataset.rm }); loadAcc(j); });
 
 document.addEventListener('focusin', e => { if (e.target === $('#q')) setTimeout(scrollDown, 220); });
