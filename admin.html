@@ -1461,6 +1461,9 @@ $('#sp-save').addEventListener('click', () => {
   <p class="note" style="margin:14px 0 10px">Stripe webhook signing secret (starts with whsec_) - donation alerts. <span id="dk-sst"></span></p>
   <div style="display:flex;gap:8px"><input id="dk-sv" placeholder="whsec_…" autocomplete="off" style="flex:1;min-width:0"><button type="button" id="dk-sgo">Save</button></div>
   <p class="note" id="dk-smsg"></p>
+  <p class="note" style="margin:14px 0 10px">Claude API key (starts with sk-ant-) - the site's AI helper. <span id="dk-ast"></span></p>
+  <div style="display:flex;gap:8px"><input id="dk-av" type="password" placeholder="sk-ant-…" autocomplete="off" style="flex:1;min-width:0"><button type="button" id="dk-ago">Save</button></div>
+  <p class="note" id="dk-amsg"></p>
 </div>
 <script>
 (async () => { let t = ''; try { t = localStorage.getItem('ratebrd_token_v1') || ''; } catch (e) {} if (!t) return;
@@ -1469,6 +1472,11 @@ $('#sp-save').addEventListener('click', () => {
   document.getElementById('dk-st').textContent = st.af ? '· API-Football key is set' : '· no API-Football key yet';
   document.getElementById('dk-cst').textContent = st.cfbd ? '· key is set' : '· no key yet';
   document.getElementById('dk-sst').textContent = st.stripewh ? '· secret is set' : '· not set yet';
+  document.getElementById('dk-ast').textContent = st.anthropic ? '· key is set' : '· not set yet';
+  document.getElementById('dk-ago').onclick = async () => { const v = document.getElementById('dk-av').value.trim(); if (!v) return;
+    document.getElementById('dk-amsg').textContent = 'Checking the key with Claude…';
+    const r = await fetch('/api/swaps?op=datakey', { method: 'POST', headers: { ...H, 'content-type': 'application/json' }, body: JSON.stringify({ name: 'anthropic', value: v }) }).then(r => r.json()).catch(() => ({ error: 'Could not reach the site.' }));
+    document.getElementById('dk-amsg').textContent = r.error || 'Saved - Claude accepted the key.'; if (!r.error) { document.getElementById('dk-av').value = ''; document.getElementById('dk-ast').textContent = '· key is set'; } };
   document.getElementById('dk-sgo').onclick = async () => { const v = document.getElementById('dk-sv').value.trim(); if (!v) return;
     const r = await fetch('/api/swaps?op=datakey', { method: 'POST', headers: { ...H, 'content-type': 'application/json' }, body: JSON.stringify({ name: 'stripewh', value: v }) }).then(r => r.json()).catch(() => ({ error: 'Could not reach the site.' }));
     document.getElementById('dk-smsg').textContent = r.error || 'Saved - new donations will show on your Notifications page with a push.'; if (!r.error) { document.getElementById('dk-sv').value = ''; document.getElementById('dk-sst').textContent = '· secret is set'; } };

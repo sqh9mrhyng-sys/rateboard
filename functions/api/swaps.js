@@ -9488,6 +9488,10 @@ async function handle({ request, env, waitUntil }) {
       const v = String(b.value || '').trim();
       if (b.name === 'stripewh') { if (!/^whsec_[A-Za-z0-9]{20,120}$/.test(v)) return json({ error: "That doesn't look like a Stripe webhook signing secret (it starts with whsec_)." }, 400);
         await env.RATEBOARD_KV.put('datakey_stripewh', v); return json({ ok: true, plan: 'Stripe donations' }); }
+      if (b.name === 'anthropic') { if (!/^sk-ant-[A-Za-z0-9_-]{20,240}$/.test(v)) return json({ error: "That doesn't look like a Claude API key (it starts with sk-ant-)." }, 400);
+        const t = await fetch('https://api.anthropic.com/v1/models?limit=1', { headers: { 'x-api-key': v, 'anthropic-version': '2023-06-01' } }).catch(() => null);
+        if (!t || !t.ok) return json({ error: `Claude did not accept that key${t ? ' (' + t.status + ')' : ''}.` }, 400);
+        await env.RATEBOARD_KV.put('datakey_anthropic', v); return json({ ok: true, plan: 'Claude API' }); }
       if (b.name === 'cfbd') { if (!/^[A-Za-z0-9+/=_-]{20,100}$/.test(v)) return json({ error: "That doesn't look like a CollegeFootballData key." }, 400);
         const t = await fetch('https://api.collegefootballdata.com/teams/fbs?year=2026', { headers: { authorization: 'Bearer ' + v } }).catch(() => null);
         if (!t || !t.ok) return json({ error: 'CollegeFootballData did not accept that key.' }, 400);
@@ -9496,7 +9500,7 @@ async function handle({ request, env, waitUntil }) {
       const t = await fetch('https://v3.football.api-sports.io/status', { headers: { 'x-apisports-key': v } }).then(r => r.json()).catch(() => null);
       const sub = t && t.response && t.response.subscription; if (!sub || !sub.active) return json({ error: 'API-Football did not accept that key.' }, 400);
       await env.RATEBOARD_KV.put('datakey_af', v); return json({ ok: true, plan: sub.plan, ends: sub.end }); }
-    return json({ af: !!(await afKey(env)), fromSettings: !!env.API_FOOTBALL_KEY, cfbd: !!(await cfbdKey(env)), stripewh: !!(await env.RATEBOARD_KV.get('datakey_stripewh').catch(() => null)) });
+    return json({ af: !!(await afKey(env)), fromSettings: !!env.API_FOOTBALL_KEY, cfbd: !!(await cfbdKey(env)), stripewh: !!(await env.RATEBOARD_KV.get('datakey_stripewh').catch(() => null)), anthropic: !!(await env.RATEBOARD_KV.get('datakey_anthropic').catch(() => null)) });
   }
   /* A pass's real card picture (Dennis, 2026-12-14): every pass's share page on Real carries the card itself as its
      preview image (media.realapp.com/assets/metaimage/...). Read only when someone taps a pass, kept 6 hours. */
