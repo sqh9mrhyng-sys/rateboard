@@ -4496,6 +4496,15 @@ export async function aiCheck1218l(env) {
   }
   await kv.put('ai_check_1218l', JSON.stringify({ at: Date.now(), out }), { expirationTtl: 14 * 86400 });
 }
+/* One-off check (2026-12-18): "top 5 passes by what they've earned" uses the earned figure. Yes/no only. */
+export async function aiEarnCheck1218(env) {
+  const kv = env.RATEBOARD_KV; try { if (await kv.get('ai_earn_check_1218') || !(await kv.get('datakey_anthropic'))) return; await kv.put('ai_earn_check_1218', JSON.stringify({ pending: true }), { expirationTtl: 7 * 86400 }); } catch (e) { return; }
+  const o = { at: Date.now() };
+  try { const req = new Request('https://raxacademy.app/api/swaps?op=ai', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ messages: [{ role: 'user', content: 'How about my top 5 passes with most earnings, what i actually have made on them not their base or anything' }], cid: 'checkearn' }) });
+    INTERNAL_AS.set(req, 'dennis'); const j = await (await onRequest({ request: req, env, waitUntil: () => {} })).json(); const t = String(j.text || '');
+    Object.assign(o, j.error ? { error: String(j.error).slice(0, 120) } : { tools: j.tools, cost: j.cost, saysNoEarnings: /doesn't include earnings|can't rank|not earnings/i.test(t), listItems: (t.match(/\n\s*([-•]|\d+\.)/g) || []).length, hasNumbers: /\d{1,3}(,\d{3})+|\d{4,}/.test(t) }); } catch (e) { o.error = true; }
+  await kv.put('ai_earn_check_1218', JSON.stringify(o), { expirationTtl: 7 * 86400 });
+}
 /* One-off check (2026-12-18): the OTD adds question twice - one call, same top picks both times. Yes/no and counts only. */
 export async function aiOtdCheck1218(env) {
   const kv = env.RATEBOARD_KV; try { if (await kv.get('ai_otd_check_1218b') || !(await kv.get('datakey_anthropic'))) return; await kv.put('ai_otd_check_1218b', JSON.stringify({ pending: true }), { expirationTtl: 7 * 86400 }); } catch (e) { return; }
