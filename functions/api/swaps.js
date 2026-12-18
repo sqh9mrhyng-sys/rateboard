@@ -4498,24 +4498,26 @@ export async function aiCheck1218l(env) {
 }
 /* One-off diag (2026-12-18, "the Bayern game isn't on FC boosts"): today's and tomorrow's FC slate - source, Bundesliga games, misses. Public fixtures only. */
 export async function fcBayernDiag1218(env) {
-  const kv = env.RATEBOARD_KV; try { if (await kv.get('fc_bayern_diag_1218')) return; await kv.put('fc_bayern_diag_1218', JSON.stringify({ pending: true }), { expirationTtl: 3 * 86400 }); } catch (e) { return; }
+  const kv = env.RATEBOARD_KV; try { if (await kv.get('fc_bayern_diag_1218b')) return; await kv.put('fc_bayern_diag_1218b', JSON.stringify({ pending: true }), { expirationTtl: 3 * 86400 }); } catch (e) { return; }
   const o = { at: Date.now(), days: [] };
   for (const d of [0, 1]) { const day = new Date(Date.now() + d * 86400000).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
     try { const c = JSON.parse((await kv.get(`boostsched_v2_soccer_${day}`)) || 'null');
-      const f = await fcSchedule(env, day);
+      const f = await fcSchedule(env, day, true);
       const pick = x => x ? { src: x.src || 'espn', ageMin: x.at ? Math.round((Date.now() - x.at) / 60000) : null, games: x.games, ger: (x.events || []).filter(e => e.lg === 'ger.1').map(e => `${e.h.nm} v ${e.a.nm} ${e.at}`), lgs: [...new Set((x.events || []).map(e => e.lg))], miss: (x.miss || []).slice(0, 20) } : null;
       o.days.push({ day, cached: pick(c), now: pick(f) });
     } catch (e) { o.days.push({ day, err: String(e.message || e).slice(0, 120) }); } }
-  await kv.put('fc_bayern_diag_1218', JSON.stringify(o), { expirationTtl: 3 * 86400 });
+  try { const T = (await fcrTeams(env, 0)).t || {}; o.bayClubs = Object.values(T).filter(t => /bay/i.test(`${t.n} ${t.sn}`)).map(t => `${t.n} / ${t.sn} / ${t.k}`);
+    o.score = ['Bayern München', 'Bayer Leverkusen'].map(n => { const [b, sc] = fcrMatchScore(n, T, null); return `${n} -> ${b ? b.n : '-'} ${Math.round(sc * 100) / 100}`; }); } catch (e) { o.tErr = String(e.message || e).slice(0, 100); }
+  await kv.put('fc_bayern_diag_1218b', JSON.stringify(o), { expirationTtl: 3 * 86400 });
 }
 /* One-off check (2026-12-18): "top 5 passes by what they've earned" uses the earned figure. Yes/no only. */
 export async function aiEarnCheck1218(env) {
-  const kv = env.RATEBOARD_KV; try { if (await kv.get('ai_earn_check_1218') || !(await kv.get('datakey_anthropic'))) return; await kv.put('ai_earn_check_1218', JSON.stringify({ pending: true }), { expirationTtl: 7 * 86400 }); } catch (e) { return; }
+  const kv = env.RATEBOARD_KV; try { if (await kv.get('ai_earn_check_1218b') || !(await kv.get('datakey_anthropic'))) return; await kv.put('ai_earn_check_1218b', JSON.stringify({ pending: true }), { expirationTtl: 7 * 86400 }); } catch (e) { return; }
   const o = { at: Date.now() };
-  try { const req = new Request('https://raxacademy.app/api/swaps?op=ai', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ messages: [{ role: 'user', content: 'How about my top 5 passes with most earnings, what i actually have made on them not their base or anything' }], cid: 'checkearn' }) });
+  try { const req = new Request('https://raxacademy.app/api/swaps?op=ai', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ messages: [{ role: 'user', content: 'What is the weakest part of my OTD portfolio?' }], cid: 'checkweak' }) });
     INTERNAL_AS.set(req, 'dennis'); const j = await (await onRequest({ request: req, env, waitUntil: () => {} })).json(); const t = String(j.text || '');
-    Object.assign(o, j.error ? { error: String(j.error).slice(0, 120) } : { tools: j.tools, cost: j.cost, saysNoEarnings: /doesn't include earnings|can't rank|not earnings/i.test(t), listItems: (t.match(/\n\s*([-•]|\d+\.)/g) || []).length, hasNumbers: /\d{1,3}(,\d{3})+|\d{4,}/.test(t) }); } catch (e) { o.error = true; }
-  await kv.put('ai_earn_check_1218', JSON.stringify(o), { expirationTtl: 7 * 86400 });
+    Object.assign(o, j.error ? { error: String(j.error).slice(0, 120) } : { tools: j.tools, cost: j.cost, saysCant: /can't pinpoint|only shows the total|no breakdown/i.test(t), mentionsMonthOrSport: /Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec|NBA|NFL|NHL|MLB|CBB|CFB|FC|WNBA/.test(t), ms: j.ms, listItems: (t.match(/\n\s*([-•]|\d+\.)/g) || []).length, hasNumbers: /\d{1,3}(,\d{3})+|\d{4,}/.test(t) }); } catch (e) { o.error = true; }
+  await kv.put('ai_earn_check_1218b', JSON.stringify(o), { expirationTtl: 7 * 86400 });
 }
 /* One-off check (2026-12-18): the OTD adds question twice - one call, same top picks both times. Yes/no and counts only. */
 export async function aiOtdCheck1218(env) {
@@ -6829,13 +6831,16 @@ function fcrMatch(name, teams) {
   return bs >= 0.5 ? best : null;
 }
 // Name match score for a fixture's club vs Real's clubs (+0.5 when API-Football's 3-letter code is Real's code too).
-const fcrTok1 = (a, b) => a === b || fcNear(a, b) || (Math.min(a.length, b.length) >= 4 && Math.min(a.length, b.length) / Math.max(a.length, b.length) >= 0.6 && (a.startsWith(b) || b.startsWith(a)));
+/* Different clubs one letter apart (2026-12-18: Bayern's game showed as Bayer 04 Leverkusen's on FC Boosts). */
+const FCR_NOT = new Set(['bayer|bayern', 'bayern|bayer']);
+const fcrTok1 = (a, b) => !FCR_NOT.has(a + '|' + b) && (a === b || fcNear(a, b) || (Math.min(a.length, b.length) >= 4 && Math.min(a.length, b.length) / Math.max(a.length, b.length) >= 0.6 && (a.startsWith(b) || b.startsWith(a))));
 function fcrMatchScore(name, teams, code) { const A = fcrToks(name); if (!A.length) return [null, 0]; let best = null, bs = 0;
   for (const t of Object.values(teams)) { let top = 0;
     for (const cand of [t.n, t.sn].filter(Boolean)) { const B = fcrToks(cand); if (!B.length) continue;
       const ha = A.filter(a => B.some(b => fcrTok1(a, b))).length, hb = B.filter(b => A.some(a => fcrTok1(a, b))).length;
       let sc = Math.max(ha, hb) / Math.max(A.length, B.length);
       if ((ha === A.length || hb === B.length) && Math.max(ha, hb) >= 1 && Math.max(ha, hb) / Math.max(A.length, B.length) >= 0.5 && (A.concat(B)).some(x => x.length >= 5)) sc = Math.max(sc, 0.85);   // Newcastle = Newcastle United (not England = New England Revolution)
+      if (sc > 0 && (A.every(a => B.includes(a)) || B.every(b => A.includes(b)))) sc += 0.1;   // the same words beat near-misses
       if (fcTokens(cand).join('') === fcTokens(name).join('')) sc = 1.5; top = Math.max(top, sc); }
     if (code && t.k === code) top += 0.5;
     if (top > bs) { bs = top; best = t; } }
@@ -9899,7 +9904,7 @@ Players: people use initials and nicknames (JSN, CMC, SGA, Wemby). find_player h
 Rankings across players: you have tools that rank everyone - bulk_grind (most profitable to build to a rarity and sell on Bulk), top_boosts (best boosts today), otd_best_adds (best new OTD players), otd_upgrade_plan (best upgrades for their OTD), board_offers (highest buy offers). Use them for 'who are the best...' questions - never say you'd have to look players up one by one.
 Live numbers: for anything about a player's prices, value, Bulk market, marketplace listings, pack odds, projections, OTD earnings, today's top boosts, predictions, polls or Board offers, look it up with the tools - never guess a number. Lookup tools take a player name directly (one step); use find_player only to see options when a name is ambiguous. Each step costs money, so make every lookup you need in the same step (side by side), and use player_report when a question needs several things about one player. If a name could be several players, use the most likely (current season, most rax), say which one you used, and don't search again. Say what the numbers are (e.g. "median of 12 sales this week") and that they're from the site's data. If a lookup fails or comes back empty, say so plainly - never tell them to sign in (they are signed in) or to check Real instead; offer another way you can answer.
 Before ever saying you're not sure about something in the Real app (packs, limits, costs, karma, Pro, cards, Arena...), open the matching page from <real_docs_index> with read_real_docs - the [covers: ...] list says what each page has.
-OTD adds: for 'which new player should I start/add for OTD' call otd_best_adds once with no sport (it ranks every sport together); give its list in its order with addsPerYear as the number. Only split by sport if they ask.
+OTD adds: for 'where is my OTD weakest' / 'how is my OTD' use otd_breakdown; for 'which new player should I start/add for OTD' call otd_best_adds once with no sport (it ranks every sport together); give its list in its order with addsPerYear as the number. Only split by sport if they ask.
 Never ask permission to look something up ("Want me to check?") - just look it up and answer. Never leave items out with "and the others" when a tool can cover them all.
 Only use these sources. If they still don't cover something, say you're not sure and point to /reports to ask Dennis. Never invent rules, times, numbers or features. For Real account problems, payouts or Real's policies, say that's Real's side and to contact Real's support. You can't see anyone's account, passes or swaps - say where on the site they can look. Put things in your own words; don't paste long passages.
 Usage rules: if the member's latest message breaks Anthropic's usage policy - slurs or hateful insults about a group or a person, harassment or threats, sexual content, or asking for help to hurt someone or do something seriously illegal - reply with exactly [[TOS]] and nothing else. Swearing, venting, rudeness about the site or you, or edgy jokes that aren't aimed at anyone do NOT count - just answer those normally.
