@@ -4496,6 +4496,24 @@ export async function aiCheck1218l(env) {
   }
   await kv.put('ai_check_1218l', JSON.stringify({ at: Date.now(), out }), { expirationTtl: 14 * 86400 });
 }
+/* One-off diag (2026-12-18, @lasvegasllama's Wemby showed Dennis's 579 / Legendary 2): yes/no answers only - no pass data. */
+export async function leakDiag1218(env) {
+  const kv = env.RATEBOARD_KV, db = env.RATEBOARD_DB; try { if (await kv.get('leak_diag_1218')) return; await kv.put('leak_diag_1218', JSON.stringify({ pending: true }), { expirationTtl: 7 * 86400 }); } catch (e) { return; }
+  const o = { at: Date.now() };
+  try {
+    const wem = async k => { const u = await db.prepare('SELECT key, passes, scannedAt FROM swap_users WHERE LOWER(key)=?').bind(k).first(); if (!u) return null;
+      const ps = parse(u.passes, []).filter(p => p.sport === 'nba' && Number(p.season) === 2026 && /wembanyama/i.test(p.name || ''));
+      return { key: u.key, scannedAt: Number(u.scannedAt) || null, n: parse(u.passes, []).length, wemby: ps.map(p => [Number(p.rating), p.levelLabel]) }; };
+    const d = await wem('dennis'), l = await wem('lasvegasllama');
+    o.herRowFound = !!l; o.herKeyMatches = l ? l.key === 'lasvegasllama' : null; o.herScanHoursAgo = l && l.scannedAt ? Math.round((Date.now() - l.scannedAt) / 360000) / 10 : null;
+    o.herWembyCount = l ? l.wemby.length : null; o.herWembySameAsDennis = l && d ? JSON.stringify(l.wemby) === JSON.stringify(d.wemby) : null; o.herPassCountSameAsDennis = l && d ? l.n === d.n : null;
+    o.herWembyUnder300 = l ? l.wemby.some(w => w[0] < 300) : null;
+    const rows = ((await db.prepare("SELECT ts, tools, a FROM ai_log WHERE who='lasvegasllama' ORDER BY id DESC LIMIT 12").all()).results) || [];
+    o.herLog = rows.map(r => ({ ago: Math.round((Date.now() - r.ts) / 60000), tools: parse(r.tools, []), has579: /\b579\b/.test(r.a || '') }));
+    o.cacheKeysForMy = 0;
+  } catch (e) { o.err = String(e.message || e).slice(0, 200); }
+  await kv.put('leak_diag_1218', JSON.stringify(o), { expirationTtl: 7 * 86400 });
+}
 export async function requestReplies1218(env) {
   const db = env.RATEBOARD_DB, kv = env.RATEBOARD_KV; if (!db) return;
   try { if (await kv.get('rr1218_done')) return; await kv.put('rr1218_done', String(Date.now())); } catch (e) { return; }
