@@ -4297,6 +4297,20 @@ export async function retalClear1218(env) {
   } catch (e) { st.err = String(e.message || e).slice(0, 160); }
   await kv.put('retal_clear_1218', JSON.stringify(st), { expirationTtl: 14 * 86400 });
 }
+/* Follow-up: only low stars (1-2) count as retaliation - 3+ star ratings removed by retalClear1218 go back. */
+export async function retalRestore1218(env) {
+  const db = env.RATEBOARD_DB, kv = env.RATEBOARD_KV; if (!db) return;
+  try { if (!(await kv.get('retal_1218_done')) || await kv.get('retal_restore_1218_done')) return; await kv.put('retal_restore_1218_done', String(Date.now()), { expirationTtl: 30 * 86400 }); } catch (e) { return; }
+  const st = { at: Date.now(), restored: 0, stillRemoved: 0 };
+  try {
+    const rows = JSON.parse((await kv.get('retal_rows_1218')) || '[]');
+    for (const r of rows) {
+      if (Number(r.stars) >= 3) { await db.prepare('INSERT INTO swap_ratings (rater, ratee, stars, at, matchId) VALUES (?, ?, ?, ?, ?) ON CONFLICT(rater, ratee) DO NOTHING').bind(r.rater, r.ratee, r.stars, r.at, r.matchId ?? null).run(); st.restored++; }
+      else st.stillRemoved++;
+    }
+  } catch (e) { st.err = String(e.message || e).slice(0, 160); }
+  await kv.put('retal_restore_1218', JSON.stringify(st), { expirationTtl: 14 * 86400 });
+}
 export async function requestReplies1218(env) {
   const db = env.RATEBOARD_DB, kv = env.RATEBOARD_KV; if (!db) return;
   try { if (await kv.get('rr1218_done')) return; await kv.put('rr1218_done', String(Date.now())); } catch (e) { return; }
