@@ -4404,6 +4404,20 @@ export async function aiCheck1218f(env) {
   }
   await kv.put('ai_check_1218f', JSON.stringify({ at: Date.now(), out }), { expirationTtl: 14 * 86400 });
 }
+/* One-off: costs after the smaller fixed reading (page index + read_site_page) - how-to and multi-step questions. */
+export async function aiCheck1218g(env) {
+  const kv = env.RATEBOARD_KV, db = env.RATEBOARD_DB; try { if (await kv.get('ai_check_1218g') || !(await kv.get('datakey_anthropic'))) return; } catch (e) { return; }
+  await kv.put('ai_check_1218g', JSON.stringify({ pending: true }), { expirationTtl: 14 * 86400 });
+  let names = []; try { names = (((await db.prepare('SELECT DISTINCT user FROM offers').all()).results) || []).map(r => String(r.user || '')).filter(n => n.length > 3); } catch (e) {}
+  const blank = t => { let x = String(t || ''); for (const n of names) x = x.replace(new RegExp('\\b' + n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'g'), '[user]'); return x; };
+  const out = [];
+  for (const q of ['How do I set my swap hours?', 'How does Swap Score work?', 'what is a 160', 'Is a Rare Wemby worth buying right now?', 'How much does it cost to get CMC from rare to legendary', 'Tell me about Cooper Flagg', 'How many Yesterday packs can I open a day?']) {
+    try { const req = new Request('https://raxacademy.app/api/swaps?op=ai', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ messages: [{ role: 'user', content: q }] }) });
+      INTERNAL_AS.set(req, 'dennis'); const j = await (await onRequest({ request: req, env, waitUntil: () => {} })).json();
+      out.push(j.error ? { q, error: j.error } : { q, answer: blank(j.text).slice(0, 700), tools: j.tools, calls: j.calls, saved: j.saved, cost: j.cost, cr: j.usage && j.usage.cr, cw: j.usage && j.usage.cw, inp: j.usage && j.usage.in, outp: j.usage && j.usage.out, ms: j.ms }); } catch (e) { out.push({ q, error: String(e.message || e).slice(0, 160) }); }
+  }
+  await kv.put('ai_check_1218g', JSON.stringify({ at: Date.now(), out }), { expirationTtl: 14 * 86400 });
+}
 export async function requestReplies1218(env) {
   const db = env.RATEBOARD_DB, kv = env.RATEBOARD_KV; if (!db) return;
   try { if (await kv.get('rr1218_done')) return; await kv.put('rr1218_done', String(Date.now())); } catch (e) { return; }
@@ -9578,8 +9592,8 @@ async function handle({ request, env, waitUntil }) {
     const msgs = (Array.isArray(b.messages) ? b.messages : []).slice(-8).map(m => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: String(m.content || '').slice(0, m.role === 'assistant' ? 1500 : 2000) })).filter(m => m.content.trim());
     while (msgs.length && msgs[0].role !== 'user') msgs.shift();
     if (!msgs.length || msgs[msgs.length - 1].role !== 'user') return json({ error: 'Ask a question.' }, 400);
-    const { siteKnowledge } = await import('../../lib/aikb.js'), RD = await import('../../lib/realdocs.js'), { AI_TOOLS, runAiTool } = await import('../../lib/aitools.js');
-    const site = siteKnowledge(SITE_NEWS), rdIdx = await RD.realDocsIndex(env);
+    const { siteIndex } = await import('../../lib/aikb.js'), RD = await import('../../lib/realdocs.js'), { AI_TOOLS, runAiTool } = await import('../../lib/aitools.js');
+    const site = siteIndex(SITE_NEWS), rdIdx = await RD.realDocsIndex(env);
     const hex = async t => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)))].slice(0, 12).map(x => x.toString(16).padStart(2, '0')).join('');
     const kbv = await hex(site + rdIdx);
     const bump = async (add) => { const z = o => ({ q: 0, saved: 0, calls: 0, tools: 0, in: 0, out: 0, cr: 0, cw: 0, cost: 0, ...(o || {}) }); const m0 = z(use[mon]); use.days = use.days || {}; const d0 = z(use.days[dayK]);
@@ -9596,10 +9610,10 @@ Two kinds of questions, two kinds of answers:
 1. About Real itself - the general idea ("How do swaps work?", "what's a booster?", "how does karma work?") with no mention of the site: explain how it works in Real and among Real collectors. No Rax Academy steps or page walk-throughs. Use the Guide (/guide) text and Real's docs. End with one short line saying Rax Academy has a tool for it, with the page, if it does.
 2. About Rax Academy - when they say "on the site", "on the app", "on Rax Academy", "here", or name a site page or feature: explain how the site does it, step by step.
 If it isn't clear which they mean, give the general Real idea briefly, then the site's side in a line or two.
-Sources: <site_knowledge> is Rax Academy's pages - the authority on the site. <real_docs_index> lists Real's own help docs (docs.realapp.link), the authority on the Real app; open a page with read_real_docs when you need its detail (limits, costs, rules, features). If they disagree about Real, go with Real's docs, and you can point to the page (e.g. docs.realapp.link/collect/card-packs).
+Sources: <site_knowledge> has a glossary of member terms, the menu, recent news and an index of every Rax Academy page with what it covers - the authority on the site. For how something on the site works, open the page with read_site_page unless the glossary already answers it. <real_docs_index> lists Real's own help docs (docs.realapp.link), the authority on the Real app; open a page with read_real_docs when you need its detail (limits, costs, rules, features). If they disagree about Real, go with Real's docs, and you can point to the page (e.g. docs.realapp.link/collect/card-packs).
 Math: never do cost or pack arithmetic yourself - use level_cost, and repeat its numbers and its cheapest-first order exactly (a smaller rax number is cheaper). Their account: for anything about their own passes, ratings or levels use my_passes; if it says the scan is stale, say the numbers may be out of date and to tap "Scan my account" at the top before trusting them.
 Players: people use initials and nicknames (JSN, CMC, SGA, Wemby). find_player handles initials; for other nicknames pass your best guess of the full name. If several players match, say which one you used or ask.
-Live numbers: for anything about a player's prices, value, Bulk market, marketplace listings, pack odds, projections, OTD earnings, today's top boosts, predictions, polls or Board offers, look it up with the tools - never guess a number. Lookup tools take a player name directly (one step); use find_player only to see options when a name is ambiguous. Say what the numbers are (e.g. "median of 12 sales this week") and that they're from the site's data. If a lookup fails or comes back empty, say so.
+Live numbers: for anything about a player's prices, value, Bulk market, marketplace listings, pack odds, projections, OTD earnings, today's top boosts, predictions, polls or Board offers, look it up with the tools - never guess a number. Lookup tools take a player name directly (one step); use find_player only to see options when a name is ambiguous. Each step costs money, so make every lookup you need in the same step (side by side), and use player_report when a question needs several things about one player. If a name could be several players, use the most likely (current season, most rax), say which one you used, and don't search again. Say what the numbers are (e.g. "median of 12 sales this week") and that they're from the site's data. If a lookup fails or comes back empty, say so.
 Before ever saying you're not sure about something in the Real app (packs, limits, costs, karma, Pro, cards, Arena...), open the matching page from <real_docs_index> with read_real_docs - the [covers: ...] list says what each page has.
 Only use these sources. If they still don't cover something, say you're not sure and point to /reports to ask Dennis. Never invent rules, times, numbers or features. For Real account problems, payouts or Real's policies, say that's Real's side and to contact Real's support. You can't see anyone's account, passes or swaps - say where on the site they can look. Put things in your own words; don't paste long passages.
 Style: short and plain, like a friendly helper in a group chat. Lead with the answer. Aim for under 120 words unless they ask for detail or a list is needed. Use page paths like /swaps when pointing somewhere. Times on the site are often Alaska time and ET. No markdown headings; short bullet lists are fine.`;
@@ -9612,9 +9626,9 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
         const R = await import('./rax.js'); const r = await R.onRequestGet({ request: new Request(u.toString()), env, waitUntil, params: {} }); try { return await r.json(); } catch (e) { return { error: 'bad reply' }; } } };
     const convo = msgs.map(m => ({ role: m.role, content: m.content }));
     let text = '', tot = { in: 0, out: 0, cr: 0, cw: 0 }, calls = 0, tools = 0, used = [];
-    for (let round = 0; round < 6; round++) {
-      // The last round gets no tools, so it has to answer with what it has.
-      const body = { model: 'claude-haiku-5-5', max_tokens: 900, thinking: { type: 'disabled' }, system: sys, messages: convo, ...(round < 5 ? { tools: AI_TOOLS } : {}) };
+    for (let round = 0; round < 5; round++) {
+      // The last round gets no tools, so it has to answer with what it has (a cap on steps, for cost).
+      const body = { model: 'claude-haiku-5-5', max_tokens: 900, thinking: { type: 'disabled' }, system: sys, messages: convo, ...(round < 4 ? { tools: AI_TOOLS } : {}) };
       let r, j;
       try { r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' }, body: JSON.stringify(body) }); j = await r.json().catch(() => ({})); }
       catch (e) { return json({ error: 'Could not reach Claude - try again.' }, 502); }

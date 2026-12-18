@@ -43,9 +43,9 @@
   .sugg[hidden],.composer[hidden],.scanbar[hidden],.note[hidden]{display:none}
   /* Usage (Dennis, 2026-12-18): a dropdown in the top bar, left of Menu. */
   .aiu{position:relative}
-  .aiu-p{position:absolute;right:0;top:calc(100% + 8px);z-index:9600;min-width:230px;padding:10px 12px;border-radius:14px;background:var(--panel);border:1px solid var(--line);box-shadow:0 10px 30px rgba(0,0,0,.45)}
+  .aiu-p{position:fixed;z-index:9600;width:min(300px,calc(100vw - 16px));padding:8px 14px;border-radius:14px;background:var(--panel);border:1px solid var(--line);box-shadow:0 10px 30px rgba(0,0,0,.45)}
   .aiu-p[hidden]{display:none}
-  .aiu-p .row{display:flex;justify-content:space-between;gap:14px;padding:5px 0;font-size:14px;border-top:1px solid var(--line)}
+  .aiu-p .row{display:flex;justify-content:space-between;align-items:baseline;gap:14px;padding:7px 0;font-size:14px;border-top:1px solid var(--line)}.aiu-p .row span{white-space:nowrap}
   .aiu-p .row:first-child{border-top:0}
   .aiu-p .row span{color:var(--mute)} .aiu-p .row b{font-variant-numeric:tabular-nums}
   .scanbar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:10px 0 2px;padding:8px 8px 8px 14px;border-radius:14px;background:var(--panel);border:1px solid var(--line);font-size:13.5px;color:var(--mute)}
@@ -115,7 +115,7 @@ function stats(mo, day) {
   const p = document.getElementById('aiu-p'); if (!p) return;
   p.innerHTML = [['Questions this month', (m.q || 0).toLocaleString()], ['Cost this month', money(m.cost || 0)], ['Avg per question', m.q ? cents(m.cost / m.q) : '–'],
     ['Saved answers (free)', (m.saved || 0).toLocaleString()], ['Lookups made', (m.tools || 0).toLocaleString()], ['Today', d ? `${d.q} · ${money(d.cost || 0)}` : '0'],
-    ['Of the $100 monthly credit', ((m.cost || 0) / 100 * 100 < 0.1 ? '<0.1' : ((m.cost || 0)).toFixed(1)) + '%']].map(([a, b]) => `<div class="row"><span>${a}</span><b>${b}</b></div>`).join('');
+    ['Of $100 credit', ((m.cost || 0) / 100 * 100 < 0.1 ? '<0.1' : ((m.cost || 0)).toFixed(1)) + '%']].map(([a, b]) => `<div class="row"><span>${a}</span><b>${b}</b></div>`).join('');
 }
 // The Usage button goes into the top bar, left of Menu, once nav.js has drawn it.
 (function addUsage() {
@@ -127,7 +127,10 @@ function stats(mo, day) {
   // Room for it on a phone: Support shows just its heart on this page.
   const sup = document.querySelector('.rbnav-top .rbsup'); if (sup) sup.classList.add('ic2');
   const b = w.querySelector('button'), p = w.querySelector('.aiu-p');
-  b.onclick = e => { e.stopPropagation(); p.hidden = !p.hidden; b.setAttribute('aria-expanded', String(!p.hidden)); };
+  // Opened under the button, kept inside the screen (it ran off the left edge when hung from the button's right side).
+  const place = () => { const r = b.getBoundingClientRect(), w = p.offsetWidth; p.style.top = (r.bottom + 8) + 'px'; p.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px'; };
+  b.onclick = e => { e.stopPropagation(); p.hidden = !p.hidden; b.setAttribute('aria-expanded', String(!p.hidden)); if (!p.hidden) place(); };
+  addEventListener('resize', () => { if (!p.hidden) place(); }); addEventListener('scroll', () => { if (!p.hidden) place(); }, { passive: true });
   document.addEventListener('click', e => { if (!w.contains(e.target)) { p.hidden = true; b.setAttribute('aria-expanded', 'false'); } });
   stats();
 })();
