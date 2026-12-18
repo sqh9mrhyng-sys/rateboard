@@ -4364,15 +4364,15 @@ export async function aiProbe1218(env) {
 }
 /* One-off: the two kinds of answers (general Real vs on Rax Academy) and the 1h cache, with real questions. */
 export async function aiCheck1218c(env) {
-  const kv = env.RATEBOARD_KV; try { if (await kv.get('ai_check_1218c') || !(await kv.get('datakey_anthropic'))) return; } catch (e) { return; }
-  await kv.put('ai_check_1218c', JSON.stringify({ pending: true }), { expirationTtl: 14 * 86400 });
+  const kv = env.RATEBOARD_KV; try { if (!(await kv.get('real_docs_v1')) || await kv.get('ai_check_1218d') || !(await kv.get('datakey_anthropic'))) return; } catch (e) { return; }
+  await kv.put('ai_check_1218d', JSON.stringify({ pending: true }), { expirationTtl: 14 * 86400 });
   const out = [];
-  for (const q of ['How do swaps work?', 'How do swaps work on the site?', "What's a booster?"]) {
+  for (const q of ['How many packs can I open a day?', 'What do I get with Real Pro?', 'How does karma work?', 'How do swaps work on the site?']) {
     try { const req = new Request('https://raxacademy.app/api/swaps?op=ai', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ messages: [{ role: 'user', content: q }] }) });
       INTERNAL_AS.set(req, 'dennis'); const j = await (await onRequest({ request: req, env, waitUntil: () => {} })).json();
       out.push(j.error ? { q, error: j.error } : { q, answer: String(j.text || '').slice(0, 1500), usage: j.usage, cost: j.cost, ms: j.ms }); } catch (e) { out.push({ q, error: String(e.message || e).slice(0, 160) }); }
   }
-  await kv.put('ai_check_1218c', JSON.stringify({ at: Date.now(), out }), { expirationTtl: 14 * 86400 });
+  await kv.put('ai_check_1218d', JSON.stringify({ at: Date.now(), out }), { expirationTtl: 14 * 86400 });
 }
 export async function requestReplies1218(env) {
   const db = env.RATEBOARD_DB, kv = env.RATEBOARD_KV; if (!db) return;
@@ -9531,20 +9531,22 @@ async function handle({ request, env, waitUntil }) {
     let b = {}; try { b = await request.json(); } catch (e) {}
     const msgs = (Array.isArray(b.messages) ? b.messages : []).slice(-20).map(m => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: String(m.content || '').slice(0, 4000) })).filter(m => m.content.trim());
     if (!msgs.length || msgs[msgs.length - 1].role !== 'user') return json({ error: 'Ask a question.' }, 400);
-    const { siteKnowledge } = await import('../../lib/aikb.js');
+    const { siteKnowledge } = await import('../../lib/aikb.js'), { realDocsText } = await import('../../lib/realdocs.js');
     const now = new Date(), ak = now.toLocaleString('en-US', { timeZone: 'America/Sitka', dateStyle: 'full', timeStyle: 'short' });
     const rules = `You are the help desk for Rax Academy (raxacademy.app), a fan-made site and app for the Real Sports app, run by Dennis.
 Two kinds of questions, two kinds of answers (Dennis, 2026-12-18):
 1. About Real itself - the general idea. "How do swaps work?", "what's a booster?", "how do rarities work?" with no mention of the site: explain how it works in Real and among Real collectors (rax, passes, rarities, packs, boosters, auctions, swapping packs, claims). Keep it general - no Rax Academy steps, buttons or page walk-throughs. The site's Guide (/guide) and Learn articles (/learn) are the best source for this. End with one short line saying Rax Academy has a tool for it, with the page (for example: "Rax Academy can match you with swap partners - ask how swaps work on the site if you want the steps.").
 2. About Rax Academy - when they say "on the site", "on the app", "on Rax Academy", "here", or name a site page or feature (Swaps page, /hour, Boosts/Buys, Bulk ratings, OTD, 160s, Predictions, Polls...): explain how the site handles it, step by step, from the site's pages.
 If it isn't clear which they mean, answer the general Real idea briefly, then the site's side in a line or two.
-Answer only from the site knowledge below (the site's pages, the help lines they show, and its "What's new" list). If it doesn't cover something, say you're not sure rather than guessing, and point them to /reports to ask Dennis. Never invent rules, times, numbers or features.
+Two sources are below. <real_docs> is Real's own help center (docs.realapp.link) - the authority on how the Real app works (rax, cards and levels, packs and their limits, boosters, karma, polls, Real Pro, Arena, Real Bot, rules). <site_knowledge> is Rax Academy's pages, the help lines they show, and its "What's new" list - the authority on how Rax Academy works. If they disagree about Real, go with Real's docs. When an answer comes from Real's docs, you can point to the page (for example docs.realapp.link/collect/card-packs). Put things in your own words - don't paste long passages.
+Answer only from these two sources. If it doesn't cover something, say you're not sure rather than guessing, and point them to /reports to ask Dennis. Never invent rules, times, numbers or features.
 For Real account problems, payouts or Real's own policies, say that's Real's side and to contact Real's support, adding only what the site knowledge says.
 You can't see anyone's account, swaps, ratings or other member data - if a question needs that, say where on the site they can look.
 Style: short and plain, like a friendly helper in a group chat. Lead with the answer. Match the length to the question - a simple question gets a few sentences. Use page paths like /swaps or /boosts when pointing somewhere. Times on the site are often in Alaska time and ET. No markdown headings; short bullet lists are fine.`;
     // Thinking off (2026-12-18): left on its own, Haiku 5.5 spent the whole reply thinking on the big site prompt.
     const body = { model: 'claude-haiku-5-5', max_tokens: 4000, thinking: { type: 'disabled' },
-      system: [{ type: 'text', text: rules }, { type: 'text', text: '<site_knowledge>\n' + siteKnowledge(typeof SITE_NEWS !== 'undefined' ? SITE_NEWS : []) + '\n</site_knowledge>', cache_control: { type: 'ephemeral', ttl: '1h' } },
+      system: [{ type: 'text', text: rules }, { type: 'text', text: '<site_knowledge>\n' + siteKnowledge(typeof SITE_NEWS !== 'undefined' ? SITE_NEWS : []) + '\n</site_knowledge>' },
+        { type: 'text', text: '<real_docs>\n' + ((await realDocsText(env)) || '(not loaded yet)') + '\n</real_docs>', cache_control: { type: 'ephemeral', ttl: '1h' } },
         { type: 'text', text: `Now: ${ak} (Alaska time).` }],
       messages: msgs };
     let r, j; const t0 = Date.now();
