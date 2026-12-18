@@ -4498,13 +4498,13 @@ export async function aiCheck1218l(env) {
 }
 /* One-off check (2026-12-18): the March Madness question uses season_by_month and doesn't narrate. Counts/yes-no only. */
 export async function aiCheck1218n(env) {
-  const kv = env.RATEBOARD_KV; try { if (await kv.get('ai_check_1218n') || !(await kv.get('datakey_anthropic'))) return; } catch (e) { return; }
-  await kv.put('ai_check_1218n', JSON.stringify({ pending: true }), { expirationTtl: 14 * 86400 });
+  const kv = env.RATEBOARD_KV; try { if (await kv.get('ai_check_1218n2') || !(await kv.get('datakey_anthropic'))) return; } catch (e) { return; }
+  await kv.put('ai_check_1218n2', JSON.stringify({ pending: true }), { expirationTtl: 14 * 86400 });
   const o = { at: Date.now() };
   try { const req = new Request('https://raxacademy.app/api/swaps?op=ai', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ messages: [{ role: 'user', content: 'Do cbb players make more rax in March madness' }], cid: 'check1218n' }) });
     INTERNAL_AS.set(req, 'dennis'); const j = await (await onRequest({ request: req, env, waitUntil: () => {} })).json(); const t = String(j.text || '');
-    Object.assign(o, j.error ? { error: true } : { tools: j.tools, cost: j.cost, ms: j.ms, narrates: /general question|I'll answer|from Real's side|doesn't mention the site/i.test(t), hasPercent: /\d+\s*%/.test(t), saysNoData: /don't have|can't say/i.test(t), chars: t.length }); } catch (e) { o.error = true; }
-  await kv.put('ai_check_1218n', JSON.stringify(o), { expirationTtl: 14 * 86400 });
+    Object.assign(o, j.error ? { error: true } : { tools: j.tools, cost: j.cost, ms: j.ms, tools: j.tools, narrates: /general question|I'll answer|from Real's side|doesn't mention the site/i.test(t), hasPercent: /\d+\s*%/.test(t), saysNoData: /don't have|can't say/i.test(t), chars: t.length }); } catch (e) { o.error = true; }
+  await kv.put('ai_check_1218n2', JSON.stringify(o), { expirationTtl: 14 * 86400 });
 }
 /* One-off check (2026-12-18): full season names and no sign-in text. Yes/no and counts only. */
 export async function aiCheck1218m(env) {
@@ -9792,10 +9792,6 @@ async function handle({ request, env, waitUntil }) {
       for (const [k, v] of Object.entries(add)) { m0[k] += v; d0[k] += v; } m0.cost = Math.round(m0.cost * 1e6) / 1e6; d0.cost = Math.round(d0.cost * 1e6) / 1e6; use[mon] = m0; use.days[dayK] = d0;
       for (const d of Object.keys(use.days)) if (d < new Date(now0 - 40 * 86400000).toISOString().slice(0, 10)) delete use.days[d];
       try { await kv.put('ai_usage_v2', JSON.stringify(use)); await kv.put(capK, String(usedToday + 1), { expirationTtl: 2 * 86400 }); } catch (e) {} };
-    // A first question someone already asked, answered from the pages alone (no live numbers): the same answer, free.
-    const norm = msgs.length === 1 ? msgs[0].content.toLowerCase().replace(/[’']/g, "'").replace(/\b(what|how|who|where|when|it|that|there)'s\b/g, '$1 is').replace(/\b(\w+)n't\b/g, '$1 not').replace(/\bwhats\b/g, 'what is').replace(/[^a-z0-9 ]+/g, ' ').replace(/\b(please|pls|thanks|thank you|hey|hi)\b/g, ' ').replace(/\s+/g, ' ').trim() : '';
-    const ansK = norm && norm.length < 200 ? 'ai_ans_v1_' + (await hex(kbv + '|' + norm)) : null;
-    if (ansK) { const hit = await kv.get(ansK); if (hit) { await bump({ q: 1, saved: 1 }); await aiLog(hit, ['saved answer'], 0); return json({ text: hit, saved: true, ms: Date.now() - now0, ...(isOwner ? { cost: 0, month: use[mon], today: (use.days || {})[dayK] } : {}) }); } }
     const ak = new Date(now0).toLocaleString('en-US', { timeZone: 'America/Sitka', dateStyle: 'full', timeStyle: 'short' });
     const rules = `You are the help desk for Rax Academy (raxacademy.app), a fan-made site and app for the Real Sports app, run by Dennis.
 Two kinds of questions, two kinds of answers:
@@ -9812,6 +9808,11 @@ Before ever saying you're not sure about something in the Real app (packs, limit
 Never ask permission to look something up ("Want me to check?") - just look it up and answer. Never leave items out with "and the others" when a tool can cover them all.
 Only use these sources. If they still don't cover something, say you're not sure and point to /reports to ask Dennis. Never invent rules, times, numbers or features. For Real account problems, payouts or Real's policies, say that's Real's side and to contact Real's support. You can't see anyone's account, passes or swaps - say where on the site they can look. Put things in your own words; don't paste long passages.
 Style: short and plain, like a friendly helper in a group chat. Lead with the answer. Aim for under 120 words unless they ask for detail or a list is needed. Use page paths like /swaps when pointing somewhere. Times on the site are often Alaska time and ET. No markdown headings; short bullet lists are fine.`;
+    // A first question someone already asked, answered from the pages alone (no live numbers): the same answer, free.
+    const norm = msgs.length === 1 ? msgs[0].content.toLowerCase().replace(/[’']/g, "'").replace(/\b(what|how|who|where|when|it|that|there)'s\b/g, '$1 is').replace(/\b(\w+)n't\b/g, '$1 not').replace(/\bwhats\b/g, 'what is').replace(/[^a-z0-9 ]+/g, ' ').replace(/\b(please|pls|thanks|thank you|hey|hi)\b/g, ' ').replace(/\s+/g, ' ').trim() : '';
+    const rulesV = await hex(rules + JSON.stringify(AI_TOOLS));   // new rules or tools = fresh answers
+    const ansK = norm && norm.length < 200 ? 'ai_ans_v1_' + (await hex(kbv + '|' + rulesV + '|' + norm)) : null;
+    if (ansK) { const hit = await kv.get(ansK); if (hit) { await bump({ q: 1, saved: 1 }); await aiLog(hit, ['saved answer'], 0); return json({ text: hit, saved: true, ms: Date.now() - now0, ...(isOwner ? { cost: 0, month: use[mon], today: (use.days || {})[dayK] } : {}) }); } }
     const sys = [{ type: 'text', text: rules }, { type: 'text', text: '<site_knowledge>\n' + site + '\n</site_knowledge>\n\n<real_docs_index>\n' + (rdIdx || '(not loaded yet)') + '\n</real_docs_index>', cache_control: { type: 'ephemeral', ttl: '1h' } },
       { type: 'text', text: `Now: ${ak} (Alaska time). Today in ET: ${new Date(now0).toLocaleDateString('en-CA', { timeZone: 'America/New_York' })}.` }];
     const tctx = { env, db, who: acc.who,
