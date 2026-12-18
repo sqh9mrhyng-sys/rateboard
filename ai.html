@@ -88,7 +88,7 @@ const cents = c => c < 0.01 ? (c * 100).toFixed(2) + '¢' : '$' + c.toFixed(2);
 function draw() {
   $('#log').innerHTML = chat.map(m => m.role === 'user' ? `<div class="msg me">${esc(m.content)}</div>`
     : m.err ? `<div class="msg err">${esc(m.content)}</div>`
-    : `<div class="msg ai">${fmt(m.content)}${m.cost != null ? `<span class="meta">${cents(m.cost)}${m.ms ? ' · ' + (m.ms / 1000).toFixed(1) + 's' : ''}</span>` : ''}</div>`).join('');
+    : `<div class="msg ai">${fmt(m.content)}${m.cost != null ? `<span class="meta">${cents(m.cost)}${m.ms ? ' · ' + (m.ms / 1000).toFixed(1) + 's' : ''}${m.cached === false ? ' · loaded the site text (first question this hour)' : ''}</span>` : ''}</div>`).join('');
   $('#sugg').hidden = chat.length > 0;
 }
 function stats(mo) {
@@ -108,7 +108,7 @@ async function ask(text) {
   let j; try { j = await (await fetch('/api/swaps?op=ai', { method: 'POST', headers: Object.assign({ 'content-type': 'application/json' }, H()), body: JSON.stringify({ messages: msgs }) })).json(); }
   catch (e) { j = { error: 'Could not reach the site - try again.' }; }
   if (j.error) chat.push({ role: 'assistant', content: j.error, err: true });
-  else { chat.push({ role: 'assistant', content: j.text, cost: j.cost, ms: j.ms }); stats(j.month); }
+  else { chat.push({ role: 'assistant', content: j.text, cost: j.cost, ms: j.ms, cached: j.cached }); stats(j.month); }
   keep(); draw(); scrollDown(); busy = false; $('#go').disabled = false;
 }
 const scrollDown = () => requestAnimationFrame(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'smooth' }));

@@ -4362,6 +4362,18 @@ export async function aiProbe1218(env) {
   }
   await kv.put('ai_probe_1218', JSON.stringify({ at: Date.now(), ...out }), { expirationTtl: 14 * 86400 });
 }
+/* One-off: the two kinds of answers (general Real vs on Rax Academy) and the 1h cache, with real questions. */
+export async function aiCheck1218c(env) {
+  const kv = env.RATEBOARD_KV; try { if (await kv.get('ai_check_1218c') || !(await kv.get('datakey_anthropic'))) return; } catch (e) { return; }
+  await kv.put('ai_check_1218c', JSON.stringify({ pending: true }), { expirationTtl: 14 * 86400 });
+  const out = [];
+  for (const q of ['How do swaps work?', 'How do swaps work on the site?', "What's a booster?"]) {
+    try { const req = new Request('https://raxacademy.app/api/swaps?op=ai', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ messages: [{ role: 'user', content: q }] }) });
+      INTERNAL_AS.set(req, 'dennis'); const j = await (await onRequest({ request: req, env, waitUntil: () => {} })).json();
+      out.push(j.error ? { q, error: j.error } : { q, answer: String(j.text || '').slice(0, 1500), usage: j.usage, cost: j.cost, ms: j.ms }); } catch (e) { out.push({ q, error: String(e.message || e).slice(0, 160) }); }
+  }
+  await kv.put('ai_check_1218c', JSON.stringify({ at: Date.now(), out }), { expirationTtl: 14 * 86400 });
+}
 export async function requestReplies1218(env) {
   const db = env.RATEBOARD_DB, kv = env.RATEBOARD_KV; if (!db) return;
   try { if (await kv.get('rr1218_done')) return; await kv.put('rr1218_done', String(Date.now())); } catch (e) { return; }
@@ -9521,14 +9533,18 @@ async function handle({ request, env, waitUntil }) {
     if (!msgs.length || msgs[msgs.length - 1].role !== 'user') return json({ error: 'Ask a question.' }, 400);
     const { siteKnowledge } = await import('../../lib/aikb.js');
     const now = new Date(), ak = now.toLocaleString('en-US', { timeZone: 'America/Sitka', dateStyle: 'full', timeStyle: 'short' });
-    const rules = `You are the help desk for Rax Academy (raxacademy.app), a fan-made site for the Real Sports app, run by Dennis. People ask how the site works: Swaps, 160s, Boosts/Buys, Bulk ratings, OTD, Packs, Predictions, Polls, Graphics, their account, notifications, reports, donations and so on.
-Answer from the site knowledge below. It is the text of the site's own pages and the help lines they show, plus the site's "What's new" list. If it doesn't cover something, say you're not sure rather than guessing, and point them to the Reports page (/reports) to ask Dennis. Never invent rules, times, numbers or features.
-Rax Academy is not made by Real; for questions about the Real app itself (payouts, Real's rules, account problems on Real), say that's Real's side and to contact Real's support, and only add what the site knowledge says.
+    const rules = `You are the help desk for Rax Academy (raxacademy.app), a fan-made site and app for the Real Sports app, run by Dennis.
+Two kinds of questions, two kinds of answers (Dennis, 2026-12-18):
+1. About Real itself - the general idea. "How do swaps work?", "what's a booster?", "how do rarities work?" with no mention of the site: explain how it works in Real and among Real collectors (rax, passes, rarities, packs, boosters, auctions, swapping packs, claims). Keep it general - no Rax Academy steps, buttons or page walk-throughs. The site's Guide (/guide) and Learn articles (/learn) are the best source for this. End with one short line saying Rax Academy has a tool for it, with the page (for example: "Rax Academy can match you with swap partners - ask how swaps work on the site if you want the steps.").
+2. About Rax Academy - when they say "on the site", "on the app", "on Rax Academy", "here", or name a site page or feature (Swaps page, /hour, Boosts/Buys, Bulk ratings, OTD, 160s, Predictions, Polls...): explain how the site handles it, step by step, from the site's pages.
+If it isn't clear which they mean, answer the general Real idea briefly, then the site's side in a line or two.
+Answer only from the site knowledge below (the site's pages, the help lines they show, and its "What's new" list). If it doesn't cover something, say you're not sure rather than guessing, and point them to /reports to ask Dennis. Never invent rules, times, numbers or features.
+For Real account problems, payouts or Real's own policies, say that's Real's side and to contact Real's support, adding only what the site knowledge says.
 You can't see anyone's account, swaps, ratings or other member data - if a question needs that, say where on the site they can look.
-Style: short and plain, like a friendly helper in a group chat. Lead with the answer. Use page paths like /swaps or /boosts when pointing somewhere. Times on the site are often in Alaska time and ET. No markdown headings; short bullet lists are fine.`;
+Style: short and plain, like a friendly helper in a group chat. Lead with the answer. Match the length to the question - a simple question gets a few sentences. Use page paths like /swaps or /boosts when pointing somewhere. Times on the site are often in Alaska time and ET. No markdown headings; short bullet lists are fine.`;
     // Thinking off (2026-12-18): left on its own, Haiku 5.5 spent the whole reply thinking on the big site prompt.
     const body = { model: 'claude-haiku-5-5', max_tokens: 4000, thinking: { type: 'disabled' },
-      system: [{ type: 'text', text: rules }, { type: 'text', text: '<site_knowledge>\n' + siteKnowledge(typeof SITE_NEWS !== 'undefined' ? SITE_NEWS : []) + '\n</site_knowledge>', cache_control: { type: 'ephemeral' } },
+      system: [{ type: 'text', text: rules }, { type: 'text', text: '<site_knowledge>\n' + siteKnowledge(typeof SITE_NEWS !== 'undefined' ? SITE_NEWS : []) + '\n</site_knowledge>', cache_control: { type: 'ephemeral', ttl: '1h' } },
         { type: 'text', text: `Now: ${ak} (Alaska time).` }],
       messages: msgs };
     let r, j; const t0 = Date.now();
@@ -9539,12 +9555,13 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
     const text = (j.content || []).filter(c => c.type === 'text').map(c => c.text).join('\n').trim();
     if (!text && j.stop_reason === 'max_tokens') return json({ error: 'Claude ran out of room before answering - try asking a narrower question.' }, 502);
     const u = j.usage || {}, inp = Number(u.input_tokens) || 0, out = Number(u.output_tokens) || 0, cr = Number(u.cache_read_input_tokens) || 0, cw = Number(u.cache_creation_input_tokens) || 0;
-    // Haiku 5.5, prompts up to 100k tokens: $0.10 in, $0.50 out, $0.125 cache write (5m), $0.01 cache read, per million.
-    const cost = (inp * 0.10 + out * 0.50 + cw * 0.125 + cr * 0.01) / 1e6;
+    // Haiku 5.5, prompts up to 100k tokens: $0.10 in, $0.50 out, $0.20 cache write (1h), $0.01 cache read, per million.
+    // The site text is cached for an hour (2026-12-18): written once, then read for about a tenth of the price.
+    const cost = (inp * 0.10 + out * 0.50 + cw * 0.20 + cr * 0.01) / 1e6;
     const m0 = use[mon] || { q: 0, in: 0, out: 0, cr: 0, cw: 0, cost: 0 };
     use[mon] = { q: m0.q + 1, in: m0.in + inp, out: m0.out + out, cr: m0.cr + cr, cw: m0.cw + cw, cost: Math.round((m0.cost + cost) * 1e6) / 1e6 };
     try { await kv.put('ai_usage_v1', JSON.stringify(use)); } catch (e) {}
-    return json({ text: text || '(no answer)', usage: { in: inp, out, cacheRead: cr, cacheWrite: cw }, cost: Math.round(cost * 1e6) / 1e6, ms: Date.now() - t0, month: use[mon] });
+    return json({ text: text || '(no answer)', usage: { in: inp, out, cacheRead: cr, cacheWrite: cw }, cached: cr > 0, cost: Math.round(cost * 1e6) / 1e6, ms: Date.now() - t0, month: use[mon] });
   }
   if (op === 'datakey') {
     if (String(acc.who || '').toLowerCase() !== 'dennis') return json({ error: 'Only Dennis can do this.' }, 403);
