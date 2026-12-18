@@ -28,7 +28,8 @@
     ['/admin', 'Admin', 'admin'],
     ['/golf2016', '2016 golf'],
     ['/send', 'Send a notification', 'owner'],   // Dennis only (2026-12-06): a custom notification to chosen members   // everyone (Dennis, 2026-12-05): 2016 golf's own board, packs and top players
-    ['/testers', 'Testers', 'owner']   // Dennis only (2026-11-25): who can test pages still being built
+    ['/testers', 'Testers', 'owner'],   // Dennis only (2026-11-25): who can test pages still being built
+    ['/supportbar', 'Support bar & budget', 'owner']   // Dennis only (2026-12-18)
   ];
   // Default menu order (Dennis, 2026-11-17); a member's own order from the UI panel replaces it.
   var NAV_DEFAULT = ['/swaps', '/boosts', '/predictions', '/fantasy', '/graphics', '/board#otd', '/board', '/bulk', '/packs', '/golf2016', '/projections', '/misc', '/notifications', '/reports', '/board#gamedata', '/admin', '/testers'];

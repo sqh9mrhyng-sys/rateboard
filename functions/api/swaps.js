@@ -4358,6 +4358,13 @@ export async function pollProbe1217f(env) {
   }
   try { await kv.put('pollprobe_1217f', JSON.stringify(out), { expirationTtl: 7 * 86400 }); } catch (e) {}
 }
+// Self-check of Dennis's budget (2026-12-18). Totals only. Once.
+export async function budgetCheck1218(env) {
+  const kv = env.RATEBOARD_KV; try { if (await kv.get('budget_check_1218')) return; await kv.put('budget_check_1218', JSON.stringify({ running: 1 }), { expirationTtl: 3 * 86400 }); } catch (e) { return; }
+  let out = {}; try { const req = new Request('https://raxacademy.app/api/swaps?op=budget'); INTERNAL_AS.set(req, 'dennis'); const j = await (await onRequest({ request: req, env, waitUntil: () => {} })).json();
+    out = { err: j.error || null, items: (j.items || []).length, monthly: Math.round((j.items || []).reduce((t, x) => t + x.amt, 0) * 100) / 100, donN30: j.don && j.don.n30 }; } catch (e) { out = { err: String(e.message).slice(0, 80) }; }
+  out.at = Date.now(); try { await kv.put('budget_check_1218', JSON.stringify(out), { expirationTtl: 3 * 86400 }); } catch (e) {}
+}
 // Dennis (2026-12-18): "lasvegasllama or Lachlan shouldn't see it". Lachlan only if exactly one active member matches. Once.
 export async function supSkip1218(env) {
   const db = env.RATEBOARD_DB, kv = env.RATEBOARD_KV; try { if (await kv.get('supskip_1218')) return; await kv.put('supskip_1218', JSON.stringify({ running: 1 }), { expirationTtl: 3 * 86400 }); } catch (e) { return; }
@@ -9018,6 +9025,33 @@ async function handle({ request, env, waitUntil }) {
     }
     const rows = [...M.values()].filter(o => o.who !== 'dennis').sort((a, b) => (b.lastShown || 0) - (a.lastShown || 0) || b.days - a.days);
     return json({ cfg, from, rows });
+  }
+  /* Dennis's budget (2026-12-18): what each service that runs the site costs and when it's due, so he can see how
+     much he needs by each date. Dennis only; he edits the list on /supportbar. Donations in for comparison. */
+  if (op === 'budget') {
+    if (String(acc.who || '').toLowerCase() !== 'dennis') return forbidden('Only Dennis can see this.');
+    const BK = 'budget_v1';
+    const DEF = [
+      { id: 'do', name: 'DigitalOcean', amt: 40, next: '2027-01-01', every: 'month' },
+      { id: 'claude', name: 'Claude (Max)', amt: 105.5, next: '2026-12-18', every: 'month' },
+      { id: 'odds', name: 'The Odds API (with fees)', amt: 122.57, next: '2027-01-17', every: 'month' },
+      { id: 'soccer', name: 'Soccer data', amt: 17, next: '2027-01-15', every: 'month' },
+      { id: 'mail', name: 'Digital mailbox', amt: 11, next: '2027-01-15', every: 'month' },
+      // Real Pro: "3 days" and "4 weeks 1 day" left on Dec 18 - a day less each, they tick over at 3am Alaska time.
+      { id: 'real1', name: 'Real Pro (account 1)', amt: 7.99, next: '2026-12-20', every: 'month' },
+      { id: 'real2', name: 'Real Pro (account 2)', amt: 7.99, next: '2027-01-15', every: 'month' } ];
+    let items = null; try { items = JSON.parse((await env.RATEBOARD_KV.get(BK)) || 'null'); } catch (e) {}
+    if (!Array.isArray(items)) items = DEF;
+    if (request.method === 'POST') { const b = await request.json().catch(() => ({}));
+      if (!Array.isArray(b.items)) return json({ error: 'No list.' }, 400);
+      items = b.items.slice(0, 40).map((x, i) => ({ id: String(x.id || 'i' + Date.now() + i).slice(0, 24), name: String(x.name || '').slice(0, 60), amt: Math.round(Number(x.amt) * 100) / 100 || 0,
+        next: /^\d{4}-\d{2}-\d{2}$/.test(x.next) ? x.next : etDay(), every: ['month', 'year', 'once'].includes(x.every) ? x.every : 'month' })).filter(x => x.name);
+      await env.RATEBOARD_KV.put(BK, JSON.stringify(items)); }
+    let don = { d30: 0, n30: 0, month: 0 };
+    try { const now = Date.now(), m0 = etDay().slice(0, 7);
+      for (const r of ((await db.prepare('SELECT ts, amt FROM donations WHERE ts > ?').bind(now - 62 * 86400000).all()).results || [])) {
+        const a = Number(r.amt) || 0; if (r.ts > now - 30 * 86400000) { don.d30 += a; don.n30++; } if (etDay(r.ts).slice(0, 7) === m0) don.month += a; } } catch (e) {}
+    return json({ items, don, today: etDay() });
   }
   if (op === 'supporterme' || op === 'supporters') {
     const DDL = 'CREATE TABLE IF NOT EXISTS supporters (who TEXT PRIMARY KEY, isOn INTEGER, at INTEGER)';
