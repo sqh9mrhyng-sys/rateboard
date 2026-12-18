@@ -601,6 +601,7 @@ function rateRow(x, j, pre = ''){
   if(pre && rateOff) return '';
   if(Date.now() < j.due) return `<div class="ratebox"><span class="note">Rate @${esc(x.partner || x.user || '?')} after the swap - from ${new Date(j.due).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</span></div>`;
   if(j.canRate === false) return `<div class="ratebox"><span class="note">Your rating is turned off for rating unfairly.</span></div>`;
+  if(x.iReported) return `<div class="ratebox"><span class="note">You reported @${esc(x.partner || x.user || '?')}, so ratings are off between you two.</span></div>`;
   if(x.reportedMe) return `<div class="ratebox"><span class="note">@${esc(x.partner || x.user || '?')} reported you, so you can't rate them.</span></div>`;
   const v = x.myStars || 0;
   return `<div class="ratebox" data-rate="${pre}${x.id}" data-v="${v}" data-sent="${v ? 1 : 0}"><span class="stars">${[1, 2, 3, 4, 5].map(n => `<button type="button" class="st${n <= v ? ' on' : ''}" data-star="${n}" aria-label="${n} star${n === 1 ? '' : 's'}">★</button>`).join('')}</span><button type="button" class="btn go rsub" data-ratesend="${pre}${x.id}"${v ? '' : ' disabled'}>${v ? 'Update' : 'Submit'}</button><span class="note rmsg">${v ? `You gave ${v} ★` : ''}</span></div>`;

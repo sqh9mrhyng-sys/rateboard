@@ -879,6 +879,17 @@ const RATE_DDL = 'CREATE TABLE IF NOT EXISTS swap_ratings (rater TEXT, ratee TEX
 /* Reported -> can't rate the reporter (Dennis, 2026-12-18, after a retaliatory 1 star on a 160):
    if a member reported you (a user report or a late heads-up, not withdrawn or declined), you
    can't rate them. Returns the set of member keys who reported `key`. */
+/* Both ways (Dennis, 2026-12-18: "make it so both sides can't rate"): lowercase names (key or
+   Real username) that `key` has reported - they can't rate each other either. */
+export async function reportedBy(db, key) {
+  const out = new Set();
+  try {
+    await db.prepare(SREPORT_DDL).run();
+    const rows = ((await db.prepare("SELECT DISTINCT LOWER(REPLACE(target,'@','')) AS t FROM swap_reports WHERE kind IN ('user','late') AND COALESCE(status,'') NOT IN ('withdrawn','declined') AND LOWER(by_user)=? AND target IS NOT NULL").bind(String(key || '').toLowerCase()).all()).results) || [];
+    for (const r of rows) if (r.t) out.add(String(r.t));
+  } catch (e) {}
+  return out;
+}
 export async function reportersOf(db, key, rsUser) {
   const out = new Set();
   try {
@@ -4310,6 +4321,22 @@ export async function retalRestore1218(env) {
     }
   } catch (e) { st.err = String(e.message || e).slice(0, 160); }
   await kv.put('retal_restore_1218', JSON.stringify(st), { expirationTtl: 14 * 86400 });
+}
+/* Count only (no changes): ratings reporters gave the member they reported, at/after the report. */
+export async function reporterRateCount1218(env) {
+  const db = env.RATEBOARD_DB, kv = env.RATEBOARD_KV; if (!db) return;
+  try { if (await kv.get('rrc_1218')) return; } catch (e) { return; }
+  const st = { at: Date.now(), after: 0, before: 0, stars: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 } };
+  try {
+    const reps = ((await db.prepare("SELECT by_user, target, MIN(ts) AS ts FROM swap_reports WHERE kind IN ('user','late') AND COALESCE(status,'') NOT IN ('withdrawn','declined') AND target IS NOT NULL GROUP BY LOWER(by_user), LOWER(REPLACE(target,'@',''))").all()).results) || [];
+    for (const r of reps) {
+      const t = String(r.target).replace(/^@/, '').toLowerCase();
+      const m = await db.prepare('SELECT key FROM swap_users WHERE LOWER(key)=? OR LOWER(rsUser)=?').bind(t, t).first(); if (!m) continue;
+      const rt = await db.prepare('SELECT stars, at FROM swap_ratings WHERE LOWER(rater)=? AND ratee=?').bind(String(r.by_user).toLowerCase(), m.key).first(); if (!rt) continue;
+      if (Number(rt.at) >= Number(r.ts)) { st.after++; st.stars[rt.stars] = (st.stars[rt.stars] || 0) + 1; } else st.before++;
+    }
+  } catch (e) { st.err = String(e.message || e).slice(0, 160); }
+  await kv.put('rrc_1218', JSON.stringify(st), { expirationTtl: 14 * 86400 });
 }
 export async function requestReplies1218(env) {
   const db = env.RATEBOARD_DB, kv = env.RATEBOARD_KV; if (!db) return;
@@ -8305,8 +8332,8 @@ async function handle({ request, env, waitUntil }) {
     // Each partner's trust level (2026-11-11), shown by their name.
     try { const tm = await trustMap(env, db); for (const x of out) x.lv = (tm[x.partnerKey] || {}).lv || 'new'; } catch (e) {}
     // Stars they gave, on swaps and 160s alike (2026-11-12); the partner keys stay on the server.
-    const repBy = await reportersOf(db, u.key, me && me.rsUser), repL = new Set([...repBy].map(k => k.toLowerCase()));
-    for (const x of [...out, ...sell160, ...buy160, ...nicheBuy, ...nicheGet]) { if (x.partnerKey) { x.myStars = rated[x.partnerKey] || null; if (repL.has(String(x.partnerKey).toLowerCase())) x.reportedMe = true; } delete x.partnerKey; }
+    const iRep = await reportedBy(db, u.key), repBy = await reportersOf(db, u.key, me && me.rsUser), repL = new Set([...repBy].map(k => k.toLowerCase()));
+    for (const x of [...out, ...sell160, ...buy160, ...nicheBuy, ...nicheGet]) { if (x.partnerKey) { x.myStars = rated[x.partnerKey] || null; if (repL.has(String(x.partnerKey).toLowerCase())) x.reportedMe = true; else if (iRep.has(String(x.partnerKey).toLowerCase()) || iRep.has(String(x.partner || x.user || '').toLowerCase())) x.iReported = true; } delete x.partnerKey; }
     return json({ user: (me && me.rsUser) || u.key, due, swaps: out, sell160, buy160, nicheBuy, nicheGet, canRate, ratingsOff: ratingsOff() || undefined, admin: ADMINS.includes(u.key.toLowerCase()) || undefined });
   }
   /* Most picked players, for everyone on the hour page (Dennis, 2026-11-05):
@@ -8482,7 +8509,9 @@ async function handle({ request, env, waitUntil }) {
     const ratee = m.a === u.key ? m.b : m.a;
     { const me1 = await db.prepare('SELECT rsUser FROM swap_users WHERE key=?').bind(u.key).first();
       const rep = await reportersOf(db, u.key, me1 && me1.rsUser);
-      if ([...rep].some(k => k.toLowerCase() === String(ratee).toLowerCase())) return json({ error: "They reported you, so you can't rate them." }, 403); }
+      if ([...rep].some(k => k.toLowerCase() === String(ratee).toLowerCase())) return json({ error: "They reported you, so you can't rate them." }, 403); 
+      const mine = await reportedBy(db, u.key), rt = await db.prepare('SELECT rsUser FROM swap_users WHERE key=?').bind(ratee).first();
+      if (mine.has(String(ratee).toLowerCase()) || (rt && rt.rsUser && mine.has(String(rt.rsUser).toLowerCase()))) return json({ error: "You reported them, so ratings are off between you two." }, 403); }
     await db.prepare('INSERT INTO swap_ratings (rater, ratee, stars, at, matchId) VALUES (?, ?, ?, ?, ?) ON CONFLICT(rater, ratee) DO UPDATE SET stars=excluded.stars, at=excluded.at, matchId=excluded.matchId').bind(u.key, ratee, stars, Date.now(), m.id).run();
     await stat(db, 'rate_' + stars);
     if (stars === 1 && await rateModerate(db, u.key)) return json({ ok: true, blocked: true });
