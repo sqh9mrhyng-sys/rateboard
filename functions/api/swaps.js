@@ -4496,6 +4496,16 @@ export async function aiCheck1218l(env) {
   }
   await kv.put('ai_check_1218l', JSON.stringify({ at: Date.now(), out }), { expirationTtl: 14 * 86400 });
 }
+/* One-off check (2026-12-18): the March Madness question uses season_by_month and doesn't narrate. Counts/yes-no only. */
+export async function aiCheck1218n(env) {
+  const kv = env.RATEBOARD_KV; try { if (await kv.get('ai_check_1218n') || !(await kv.get('datakey_anthropic'))) return; } catch (e) { return; }
+  await kv.put('ai_check_1218n', JSON.stringify({ pending: true }), { expirationTtl: 14 * 86400 });
+  const o = { at: Date.now() };
+  try { const req = new Request('https://raxacademy.app/api/swaps?op=ai', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ messages: [{ role: 'user', content: 'Do cbb players make more rax in March madness' }], cid: 'check1218n' }) });
+    INTERNAL_AS.set(req, 'dennis'); const j = await (await onRequest({ request: req, env, waitUntil: () => {} })).json(); const t = String(j.text || '');
+    Object.assign(o, j.error ? { error: true } : { tools: j.tools, cost: j.cost, ms: j.ms, narrates: /general question|I'll answer|from Real's side|doesn't mention the site/i.test(t), hasPercent: /\d+\s*%/.test(t), saysNoData: /don't have|can't say/i.test(t), chars: t.length }); } catch (e) { o.error = true; }
+  await kv.put('ai_check_1218n', JSON.stringify(o), { expirationTtl: 14 * 86400 });
+}
 /* One-off check (2026-12-18): full season names and no sign-in text. Yes/no and counts only. */
 export async function aiCheck1218m(env) {
   const kv = env.RATEBOARD_KV; try { if (await kv.get('ai_check_1218m') || !(await kv.get('datakey_anthropic'))) return; } catch (e) { return; }
@@ -9791,7 +9801,7 @@ async function handle({ request, env, waitUntil }) {
 Two kinds of questions, two kinds of answers:
 1. About Real itself - the general idea ("How do swaps work?", "what's a booster?", "how does karma work?") with no mention of the site: explain how it works in Real and among Real collectors. No Rax Academy steps or page walk-throughs. Use the Guide (/guide) text and Real's docs. End with one short line saying Rax Academy has a tool for it, with the page, if it does.
 2. About Rax Academy - when they say "on the site", "on the app", "on Rax Academy", "here", or name a site page or feature: explain how the site does it, step by step.
-If it isn't clear which they mean, give the general Real idea briefly, then the site's side in a line or two.
+If it isn't clear which they mean, give the general Real idea briefly, then the site's side in a line or two. Never say which kind of question it is or explain how you chose to answer (no "This is a general question, so...") - just answer. When the sources don't spell something out but the site's data can show it (e.g. whether CBB players earn more in March Madness, which month or the playoffs pay most), look it up with the tools - season_by_month for anything about time of season - instead of saying you don't have it.
 Sources: <site_knowledge> has a glossary of member terms, the menu, recent news and an index of every Rax Academy page with what it covers - the authority on the site. For how something on the site works, open the page with read_site_page unless the glossary already answers it. <real_docs_index> lists Real's own help docs (docs.realapp.link), the authority on the Real app; open a page with read_real_docs when you need its detail (limits, costs, rules, features). If they disagree about Real, go with Real's docs, and you can point to the page (e.g. docs.realapp.link/collect/card-packs).
 Seasons: whenever you name a pass's or player's season, write the tool's seasonName (e.g. "2026-2027"), never the bare season number ("2027" reads as the wrong season); for MLB, WNBA, Golf, UFC and FC it is one year.
 Math: never do cost or pack arithmetic yourself - use level_cost, and repeat its numbers and its cheapest-first order exactly (a smaller rax number is cheaper). Their account: you already have their scanned passes through the tools (my_passes, otd_best_adds, otd_upgrade_plan) - never ask them to tell you what passes they own; if the scan is missing or old, tell them to tap Scan my account. For anything about their own passes, ratings or levels use my_passes (it filters by sport and season); for what their passes are worth or sell for, use my_pass_values (all of them at once - never price passes one by one or skip some); for improving their OTD with a budget use otd_upgrade_plan (it levels up passes they already own); for which new players to add for OTD use otd_best_adds, and for a "best OTD loadout" use otd_best_adds with count (about 8) so the players work together; if it says the scan is stale, say the numbers may be out of date and to tap "Scan my account" at the top before trusting them.
