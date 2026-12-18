@@ -8333,7 +8333,7 @@ async function handle({ request, env, waitUntil }) {
     try { const tm = await trustMap(env, db); for (const x of out) x.lv = (tm[x.partnerKey] || {}).lv || 'new'; } catch (e) {}
     // Stars they gave, on swaps and 160s alike (2026-11-12); the partner keys stay on the server.
     const iRep = await reportedBy(db, u.key), repBy = await reportersOf(db, u.key, me && me.rsUser), repL = new Set([...repBy].map(k => k.toLowerCase()));
-    for (const x of [...out, ...sell160, ...buy160, ...nicheBuy, ...nicheGet]) { if (x.partnerKey) { x.myStars = rated[x.partnerKey] || null; if (repL.has(String(x.partnerKey).toLowerCase())) x.reportedMe = true; else if (iRep.has(String(x.partnerKey).toLowerCase()) || iRep.has(String(x.partner || x.user || '').toLowerCase())) x.iReported = true; } delete x.partnerKey; }
+    for (const x of [...out, ...sell160, ...buy160, ...nicheBuy, ...nicheGet]) { if (x.partnerKey) { x.myStars = rated[x.partnerKey] || null; if (repL.has(String(x.partnerKey).toLowerCase())) { x.reportedMe = true; if (iRep.has(String(x.partnerKey).toLowerCase()) || iRep.has(String(x.partner || x.user || '').toLowerCase())) x.mutual = true; } } delete x.partnerKey; }
     return json({ user: (me && me.rsUser) || u.key, due, swaps: out, sell160, buy160, nicheBuy, nicheGet, canRate, ratingsOff: ratingsOff() || undefined, admin: ADMINS.includes(u.key.toLowerCase()) || undefined });
   }
   /* Most picked players, for everyone on the hour page (Dennis, 2026-11-05):
@@ -8509,9 +8509,11 @@ async function handle({ request, env, waitUntil }) {
     const ratee = m.a === u.key ? m.b : m.a;
     { const me1 = await db.prepare('SELECT rsUser FROM swap_users WHERE key=?').bind(u.key).first();
       const rep = await reportersOf(db, u.key, me1 && me1.rsUser);
-      if ([...rep].some(k => k.toLowerCase() === String(ratee).toLowerCase())) return json({ error: "They reported you, so you can't rate them." }, 403); 
-      const mine = await reportedBy(db, u.key), rt = await db.prepare('SELECT rsUser FROM swap_users WHERE key=?').bind(ratee).first();
-      if (mine.has(String(ratee).toLowerCase()) || (rt && rt.rsUser && mine.has(String(rt.rsUser).toLowerCase()))) return json({ error: "You reported them, so ratings are off between you two." }, 403); }
+      if ([...rep].some(k => k.toLowerCase() === String(ratee).toLowerCase())) {
+        // Reporters can still rate who they reported (Dennis, 2026-12-18); if both reported each other, neither can.
+        const mine = await reportedBy(db, u.key), rt = await db.prepare('SELECT rsUser FROM swap_users WHERE key=?').bind(ratee).first();
+        const both = mine.has(String(ratee).toLowerCase()) || !!(rt && rt.rsUser && mine.has(String(rt.rsUser).toLowerCase()));
+        return json({ error: both ? "You reported each other, so ratings are off between you two." : "They reported you, so you can't rate them." }, 403); } }
     await db.prepare('INSERT INTO swap_ratings (rater, ratee, stars, at, matchId) VALUES (?, ?, ?, ?, ?) ON CONFLICT(rater, ratee) DO UPDATE SET stars=excluded.stars, at=excluded.at, matchId=excluded.matchId').bind(u.key, ratee, stars, Date.now(), m.id).run();
     await stat(db, 'rate_' + stars);
     if (stars === 1 && await rateModerate(db, u.key)) return json({ ok: true, blocked: true });
