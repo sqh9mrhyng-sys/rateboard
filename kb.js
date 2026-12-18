@@ -94,6 +94,13 @@
   var kb = document.createElement('div'); kb.id = 'rbkb'; kb.setAttribute('aria-hidden', 'true');
   var page = 'abc', shift = 1, lock = false, lastShift = 0, el = null, undo = null, lastSpace = 0;
 
+  // Shift on/off: change the letters in place (rebuilding the keys under a finger lost the text box on iPhone).
+  function shiftLabels() {
+    if (page !== 'abc' || !kb.firstChild) return draw();
+    kb.querySelectorAll('[data-k]').forEach(function (x) { var k = x.dataset.k;
+      if (k.length === 1 && /[a-z]/.test(k)) { var lab = (shift || lock) ? k.toUpperCase() : k; if (x.firstChild && x.firstChild.nodeType === 3) x.firstChild.nodeValue = lab; else x.insertBefore(document.createTextNode(lab), x.firstChild); }
+      if (k === '⇧') { x.classList.toggle('on', !!(shift || lock)); x.textContent = lock ? '⇪' : '⇧'; } });
+  }
   function draw() {
     var h = '<div class="sg"><button data-s="0"></button><button data-s="1"></button><button data-s="2"></button></div>';
     P[page].forEach(function (row, y) {
@@ -124,7 +131,7 @@
   }
   var before = function () { return el ? el.value.slice(0, el.selectionStart) : ''; };
   var curWord = function () { var m = /[A-Za-z']+$/.exec(before()); return m ? m[0] : ''; };
-  function autoShift() { if (lock) return; var b = before(); var on = !b.trim() || /[.!?]\s+$/.test(b) || /\n\s*$/.test(b); if (on !== !!shift) { shift = on ? 1 : 0; if (page === 'abc') draw(); } }
+  function autoShift() { if (lock) return; var b = before(); var on = !b.trim() || /[.!?]\s+$/.test(b) || /\n\s*$/.test(b); if (on !== !!shift) { shift = on ? 1 : 0; if (page === 'abc') shiftLabels(); } }
   // Fix the word just finished (on space or punctuation); backspace right after puts it back.
   function finishWord() {
     var w = curWord(); if (!w) return;
@@ -144,7 +151,7 @@
   }
   function press(k) {
     if (!el) return;
-    if (k === '⇧') { var t = Date.now(); if (t - lastShift < 320) { lock = !lock; shift = lock ? 1 : 0; } else { lock = false; shift = shift ? 0 : 1; } lastShift = t; draw(); return; }
+    if (k === '⇧') { var t = Date.now(); if (t - lastShift < 320) { lock = !lock; shift = lock ? 1 : 0; } else { lock = false; shift = shift ? 0 : 1; } lastShift = t; shiftLabels(); return; }
     if (k === '123') { page = 'num'; draw(); return; }
     if (k === '#+=') { page = 'sym'; draw(); return; }
     if (k === 'ABC') { page = 'abc'; draw(); autoShift(); return; }
@@ -162,7 +169,7 @@
     if (/^[.,?!;:)]$/.test(k)) finishWord();
     var ch = k; if (page === 'abc' && /^[a-z]$/.test(k) && (shift || lock)) ch = k.toUpperCase();
     put(ch);
-    if (shift && !lock && page === 'abc') { shift = 0; draw(); }
+    if (shift && !lock && page === 'abc') { shift = 0; shiftLabels(); }
     if (k === "'" && page !== 'abc') { page = 'abc'; draw(); }
     autoShift(); suggest();
   }
@@ -175,9 +182,12 @@
   // ---- touch ----
   var rep = null, repT = null, popEl = null;
   var clear = function () { clearTimeout(repT); clearInterval(rep); rep = repT = null; if (popEl) { popEl.remove(); popEl = null; } kb.querySelectorAll('.dn').forEach(function (x) { x.classList.remove('dn'); }); };
-  kb.addEventListener('pointerdown', function (e) {
-    e.preventDefault();   // keeps the text box focused
-    var key = e.target.closest('[data-k]'), sg = e.target.closest('[data-s]');
+  var lastTouch = 0;
+  function down(e) {
+    e.preventDefault();   // keeps the text box focused - on iPhone only a cancelled touchstart stops the tap from moving focus
+    lastTouch = Date.now();
+    var t0 = e.changedTouches ? document.elementFromPoint(e.changedTouches[0].clientX, e.changedTouches[0].clientY) || e.target : e.target;
+    var key = t0.closest && t0.closest('[data-k]'), sg = t0.closest && t0.closest('[data-s]');
     if (sg) { pick(sg); return; }
     if (!key) return;
     clear(); key.classList.add('dn');
@@ -186,19 +196,25 @@
     try { if (navigator.vibrate) navigator.vibrate(6); } catch (x) {}
     press(k);
     if (k === '⌫') repT = setTimeout(function () { rep = setInterval(function () { press('⌫'); }, 70); }, 420);
-  });
-  ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (ev) { kb.addEventListener(ev, function () { setTimeout(clear, 60); }); });
+  }
+  if ('ontouchstart' in window) kb.addEventListener('touchstart', down, { passive: false });
+  else kb.addEventListener('pointerdown', down);
+  ['touchend', 'touchcancel', 'pointerup', 'pointercancel', 'pointerleave'].forEach(function (ev) { kb.addEventListener(ev, function (e) { if (e.cancelable && /^touch/.test(e.type)) e.preventDefault(); setTimeout(clear, 60); }, { passive: false }); });
+  ['mousedown', 'click'].forEach(function (ev) { kb.addEventListener(ev, function (e) { e.preventDefault(); }); });
 
   // ---- open / close ----
   var place = function () { var h = kb.classList.contains('on') ? kb.offsetHeight : 0; document.documentElement.style.setProperty('--rbkbh', h + 'px'); document.body.classList.toggle('rbkb-open', !!h); };
-  function open(t) { el = t; loadWords().then(function () { suggest(); }); if (!kb.parentNode) document.body.appendChild(kb); page = 'abc'; lock = false; draw(); autoShift(); kb.classList.add('on'); requestAnimationFrame(place); }
+  function open(t) { if (el === t && kb.classList.contains('on')) return; el = t; loadWords().then(function () { suggest(); }); if (!kb.parentNode) document.body.appendChild(kb); page = 'abc'; lock = false; draw(); autoShift(); kb.classList.add('on'); requestAnimationFrame(place); }
   function close() { kb.classList.remove('on'); el = null; undo = null; clear(); place(); }
   API.close = function () { if (el) { el.blur(); close(); } };
   function wire(t) {
     if (t.dataset.rbkbOn) return; t.dataset.rbkbOn = '1';
     t.setAttribute('inputmode', 'none'); t.setAttribute('autocomplete', 'off'); t.setAttribute('autocorrect', 'off'); t.setAttribute('spellcheck', 'false');
     t.addEventListener('focus', function () { open(t); });
-    t.addEventListener('blur', function () { setTimeout(function () { if (document.activeElement !== t) close(); }, 0); });
+    t.addEventListener('blur', function () {
+      // A tap on the keyboard should never close it: put the cursor back where it was.
+      if (Date.now() - lastTouch < 600 && el === t) { var a = t.selectionStart, z = t.selectionEnd; setTimeout(function () { try { t.focus({ preventScroll: true }); t.setSelectionRange(a, z); } catch (e) {} }, 0); return; }
+      setTimeout(function () { if (document.activeElement !== t) close(); }, 0); });
     t.addEventListener('click', function () { suggest(); autoShift(); });
     t.addEventListener('keyup', suggest);
   }

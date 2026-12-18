@@ -9589,7 +9589,7 @@ async function handle({ request, env, waitUntil }) {
     // A first question someone already asked, answered from the pages alone (no live numbers): the same answer, free.
     const norm = msgs.length === 1 ? msgs[0].content.toLowerCase().replace(/[’']/g, "'").replace(/\b(what|how|who|where|when|it|that|there)'s\b/g, '$1 is').replace(/\b(\w+)n't\b/g, '$1 not').replace(/\bwhats\b/g, 'what is').replace(/[^a-z0-9 ]+/g, ' ').replace(/\b(please|pls|thanks|thank you|hey|hi)\b/g, ' ').replace(/\s+/g, ' ').trim() : '';
     const ansK = norm && norm.length < 200 ? 'ai_ans_v1_' + (await hex(kbv + '|' + norm)) : null;
-    if (ansK) { const hit = await kv.get(ansK); if (hit) { await bump({ q: 1, saved: 1 }); return json({ text: hit, saved: true, cost: 0, ms: Date.now() - now0, month: use[mon] }); } }
+    if (ansK) { const hit = await kv.get(ansK); if (hit) { await bump({ q: 1, saved: 1 }); return json({ text: hit, saved: true, cost: 0, ms: Date.now() - now0, month: use[mon], today: (use.days || {})[dayK] }); } }
     const ak = new Date(now0).toLocaleString('en-US', { timeZone: 'America/Sitka', dateStyle: 'full', timeStyle: 'short' });
     const rules = `You are the help desk for Rax Academy (raxacademy.app), a fan-made site and app for the Real Sports app, run by Dennis.
 Two kinds of questions, two kinds of answers:
@@ -9633,7 +9633,7 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
     const cost = (tot.in * 0.10 + tot.out * 0.50 + tot.cw * 0.20 + tot.cr * 0.01) / 1e6;
     await bump({ q: 1, calls, tools, in: tot.in, out: tot.out, cr: tot.cr, cw: tot.cw, cost });
     if (ansK && !tools) { try { await kv.put(ansK, text, { expirationTtl: 12 * 3600 }); } catch (e) {} }
-    return json({ text, usage: tot, cached: tot.cr > 0, tools: used, calls, cost: Math.round(cost * 1e6) / 1e6, ms: Date.now() - now0, month: use[mon] });
+    return json({ text, usage: tot, cached: tot.cr > 0, tools: used, calls, cost: Math.round(cost * 1e6) / 1e6, ms: Date.now() - now0, month: use[mon], today: (use.days || {})[dayK] });
   }
   if (op === 'datakey') {
     if (String(acc.who || '').toLowerCase() !== 'dennis') return json({ error: 'Only Dennis can do this.' }, 403);

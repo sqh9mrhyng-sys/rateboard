@@ -541,7 +541,7 @@ async function supNudge(){
     if(st.closed && now - st.closed < 14 * 86400000) { el.hidden = true; return; }
     if(st.day !== today){ if(st.shown && now - st.shown < 7 * 86400000) { el.hidden = true; return; } st.shown = now; st.day = today; ls.set(KS, JSON.stringify(st)); supEv('shown'); }
   }
-  const adm = j.preview && j.cfg ? `<small>Preview - you always see it. <a href="/supportbar" style="color:inherit">Who sees it →</a> For members: ${j.cfg.on ? 'on' : 'off'} · ${j.cfg.min}+ days of 30 · ${j.qualify != null ? j.qualify.toLocaleString() + ' would see it' : ''}</small>` : '';
+  const adm = '';   // Dennis, 2026-12-18: no preview line on his own bar
   el.innerHTML = `<div class="t">You've used the app <b>${j.days}/${j.of} days</b>. If the site helps you or makes anything more convenient, a dollar or two is beyond appreciated to help with upkeep costs. Donations are the site's only form of revenue.${adm}</div>
     <a class="go" href="/support" id="supnudge-go">&#9829; Support</a><button type="button" class="x" id="supnudge-x" aria-label="Close">&times;</button>`;
   // One Support button at a time (Dennis, 2026-12-18): the bar's, and the account row's comes back when it's closed.
