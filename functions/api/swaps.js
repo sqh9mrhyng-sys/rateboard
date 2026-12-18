@@ -4498,7 +4498,7 @@ export async function aiCheck1218l(env) {
 }
 /* One-off diag (2026-12-18, "the Bayern game isn't on FC boosts"): today's and tomorrow's FC slate - source, Bundesliga games, misses. Public fixtures only. */
 export async function fcBayernDiag1218(env) {
-  const kv = env.RATEBOARD_KV; try { if (await kv.get('fc_bayern_diag_1218b')) return; await kv.put('fc_bayern_diag_1218b', JSON.stringify({ pending: true }), { expirationTtl: 3 * 86400 }); } catch (e) { return; }
+  const kv = env.RATEBOARD_KV; try { if (await kv.get('fc_bayern_diag_1218c')) return; await kv.put('fc_bayern_diag_1218c', JSON.stringify({ pending: true }), { expirationTtl: 3 * 86400 }); } catch (e) { return; }
   const o = { at: Date.now(), days: [] };
   for (const d of [0, 1]) { const day = new Date(Date.now() + d * 86400000).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
     try { const c = JSON.parse((await kv.get(`boostsched_v2_soccer_${day}`)) || 'null');
@@ -4507,8 +4507,10 @@ export async function fcBayernDiag1218(env) {
       o.days.push({ day, cached: pick(c), now: pick(f) });
     } catch (e) { o.days.push({ day, err: String(e.message || e).slice(0, 120) }); } }
   try { const T = (await fcrTeams(env, 0)).t || {}; o.bayClubs = Object.values(T).filter(t => /bay/i.test(`${t.n} ${t.sn}`)).map(t => `${t.n} / ${t.sn} / ${t.k}`);
+    o.miss = ['West Brom', 'Sheffield Utd', 'Bristol City', 'Cardiff', 'Burnley', 'Stoke City', 'Middlesbrough', 'Portsmouth', 'Norwich', 'Wolves', 'Valencia', 'Espanyol'].map(n => { const [b, sc] = fcrMatchScore(n, T, null); return `${n} -> ${b ? b.n + ' (' + b.k + ')' : '-'} ${Math.round(sc * 100) / 100}`; });
+    o.clubs = Object.keys(T).length; o.likeNames = Object.values(T).filter(t => /brom|sheff|bristol|cardiff|burnley|stoke|middles|portsm|norwich|wolv|valenc|espan/i.test(`${t.n} ${t.sn}`)).map(t => `${t.n} / ${t.sn} / ${t.k}`);
     o.score = ['Bayern München', 'Bayer Leverkusen'].map(n => { const [b, sc] = fcrMatchScore(n, T, null); return `${n} -> ${b ? b.n : '-'} ${Math.round(sc * 100) / 100}`; }); } catch (e) { o.tErr = String(e.message || e).slice(0, 100); }
-  await kv.put('fc_bayern_diag_1218b', JSON.stringify(o), { expirationTtl: 3 * 86400 });
+  await kv.put('fc_bayern_diag_1218c', JSON.stringify(o), { expirationTtl: 3 * 86400 });
 }
 /* One-off check (2026-12-18): "top 5 passes by what they've earned" uses the earned figure. Yes/no only. */
 export async function aiEarnCheck1218(env) {
@@ -6816,7 +6818,7 @@ const fcLineupKey = id => `fclineup_v1_${id}`;
 const FCR_TEAMS = 'fc_real_teams_v1';
 const fcrTok = env => env.RS_SWAP_TOKEN || env.RS_AUTH_TOKEN;
 const FCR_STOP = new Set(['fc', 'cf', 'sc', 'afc', 'ac', 'club', 'de', 'cd', 'ud', 'sd', 'rc', 'rcd', 'ss', 'as', 'us', 'vfb', 'vfl', 'tsg', 'sv', '1', '04', '05', '1899', '1909', 'calcio', 'football', 'futbol', 'the']);
-const FCR_SYN = { utd: 'united', munchen: 'munich', wolves: 'wolverhampton', spurs: 'tottenham', inter: 'internazionale', gladbach: 'monchengladbach', psg: 'paris' };
+const FCR_SYN = { brom: 'bromwich', utd: 'united', munchen: 'munich', wolves: 'wolverhampton', spurs: 'tottenham', inter: 'internazionale', gladbach: 'monchengladbach', psg: 'paris' };
 const fcrToks = n => fcTokens(n).map(t => FCR_SYN[t] || t).filter(t => !FCR_STOP.has(t));
 function fcrMatch(name, teams) {
   const A = fcrToks(name), all = fcTokens(name).join(''); if (!A.length) return null; let best = null, bs = 0;
