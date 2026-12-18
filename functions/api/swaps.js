@@ -4340,12 +4340,12 @@ export async function reporterRateCount1218(env) {
 }
 /* One-off: one real question through op=ai as Dennis, to confirm the key and the answer (site text only). */
 export async function aiCheck1218(env) {
-  const kv = env.RATEBOARD_KV; try { if (await kv.get('ai_check_1218') || !(await kv.get('datakey_anthropic'))) return; } catch (e) { return; }
-  await kv.put('ai_check_1218', JSON.stringify({ at: Date.now(), pending: true }), { expirationTtl: 14 * 86400 });
+  const kv = env.RATEBOARD_KV; try { if (await kv.get('ai_check_1218b') || !(await kv.get('datakey_anthropic'))) return; } catch (e) { return; }
+  await kv.put('ai_check_1218b', JSON.stringify({ at: Date.now(), pending: true }), { expirationTtl: 14 * 86400 });
   let out = {}; try { const req = new Request('https://raxacademy.app/api/swaps?op=ai', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ messages: [{ role: 'user', content: "What's a 160 and how do I get one?" }] }) });
     INTERNAL_AS.set(req, 'dennis'); const j = await (await onRequest({ request: req, env, waitUntil: () => {} })).json();
     out = j.error ? { error: j.error } : { answer: String(j.text || '').slice(0, 700), usage: j.usage, cost: j.cost, ms: j.ms }; } catch (e) { out = { error: String(e.message || e).slice(0, 160) }; }
-  await kv.put('ai_check_1218', JSON.stringify({ at: Date.now(), ...out }), { expirationTtl: 14 * 86400 });
+  await kv.put('ai_check_1218b', JSON.stringify({ at: Date.now(), ...out }), { expirationTtl: 14 * 86400 });
 }
 /* One-off: how Haiku 5.5 takes the thinking settings (tiny prompts, no site text). Statuses and block types only. */
 export async function aiProbe1218(env) {
@@ -9526,7 +9526,8 @@ Answer from the site knowledge below. It is the text of the site's own pages and
 Rax Academy is not made by Real; for questions about the Real app itself (payouts, Real's rules, account problems on Real), say that's Real's side and to contact Real's support, and only add what the site knowledge says.
 You can't see anyone's account, swaps, ratings or other member data - if a question needs that, say where on the site they can look.
 Style: short and plain, like a friendly helper in a group chat. Lead with the answer. Use page paths like /swaps or /boosts when pointing somewhere. Times on the site are often in Alaska time and ET. No markdown headings; short bullet lists are fine.`;
-    const body = { model: 'claude-haiku-5-5', max_tokens: 4000,
+    // Thinking off (2026-12-18): left on its own, Haiku 5.5 spent the whole reply thinking on the big site prompt.
+    const body = { model: 'claude-haiku-5-5', max_tokens: 4000, thinking: { type: 'disabled' },
       system: [{ type: 'text', text: rules }, { type: 'text', text: '<site_knowledge>\n' + siteKnowledge(typeof SITE_NEWS !== 'undefined' ? SITE_NEWS : []) + '\n</site_knowledge>', cache_control: { type: 'ephemeral' } },
         { type: 'text', text: `Now: ${ak} (Alaska time).` }],
       messages: msgs };
