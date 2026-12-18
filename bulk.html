@@ -321,8 +321,8 @@ function grindSetup(){
   $('#gway').value = way; $('#grar').value = rar;
   return { way, cost, rar, label: GRIND_WAYS[way][0].toLowerCase() };
 }
-// Not on Grind (Dennis, 2026-11-15): UFC, FC, and the 2026-27 NBA and CBB seasons for now.
-const GRIND_SKIP = o => ['ufc', 'soccer'].includes(o.sport) || (['nba', 'ncaam'].includes(o.sport) && Number(o.season) >= 2027);
+// Not on Grind: UFC and FC (no packs). The 2026-27 NBA and CBB seasons are back in (Dennis, 2026-12-18).
+const GRIND_SKIP = o => ['ufc', 'soccer'].includes(o.sport);
 function grindRow(o, g, rarT){
   const pi = D.plays[o.k], plays = Array.isArray(pi) ? pi[0] : pi ?? null, avgCard = Array.isArray(pi) ? pi[1] : null;
   const pack = avgCard ? Math.max(10, avgCard * 3) : null;   // a pack counts as at least 10 (Dennis, 2026-11-15)
