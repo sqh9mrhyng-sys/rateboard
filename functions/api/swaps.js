@@ -9867,10 +9867,12 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
       rax: async (params) => { const u = new URL('https://raxacademy.app/api/rax'); for (const [k, v] of Object.entries(params || {})) if (v != null && v !== '') u.searchParams.set(k, String(v));
         const R = await import('./rax.js'); const r = await R.onRequestGet({ request: new Request(u.toString()), env, waitUntil, params: {} }); try { return await r.json(); } catch (e) { return { error: 'bad reply' }; } } };
     const convo = msgs.map(m => ({ role: m.role, content: m.content }));
+    // A hashed member id with each request (Anthropic's API safeguards advice): misuse is traced to that member, not the whole site.
+    const uidHash = 'rb_' + (await hex('rbai|' + String(acc.who || '').toLowerCase()));
     let text = '', tot = { in: 0, out: 0, cr: 0, cw: 0 }, calls = 0, tools = 0, used = [];
     for (let round = 0; round < 5; round++) {
       // The last round gets no tools, so it has to answer with what it has (a cap on steps, for cost).
-      const body = { model: 'claude-haiku-5-5', max_tokens: 900, thinking: { type: 'disabled' }, system: sys, messages: convo, ...(round < 4 ? { tools: AI_TOOLS } : {}) };
+      const body = { model: 'claude-haiku-5-5', max_tokens: 900, thinking: { type: 'disabled' }, system: sys, messages: convo, metadata: { user_id: uidHash }, ...(round < 4 ? { tools: AI_TOOLS } : {}) };
       let r, j;
       try { r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' }, body: JSON.stringify(body) }); j = await r.json().catch(() => ({})); }
       catch (e) { return json({ error: 'Could not reach Claude - try again.' }, 502); }
