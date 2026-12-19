@@ -161,6 +161,12 @@ function fair(bks, fn) {
   if (!wt) return null; for (const n of Object.keys(acc)) acc[n] /= wt; return { p: acc, n: used };
 }
 
+/* A poll about part of a game (1st half, a quarter, a period, an inning): the books' lines are for the whole game, so
+   it isn't priced against them (Dennis, 2026-12-19: a 1st-half total was priced as total goals). */
+const partialOf = x => { const ai = (x.raw && x.raw.additionalInfo) || {};
+  const s = [x.header, x.kind, ...Object.values(ai).filter(v => typeof v === 'string')].filter(Boolean).join(' ');
+  return /\b(1st|first|2nd|second)\s*half\b|\bhalf\b|\b[12]h\b|\bquarter\b|\bperiod\b|\binning\b|\bq[1-4]\b/i.test(s); };
+
 /* Each option's fair chance for one poll, or null when the poll isn't a market the books carry. */
 function price(p, e) {
   const ai = p.additionalInfo || {}, type = ai.type, sp = p.sport, opts = p.options || [];
@@ -179,6 +185,11 @@ function price(p, e) {
     if (pHome == null && SPREAD_SD[sp]) { const mus = []; for (const b of e.bk) { const o = b.m.spreads; if (!o || o.length !== 2) continue; const h = o.find(x => x.name === homeName); if (!h) continue;
         const pc = devig(o.map(x => [x.name, x.price]))[homeName]; const x0 = -Number(h.point); mus.push([x0 + SPREAD_SD[sp] * PhiInv(pc), W[b.k] || 1]); }   // home margin mean
       if (mus.length) { const mu = mus.reduce((a, [m, w]) => a + m * w, 0) / mus.reduce((a, [, w]) => a + w, 0); pHome = 1 - Phi((-spread - mu) / SPREAD_SD[sp]); nB = mus.length; how = 'spread (moved)'; } }
+    // The spread and the moneyline must agree on who is the favourite. If they don't, the line is almost certainly
+    // on the other side or the other game (Dennis, 2026-12-19: a 6.5-point favourite priced at 10%): no price.
+    const mlF = fair(e.bk, b => { const o = b.m.h2h; if (!o || o.length < 2) return null; return Object.fromEntries(o.map(x => [x.name, x.price])); });
+    const pML = mlF ? mlF.p[homeName] : null;
+    if (pHome != null && pML != null && Math.abs(pML - 0.5) > 0.05 && (pHome - 0.5) * (pML - 0.5) < 0) return null;
     if (pHome == null) return null;
     const P = {}; for (const o of opts) { const s = teamOf(o); P[o.id] = s === 'home' ? pHome : s === 'away' ? 1 - pHome : null; }
     return { P, books: nB, how, line: spread };
@@ -241,6 +252,7 @@ export async function pollsTick(env) {
         const evs = await oddsFor(env, sp, st); if (!evs || !evs.length) continue;
         let FT = {}; if (sp === 'soccer') FT = ((await fcrTeams(env, 0)) || {}).t || {};
         for (const x of L) { const g = S.games[x.gid] || {}, names = id => [...((g.nm && g.nm[id]) || []), ...(FT[id] ? [FT[id].n, FT[id].sn] : [])].filter(Boolean);
+          x.partial = partialOf(x); if (x.partial) { x.price = null; x.noMatch = false; continue; }   // 1st half etc.: no full-game line to price it from
           const e = matchEvent(evs, { ...x.raw, sport: sp }, names);
           if (!e) { x.price = null; x.noMatch = true; const dk = 'dbg_' + day + '_' + sp; if (!st[dk]) { const t = Date.parse(x.raw.locksAt);
               st[dk] = { home: x.raw.homeTeamKey, away: x.raw.awayTeamKey, lock: x.raw.locksAt, names: [names(x.raw.homeTeamId), names(x.raw.awayTeamId)], evs: evs.length,
@@ -280,15 +292,19 @@ export async function pollsView(env, day) {
   const S = (await kvj(env, 'polls_v1_' + day)) || { polls: {} }, now = Date.now();
   const rows = [];
   for (const x of Object.values(S.polls)) { if (!x.opts) continue; if (x.kind === 'player' && !propMarket(x)) continue;
-    const even = x.opts.every(o => o.odds == null), P = x.price ? x.price.P : null;
+    const even = x.opts.every(o => o.odds == null), P = x.price && !partialOf(x) ? x.price.P : null;   // a part-of-game poll is never priced from full-game lines
     const sides = x.opts.map(o => { const p = P && P[o.id] != null ? P[o.id] : null, mult = o.mult != null ? o.mult : 1;
       return { label: o.label, n: o.n, odds: o.odds, mult: Math.round(mult * 1000) / 1000, p: p == null ? null : Math.round(p * 1000) / 1000, ev: p == null ? null : Math.round((p * mult - (1 - p)) * 1000) / 1000 }; });
-    const best = sides.filter(s => s.ev != null).sort((a, b) => b.ev - a.ev)[0] || null, tot = x.opts.reduce((a, o) => a + o.n, 0);
+    // A side is only shown when every side is priced and they add up to 100% (one side alone isn't a read), and only if it's +EV.
+    const complete = sides.length > 1 && sides.every(s => s.p != null) && Math.abs(sides.reduce((a, s) => a + s.p, 0) - 1) < 0.02;
+    let best = complete ? sides.slice().sort((a, b) => b.ev - a.ev)[0] : null; const noEdge = !!(best && best.ev < 0); if (noEdge) best = null;
+    const tot = x.opts.reduce((a, o) => a + o.n, 0), part = partialOf(x);
     const tref = x.away && x.home ? x : Object.values(S.polls).find(y => y.gid === x.gid && y.away && y.home), teams = tref ? `${tref.away} @ ${tref.home}` : null;
-    const what = x.kind === 'totaloverunder' ? `Total ${x.line}` : x.kind === 'gamewinner' ? (x.spreadTxt ? `Spread: ${x.spreadTxt}` : 'Winner') : x.header || x.kind || 'Poll';
+    let what = x.kind === 'totaloverunder' ? `Total ${x.line}` : x.kind === 'gamewinner' ? (x.spreadTxt ? `Spread: ${x.spreadTxt}` : 'Winner') : x.header || x.kind || 'Poll';
+    if (part) what = x.header ? x.header : `Part of the game · ${what}`;
     const pm = x.kind === 'player' ? propMarket(x) : null;
     rows.push({ id: x.id, sp: x.sp, teams, home: x.home || (tref && tref.home) || null, spread: x.spread != null ? Number(x.spread) : null, line: x.line != null ? Number(x.line) : null, what: pm ? pm.label : what, props: x.props ? x.props.list : null, propsN: x.props ? x.props.n : null, header: x.header, kind: x.kind, mid: !!x.mid, otd: !!x.otd, even, lockAt: x.lockAt, locked: !!(x.lockAt && Date.parse(x.lockAt) < now), done: !!x.done,
-      url: x.post && SPCODE[x.sp] ? 'https://www.realapp.com/' + routeId([7, SPCODE[x.sp], 0, Number(x.post)]) : null, total: tot, sides, best, how: x.price ? x.price.how : null, books: x.price ? x.price.books : 0, noMatch: !!(x.noMatch || x.noLine) });
+      url: x.post && SPCODE[x.sp] ? 'https://www.realapp.com/' + routeId([7, SPCODE[x.sp], 0, Number(x.post)]) : null, total: tot, sides, best, noEdge, partial: part, how: x.price ? x.price.how : null, books: x.price ? x.price.books : 0, noMatch: !!(x.noMatch || x.noLine) });
   }
   const open = rows.filter(r => !r.locked && !r.done);
   const otd = open.filter(r => r.otd && r.even && r.best).sort((a, b) => b.best.p - a.best.p).slice(0, 10);

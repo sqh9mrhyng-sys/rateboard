@@ -94,10 +94,13 @@ function card(r, i){
   const b = r.best, head = `<div class="g">${esc(SP[r.sp] || r.sp)} · ${esc(r.teams || '')}</div><div class="w">${esc(r.what)}${r.mid ? ' · in-game' : ''} · ${r.locked ? 'locked' : 'locks ' + esc(tm(r.lockAt))}</div>`;
   // Karma (Dennis, 2026-12-17): 100 karma on a side with EV at or above zero, 0 on a minus-EV side, 0 on either result with no line.
   if (TAB === 'karma') { const kp = b ? `<div class="side">${b.ev >= 0 ? 100 : 0} karma on ${esc(sideTxt(r, b))}</div><div class="sub"><b>${pct(b.p)}</b> chance to hit, EV <b>${evTxt(b.ev)}</b>${b.mult !== 1 ? ` · pays ${b.mult}×` : ''}</div>`
-      : `<div class="side">0 karma on either result</div><div class="sub">${r.noMatch ? 'No betting line for this game from sportsbooks' : 'Not a market the sportsbooks carry'}</div>`;
+      : r.noEdge ? `<div class="side">0 karma · no side is +EV at this price</div>`
+      : `<div class="side">0 karma on either result</div><div class="sub">${r.partial ? 'A part-of-game market - the sportsbooks\' lines here are for the whole game' : r.noMatch ? 'No betting line for this game from sportsbooks' : 'Not a market the sportsbooks carry'}</div>`;
     return wrap(r, `<span class="rk">${i + 1}</span><div class="bd">${head}${kp}</div>`); }
+  // A minus-EV side is never shown (Dennis, 2026-12-19: "why would it even display?").
   const pick = b ? `<div class="side">${esc(sideTxt(r, b))}</div><div class="sub"><b>${pct(b.p)}</b> chance to hit, EV <b>${evTxt(b.ev)}</b>${b.mult !== 1 ? ` · pays ${b.mult}×` : ''}</div>`
-    : `<div class="side none">${r.noMatch ? 'No sportsbook line for this game yet' : 'Not a market the sportsbooks carry'}</div>`;
+    : r.noEdge ? '<div class="side none">No side is +EV at this price</div>'
+    : `<div class="side none">${r.partial ? 'Part-of-game market - no full-game line to price it from' : r.noMatch ? 'No sportsbook line for this game yet' : 'Not a market the sportsbooks carry'}</div>`;
   return wrap(r, `<span class="rk">${i + 1}</span><div class="bd">${head}${pick}</div>`);
 }
 function pcard(r){
