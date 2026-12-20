@@ -273,6 +273,8 @@ const liveReq = new Map(); let oomLogAt = 0;
 /* Jobs still running, rewritten on every start and end (the job that fills memory blocks the process, so a timer
    never gets to report it). After a crash the file names what hadn't finished. Shown at /__status. */
 const TRACE = path.join(DATA, 'jobs-trace.json');
+// The last trace of the process before this one (the one that crashed) is kept as jobs-trace-prev.json.
+if (ROLE === 'jobs' || ROLE === 'all') { try { const t = JSON.parse(fs.readFileSync(TRACE, 'utf8')); if (t && t.pid !== process.pid) fs.renameSync(TRACE, path.join(DATA, 'jobs-trace-prev.json')); } catch (e) {} }
 globalThis.__jobRunChanged = () => { if (ROLE !== 'jobs' && ROLE !== 'all') return; const now = Date.now();
   try { fs.writeFileSync(TRACE, JSON.stringify({ pid: process.pid, at: new Date(now).toISOString(), up: Math.round(process.uptime()), heapMB: Math.round(process.memoryUsage().heapUsed / 1048576),
     jobs: [...((globalThis.__jobRun && globalThis.__jobRun.entries()) || [])].map(([k, t]) => k.split('#')[0] + ' ' + Math.round((now - t) / 1000) + 's'),
@@ -304,7 +306,7 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
     res.end(JSON.stringify({ role: ROLE, pid: process.pid, up: Math.round(process.uptime()), rssMB: Math.round(process.memoryUsage().rss / 1048576),
       heapMB: Math.round(process.memoryUsage().heapUsed / 1048576), inflight, freeMB: Math.round(os.freemem() / 1048576), totalMB: Math.round(os.totalmem() / 1048576),
-      load: os.loadavg().map(x => +x.toFixed(2)), events: ev, jobsTrace: (() => { try { return JSON.parse(fs.readFileSync(path.join(DATA, 'jobs-trace.json'), 'utf8')); } catch (e) { return null; } })() }, null, 1));
+      load: os.loadavg().map(x => +x.toFixed(2)), events: ev, jobsTrace: (() => { try { return JSON.parse(fs.readFileSync(path.join(DATA, 'jobs-trace.json'), 'utf8')); } catch (e) { return null; } })(), jobsTracePrev: (() => { try { return JSON.parse(fs.readFileSync(path.join(DATA, 'jobs-trace-prev.json'), 'utf8')); } catch (e) { return null; } })() }, null, 1));
     inflight--; return;
   }
   /* At most 4 big reads waiting per web process (2026-11-13): a pile-up of
