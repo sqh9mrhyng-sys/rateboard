@@ -9577,17 +9577,23 @@ async function handle({ request, env, waitUntil }) {
         const F = new Set(SURVEY_FEATS), txt = (v, n) => String(v || '').replace(/[\u0000-\u001f]+/g, ' ').trim().slice(0, n);
         const top = (Array.isArray(b.top) ? b.top : []).slice(0, 3).map(x => F.has(x) ? x : 'Other: ' + txt(String(x).replace(/^Other:\s*/i, ''), 80));
         const unknown = (Array.isArray(b.unknown) ? b.unknown : []).slice(0, 2).filter(x => F.has(x));
-        const want = txt(b.want, 600), pick = SURVEY_PICKS[b.pick] ? b.pick : null;
+        const want = txt(b.want, 600), pick = SURVEY_PICKS[b.pick] ? b.pick : null, annoy = txt(b.annoy, 600);
+        /* Notifications (Dennis, 2026-12-20): 'on' = already gets them (the question is skipped), 'web' = website, 'app' = Home
+           Screen app with them off. Website visitors are asked if they're interested; everyone gets the optional box. */
+        const nst = ['on', 'web', 'app'].includes(b.notif) ? b.notif : null, nint = nst === 'web' && ['no', 'sure'].includes(b.notifInterest) ? b.notifInterest : null, nwant = txt(b.notifWant, 400);
         if (top.length !== 3 || new Set(top).size !== 3 || top.some(x => x === 'Other: ')) return json({ error: 'Pick your top 3 features.' }, 400);
         if (unknown.length !== 2 || new Set(unknown).size !== 2 || unknown.some(x => top.includes(x))) return json({ error: 'Pick 2 features you know little about.' }, 400);
         if (want.length < 3) return json({ error: 'Write one feature or change you want.' }, 400);
+        if (annoy.length < 3) return json({ error: 'Tell us the most confusing or annoying thing (or write "nothing").' }, 400);
+        if (!nst || (nst === 'web' && !nint)) return json({ error: 'Answer the notifications question.' }, 400);
         if (!pick) return json({ error: 'Pick a giveaway option.' }, 400);
-        await (await up('UPDATE survey_v1 SET yesAt=COALESCE(yesAt, ?), doneAt=?, answers=?, dev=? WHERE who=?')).bind(now, now, JSON.stringify({ top, unknown, want, pick }), dev, who).run();
+        await (await up('UPDATE survey_v1 SET yesAt=COALESCE(yesAt, ?), doneAt=?, answers=?, dev=? WHERE who=?')).bind(now, now, JSON.stringify({ top, unknown, want, annoy, notif: nst, notifInterest: nint, notifWant: nwant, pick }), dev, who).run();
         return json({ ok: true, done: true });
       }
       return json({ error: 'Unknown step.' }, 400);
     }
-    return json({ show: !!cfg.on && who !== 'dennis' && !devUsed && !(row && (row.noAt || row.doneAt)), on: !!cfg.on, feats: SURVEY_FEATS, owner: who === 'dennis' });
+    let pushN = 0; try { await pushTable(db); pushN = Number((await db.prepare('SELECT COUNT(*) AS n FROM push_subs WHERE key=?').bind(who).first()).n) || 0; } catch (e) {}
+    return json({ show: !!cfg.on && who !== 'dennis' && !devUsed && !(row && (row.noAt || row.doneAt)), on: !!cfg.on, pushOn: pushN > 0, feats: SURVEY_FEATS, owner: who === 'dennis' });
   }
   /* Dennis's survey page (/survey): views, answers, every submission, and the switch that puts the popup on members' screens. */
   if (op === 'surveyadmin') {

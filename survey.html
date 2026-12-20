@@ -61,7 +61,13 @@
   <h1>Giveaway survey</h1>
   <p class="note" id="sub">Only you can see this page.</p>
   <section>
-    <div class="ctl"><span class="live" id="live">–</span><button class="btn" type="button" id="pv">Preview the survey</button><button class="btn" type="button" id="tg" hidden></button></div>
+    <div class="ctl"><span class="live" id="live">–</span><button class="btn" type="button" id="tg" hidden></button></div>
+    <p class="note" style="margin-top:10px">Preview it as someone who is on:</p>
+    <div class="chips" id="pvas">
+      <button class="chip" data-k="ios" data-n="web">iPhone website</button><button class="chip" data-k="android" data-n="web">Android website</button>
+      <button class="chip" data-k="desktop" data-n="web">Computer</button><button class="chip" data-k="ios" data-n="app">Home Screen app, notifications off</button>
+      <button class="chip" data-k="ios" data-n="on">Already gets notifications</button>
+    </div>
     <p class="note" id="liven"></p>
   </section>
   <section><div class="tiles" id="tiles"></div></section>
@@ -69,6 +75,8 @@
   <section><h3 class="sh">Never heard of / know little about</h3><div id="unk"></div></section>
   <section><h3 class="sh">Giveaway preference</h3><div id="pick"></div></section>
   <section><h3 class="sh">Features and changes they want</h3><div id="ideas"></div></section>
+  <section><h3 class="sh">Most confusing or annoying</h3><div id="annoy"></div></section>
+  <section><h3 class="sh">Notifications</h3><p class="note">Where each person did the survey, and whether website visitors wanted to turn notifications on.</p><div id="notif"></div><div id="nwant"></div></section>
   <section>
     <h3 class="sh">Everyone who saw it</h3>
     <div class="chips" id="f">
@@ -82,7 +90,7 @@
     <div id="list"><p class="empty">Loading…</p></div>
   </section>
 </div>
-<script src="/survey.js?v=1"></script>
+<script src="/survey.js?v=2"></script>
 <script>
 const $ = s => document.querySelector(s);
 const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -97,7 +105,7 @@ function draw() {
   $('#live').textContent = on ? 'Live for members' : 'Not live - only you can see it'; $('#live').classList.toggle('on', on);
   $('#tg').hidden = false; $('#tg').textContent = on ? 'Take it down' : 'Put it live for everyone'; $('#tg').className = 'btn ' + (on ? 'stop' : 'go');
   $('#liven').textContent = on ? `Live since ${when(D.cfg.liveAt)}. Signed-in members see the popup the next time they open the site, until they finish it or tap No thanks.`
-    : 'When it\u2019s live, signed-in members see the popup the next time they open the site. Preview shows you exactly what they\u2019ll see; nothing you answer there is saved.';
+    : 'When it\u2019s live, signed-in members see the popup the next time they open the site. Preview shows you exactly what they\u2019ll see (pick which kind of member below); nothing you answer there is saved.';
   $('#tiles').innerHTML = [['Saw it', n(r => r.nShown > 0)], ['Said yes', n(r => r.yesAt)], ['No thanks', n(r => r.noAt)], ['Finished', done.length],
     ['Yes, not finished', n(r => r.yesAt && !r.doneAt)], ['No answer yet', n(r => !r.yesAt && !r.noAt)]]
     .map(([l, v]) => `<div class="tile"><small>${l}</small><b>${v.toLocaleString()}</b></div>`).join('');
@@ -113,11 +121,18 @@ function draw() {
   const pl = [[D.picks.one, pk.one, done.length ? Math.round(pk.one / done.length * 100) + '%' : ''], [D.picks.ten, pk.ten, done.length ? Math.round(pk.ten / done.length * 100) + '%' : '']];
   $('#pick').innerHTML = done.length ? bars(pl, Math.max(pk.one, pk.ten), true) : '<p class="empty">No answers yet.</p>';
   $('#ideas').innerHTML = done.length ? done.map(r => `<div class="idea">${esc(r.answers.want)} <b>· @${esc(r.who)}</b></div>`).join('') : '<p class="empty">No answers yet.</p>';
+  const an = done.filter(r => r.answers.annoy);
+  $('#annoy').innerHTML = an.length ? an.map(r => `<div class="idea">${esc(r.answers.annoy)} <b>· @${esc(r.who)}</b></div>`).join('') : '<p class="empty">No answers yet.</p>';
+  const nc = k => done.filter(r => r.answers.notif === k).length, ni = k => done.filter(r => r.answers.notif === 'web' && r.answers.notifInterest === k).length;
+  const nl = [['Already get them', nc('on')], ['Home Screen app, off', nc('app')], ['Website: Sure', ni('sure')], ['Website: No', ni('no')]];
+  $('#notif').innerHTML = done.length ? bars(nl, Math.max(1, ...nl.map(x => x[1]))) : '<p class="empty">No answers yet.</p>';
+  const nw = done.filter(r => r.answers.notifWant);
+  $('#nwant').innerHTML = nw.length ? '<p class="note" style="margin-top:10px">Other notification types or changes they want:</p>' + nw.map(r => `<div class="idea">${esc(r.answers.notifWant)} <b>· @${esc(r.who)}</b></div>`).join('') : '';
   const q = $('#q').value.trim().toLowerCase().replace(/^@/, '');
   const pick = { all: () => true, done: r => r.doneAt, mid: r => r.yesAt && !r.doneAt, no: r => r.noAt, none: r => !r.yesAt && !r.noAt }[F];
   const l = rows.filter(r => pick(r) && (!q || r.who.includes(q)));
   $('#list').innerHTML = l.length ? l.slice(0, 800).map(r => {
-    const ev = [`<span class="tag">Saw it ${r.nShown}× · first ${when(r.firstShown)}</span>`];
+    const ev = r.nShown ? [`<span class="tag">Saw it ${r.nShown}× · first ${when(r.firstShown)}</span>`] : [];
     if (r.noAt) ev.push(`<span class="tag b">No thanks · ${when(r.noAt)}</span>`);
     else if (r.doneAt) ev.push(`<span class="tag g">Finished · ${when(r.doneAt)}</span>`);
     else if (r.yesAt) ev.push(`<span class="tag a">Said yes · ${when(r.yesAt)} · didn't finish</span>`);
@@ -126,6 +141,8 @@ function draw() {
       <dt>Top 3</dt><dd>${a.top.map((f, k) => `${k + 1}. ${esc(f)}`).join('<br>')}</dd>
       <dt>Know little</dt><dd>${a.unknown.map(esc).join(', ')}</dd>
       <dt>Wants</dt><dd>${esc(a.want)}</dd>
+      ${a.annoy ? `<dt>Annoying</dt><dd>${esc(a.annoy)}</dd>` : ''}
+      ${a.notif ? `<dt>Notifications</dt><dd>${{ on: 'Already gets them', app: 'Home Screen app, off', web: 'Website' }[a.notif] || a.notif}${a.notifInterest ? ' · ' + (a.notifInterest === 'sure' ? 'Sure' : 'No') : ''}${a.notifWant ? '<br>' + esc(a.notifWant) : ''}</dd>` : ''}
       <dt>Giveaway</dt><dd>${esc(D.picks[a.pick] || a.pick)}</dd></dl>` : ''}</div>`;
   }).join('') : '<p class="empty">No one here yet.</p>';
 }
@@ -135,7 +152,7 @@ function draw() {
   D = j; draw();
   document.querySelectorAll('#f .chip').forEach(b => b.onclick = () => { F = b.dataset.f; document.querySelectorAll('#f .chip').forEach(x => x.setAttribute('aria-pressed', String(x === b))); draw(); });
   $('#q').oninput = draw;
-  $('#pv').onclick = () => window.RBSurvey && window.RBSurvey.open({ preview: true });
+  document.querySelectorAll('#pvas .chip').forEach(b => b.onclick = () => window.RBSurvey && window.RBSurvey.open({ preview: true, as: { kind: b.dataset.k, notif: b.dataset.n, label: b.textContent } }));
   $('#tg').onclick = async () => {
     const on = !D.cfg.on;
     if (!confirm(on ? 'Put the survey live? Every signed-in member will see the popup the next time they open the site.' : 'Take the survey down? Members stop seeing the popup; answers so far are kept.')) return;
