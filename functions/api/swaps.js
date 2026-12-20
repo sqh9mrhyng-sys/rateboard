@@ -4316,7 +4316,12 @@ const SUPSKIP_DDL = 'CREATE TABLE IF NOT EXISTS supnudge_skip (who TEXT PRIMARY 
 /* Giveaway survey (Dennis, 2026-12-20). One row per member: when the popup was first and last shown, Yes / No thanks, and
    their answers once they finish. No thanks is for good. Off for members until Dennis puts it live on /survey. */
 const SURVEY_DDL = 'CREATE TABLE IF NOT EXISTS survey_v1 (who TEXT PRIMARY KEY, firstShown INTEGER, lastShown INTEGER, nShown INTEGER DEFAULT 0, yesAt INTEGER, noAt INTEGER, doneAt INTEGER, answers TEXT, dev TEXT)';
-const SURVEY_CK = 'survey_cfg_v1';
+const SURVEY_CK = 'survey_cfg_v2';
+/* Live for everyone (Dennis, 2026-12-20 11:29 AK: "publish it to all"), for accounts that existed when it went live only
+   ("new accounts will not see it"), until midnight Eastern tonight ("disappears at midnight est"). The switch on /survey
+   still overrides; anyone mid-survey at midnight gets 20 minutes to submit. */
+const SURVEY_DEF = { on: true, liveAt: Date.parse('2026-12-20T20:30:00Z'), endAt: Date.parse('2026-12-21T05:00:00Z') };
+const SURVEY_GRACE = 20 * 60000;
 export const SURVEY_FEATS = ['Swaps', 'Boosts', 'Predictions', 'OTD', 'Board', 'Bulk', 'Pack data', 'Polls', 'Graphics', 'Ask Rax Academy (AI)'];
 const SURVEY_PICKS = { one: '1 winner of 10k rax', ten: '10 winners of 1k rax' };
 const RR1218 = [
@@ -9554,8 +9559,10 @@ async function handle({ request, env, waitUntil }) {
   /* Giveaway survey (Dennis, 2026-12-20): the popup asks once; members only (the prize goes to a Real username). */
   if (op === 'survey') {
     if (!acc.who) return json({ show: false });
-    const who = String(acc.who).toLowerCase(); let cfg = { on: false }; try { cfg = Object.assign(cfg, JSON.parse((await env.RATEBOARD_KV.get(SURVEY_CK)) || '{}')); } catch (e) {}
+    const who = String(acc.who).toLowerCase(); let cfg = { ...SURVEY_DEF }; try { cfg = Object.assign(cfg, JSON.parse((await env.RATEBOARD_KV.get(SURVEY_CK)) || '{}')); } catch (e) {}
     await db.prepare(SURVEY_DDL).run();
+    // Accounts made after it went live don't get it (Dennis, 2026-12-20). No creation time on file = an old account.
+    const surveyOld = async w => { try { const u = await db.prepare('SELECT created FROM users WHERE LOWER(key)=?').bind(w).first(); return !u || !u.created || Number(u.created) < (cfg.liveAt || Infinity); } catch (e) { return true; } };
     const row = await db.prepare('SELECT * FROM survey_v1 WHERE who=?').bind(who).first();
     /* One entry per device (Dennis, 2026-12-20): the site's device cookie (rb_dv, set on every page). Once any account
        finishes on a device, the survey stops showing there and no other account can enter from it. */
@@ -9564,7 +9571,8 @@ async function handle({ request, env, waitUntil }) {
     if (request.method === 'POST') {
       const b = await request.json().catch(() => ({}));
       if (b.preview) return json({ ok: true, preview: true });   // Dennis's preview: nothing is saved
-      if (!cfg.on) return json({ error: 'The survey is closed.' }, 400);
+      if (!cfg.on || (cfg.endAt && Date.now() > cfg.endAt + (b.ev === 'submit' ? SURVEY_GRACE : 0))) return json({ error: 'The survey has closed.' }, 400);
+      if (!(await surveyOld(who))) return json({ error: 'The survey is for accounts made before it started.' }, 400);
       if (!(await allow(url.origin, 'survey:' + who, 30, 3600))) return json({ error: 'Too many tries - wait a bit.' }, 429);
       if (row && (row.noAt || row.doneAt)) return json({ error: row.doneAt ? "You've already done the survey - you're entered." : 'You chose not to do the survey.' }, 400);
       const now = Date.now(), up = sql => db.prepare(`INSERT INTO survey_v1 (who) VALUES (?) ON CONFLICT(who) DO NOTHING`).bind(who).run().then(() => db.prepare(sql));
@@ -9594,12 +9602,13 @@ async function handle({ request, env, waitUntil }) {
       return json({ error: 'Unknown step.' }, 400);
     }
     let pushN = 0; try { await pushTable(db); pushN = Number((await db.prepare('SELECT COUNT(*) AS n FROM push_subs WHERE key=?').bind(who).first()).n) || 0; } catch (e) {}
-    return json({ show: !!cfg.on && who !== 'dennis' && !devUsed && !(row && (row.noAt || row.doneAt)), on: !!cfg.on, pushOn: pushN > 0, feats: SURVEY_FEATS, owner: who === 'dennis' });
+    const open = !!cfg.on && !(cfg.endAt && Date.now() > cfg.endAt) && await surveyOld(who);
+    return json({ show: open && who !== 'dennis' && !devUsed && !(row && (row.noAt || row.doneAt)), on: !!cfg.on, pushOn: pushN > 0, feats: SURVEY_FEATS, owner: who === 'dennis' });
   }
   /* Dennis's survey page (/survey): views, answers, every submission, and the switch that puts the popup on members' screens. */
   if (op === 'surveyadmin') {
     if (String(acc.who || '').toLowerCase() !== 'dennis') return forbidden('Only Dennis can see this.');
-    let cfg = { on: false }; try { cfg = Object.assign(cfg, JSON.parse((await env.RATEBOARD_KV.get(SURVEY_CK)) || '{}')); } catch (e) {}
+    let cfg = { ...SURVEY_DEF }; try { cfg = Object.assign(cfg, JSON.parse((await env.RATEBOARD_KV.get(SURVEY_CK)) || '{}')); } catch (e) {}
     if (request.method === 'POST') { const b = await request.json().catch(() => ({}));
       if (b.on != null) { cfg.on = !!b.on; if (cfg.on && !cfg.liveAt) cfg.liveAt = Date.now(); await env.RATEBOARD_KV.put(SURVEY_CK, JSON.stringify(cfg)); } }
     await db.prepare(SURVEY_DDL).run();

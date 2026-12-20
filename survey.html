@@ -104,7 +104,9 @@ function draw() {
   const on = !!D.cfg.on;
   $('#live').textContent = on ? 'Live for members' : 'Not live - only you can see it'; $('#live').classList.toggle('on', on);
   $('#tg').hidden = false; $('#tg').textContent = on ? 'Take it down' : 'Put it live for everyone'; $('#tg').className = 'btn ' + (on ? 'stop' : 'go');
-  $('#liven').textContent = on ? `Live since ${when(D.cfg.liveAt)}. Signed-in members see the popup the next time they open the site, until they finish it or tap No thanks.`
+  const ended = D.cfg.endAt && Date.now() > D.cfg.endAt;
+  if (on && ended) { $('#live').textContent = 'Ended'; $('#live').classList.remove('on'); }
+  $('#liven').textContent = on ? (ended ? `Ran from ${when(D.cfg.liveAt)} to ${when(D.cfg.endAt)}.` : `Live since ${when(D.cfg.liveAt)}, until ${when(D.cfg.endAt)} (midnight Eastern). Members with accounts made before it went live see the popup the next time they open the site, until they finish it or tap No thanks. New accounts don't see it.`)
     : 'When it\u2019s live, signed-in members see the popup the next time they open the site. Preview shows you exactly what they\u2019ll see (pick which kind of member below); nothing you answer there is saved.';
   $('#tiles').innerHTML = [['Saw it', n(r => r.nShown > 0)], ['Said yes', n(r => r.yesAt)], ['No thanks', n(r => r.noAt && !r.yesAt)], ['Left partway', n(r => r.noAt && r.yesAt)], ['Finished', done.length],
     ['Still in progress', n(r => r.yesAt && !r.doneAt && !r.noAt)], ['No answer yet', n(r => !r.yesAt && !r.noAt)]]
