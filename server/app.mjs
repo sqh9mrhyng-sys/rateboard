@@ -230,7 +230,8 @@ function prerender(pathname, html) {
 function serveStatic(req) {
   const u = new URL(req.url);
   if (u.pathname.endsWith('.html') && !/^\/google[0-9a-f]+\.html$/.test(u.pathname)) {   // Cloudflare Pages drops .html from addresses (not Google's verification file)
-    const to = u.pathname === '/index.html' ? '/' : u.pathname.slice(0, -5);
+    // Leading slashes collapsed (2026-12-20: //example.com/x.html redirected to //example.com/x - another site).
+    const to = u.pathname === '/index.html' ? '/' : '/' + u.pathname.slice(0, -5).replace(/^[\/\\]+/, '');
     return new Response(null, { status: 308, headers: { location: to + u.search } });
   }
   /* An address with no page gets the front page with a 404 status (2026-11-27: AdSense saw every unknown address as
@@ -265,6 +266,10 @@ async function route(ctx) {
 /* Polite restarts (2026-11-12): updates can land any minute. On a restart the
    server stops taking new requests, lets every request and background job in
    flight finish (a DM tick included), then exits - nothing is cut off midway. */
+/* Security headers on every answer (2026-12-20): other sites can't show the site in a frame (clickjacking), browsers
+   stay on HTTPS, don't guess file types, and don't send full addresses to other sites. */
+const SEC_HEADERS = { 'x-frame-options': 'SAMEORIGIN', 'content-security-policy': "frame-ancestors 'self'", 'strict-transport-security': 'max-age=15552000',
+  'x-content-type-options': 'nosniff', 'referrer-policy': 'strict-origin-when-cross-origin' };
 let inflight = 0, heavyWaiting = 0;
 /* Out-of-memory trail (2026-12-20: the jobs process hit its heap limit every minute and died with no record of
    what was running). Requests in flight and the minute jobs still running (globalThis.__jobRun, set in rax.js)
@@ -338,7 +343,7 @@ const server = http.createServer(async (req, res) => {
     /* Slow answers are logged by path (and op), never with member details (2026-11-13), to find what loads the server. */
     { const ms = Date.now() - t0r, grew = Math.round((process.memoryUsage().rss - m0) / 1048576); if (ms > 3000 || grew > 200) { const u = new URL(request.url), op = u.searchParams.get('op') || [...u.searchParams.keys()].slice(0, 2).join(',');
       try { fs.appendFileSync(path.join(DATA, 'server-events.log'), `${new Date().toISOString()} ${ROLE} slow ${ms}ms +${grew}MB ${req.method} ${u.pathname}${op ? ' ' + op : ''} ${[...u.searchParams.entries()].filter(([k]) => /^(mode|format|seasons|sport|season|limit|gamelog|plays|market|sort)$/.test(k)).map(([k, v]) => k + '=' + String(v).slice(0, 40)).join('&')}\n`); } catch (e) {} } }
-    const h = {}; out.headers.forEach((v, k) => { if (k === 'set-cookie') return; h[k] = v; });
+    const h = { ...SEC_HEADERS }; out.headers.forEach((v, k) => { if (k === 'set-cookie') return; h[k] = v; });
     const cookies = out.headers.getSetCookie ? out.headers.getSetCookie() : [];
     if (cookies.length) h['set-cookie'] = cookies;
     res.writeHead(out.status, h);
