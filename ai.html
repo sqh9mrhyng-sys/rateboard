@@ -178,7 +178,7 @@ const cents = c => c < 0.01 ? (c * 100).toFixed(2) + '¢' : '$' + c.toFixed(2);
 function draw() {
   $('#log').innerHTML = chat.map(m => m.role === 'user' ? `<div class="msg me">${esc(m.content)}</div>`
     : m.err ? `<div class="msg err">${esc(m.content)}</div>`
-    : `<div class="msg ai">${fmt(m.content)}<div class="cpys"><button class="cpy" type="button" data-cpy="msg" data-i="${chat.indexOf(m)}">Copy message</button>${listOf(m.content).length ? `<button class="cpy" type="button" data-cpy="list" data-i="${chat.indexOf(m)}">Copy list</button>` : ''}</div>${m.cost != null ? `<span class="meta">${m.saved ? 'saved answer · free' : cents(m.cost)}${m.ms ? ' · ' + (m.ms / 1000).toFixed(1) + 's' : ''}${m.tools && m.tools.length ? ' · looked up: ' + esc([...new Set(m.tools)].join(', ').replace(/_/g, ' ')) : ''}${m.cached === false && !m.saved ? ' · loaded the site text (first question this hour)' : ''}</span>` : ''}</div>`).join('');
+    : `<div class="msg ai">${fmt(m.content)}<div class="cpys">${listOf(m.content).length ? `<button class="cpy" type="button" data-cpy="list" data-i="${chat.indexOf(m)}">Copy list</button>` : ''}<button class="cpy" type="button" data-cpy="msg" data-i="${chat.indexOf(m)}">Copy message</button></div>${m.cost != null ? `<span class="meta">${m.saved ? 'saved answer · free' : cents(m.cost)}${m.ms ? ' · ' + (m.ms / 1000).toFixed(1) + 's' : ''}${m.tools && m.tools.length ? ' · looked up: ' + esc([...new Set(m.tools)].join(', ').replace(/_/g, ' ')) : ''}${m.cached === false && !m.saved ? ' · loaded the site text (first question this hour)' : ''}</span>` : ''}</div>`).join('');
   $('#sugg').hidden = chat.length > 0;
 }
 let U = { mo: null, day: null };
