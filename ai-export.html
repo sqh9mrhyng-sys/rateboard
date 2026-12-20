@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>Export Ask chats - Rax Academy</title>
+<!-- Dennis only (2026-12-20): every Ask Rax Academy chat and the feedback as plain text, in blocks to copy into a
+     Claude chat for review. Members show as chat numbers, not usernames. Reads op=ailog / op=aifeedback (owner only). -->
+<style>
+  body{margin:0;background:#0f1218;color:#e8ecf3;font:15px/1.45 system-ui,-apple-system,sans-serif;padding:16px 14px 60px}
+  h1{font-size:20px;margin:0 0 6px} p{color:#8b93a6;margin:0 0 12px}
+  .blk{background:#161b26;border:1px solid #2a3142;border-radius:12px;padding:12px;margin:0 0 12px}
+  .blk b{display:block;margin-bottom:6px}
+  button{background:#2dd4bf;color:#0f1218;border:0;border-radius:10px;padding:11px 16px;font-weight:800;font-size:15px;width:100%}
+  button.done{background:#2a3142;color:#e8ecf3}
+  textarea{width:100%;height:90px;margin-top:8px;background:#0f1218;color:#8b93a6;border:1px solid #2a3142;border-radius:8px;font:12px/1.3 ui-monospace,monospace;box-sizing:border-box}
+</style>
+</head>
+<body>
+<h1>Export Ask chats</h1>
+<p id="st">Loading every chat…</p>
+<div id="out"></div>
+<script>
+(async () => {
+  const st = t => { document.getElementById('st').textContent = t; };
+  const t = localStorage.getItem('ratebrd_token_v1') || ''; if (!t) return st('Sign in on raxacademy.app first, then open this page again.');
+  const H = { headers: { 'x-rb-token': t } }, get = async u => (await fetch(u, H)).json();
+  let acc; try { acc = await get('/api/swaps?op=aiaccess'); } catch (e) { return st('Could not reach the site.'); }
+  if (!acc || !acc.members) return st((acc && acc.error) || 'Only Dennis can open this.');
+  const who = acc.members.filter(m => m.msgs > 0).map(m => m.key); if (!who.includes('dennis')) who.push('dennis');
+  const lines = []; let n = 0, msgs = 0;
+  for (const w of who) {
+    st(`Loading… ${n} chats so far`);
+    const l = await get('/api/swaps?op=ailog&who=' + encodeURIComponent(w));
+    for (const c of (l.chats || [])) {
+      const d = await get(`/api/swaps?op=ailog&who=${encodeURIComponent(w)}&cid=${encodeURIComponent(c.cid)}`); n++;
+      lines.push(`### C${n}${w === 'dennis' ? ' (owner)' : ''}`);
+      for (const m of (d.msgs || [])) { msgs++;
+        lines.push('Q: ' + String(m.q || '').replace(/\s+/g, ' '));
+        lines.push('A: ' + String(m.a || '').replace(/\s+/g, ' '));
+        lines.push('T: ' + (m.tools || []).join(',')); }
+    }
+  }
+  let fb = null; try { fb = await get('/api/swaps?op=aifeedback'); } catch (e) {}
+  lines.push('### FEEDBACK');
+  ((fb && fb.items) || []).forEach((x, i) => lines.push(`FB${i + 1}${x.done ? ' (done)' : ''}: ${String(x.text || '').replace(/\s+/g, ' ')}`));
+  // Blocks of about 45,000 characters, split between chats, so each paste fits in one message.
+  const blocks = []; let cur = '';
+  for (const l of lines) { if (cur.length > 45000 && l.startsWith('###')) { blocks.push(cur); cur = ''; } cur += l + '\n'; }
+  if (cur) blocks.push(cur);
+  st(`${n} chats, ${msgs} messages, ${((fb && fb.items) || []).length} feedback notes. Tap each Copy and paste it into the Claude chat, one at a time.`);
+  const out = document.getElementById('out');
+  blocks.forEach((b, i) => {
+    const d = document.createElement('div'); d.className = 'blk';
+    d.innerHTML = `<b>Part ${i + 1} of ${blocks.length}</b><button>Copy part ${i + 1}</button><textarea readonly></textarea>`;
+    const ta = d.querySelector('textarea'); ta.value = `[Ask chats export, part ${i + 1} of ${blocks.length}]\n` + b;
+    d.querySelector('button').onclick = async e => { try { await navigator.clipboard.writeText(ta.value); } catch (x) { ta.focus(); ta.select(); document.execCommand('copy'); }
+      e.target.textContent = `Copied part ${i + 1}`; e.target.className = 'done'; };
+    out.appendChild(d);
+  });
+})();
+</script>
+</body>
+</html>
