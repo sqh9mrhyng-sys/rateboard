@@ -791,6 +791,16 @@ export async function onRequestPost({ request, env, waitUntil }) {
     if (body.op === 'signup' && !(await allow(origin, 'signup-ip:' + ip, 20, 3600))) {
       return json({ error: 'Too many new accounts from here. Try again later.' }, 429);
     }
+    /* Member writes need a signed-in member and use that member's own username (2026-12-20: offers could be posted,
+       edited and deleted for any username by anyone, signed in or not - the username came from the request). Admins
+       keep their any-listing powers. */
+    if (['addOffer', 'updateOffer', 'removeOffer', 'featureRequest', 'dataReport'].includes(body.op)) {
+      const me = await sessionKey(env, request); if (!me) return json({ error: 'Sign in again to do that.' }, 401);
+      const mine = String(me).toLowerCase(), admin = ADMINS.includes(mine);
+      if (body.op === 'addOffer') { const o = body.offer = { ...(body.offer || {}) }; if (!admin || !o.user) o.user = mine; }
+      else if (body.op === 'updateOffer' || body.op === 'removeOffer') { if (str(body.user, 60) && !admin) body.user = mine; }
+      else if (!admin) body.by = mine;
+    }
     let err;
     try { err = await applyOp(env, body); }
     catch (e) { return json({ error: 'could not save: ' + (e && e.message || e) }, 503); }
