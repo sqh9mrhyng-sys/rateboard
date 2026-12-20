@@ -278,7 +278,7 @@ if (ROLE === 'jobs' || ROLE === 'all') { try { const t = JSON.parse(fs.readFileS
 globalThis.__jobRunChanged = () => { if (ROLE !== 'jobs' && ROLE !== 'all') return; const now = Date.now();
   try { fs.writeFileSync(TRACE, JSON.stringify({ pid: process.pid, at: new Date(now).toISOString(), up: Math.round(process.uptime()), heapMB: Math.round(process.memoryUsage().heapUsed / 1048576),
     jobs: [...((globalThis.__jobRun && globalThis.__jobRun.entries()) || [])].map(([k, t]) => k.split('#')[0] + ' ' + Math.round((now - t) / 1000) + 's'),
-    requests: [...liveReq.values()].map(([u, t]) => u + ' ' + Math.round((now - t) / 1000) + 's') })); } catch (e) {} };
+    requests: [...liveReq.values()].map(([u, t]) => u + ' ' + Math.round((now - t) / 1000) + 's'), steps: globalThis.__jobBc || {} })); } catch (e) {} };
 setInterval(() => globalThis.__jobRunChanged(), 1000).unref();
 setInterval(() => { const mb = process.memoryUsage().heapUsed / 1048576; if (mb < 600 || Date.now() - oomLogAt < 20000) return; oomLogAt = Date.now();
   const now = Date.now(), jobs = [...((globalThis.__jobRun && globalThis.__jobRun.entries()) || [])].map(([k, t]) => k.split('#')[0] + ' ' + Math.round((now - t) / 1000) + 's');

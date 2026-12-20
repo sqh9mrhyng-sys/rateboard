@@ -973,7 +973,7 @@ async function predOdds(env) {
   // Within this minute: pull each sport whenever it's due (checked every 10 s).
   const t0 = Date.now();
   while (Date.now() - t0 < 54000) {
-    for (const k of keys) {
+    for (const k of keys) { __bc('predOdds', k);
       // The free events list, every 10 min, gives the start times.
       if (!o.ev[k] || Date.now() - o.ev[k].at > 10 * 60000) { try { const ev = await (await api(`sports/${k}/events`)).json(); if (Array.isArray(ev)) o.ev[k] = { at: Date.now(), list: ev.map(e => ({ s: e.commence_time })) }; } catch (e) {} }
       const now = Date.now(), starts = ((o.ev[k] || {}).list || []).map(e => Date.parse(e.s)).filter(Number.isFinite);
@@ -1024,17 +1024,20 @@ async function predOdds(env) {
 /* Real's markets every 10 seconds, taking turns between account 1 and account 2 (the bot's account
    stays out so swap DMs never get slowed). Sports with nothing open are checked once a minute. */
 let predSlipTbl = false;
+/* Breadcrumbs (2026-12-20, finding the step that runs the jobs process out of memory): the latest step of each
+   prediction job is kept in the job trace (server/app.mjs), written as it happens. */
+const __bc = (job, step) => { try { const R = globalThis.__jobBc || (globalThis.__jobBc = {}); R[job] = step + ' @' + new Date().toISOString().slice(14, 23); if (globalThis.__jobRunChanged) globalThis.__jobRunChanged(); } catch (e) {} };
 async function predReal(env) {
   const toks = [env.RS_AUTH_TOKEN, env.RS_MARKET_TOKEN].filter(t => typeof t === 'string' && t.length > 20); if (!toks.length) return;
   const LK = 'pred_real_lock'; const lk = Number(await env.RATEBOARD_KV.get(LK)) || 0; if (Date.now() - lk < 55000) return; await env.RATEBOARD_KV.put(LK, String(Date.now()));
   let ti = 0, prevMk = {};
   for (let round = 0; round < 6; round++) {
-    const t0 = Date.now();
+    const t0 = Date.now(); __bc('predReal', 'round ' + round + ' start');
     let odds = {}; try { odds = JSON.parse((await env.RATEBOARD_KV.get('pred_odds_v2')) || '{}') || {}; } catch (e) {}
     const out = { at: Date.now(), games: [], credits: odds.credits || null, used: odds.used || null, keys: odds.keys || [], errs: [...(odds.errs || [])] }, open = {};
     const slipRows = [];   // this round's price/volume steps, saved to pred_slip_log below
     for (const sp of PRED_SPORTS) {
-      let mk = prevMk[sp];
+      let mk = prevMk[sp]; __bc('predReal', 'round ' + round + ' ' + sp + ' read');
       if (round === 0 || (prevMk[sp] || []).length) {
         mk = [];
         try { const r = await fetch(`https://web.realapp.com/predictions/gamemarkets/${sp}`, { headers: rsHeaders(toks[ti++ % toks.length]) }); if (r.ok) mk = ((await r.json()) || {}).gameMarkets || []; else out.errs.push(`${sp} real ${r.status}`); } catch (e) { out.errs.push(`${sp} real ${e.message}`); }
@@ -1060,7 +1063,7 @@ async function predReal(env) {
           for (const k of Object.keys(SL)) if (!SL[k].s.length || Date.now() - SL[k].s[SL[k].s.length - 1][0] > 14 * 3600000) { delete SL[k]; ch = true; }
           if (ch) await env.RATEBOARD_KV.put('pred_slip_v1', JSON.stringify(SL), { expirationTtl: 86400 }); } catch (e) {}
       }
-      const names = ODDS_TEAMS[sp] || {}, abbr = odds.abbr || {};
+      __bc('predReal', 'round ' + round + ' ' + sp + ' match ' + ((mk || []).length) + ' markets'); const names = ODDS_TEAMS[sp] || {}, abbr = odds.abbr || {};
       const aliasOf = oc => [oc.key, oc.label, names[oc.key], ...(abbr[`${sp}:${oc.key}`] || [])].filter(Boolean);
       open[sp] = (mk || []).filter(m => !m.isLocked && !isSpreadMk(m)).map(m => ({ id: m.id, sides: m.outcomes.map(oc => ({ label: oc.label, al: aliasOf(oc) })) }));
       open._spread = open._spread || {}; open._spread[sp] = (mk || []).some(m => !m.isLocked && isSpreadMk(m));
@@ -1131,7 +1134,7 @@ async function predReal(env) {
        we'll start to include it in recommended rax to place"). Every step in a market's volume or price, kept in the
        database (not the 12-hour window above) with the sport, the market's volume, live or not, minutes to the start
        and the fair % then, so the move per rax can be fitted by sport, volume and time of day. */
-    if (slipRows.length) { try { const db = env.RATEBOARD_DB, gm = new Map(out.games.map(g => [Number(g.id), g]));
+    __bc('predReal', 'round ' + round + ' slip ' + slipRows.length + ' rows, ' + out.games.length + ' games'); if (slipRows.length) { try { const db = env.RATEBOARD_DB, gm = new Map(out.games.map(g => [Number(g.id), g]));
       if (!predSlipTbl) { await db.prepare('CREATE TABLE IF NOT EXISTS pred_slip_log (at INTEGER, day TEXT, sport TEXT, mid INTEGER, vol REAL, vd TEXT, p REAL, dv REAL, dp REAL, gap INTEGER, live INTEGER, mins INTEGER, fair REAL)').run();
         await db.prepare('CREATE INDEX IF NOT EXISTS pred_slip_log_day ON pred_slip_log(day, sport)').run(); predSlipTbl = true; }
       const day = ET_DAY_FMT.format(new Date());
@@ -1164,10 +1167,11 @@ async function predReal(env) {
       for (const k of Object.keys(R)) { const g = R[k]; if (Date.now() - g.seen > 24 * 3600000) { delete R[k]; continue; }
         if (!ids.has(g.id) && Date.now() - g.seen > 30000) out.games.push({ ...g, ended: true, locked: true, live: false, sides: g.sides.map(x => ({ ...x, ev: null })) }); }
       if (round === 0 || round === 3) await env.RATEBOARD_KV.put('pred_recent_v1', JSON.stringify(R), { expirationTtl: 86400 }); } catch (e) {}
-    await env.RATEBOARD_KV.put('pred_ev_v1', JSON.stringify(out), { expirationTtl: 3600 });
-    try { await predBuildTick(env, out); } catch (e) {}
-    try { await predMemberAlerts(env, out); } catch (e) {}
-    try { await planDiag(env); } catch (e) {}
+    __bc('predReal', 'round ' + round + ' save'); await env.RATEBOARD_KV.put('pred_ev_v1', JSON.stringify(out), { expirationTtl: 3600 });
+    __bc('predReal', 'round ' + round + ' buildTick'); try { await predBuildTick(env, out); } catch (e) {}
+    __bc('predReal', 'round ' + round + ' memberAlerts'); try { await predMemberAlerts(env, out); } catch (e) {}
+    __bc('predReal', 'round ' + round + ' planDiag'); try { await planDiag(env); } catch (e) {}
+    __bc('predReal', 'round ' + round + ' done');
     try { await recDiag(env); } catch (e) {}
     try { await env.RATEBOARD_KV.delete('diag_nbarare2_1202'); } catch (e) {}   // NBA rare read done
     try { await diskTidy(env); } catch (e) {}
@@ -1720,14 +1724,14 @@ async function predJsProbe(env) {
    matched to the fair % at the minute Real says it happened. */
 async function predFairHist(env) {
   const LK = 'pred_fh_lock'; const lk = Number(await env.RATEBOARD_KV.get(LK)) || 0; if (Date.now() - lk < 55000) return; await env.RATEBOARD_KV.put(LK, String(Date.now()));
-  let ev = {}, H = {}; try { ev = JSON.parse((await env.RATEBOARD_KV.get('pred_ev_v1')) || '{}') || {}; H = JSON.parse((await env.RATEBOARD_KV.get('pred_fairhist_v1')) || '{}') || {}; } catch (e) {}
+  __bc('predFairHist', 'read'); let ev = {}, H = {}; try { ev = JSON.parse((await env.RATEBOARD_KV.get('pred_ev_v1')) || '{}') || {}; H = JSON.parse((await env.RATEBOARD_KV.get('pred_fairhist_v1')) || '{}') || {}; } catch (e) {}
   const now = Date.now();
   for (const g of (ev.games || [])) { if (g.locked) continue; const d = pbDerive(g); if (d.n < 2) continue;
     const f = g.sides.map((_, i) => Math.round((d.fair(i) || 0) * 1e4) / 1e4), p = g.sides.map(x => Math.round((Number(x.price) || 0) * 1e4) / 1e4);
     (H[g.id] = H[g.id] || []).push([now, f, p]); }
   for (const k of Object.keys(H)) { H[k] = H[k].filter(x => now - x[0] < 24 * 3600000); if (!H[k].length) delete H[k]; }
-  await env.RATEBOARD_KV.put('pred_fairhist_v1', JSON.stringify(H), { expirationTtl: 2 * 86400 });
-  try { await predTeamTrack(env, ev, H, now); } catch (e) {}
+  __bc('predFairHist', 'save ' + Object.keys(H).length + ' games'); await env.RATEBOARD_KV.put('pred_fairhist_v1', JSON.stringify(H), { expirationTtl: 2 * 86400 });
+  __bc('predFairHist', 'teamTrack'); try { await predTeamTrack(env, ev, H, now); } catch (e) {} __bc('predFairHist', 'done');
 }
 /* quas23's ideas (Dennis, 2026-11-23):
    1. Rolling average: each open side's average Real price and fair over the last 3 hours, from the per-minute
