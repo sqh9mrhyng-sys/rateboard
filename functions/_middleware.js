@@ -49,6 +49,7 @@ const MOVE_PAGE = `<!doctype html><meta charset="utf-8">
 
 import { countPageView } from './api/sponsor.js';
 import { isViewToken } from '../lib/auth.js';
+import { siteBan } from '../lib/siteban.js';
 
 /* Page views (2026-11-08): every page a person opens, counted per page per
    day - link previews, crawlers and prefetches left out. */
@@ -69,6 +70,8 @@ function pageOf(request, url) {
 
 export async function onRequest({ request, next, env, waitUntil }) {
   const url = new URL(request.url);
+  // Site bans (2026-12-20): a banned account, IP or device gets nothing. Every browser gets a device cookie.
+  let banCookie = null; try { const b = await siteBan(request, env); if (b.block) return b.block; banCookie = b.cookie || null; } catch (e) {}
   /* Home is the front page and the board lives at /board (Dennis, 2026-11-09):
      the old /home address goes to the front page. */
   if (url.pathname === '/home' || url.pathname === '/home.html') return Response.redirect(url.origin + '/' + url.search + url.hash, 301);
@@ -94,7 +97,9 @@ export async function onRequest({ request, next, env, waitUntil }) {
       return Response.redirect(NEW_ORIGIN + url.pathname + url.search, 302);
     }
   }
-  const res = await next();
+  let res = await next();
+  if (banCookie && request.method === 'GET' && (res.headers.get('content-type') || '').includes('text/html')) {
+    try { res.headers.append('set-cookie', banCookie); } catch (e) { res = new Response(res.body, res); res.headers.append('set-cookie', banCookie); } }
   // Every page carries the view-as bar (and Google AdSense's code - Dennis, 2026-11-11) (it shows only while viewing an account).
   if (request.method === 'GET' && (res.headers.get('content-type') || '').includes('text/html') && !url.pathname.startsWith('/api/'))
     return new HTMLRewriter().on('head', { element(el) { el.append('<script src="/viewas.js" defer></script>' + ADSENSE, { html: true }); } }).transform(res);
