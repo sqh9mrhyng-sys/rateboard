@@ -193,7 +193,7 @@ async function ask(text) {
   const wt = [[6000, 'Looking things up…'], [15000, 'Working through your collection - bigger questions take a little longer…'], [35000, 'Almost there…']].map(([ms, t]) => setTimeout(() => { const w = document.getElementById('waitt'); if (w) { w.hidden = false; w.textContent = t; } }, ms));
   scrollDown();
   // Leave out failed turns (the question and its error), so Claude sees a clean back-and-forth.
-  const msgs = chat.filter((m, i) => !m.err && !(chat[i + 1] && chat[i + 1].err)).map(m => ({ role: m.role, content: m.content }));
+  const msgs = chat.filter((m, i) => !m.err && !(chat[i + 1] && chat[i + 1].err)).map(m => ({ role: m.role, content: m.content, ...(m.role === 'assistant' ? { tools: (m.tools || []).slice(0, 12) } : {}) }));   // which lookups each earlier answer used (2026-12-20)
   let j; try { j = await (await fetch('/api/swaps?op=ai', { method: 'POST', headers: Object.assign({ 'content-type': 'application/json' }, H()), body: JSON.stringify({ messages: msgs, cid: CID }) })).json(); }
   catch (e) { j = { error: 'Could not reach the site - try again.' }; }
   if (j.error) chat.push({ role: 'assistant', content: j.error, err: true });
