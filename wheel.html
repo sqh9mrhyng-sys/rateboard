@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>Giveaway wheel - Rax Academy</title>
+<!-- Dennis only (2026-12-20): spin for the survey giveaway winner (1 winner, 10,000 rax) from everyone who finished and
+     wasn't taken off after review. -->
+<style>
+  :root{--bg:#141925;--panel:#1d2433;--panel2:#232b3d;--line:#2c3549;--ink:#e9e7e1;--mute:#9aa3b5;--accent:#2ec4b6;--gold:#f2c94c;--bad:#ef6b6b;--good:#5fd38d}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+  .wrap{max-width:640px;margin:0 auto;padding:16px 16px 140px}
+  h1{font-size:28px;margin:6px 0 2px;font-weight:900}
+  .note{color:var(--mute);font-size:13px;margin:4px 0}
+  section{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px;margin:12px 0}
+  .wheel{position:relative;width:min(92vw,520px);aspect-ratio:1;margin:6px auto 0}
+  .wheel canvas{width:100%;height:100%;display:block}
+  .wheel .pin{position:absolute;top:-6px;left:50%;transform:translateX(-50%);width:0;height:0;border-left:16px solid transparent;border-right:16px solid transparent;border-top:30px solid var(--gold);filter:drop-shadow(0 3px 4px rgba(0,0,0,.5));z-index:2}
+  .wheel .hub{position:absolute;inset:41%;border-radius:50%;background:#141925;border:4px solid var(--gold);display:flex;align-items:center;justify-content:center;font-weight:900;font-size:13px;color:var(--gold);text-align:center;line-height:1.1}
+  .btn{font:inherit;font-weight:800;font-size:16px;border-radius:999px;padding:13px 18px;cursor:pointer;border:1px solid var(--line);background:var(--panel2);color:var(--ink)}
+  .btn.go{background:var(--gold);border-color:transparent;color:#141925;font-size:18px;width:100%}
+  .btn:disabled{opacity:.5;cursor:default}
+  .win{display:none;text-align:center;margin:12px 0 0;padding:16px;border-radius:16px;background:linear-gradient(135deg,#3a2f0c,#1d2433);border:1px solid var(--gold)}
+  .win.on{display:block;animation:pop .5s ease}
+  .win small{display:block;color:var(--gold);font-weight:800;letter-spacing:.1em;text-transform:uppercase;font-size:12px}
+  .win b{display:block;font-size:30px;font-weight:900;margin:4px 0}
+  .win .row{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:10px}
+  .win .row .btn{font-size:14px;padding:9px 14px}
+  @keyframes pop{from{transform:scale(.9);opacity:0}to{transform:none;opacity:1}}
+  .chips{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 8px}
+  .chip{border:1px solid var(--line);background:var(--panel2);color:var(--ink);font:inherit;font-size:13px;font-weight:700;padding:6px 12px;border-radius:999px;cursor:pointer}
+  .chip[aria-pressed="true"]{background:var(--accent);border-color:transparent;color:#0d1a1f}
+  input[type=search]{font:inherit;width:100%;margin:0 0 8px;padding:9px 12px;border-radius:999px;border:1px solid var(--line);background:var(--panel2);color:var(--ink)}
+  .r{display:grid;grid-template-columns:1fr auto;gap:2px 10px;align-items:center;padding:9px 2px;border-top:1px solid var(--line)}
+  .r:first-child{border-top:0}
+  .r .why{grid-column:1 / -1;color:var(--bad);font-size:12.5px}
+  .r .sm{color:var(--mute);font-size:12px;font-weight:600;margin-left:6px}
+  .r button{font:inherit;font-size:12.5px;font-weight:800;padding:5px 11px;border-radius:999px;border:1px solid var(--line);background:var(--panel2);color:var(--ink);cursor:pointer}
+  .r.off b{opacity:.55;text-decoration:line-through}
+  .sp{font-size:13.5px;padding:6px 2px;border-top:1px solid var(--line)}.sp:first-child{border-top:0}
+  .empty{color:var(--mute);padding:12px 4px}
+</style>
+<script src="/theme.js?v=6"></script>
+<script src="/nav.js?v=46"></script>
+<link rel="manifest" href="/manifest.webmanifest">
+</head>
+<body>
+<div class="wrap">
+  <h1>Giveaway wheel</h1>
+  <p class="note" id="sub">Loading…</p>
+  <section>
+    <div class="wheel"><div class="pin"></div><canvas id="cv" width="1040" height="1040"></canvas><div class="hub" id="hub">10,000<br>rax</div></div>
+    <div style="margin-top:14px"><button class="btn go" type="button" id="spin" disabled>Spin</button></div>
+    <div class="win" id="win"><small>Winner · 10,000 rax</small><b id="wname"></b><span class="note" id="wof"></span>
+      <div class="row"><button class="btn" type="button" id="again">Take them off and spin again</button></div></div>
+  </section>
+  <section><h3 style="margin:0 0 8px;font-size:15px">Past spins</h3><div id="spins"><p class="empty">None yet.</p></div></section>
+  <section>
+    <h3 style="margin:0 0 4px;font-size:15px">Who's on the wheel</h3>
+    <p class="note" style="margin:0 0 8px">Everyone who finished the survey, minus the rushed or fake answers taken off after review. Tap to put someone on or take them off.</p>
+    <div class="chips" id="f"><button class="chip" data-f="on" aria-pressed="true">On the wheel</button><button class="chip" data-f="off" aria-pressed="false">Taken off</button></div>
+    <input id="q" type="search" placeholder="Search a username" autocomplete="off">
+    <div id="list"><p class="empty">Loading…</p></div>
+  </section>
+</div>
+<script>
+const $ = s => document.querySelector(s);
+const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const tok = () => { try { return localStorage.getItem('ratebrd_token_v1') || ''; } catch (e) { return ''; } };
+const when = t => t ? new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
+const api = async body => { try { return await (await fetch('/api/swaps?op=surveyadmin', body ? { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-rb-token': tok() }, body: JSON.stringify(body) } : { headers: { 'x-rb-token': tok() } })).json(); } catch (e) { return { error: 'Could not reach the site.' }; } };
+let D = null, F = 'on', names = [], angle = 0, spinning = false;
+const COLS = ['#2ec4b6', '#f2c94c', '#c08bff', '#ff7a6b', '#3d6fd6', '#7bd88f', '#ff4fa3', '#e9c46a', '#1f9fb0', '#8b5cf6'];
+// The wheel: one slice per name, names along the slices (smaller as the wheel fills up).
+function drawWheel() {
+  const cv = $('#cv'), x = cv.getContext('2d'), W = cv.width, R = W / 2 - 8, n = names.length;
+  x.clearRect(0, 0, W, W); x.save(); x.translate(W / 2, W / 2); x.rotate(angle);
+  if (!n) { x.fillStyle = '#232b3d'; x.beginPath(); x.arc(0, 0, R, 0, 2 * Math.PI); x.fill(); x.restore(); return; }
+  const a = 2 * Math.PI / n, fs = Math.max(9, Math.min(34, Math.floor(R * a * 0.62)));
+  for (let i = 0; i < n; i++) {
+    x.beginPath(); x.moveTo(0, 0); x.arc(0, 0, R, i * a, (i + 1) * a); x.closePath();
+    x.fillStyle = COLS[i % COLS.length] + (i % 2 ? 'dd' : 'ff'); x.fill(); x.strokeStyle = 'rgba(0,0,0,.25)'; x.lineWidth = n > 120 ? 1 : 2; x.stroke();
+    if (fs >= 9) { x.save(); x.rotate((i + .5) * a); x.textAlign = 'right'; x.textBaseline = 'middle'; x.fillStyle = '#141925'; x.font = `800 ${fs}px system-ui,sans-serif`;
+      const t = names[i].length > 16 ? names[i].slice(0, 15) + '…' : names[i]; x.fillText(t, R - 14, 0); x.restore(); }
+  }
+  x.restore(); x.beginPath(); x.arc(W / 2, W / 2, R, 0, 2 * Math.PI); x.lineWidth = 10; x.strokeStyle = '#f2c94c'; x.stroke();
+}
+function drawList() {
+  const on = D.rows.filter(r => r.onWheel), off = D.rows.filter(r => r.doneAt && !r.onWheel);
+  names = on.map(r => r.who).sort((a, b) => a.localeCompare(b));
+  $('#sub').textContent = `${on.length} on the wheel · ${off.length} taken off · ${D.rows.filter(r => r.doneAt).length} finished the survey. Only you can see this page.`;
+  $('#spin').disabled = spinning || names.length < 2;
+  const q = $('#q').value.trim().toLowerCase().replace(/^@/, ''), l = (F === 'on' ? on : off).filter(r => !q || r.who.includes(q));
+  $('#list').innerHTML = l.length ? l.map(r => `<div class="r${r.onWheel ? '' : ' off'}"><span><b>@${esc(r.who)}</b><span class="sm">${r.secs != null ? Math.floor(r.secs / 60) + 'm ' + (r.secs % 60) + 's' : ''}</span></span>
+    <button type="button" data-who="${esc(r.who)}" data-out="${r.onWheel ? 1 : 0}">${r.onWheel ? 'Take off' : 'Put back on'}</button>${r.reject && !r.onWheel ? `<span class="why">${esc(r.reject)}</span>` : ''}</div>`).join('') : '<p class="empty">No one here.</p>';
+  $('#spins').innerHTML = (D.spins || []).length ? D.spins.slice().reverse().map(s => `<div class="sp"><b>@${esc(s.who)}</b> <span class="note">· ${when(s.at)}${s.of ? ` · out of ${s.of}` : ''}</span></div>`).join('') : '<p class="empty">None yet.</p>';
+  if (!spinning) drawWheel();
+}
+// Spin: the winner is picked with crypto randomness first; the wheel then turns 6-9 full times and lands on them.
+function spin() {
+  if (spinning || names.length < 2) return; spinning = true; $('#spin').disabled = true; $('#win').classList.remove('on');
+  const n = names.length, r = new Uint32Array(2); crypto.getRandomValues(r); const k = r[0] % n, a = 2 * Math.PI / n;
+  const within = (0.15 + 0.7 * (r[1] / 4294967296)) * a;   // somewhere inside the slice, never on a line
+  // The pin is at the top (-90°): the slice's spot has to end up there.
+  const target = -Math.PI / 2 - (k * a + within), base = angle % (2 * Math.PI);
+  let delta = target - base; delta = ((delta % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI); delta += (6 + (r[1] % 4)) * 2 * Math.PI;
+  const start = angle, dur = 7000 + (r[0] % 1500), t0 = performance.now(), ease = t => 1 - Math.pow(1 - t, 4);
+  const step = now => { const t = Math.min(1, (now - t0) / dur); angle = start + delta * ease(t); drawWheel(); if (t < 1) return requestAnimationFrame(step); done(names[k], n); };
+  requestAnimationFrame(step);
+}
+async function done(who, of) {
+  spinning = false; $('#wname').textContent = '@' + who; $('#wof').textContent = `out of ${of} on the wheel`; $('#win').classList.add('on'); $('#win').dataset.who = who;
+  const j = await api({ wheel: { spin: who, of } }); if (j && !j.error) { D = j; drawList(); }
+}
+(async () => {
+  const j = await api(); if (!j || j.error) { $('#sub').textContent = (j && j.error) || 'Only Dennis can see this.'; return; }
+  D = j; drawList();
+  document.querySelectorAll('#f .chip').forEach(b => b.onclick = () => { F = b.dataset.f; document.querySelectorAll('#f .chip').forEach(x => x.setAttribute('aria-pressed', String(x === b))); drawList(); });
+  $('#q').oninput = drawList; $('#spin').onclick = spin;
+  $('#list').addEventListener('click', async e => { const b = e.target.closest('button[data-who]'); if (!b || spinning) return; b.disabled = true;
+    const j = await api({ wheel: { who: b.dataset.who, out: b.dataset.out === '1' } }); if (j && !j.error) { D = j; drawList(); } });
+  $('#again').onclick = async () => { const w = $('#win').dataset.who; if (!w) return; $('#win').classList.remove('on');
+    const j = await api({ wheel: { who: w, out: true } }); if (j && !j.error) { D = j; drawList(); spin(); } };
+})();
+</script>
+<script src="/tabs.js?v=10" defer></script>
+</body>
+</html>

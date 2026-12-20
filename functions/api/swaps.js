@@ -4324,6 +4324,10 @@ const SURVEY_CK = 'survey_cfg_v2';
    still overrides; anyone mid-survey at midnight gets 20 minutes to submit. */
 const SURVEY_DEF = { on: true, liveAt: Date.parse('2026-12-20T20:30:00Z'), endAt: Date.parse('2026-12-21T05:00:00Z') };
 const SURVEY_GRACE = 20 * 60000;
+const WHEEL_K = 'survey_wheel_v1';
+/* Entries taken off the giveaway wheel after review (Dennis, 2026-12-20: "filter all the answers that were clearly
+   rushed/faked just to get in the giveaway"). username -> reason. Dennis can put anyone back on from /wheel. */
+const SURVEY_REJECT = {};
 export const SURVEY_FEATS = ['Swaps', 'Boosts', 'Predictions', 'OTD', 'Board', 'Bulk', 'Pack data', 'Polls', 'Graphics', 'Ask Rax Academy (AI)'];
 const SURVEY_PICKS = { one: '1 winner of 10k rax', ten: '10 winners of 1k rax' };
 const RR1218 = [
@@ -9641,11 +9645,23 @@ async function handle({ request, env, waitUntil }) {
     if (String(acc.who || '').toLowerCase() !== 'dennis') return forbidden('Only Dennis can see this.');
     let cfg = { ...SURVEY_DEF }; try { cfg = Object.assign(cfg, JSON.parse((await env.RATEBOARD_KV.get(SURVEY_CK)) || '{}')); } catch (e) {}
     if (request.method === 'POST') { const b = await request.json().catch(() => ({}));
-      if (b.on != null) { cfg.on = !!b.on; if (cfg.on && !cfg.liveAt) cfg.liveAt = Date.now(); await env.RATEBOARD_KV.put(SURVEY_CK, JSON.stringify(cfg)); } }
+      if (b.on != null) { cfg.on = !!b.on; if (cfg.on && !cfg.liveAt) cfg.liveAt = Date.now(); await env.RATEBOARD_KV.put(SURVEY_CK, JSON.stringify(cfg)); }
+      /* Wheel (2026-12-20): Dennis can put someone back on or take them off, and each spin's winner is kept. */
+      if (b.wheel && typeof b.wheel === 'object') { let w = {}; try { w = JSON.parse((await env.RATEBOARD_KV.get(WHEEL_K)) || '{}') || {}; } catch (e) {}
+        w.out = w.out || []; w.in = w.in || []; w.spins = w.spins || [];
+        const who = String(b.wheel.who || '').toLowerCase().replace(/^@/, '').slice(0, 40);
+        if (who && b.wheel.out != null) { w.out = w.out.filter(x => x !== who); w.in = w.in.filter(x => x !== who); (b.wheel.out ? w.out : w.in).push(who); }
+        if (b.wheel.spin) w.spins.push({ who: String(b.wheel.spin).toLowerCase().slice(0, 40), at: Date.now(), of: Number(b.wheel.of) || null });
+        if (b.wheel.clearSpins) w.spins = [];
+        await env.RATEBOARD_KV.put(WHEEL_K, JSON.stringify(w)); } }
+    let wheel = {}; try { wheel = JSON.parse((await env.RATEBOARD_KV.get(WHEEL_K)) || '{}') || {}; } catch (e) {}
     await db.prepare(SURVEY_DDL).run();
     const rows = ((await db.prepare('SELECT * FROM survey_v1 ORDER BY COALESCE(doneAt, noAt, yesAt, lastShown) DESC').all()).results || []).filter(r => r.who !== 'dennis')
       .map(r => { let a = null; try { a = r.answers ? JSON.parse(r.answers) : null; } catch (e) {} return { who: r.who, dev: r.dev ? 1 : 0, firstShown: r.firstShown, lastShown: r.lastShown, nShown: r.nShown || 0, yesAt: r.yesAt, noAt: r.noAt, doneAt: r.doneAt, answers: a }; });
-    return json({ cfg, feats: SURVEY_FEATS, picks: SURVEY_PICKS, rows });
+    for (const x of rows) { x.secs = x.doneAt && x.yesAt ? Math.round((x.doneAt - x.yesAt) / 1000) : null;
+      const rej = SURVEY_REJECT[x.who]; if (rej) x.reject = rej;
+      x.onWheel = !!x.doneAt && ((wheel.in || []).includes(x.who) || (!rej && !(wheel.out || []).includes(x.who))); }
+    return json({ cfg, feats: SURVEY_FEATS, picks: SURVEY_PICKS, rows, spins: wheel.spins || [] });
   }
   if (op === 'supnudge') {
     if (!acc.who) return json({ error: 'Sign in first.' }, 401);
