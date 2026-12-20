@@ -2517,6 +2517,29 @@ export async function passLbBuild(env, force, kind = 'player') {
   try { await kv.put(PLB_K, JSON.stringify({ at: Date.now(), calls, seasons: list.length, items })); } catch (e) {}
   try { await kv.delete(LOCK); } catch (e) {}
 }
+// Player links (Dennis, 2026-12-20): long lists came back with plain names. The links are taken from the tool results and put on
+// the names in the bot's numbered lines here, so they no longer depend on the bot copying them.
+const aiNorm = n => String(n || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+function aiLinksFrom(content, map) {
+  const s = typeof content === 'string' ? content : JSON.stringify(content || '');
+  const add = (n, u) => { if (n && /^https:\/\/(www\.)?realapp\.com\//.test(u || '') && !map.has(aiNorm(n))) map.set(aiNorm(n), u); };
+  let walked = false;
+  try { const walk = o => { if (Array.isArray(o)) return o.forEach(walk); if (o && typeof o === 'object') { const u = o.realPlayerLink || o.u; add(o.player || o.name || o.n, u); Object.values(o).forEach(walk); } }; walk(JSON.parse(s)); walked = true; } catch (e) {}
+  if (!walked) {   // a cut-off result: read the pairs straight from the text
+    for (const m of s.matchAll(/"(?:player|name|n)":"((?:[^"\\]|\\.)+)"[^{}]{0,400}?"(?:realPlayerLink|u)":"(https:[^"]+)"/g)) add(m[1], m[2]);
+    for (const m of s.matchAll(/"(?:realPlayerLink|u)":"(https:[^"]+)"[^{}]{0,400}?"(?:player|name|n)":"((?:[^"\\]|\\.)+)"/g)) add(m[2], m[1]);
+  }
+}
+function aiLinkNames(text, map) {
+  if (!map.size) return text;
+  return String(text).split('\n').map(l => {
+    const m = /^(\s*\d+\.\s+)(\*\*)?([^|*\[\]\n]+?)(\*\*)?(\s*(?:\||[-–—:(]|$).*)$/.exec(l);
+    if (!m || /\]\(https?:/.test(l)) return l;
+    const u = map.get(aiNorm(m[3])); if (!u) return l;
+    return `${m[1]}[${m[3].trim()}](${u})${m[5]}`;
+  }).join('\n');
+}
+
 export function realPlayerUrl(sport, playerId, season) {
   const kind = REAL_SPORT[String(sport || '').toLowerCase()];
   const id = Number(playerId);
@@ -10086,7 +10109,7 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
     const convo = msgs.map(m => ({ role: m.role, content: m.content }));
     // A hashed member id with each request (Anthropic's API safeguards advice): misuse is traced to that member, not the whole site.
     const uidHash = 'rb_' + (await hex('rbai|' + String(acc.who || '').toLowerCase()));
-    let text = '', tot = { in: 0, out: 0, cr: 0, cw: 0 }, calls = 0, tools = 0, used = [], refused = false;
+    let text = '', tot = { in: 0, out: 0, cr: 0, cw: 0 }, calls = 0, tools = 0, used = [], refused = false; const linkMap = new Map();
     for (let round = 0; round < 5; round++) {
       // The last round gets no tools, so it has to answer with what it has (a cap on steps, for cost).
       const body = { model: 'claude-haiku-5-5', max_tokens: 8000, thinking: { type: 'disabled' }, system: sys, messages: convo, metadata: { user_id: uidHash }, ...(round < 4 ? { tools: AI_TOOLS } : {}) };
@@ -10104,6 +10127,7 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
       if (j.stop_reason !== 'tool_use' || !uses.length) break;
       convo.push({ role: 'assistant', content: blocks });
       const results = await Promise.all(uses.map(async t => { tools++; used.push(t.name); return { type: 'tool_result', tool_use_id: t.id, content: await runAiTool(t.name, t.input, tctx) }; }));
+      for (const r of results) aiLinksFrom(r.content, linkMap);
       convo.push({ role: 'user', content: results });
     }
     if (refused || /^\s*\[\[TOS\]\]/.test(text)) {
@@ -10124,6 +10148,7 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
       return json({ text: msg, warned: true, tools: [], ms: Date.now() - now0 });
     }
     text = String(text || '').replace(/\n?\[(?:lookups behind this answer|no lookup behind this answer)[^\]\n]*\]/gi, '').trim();   // the history tag is for the bot, never shown
+    text = aiLinkNames(text, linkMap);   // every listed player's name links to his Real page, even when the bot left the link off
     if (!text) return json({ error: 'Claude ran out of room before answering - try asking a narrower question.' }, 502);
     // Haiku 5.5, prompts up to 100k tokens: $0.10 in, $0.50 out, $0.20 cache write (1h), $0.01 cache read, per million.
     const cost = (tot.in * 0.10 + tot.out * 0.50 + tot.cw * 0.20 + tot.cr * 0.01) / 1e6;
