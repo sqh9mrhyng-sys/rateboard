@@ -10400,7 +10400,7 @@ export async function onRequestGet(ctx) {
   if (((url.searchParams.get('queue') === 'next' && !onDroplet) || (url.searchParams.get('ticks') === '1' && onDroplet && url.searchParams.get('k') && url.searchParams.get('k') === await dmTickKey(env))) && ctx.waitUntil) {
     /* Which minute job is running (2026-12-20: the jobs process ran out of memory every minute and nothing said which job). Read by server/app.mjs. */
     const __JR = globalThis.__jobRun || (globalThis.__jobRun = new Map());
-    const __wu = (name, p) => { const key = name + '#' + Math.random().toString(36).slice(2, 6); __JR.set(key, Date.now()); ctx.waitUntil(Promise.resolve(p).finally(() => __JR.delete(key))); };
+    const __wu = (name, p) => { const key = name + '#' + Math.random().toString(36).slice(2, 6); __JR.set(key, Date.now()); if (globalThis.__jobRunChanged) globalThis.__jobRunChanged(); ctx.waitUntil(Promise.resolve(p).finally(() => { __JR.delete(key); if (globalThis.__jobRunChanged) globalThis.__jobRunChanged(); })); };
     __wu('swapTick', swapTick(env).catch(() => {}));
     // The swaps' warnings and contacts in a run of their own (its own 30 seconds).
     /* Two DM runs a minute (2026-11-06): one now and one 27s later, each with its own

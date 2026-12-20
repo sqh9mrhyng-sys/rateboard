@@ -270,6 +270,14 @@ let inflight = 0, heavyWaiting = 0;
    what was running). Requests in flight and the minute jobs still running (globalThis.__jobRun, set in rax.js)
    are written to server-events.log once the heap passes 600MB, at most every 20 seconds. Paths and job names only. */
 const liveReq = new Map(); let oomLogAt = 0;
+/* Jobs still running, rewritten on every start and end (the job that fills memory blocks the process, so a timer
+   never gets to report it). After a crash the file names what hadn't finished. Shown at /__status. */
+const TRACE = path.join(DATA, 'jobs-trace.json');
+globalThis.__jobRunChanged = () => { if (ROLE !== 'jobs' && ROLE !== 'all') return; const now = Date.now();
+  try { fs.writeFileSync(TRACE, JSON.stringify({ pid: process.pid, at: new Date(now).toISOString(), up: Math.round(process.uptime()), heapMB: Math.round(process.memoryUsage().heapUsed / 1048576),
+    jobs: [...((globalThis.__jobRun && globalThis.__jobRun.entries()) || [])].map(([k, t]) => k.split('#')[0] + ' ' + Math.round((now - t) / 1000) + 's'),
+    requests: [...liveReq.values()].map(([u, t]) => u + ' ' + Math.round((now - t) / 1000) + 's') })); } catch (e) {} };
+setInterval(() => globalThis.__jobRunChanged(), 1000).unref();
 setInterval(() => { const mb = process.memoryUsage().heapUsed / 1048576; if (mb < 600 || Date.now() - oomLogAt < 20000) return; oomLogAt = Date.now();
   const now = Date.now(), jobs = [...((globalThis.__jobRun && globalThis.__jobRun.entries()) || [])].map(([k, t]) => k.split('#')[0] + ' ' + Math.round((now - t) / 1000) + 's');
   const reqs = [...liveReq.values()].map(([u, t]) => u + ' ' + Math.round((now - t) / 1000) + 's');
@@ -296,7 +304,7 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
     res.end(JSON.stringify({ role: ROLE, pid: process.pid, up: Math.round(process.uptime()), rssMB: Math.round(process.memoryUsage().rss / 1048576),
       heapMB: Math.round(process.memoryUsage().heapUsed / 1048576), inflight, freeMB: Math.round(os.freemem() / 1048576), totalMB: Math.round(os.totalmem() / 1048576),
-      load: os.loadavg().map(x => +x.toFixed(2)), events: ev }, null, 1));
+      load: os.loadavg().map(x => +x.toFixed(2)), events: ev, jobsTrace: (() => { try { return JSON.parse(fs.readFileSync(path.join(DATA, 'jobs-trace.json'), 'utf8')); } catch (e) { return null; } })() }, null, 1));
     inflight--; return;
   }
   /* At most 4 big reads waiting per web process (2026-11-13): a pile-up of
@@ -323,7 +331,8 @@ const server = http.createServer(async (req, res) => {
     const request = new Request(`${proto}://${host}${req.url}`, { method: req.method, headers, body: hasBody ? req : undefined, duplex: hasBody ? 'half' : undefined });
     const t0r = Date.now(), m0 = process.memoryUsage().rss;
     const lk = Symbol(); { const u0 = new URL(request.url); liveReq.set(lk, [u0.pathname + (u0.searchParams.get('op') ? '?op=' + u0.searchParams.get('op') : u0.searchParams.get('ticks') ? '?ticks' : ''), t0r]); }
-    let out; try { out = await handle(request); } finally { liveReq.delete(lk); }
+    globalThis.__jobRunChanged();
+    let out; try { out = await handle(request); } finally { liveReq.delete(lk); globalThis.__jobRunChanged(); }
     /* Slow answers are logged by path (and op), never with member details (2026-11-13), to find what loads the server. */
     { const ms = Date.now() - t0r, grew = Math.round((process.memoryUsage().rss - m0) / 1048576); if (ms > 3000 || grew > 200) { const u = new URL(request.url), op = u.searchParams.get('op') || [...u.searchParams.keys()].slice(0, 2).join(',');
       try { fs.appendFileSync(path.join(DATA, 'server-events.log'), `${new Date().toISOString()} ${ROLE} slow ${ms}ms +${grew}MB ${req.method} ${u.pathname}${op ? ' ' + op : ''} ${[...u.searchParams.entries()].filter(([k]) => /^(mode|format|seasons|sport|season|limit|gamelog|plays|market|sort)$/.test(k)).map(([k, v]) => k + '=' + String(v).slice(0, 40)).join('&')}\n`); } catch (e) {} } }
