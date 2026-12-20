@@ -24,6 +24,7 @@
   .msg.ai{align-self:flex-start;background:var(--panel);border:1px solid var(--line);border-bottom-left-radius:6px}
   .msg.ai p{margin:0 0 8px} .msg.ai p:last-child{margin:0}
   .msg.ai ul{margin:4px 0 8px;padding-left:20px} .msg.ai li{margin:2px 0}
+  .msg.ai ol.rank{margin:4px 0 8px;padding-left:28px} .msg.ai ol.rank li{margin:3px 0} .msg.ai ol.rank li::marker{font-weight:800;color:var(--mute)}
   .msg.ai a{color:var(--accent);font-weight:700;text-decoration:none}
   .msg.ai .meta{display:block;margin-top:6px;color:var(--mute);font-size:11.5px}
   .msg.err{align-self:flex-start;background:none;border:1px solid color-mix(in srgb,var(--bad) 55%,transparent);color:var(--bad)}
@@ -128,16 +129,23 @@ const keep = () => { try { localStorage.setItem(SK, JSON.stringify(chat.slice(-4
 function fmt(t) {
   const lines = esc(t).split('\n'); let html = '', ul = false, para = [];
   // Links to Real (auction pages) open in a new tab (2026-12-18); only realapp.com, so a reply can't link anywhere else.
-  const inline = s => s.replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/(^|[\s(>])(https:\/\/(?:www\.)?realapp\.com\/[A-Za-z0-9\/-]+)(?=[\s).,;:!?<]|$)/g, '$1<a href="$2" target="_blank" rel="noopener">open on Real</a>').replace(/(^|[\s(>])(\/[a-z0-9][a-z0-9-]*(?:\/[a-z0-9-]+)?(?:#[a-z0-9-]+)?)(?=[\s).,;:!?<]|$)/gi, '$1<a href="$2">$2</a>');
+  /* [Name](Real link) shows the name as the link (Dennis, 2026-12-20: ranked lists are "Rank. Player name as a link to
+     the player on Real | details"). Only realapp.com links; the link is pulled out first so the bare-link rule below
+     doesn't touch it. */
+  const inline = s => s.replace(/\[([^\]\n]{1,80})\]\((https:\/\/(?:www\.)?realapp\.com\/[A-Za-z0-9\/-]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>')
+    .replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/(^|[\s(>])(https:\/\/(?:www\.)?realapp\.com\/[A-Za-z0-9\/-]+)(?=[\s).,;:!?<]|$)/g, '$1<a href="$2" target="_blank" rel="noopener">open on Real</a>').replace(/(^|[\s(>])(\/[a-z0-9][a-z0-9-]*(?:\/[a-z0-9-]+)?(?:#[a-z0-9-]+)?)(?=[\s).,;:!?<]|$)/gi, '$1<a href="$2">$2</a>');
   const flush = () => { if (para.length) { html += '<p>' + inline(para.join('<br>')) + '</p>'; para = []; } };
   for (const l of lines) {
-    const m = /^\s*(?:[-•*]|\d+\.)\s+(.*)$/.exec(l);
-    if (m) { flush(); if (!ul) { html += '<ul>'; ul = true; } html += '<li>' + inline(m[1]) + '</li>'; continue; }
-    if (ul) { html += '</ul>'; ul = false; }
+    // Numbered lines keep their number (ranked lists); dashes and bullets stay a plain list.
+    const nm = /^\s*(\d+)\.\s+(.*)$/.exec(l);
+    if (nm) { flush(); if (ul !== 'ol') { if (ul) html += ul === 'ol' ? '</ol>' : '</ul>'; html += '<ol class="rank">'; ul = 'ol'; } html += `<li value="${nm[1]}">` + inline(nm[2]) + '</li>'; continue; }
+    const m = /^\s*[-•*]\s+(.*)$/.exec(l);
+    if (m) { flush(); if (ul !== 'ul') { if (ul) html += '</ol>'; html += '<ul>'; ul = 'ul'; } html += '<li>' + inline(m[1]) + '</li>'; continue; }
+    if (ul) { html += ul === 'ol' ? '</ol>' : '</ul>'; ul = false; }
     if (!l.trim()) { flush(); continue; }
     para.push(l);
   }
-  flush(); if (ul) html += '</ul>';
+  flush(); if (ul) html += ul === 'ol' ? '</ol>' : '</ul>';
   return html;
 }
 const cents = c => c < 0.01 ? (c * 100).toFixed(2) + '¢' : '$' + c.toFixed(2);

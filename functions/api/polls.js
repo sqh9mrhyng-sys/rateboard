@@ -185,11 +185,14 @@ function price(p, e) {
     if (pHome == null && SPREAD_SD[sp]) { const mus = []; for (const b of e.bk) { const o = b.m.spreads; if (!o || o.length !== 2) continue; const h = o.find(x => x.name === homeName); if (!h) continue;
         const pc = devig(o.map(x => [x.name, x.price]))[homeName]; const x0 = -Number(h.point); mus.push([x0 + SPREAD_SD[sp] * PhiInv(pc), W[b.k] || 1]); }   // home margin mean
       if (mus.length) { const mu = mus.reduce((a, [m, w]) => a + m * w, 0) / mus.reduce((a, [, w]) => a + w, 0); pHome = 1 - Phi((-spread - mu) / SPREAD_SD[sp]); nB = mus.length; how = 'spread (moved)'; } }
-    // The spread and the moneyline must agree on who is the favourite. If they don't, the line is almost certainly
-    // on the other side or the other game (Dennis, 2026-12-19: a 6.5-point favourite priced at 10%): no price.
+    /* A line that belongs to the other side or another game gets no price (Dennis, 2026-12-19: a 6.5-point favourite
+       priced at 10%). Two checks: Real's line and the books' moneyline agree on the favourite, and the chance to cover
+       is not extreme (a spread is set near 50%; under 12% or over 88% means the line isn't this game's). The chance to
+       cover is NOT compared with the chance to win: a favourite at 48% to cover is normal (fixed 2026-12-20). */
     const mlF = fair(e.bk, b => { const o = b.m.h2h; if (!o || o.length < 2) return null; return Object.fromEntries(o.map(x => [x.name, x.price])); });
     const pML = mlF ? mlF.p[homeName] : null;
-    if (pHome != null && pML != null && Math.abs(pML - 0.5) > 0.05 && (pHome - 0.5) * (pML - 0.5) < 0) return null;
+    if (pML != null && Math.abs(pML - 0.5) > 0.05 && (spread < 0) !== (pML > 0.5)) return null;
+    if (pHome != null && (pHome < 0.12 || pHome > 0.88)) return null;
     if (pHome == null) return null;
     const P = {}; for (const o of opts) { const s = teamOf(o); P[o.id] = s === 'home' ? pHome : s === 'away' ? 1 - pHome : null; }
     return { P, books: nB, how, line: spread };
