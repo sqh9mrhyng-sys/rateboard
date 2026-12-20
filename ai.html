@@ -31,7 +31,7 @@
   .msg.ai .chip.good{color:#4ade80;border-color:rgba(74,222,128,.35);background:rgba(74,222,128,.08);font-weight:700} .msg.ai .chip.bad{color:#f87171;border-color:rgba(248,113,113,.35)}
   .msg.ai a{color:var(--accent);font-weight:700;text-decoration:none}
   .msg.ai .meta{display:block;margin-top:6px;color:var(--mute);font-size:11.5px}
-  .msg.ai .cpy{margin-top:8px;background:transparent;color:var(--accent);border:1px solid var(--line);border-radius:999px;padding:5px 12px;font-weight:700;font-size:12.5px;cursor:pointer} .msg.ai .cpy.done{color:#4ade80;border-color:rgba(74,222,128,.4)}
+  .msg.ai .cpys{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px} .msg.ai .cpy{background:transparent;color:var(--accent);border:1px solid var(--line);border-radius:999px;padding:5px 12px;font-weight:700;font-size:12.5px;cursor:pointer} .msg.ai .cpy.done{color:#4ade80;border-color:rgba(74,222,128,.4)}
   .msg.err{align-self:flex-start;background:none;border:1px solid color-mix(in srgb,var(--bad) 55%,transparent);color:var(--bad)}
   .dots span{display:inline-block;width:7px;height:7px;margin:0 2px;border-radius:50%;background:var(--mute);animation:bl 1.2s infinite}
   .dots span:nth-child(2){animation-delay:.2s} .dots span:nth-child(3){animation-delay:.4s}
@@ -164,18 +164,21 @@ function fmt(t) {
   flush(); if (ul) html += ul === 'ol' ? '</ol>' : '</ul>';
   return html;
 }
-/* Copy list (Dennis, 2026-12-20): a ranked answer's numbered lines as plain text - rank, name and details, no links. */
-const listOf = t => String(t || '').split('\n').filter(l => /^\s*\d+\.\s+/.test(l))
-  .map(l => l.trim().replace(/\[([^\]\n]+)\]\((?:https?:\/\/[^)\s]+)\)/g, '$1').replace(/\*\*(.+?)\*\*/g, '$1'));
+/* Copy buttons (Dennis, 2026-12-20). Copy message: the whole answer as plain text. Copy list: each numbered line as
+   "Rank. Real link" (the name when a line has no link), with an empty line between. */
+const listOf = t => String(t || '').split('\n').filter(l => /^\s*\d+\.\s+/.test(l)).map(l => { const m = /^\s*(\d+)\.\s+(.*)$/.exec(l), body = m[2];
+  const lk = /\]\((https:\/\/(?:www\.)?realapp\.com\/[^)\s]+)\)/.exec(body), nm = body.split(/\s+\|\s+/)[0].replace(/\[([^\]\n]+)\]\([^)]*\)/g, '$1').replace(/\*\*(.+?)\*\*/g, '$1').trim();
+  return `${m[1]}. ${lk ? lk[1] : nm}`; });
+const plainOf = t => String(t || '').replace(/\[([^\]\n]+)\]\((https?:\/\/[^)\s]+)\)/g, '$1').replace(/\*\*(.+?)\*\*/g, '$1').trim();
 document.addEventListener('click', async e => { const b = e.target.closest('[data-cpy]'); if (!b) return;
-  const m = chat[Number(b.dataset.cpy)]; if (!m) return; const txt = listOf(m.content).join('\n');
+  const m = chat[Number(b.dataset.i)]; if (!m) return; const txt = b.dataset.cpy === 'list' ? listOf(m.content).join('\n\n') : plainOf(m.content);
   try { await navigator.clipboard.writeText(txt); } catch (x) { const ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); } catch (y) {} ta.remove(); }
-  b.textContent = 'Copied ✓'; b.classList.add('done'); setTimeout(() => { b.textContent = 'Copy list'; b.classList.remove('done'); }, 1800); });
+  const t0 = b.textContent; b.textContent = 'Copied ✓'; b.classList.add('done'); setTimeout(() => { b.textContent = t0; b.classList.remove('done'); }, 1800); });
 const cents = c => c < 0.01 ? (c * 100).toFixed(2) + '¢' : '$' + c.toFixed(2);
 function draw() {
   $('#log').innerHTML = chat.map(m => m.role === 'user' ? `<div class="msg me">${esc(m.content)}</div>`
     : m.err ? `<div class="msg err">${esc(m.content)}</div>`
-    : `<div class="msg ai">${fmt(m.content)}${listOf(m.content).length >= 3 ? `<button class="cpy" type="button" data-cpy="${chat.indexOf(m)}">Copy list</button>` : ''}${m.cost != null ? `<span class="meta">${m.saved ? 'saved answer · free' : cents(m.cost)}${m.ms ? ' · ' + (m.ms / 1000).toFixed(1) + 's' : ''}${m.tools && m.tools.length ? ' · looked up: ' + esc([...new Set(m.tools)].join(', ').replace(/_/g, ' ')) : ''}${m.cached === false && !m.saved ? ' · loaded the site text (first question this hour)' : ''}</span>` : ''}</div>`).join('');
+    : `<div class="msg ai">${fmt(m.content)}<div class="cpys"><button class="cpy" type="button" data-cpy="msg" data-i="${chat.indexOf(m)}">Copy message</button>${listOf(m.content).length ? `<button class="cpy" type="button" data-cpy="list" data-i="${chat.indexOf(m)}">Copy list</button>` : ''}</div>${m.cost != null ? `<span class="meta">${m.saved ? 'saved answer · free' : cents(m.cost)}${m.ms ? ' · ' + (m.ms / 1000).toFixed(1) + 's' : ''}${m.tools && m.tools.length ? ' · looked up: ' + esc([...new Set(m.tools)].join(', ').replace(/_/g, ' ')) : ''}${m.cached === false && !m.saved ? ' · loaded the site text (first question this hour)' : ''}</span>` : ''}</div>`).join('');
   $('#sugg').hidden = chat.length > 0;
 }
 let U = { mo: null, day: null };
