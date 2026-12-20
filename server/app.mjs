@@ -266,6 +266,15 @@ async function route(ctx) {
    server stops taking new requests, lets every request and background job in
    flight finish (a DM tick included), then exits - nothing is cut off midway. */
 let inflight = 0, heavyWaiting = 0;
+/* Out-of-memory trail (2026-12-20: the jobs process hit its heap limit every minute and died with no record of
+   what was running). Requests in flight and the minute jobs still running (globalThis.__jobRun, set in rax.js)
+   are written to server-events.log once the heap passes 600MB, at most every 20 seconds. Paths and job names only. */
+const liveReq = new Map(); let oomLogAt = 0;
+setInterval(() => { const mb = process.memoryUsage().heapUsed / 1048576; if (mb < 600 || Date.now() - oomLogAt < 20000) return; oomLogAt = Date.now();
+  const now = Date.now(), jobs = [...((globalThis.__jobRun && globalThis.__jobRun.entries()) || [])].map(([k, t]) => k.split('#')[0] + ' ' + Math.round((now - t) / 1000) + 's');
+  const reqs = [...liveReq.values()].map(([u, t]) => u + ' ' + Math.round((now - t) / 1000) + 's');
+  try { fs.appendFileSync(path.join(DATA, 'server-events.log'), `${new Date().toISOString()} ${ROLE} heap ${Math.round(mb)}MB | jobs: ${jobs.join(', ').slice(0, 900)} | requests: ${reqs.join(', ').slice(0, 400)}\n`); } catch (e) {}
+}, 500).unref();
 const pending = new Set();
 async function handle(request) {
   const waits = [];
@@ -313,7 +322,8 @@ const server = http.createServer(async (req, res) => {
     const hasBody = !['GET', 'HEAD'].includes(req.method);
     const request = new Request(`${proto}://${host}${req.url}`, { method: req.method, headers, body: hasBody ? req : undefined, duplex: hasBody ? 'half' : undefined });
     const t0r = Date.now(), m0 = process.memoryUsage().rss;
-    const out = await handle(request);
+    const lk = Symbol(); { const u0 = new URL(request.url); liveReq.set(lk, [u0.pathname + (u0.searchParams.get('op') ? '?op=' + u0.searchParams.get('op') : u0.searchParams.get('ticks') ? '?ticks' : ''), t0r]); }
+    let out; try { out = await handle(request); } finally { liveReq.delete(lk); }
     /* Slow answers are logged by path (and op), never with member details (2026-11-13), to find what loads the server. */
     { const ms = Date.now() - t0r, grew = Math.round((process.memoryUsage().rss - m0) / 1048576); if (ms > 3000 || grew > 200) { const u = new URL(request.url), op = u.searchParams.get('op') || [...u.searchParams.keys()].slice(0, 2).join(',');
       try { fs.appendFileSync(path.join(DATA, 'server-events.log'), `${new Date().toISOString()} ${ROLE} slow ${ms}ms +${grew}MB ${req.method} ${u.pathname}${op ? ' ' + op : ''} ${[...u.searchParams.entries()].filter(([k]) => /^(mode|format|seasons|sport|season|limit|gamelog|plays|market|sort)$/.test(k)).map(([k, v]) => k + '=' + String(v).slice(0, 40)).join('&')}\n`); } catch (e) {} } }

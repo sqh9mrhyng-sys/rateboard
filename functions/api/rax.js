@@ -10398,126 +10398,129 @@ export async function onRequestGet(ctx) {
      1pm ET swaps went out 14+ minutes late or not at all). */
   const onDroplet = !!(globalThis.process && globalThis.process.env && globalThis.process.env.ROLE);
   if (((url.searchParams.get('queue') === 'next' && !onDroplet) || (url.searchParams.get('ticks') === '1' && onDroplet && url.searchParams.get('k') && url.searchParams.get('k') === await dmTickKey(env))) && ctx.waitUntil) {
-    ctx.waitUntil(swapTick(env).catch(() => {}));
+    /* Which minute job is running (2026-12-20: the jobs process ran out of memory every minute and nothing said which job). Read by server/app.mjs. */
+    const __JR = globalThis.__jobRun || (globalThis.__jobRun = new Map());
+    const __wu = (name, p) => { const key = name + '#' + Math.random().toString(36).slice(2, 6); __JR.set(key, Date.now()); ctx.waitUntil(Promise.resolve(p).finally(() => __JR.delete(key))); };
+    __wu('swapTick', swapTick(env).catch(() => {}));
     // The swaps' warnings and contacts in a run of their own (its own 30 seconds).
     /* Two DM runs a minute (2026-11-06): one now and one 27s later, each with its own
        ~26s of sending, so a big hour's warnings go out about twice as fast (still 3s apart). */
-    ctx.waitUntil((async () => { const k = await dmTickKey(env); if (!k) return;
+    __wu('job@10405', (async () => { const k = await dmTickKey(env); if (!k) return;
       await fetch(`${origin}/api/swaps?op=dmtick&k=${k}`, { cf: { cacheTtl: 0 } }).catch(() => {});
       // On the droplet one run uses the whole minute (no 30-second cutoff), so no second run.
       if (globalThis.process && globalThis.process.env && globalThis.process.env.ROLE) return;
       await new Promise(r => setTimeout(r, 27000));
       await fetch(`${origin}/api/swaps?op=dmtick&k=${k}&half=2`, { cf: { cacheTtl: 0 } }).catch(() => {}); })().catch(() => {}));
     // Pass scans whose page went away, carried on by the server in a run of their own (2026-11-08).
-    ctx.waitUntil((async () => { const k = await dmTickKey(env); if (!k) return;
+    __wu('job@10412', (async () => { const k = await dmTickKey(env); if (!k) return;
       await fetch(`${origin}/api/swaps?op=scantick&k=${k}`, { cf: { cacheTtl: 0 } }).catch(() => {}); })().catch(() => {}));
-    ctx.waitUntil(boostRefresh(env).catch(() => {}));
-    ctx.waitUntil(boardAutoMod(env).catch(() => {}));
-    ctx.waitUntil(swapCommentSweep(env).catch(() => {}));
-    ctx.waitUntil(bulkWatchTick(env).catch(() => {}));
-    ctx.waitUntil(nicheNudge(env).catch(() => {}));
-    ctx.waitUntil(otdReminders(env).catch(() => {}));   // OTD claim reminders (2026-11-27)
-    ctx.waitUntil(predFairAcc(env).catch(() => {}));   // ONE-OFF: how accurate our fair % is (2026-11-27)
-    ctx.waitUntil((async () => { if (await env.RATEBOARD_KV.get('projgk_1127')) return; await env.RATEBOARD_KV.put('projgk_1127', '1', { expirationTtl: 30 * 86400 }); await env.RATEBOARD_KV.put('proj_force_v1_soccer', String(Date.now()), { expirationTtl: 7 * 86400 }); })().catch(() => {}));   // ONE-OFF: rebuild FC projections with goalkeepers   // Bulk player alerts (2026-11-27)   // swap comments at pack reset (2026-11-27)   // the board's comment checks (2026-11-27)
-    ctx.waitUntil(grpDmTick(env).catch(() => {}));   // group giveaway DM (2026-11-26, ends Saturday)
+    __wu('boostRefresh', boostRefresh(env).catch(() => {}));
+    __wu('boardAutoMod', boardAutoMod(env).catch(() => {}));
+    __wu('swapCommentSweep', swapCommentSweep(env).catch(() => {}));
+    __wu('bulkWatchTick', bulkWatchTick(env).catch(() => {}));
+    __wu('nicheNudge', nicheNudge(env).catch(() => {}));
+    __wu('otdReminders', otdReminders(env).catch(() => {}));   // OTD claim reminders (2026-11-27)
+    __wu('predFairAcc', predFairAcc(env).catch(() => {}));   // ONE-OFF: how accurate our fair % is (2026-11-27)
+    __wu('job@10421', (async () => { if (await env.RATEBOARD_KV.get('projgk_1127')) return; await env.RATEBOARD_KV.put('projgk_1127', '1', { expirationTtl: 30 * 86400 }); await env.RATEBOARD_KV.put('proj_force_v1_soccer', String(Date.now()), { expirationTtl: 7 * 86400 }); })().catch(() => {}));   // ONE-OFF: rebuild FC projections with goalkeepers   // Bulk player alerts (2026-11-27)   // swap comments at pack reset (2026-11-27)   // the board's comment checks (2026-11-27)
+    __wu('grpDmTick', grpDmTick(env).catch(() => {}));   // group giveaway DM (2026-11-26, ends Saturday)
     ctx.waitUntil(env.RATEBOARD_KV.delete('diag_bulkalone2_1126').catch(() => {}));
     ctx.waitUntil(env.RATEBOARD_KV.delete('diag_bulktimes_1126').catch(() => {}));
-    ctx.waitUntil(tgFeedTick(env).catch(e => env.RATEBOARD_KV.put('tgfeed_err', String(e && e.stack || e).slice(0, 300), { expirationTtl: 86400 }).catch(() => {})));
-    ctx.waitUntil(nhlZeroFix(env).catch(() => {}));
-    ctx.waitUntil(nhlCatchup(env).catch(() => {}));
-    ctx.waitUntil(swapDiag(env).catch(() => {}));
-    ctx.waitUntil(dhFixTick(env).catch(() => {}));
-    ctx.waitUntil(dhFix2Tick(env).catch(() => {}));
-    ctx.waitUntil(perfMarketTick(ctx).catch(() => {}));
+    __wu('tgFeedTick', tgFeedTick(env).catch(e => env.RATEBOARD_KV.put('tgfeed_err', String(e && e.stack || e).slice(0, 300), { expirationTtl: 86400 }).catch(() => {})));
+    __wu('nhlZeroFix', nhlZeroFix(env).catch(() => {}));
+    __wu('nhlCatchup', nhlCatchup(env).catch(() => {}));
+    __wu('swapDiag', swapDiag(env).catch(() => {}));
+    __wu('dhFixTick', dhFixTick(env).catch(() => {}));
+    __wu('dhFix2Tick', dhFix2Tick(env).catch(() => {}));
+    __wu('perfMarketTick', perfMarketTick(ctx).catch(() => {}));
     // FC Boosts: lineups near kickoff, and the game log after each game.
-    ctx.waitUntil(fcLineupTick(env).catch(() => {}));
-    ctx.waitUntil(realSchedTick(env).catch(() => {}));
-    ctx.waitUntil(ufcFighterTick(env).catch(() => {}));   // UFC fighters for OTD loadouts
-    ctx.waitUntil(fcrSchedWarm(env).catch(() => {}));
-    ctx.waitUntil(ownerListWarm(env).catch(() => {}));
-    ctx.waitUntil(boostOutTick(env).catch(() => {}));
-    ctx.waitUntil(feedWatch(env).catch(() => {}));
-    ctx.waitUntil(requestReplies1217(env).catch(() => {}));
-    ctx.waitUntil(requestReplies1217b(env).catch(() => {}));
-    ctx.waitUntil(requestReplies1217c(env).catch(() => {}));
-    ctx.waitUntil(requestReplies1217d(env).catch(() => {}));
-    ctx.waitUntil(requestReplies1218(env).catch(() => {}));
-    ctx.waitUntil(reporterRateCount1218(env).catch(() => {}));
-    ctx.waitUntil(aiCheck1218(env).catch(() => {}));
-    ctx.waitUntil(aiProbe1218(env).catch(() => {}));
-    ctx.waitUntil(aiCheck1218c(env).catch(() => {}));
-    ctx.waitUntil(aiCheck1218f(env).catch(() => {}));
-    ctx.waitUntil(aiCheck1218g(env).catch(() => {}));
-    ctx.waitUntil(aiCheck1218h(env).catch(() => {}));
-    ctx.waitUntil(aiCheck1218i(env).catch(() => {}));
-    ctx.waitUntil(aiInvite1218(env).catch(() => {}));
-    ctx.waitUntil(aiCheck1218j(env).catch(() => {}));
-    ctx.waitUntil(aiCheck1218k(env).catch(() => {}));
-    ctx.waitUntil(aiCheck1218l(env).catch(() => {}));
-    ctx.waitUntil(aiCheck1218m(env).catch(() => {}));
-    ctx.waitUntil(aiCheck1218n(env).catch(() => {}));
-    ctx.waitUntil(aiCostDiag1218(env).catch(() => {}));
-    ctx.waitUntil(aiTokDiag1218(env).catch(() => {}));
-    ctx.waitUntil(aiCostDiag1218b(env).catch(() => {}));
-    ctx.waitUntil(aiOpen1218(env).catch(() => {}));
-    ctx.waitUntil(aiCap1218(env).catch(() => {}));
-    ctx.waitUntil(aiGrindCheck1218(env).catch(() => {}));
-    ctx.waitUntil(aiScopeCheck1218(env).catch(() => {}));
-    ctx.waitUntil(aiSalesCheck1218(env).catch(() => {}));
-    ctx.waitUntil(pollardDiag1218(env).catch(() => {}));
-    ctx.waitUntil(aiProCheck1218(env).catch(() => {}));
-    ctx.waitUntil(cousinsDiag1218(env).catch(() => {}));
-    ctx.waitUntil(boostDiag1218(env).catch(() => {}));
-    ctx.waitUntil(aiTosCheck1218(env).catch(() => {}));
-    ctx.waitUntil(aiOtdCheck1218(env).catch(() => {}));
-    ctx.waitUntil(aiEarnCheck1218(env).catch(() => {}));
-    ctx.waitUntil(fcBayernDiag1218(env).catch(() => {}));
-    ctx.waitUntil(leakDiag1218(env).catch(() => {}));
-    ctx.waitUntil((async () => { try { const v = JSON.parse((await env.RATEBOARD_KV.get('real_docs_v1')) || 'null'); if (v && v.list) await aiCheck1218e(env); } catch (e) {} })());
-    ctx.waitUntil(import('../../lib/realdocs.js').then(m => m.realDocsTick(env)).catch(() => {}));   // Real's help docs for the AI helper, once a day
-    ctx.waitUntil(retalClear1218(env).then(() => retalRestore1218(env)).catch(() => {}));
-    ctx.waitUntil(pollProbe1217(env).catch(() => {}));
-    ctx.waitUntil(pollProbe1217b(env).catch(() => {}));
-    ctx.waitUntil(pollProbe1217c(env).catch(() => {}));
-    ctx.waitUntil(pollProbe1217d(env).catch(() => {}));
-    ctx.waitUntil(pollProbe1217e(env).catch(() => {}));
-    ctx.waitUntil(pollProbe1217f(env).catch(() => {}));
-    ctx.waitUntil(haliDiag1217(env).catch(() => {}));
-    ctx.waitUntil(injProbe1217(env).catch(() => {}));
-    ctx.waitUntil(injCheck1217(env).catch(() => {}));
-    ctx.waitUntil(activeDiag1218(env).catch(() => {}));
-    ctx.waitUntil(supNudgeCheck1218(env).catch(() => {}));
-    ctx.waitUntil(supLogCheck1218(env).catch(() => {}));
-    ctx.waitUntil(supSkip1218(env).catch(() => {}));
-    ctx.waitUntil(budgetCheck1218(env).catch(() => {}));
-    ctx.waitUntil(budgetDo1218(env).catch(() => {}));
-    ctx.waitUntil(collectorDiag1218(env).catch(() => {}));
-    ctx.waitUntil(pastDayNudge(env).catch(() => {}));
-    ctx.waitUntil(avFillTick(env).catch(() => {}));
-    ctx.waitUntil(fcLineupPushTick(env).catch(() => {}));
-    ctx.waitUntil(cfbFaceCheck(env).catch(() => {}));
-    ctx.waitUntil(pollsTick(env).catch(() => {}));   // Real's game polls for /polls   // FC lineup notifications (opt-in)
-    ctx.waitUntil(passLbBuild(env).then(() => passLbBuild(env, false, 'team')).catch(() => {}));   // top 500 player and team passes, once a day
-    ctx.waitUntil((async () => { if (await env.RATEBOARD_KV.get('projforce_nba_1209')) return; await env.RATEBOARD_KV.put('proj_force_v1_nba', String(Date.now())); await env.RATEBOARD_KV.put('projforce_nba_1209', '1', { expirationTtl: 7 * 86400 }); })().catch(() => {}));
-    ctx.waitUntil((async () => { if (await env.RATEBOARD_KV.get('projforce_nfl_1209')) return; await env.RATEBOARD_KV.delete('projsched_v2_nfl'); await env.RATEBOARD_KV.put('proj_force_v1_nfl', String(Date.now())); await env.RATEBOARD_KV.put('projforce_nfl_1209', '1', { expirationTtl: 7 * 86400 }); })().catch(() => {}));
-    ctx.waitUntil((async () => { if (await env.RATEBOARD_KV.get('projforce_nhl_1209')) return; await env.RATEBOARD_KV.delete('projsched_v2_nhl'); await env.RATEBOARD_KV.put('proj_force_v1_nhl', String(Date.now())); await env.RATEBOARD_KV.put('projforce_nhl_1209', '1', { expirationTtl: 7 * 86400 }); })().catch(() => {}));
-    ctx.waitUntil(fcGameRefresh(env).catch(() => {}));
-    ctx.waitUntil(gapPush(ctx).catch(() => {}));
-    ctx.waitUntil(botMainLane(ctx).catch(() => {}));
-    ctx.waitUntil(golfHoleLane(ctx).catch(() => {}));
-    ctx.waitUntil(g16Lane(ctx).catch(() => {}));
-    ctx.waitUntil(bulkTick(env).catch(() => {}));
+    __wu('fcLineupTick', fcLineupTick(env).catch(() => {}));
+    __wu('realSchedTick', realSchedTick(env).catch(() => {}));
+    __wu('ufcFighterTick', ufcFighterTick(env).catch(() => {}));   // UFC fighters for OTD loadouts
+    __wu('fcrSchedWarm', fcrSchedWarm(env).catch(() => {}));
+    __wu('ownerListWarm', ownerListWarm(env).catch(() => {}));
+    __wu('boostOutTick', boostOutTick(env).catch(() => {}));
+    __wu('feedWatch', feedWatch(env).catch(() => {}));
+    __wu('requestReplies1217', requestReplies1217(env).catch(() => {}));
+    __wu('requestReplies1217b', requestReplies1217b(env).catch(() => {}));
+    __wu('requestReplies1217c', requestReplies1217c(env).catch(() => {}));
+    __wu('requestReplies1217d', requestReplies1217d(env).catch(() => {}));
+    __wu('requestReplies1218', requestReplies1218(env).catch(() => {}));
+    __wu('reporterRateCount1218', reporterRateCount1218(env).catch(() => {}));
+    __wu('aiCheck1218', aiCheck1218(env).catch(() => {}));
+    __wu('aiProbe1218', aiProbe1218(env).catch(() => {}));
+    __wu('aiCheck1218c', aiCheck1218c(env).catch(() => {}));
+    __wu('aiCheck1218f', aiCheck1218f(env).catch(() => {}));
+    __wu('aiCheck1218g', aiCheck1218g(env).catch(() => {}));
+    __wu('aiCheck1218h', aiCheck1218h(env).catch(() => {}));
+    __wu('aiCheck1218i', aiCheck1218i(env).catch(() => {}));
+    __wu('aiInvite1218', aiInvite1218(env).catch(() => {}));
+    __wu('aiCheck1218j', aiCheck1218j(env).catch(() => {}));
+    __wu('aiCheck1218k', aiCheck1218k(env).catch(() => {}));
+    __wu('aiCheck1218l', aiCheck1218l(env).catch(() => {}));
+    __wu('aiCheck1218m', aiCheck1218m(env).catch(() => {}));
+    __wu('aiCheck1218n', aiCheck1218n(env).catch(() => {}));
+    __wu('aiCostDiag1218', aiCostDiag1218(env).catch(() => {}));
+    __wu('aiTokDiag1218', aiTokDiag1218(env).catch(() => {}));
+    __wu('aiCostDiag1218b', aiCostDiag1218b(env).catch(() => {}));
+    __wu('aiOpen1218', aiOpen1218(env).catch(() => {}));
+    __wu('aiCap1218', aiCap1218(env).catch(() => {}));
+    __wu('aiGrindCheck1218', aiGrindCheck1218(env).catch(() => {}));
+    __wu('aiScopeCheck1218', aiScopeCheck1218(env).catch(() => {}));
+    __wu('aiSalesCheck1218', aiSalesCheck1218(env).catch(() => {}));
+    __wu('pollardDiag1218', pollardDiag1218(env).catch(() => {}));
+    __wu('aiProCheck1218', aiProCheck1218(env).catch(() => {}));
+    __wu('cousinsDiag1218', cousinsDiag1218(env).catch(() => {}));
+    __wu('boostDiag1218', boostDiag1218(env).catch(() => {}));
+    __wu('aiTosCheck1218', aiTosCheck1218(env).catch(() => {}));
+    __wu('aiOtdCheck1218', aiOtdCheck1218(env).catch(() => {}));
+    __wu('aiEarnCheck1218', aiEarnCheck1218(env).catch(() => {}));
+    __wu('fcBayernDiag1218', fcBayernDiag1218(env).catch(() => {}));
+    __wu('leakDiag1218', leakDiag1218(env).catch(() => {}));
+    __wu('job@10476', (async () => { try { const v = JSON.parse((await env.RATEBOARD_KV.get('real_docs_v1')) || 'null'); if (v && v.list) await aiCheck1218e(env); } catch (e) {} })());
+    __wu('import', import('../../lib/realdocs.js').then(m => m.realDocsTick(env)).catch(() => {}));   // Real's help docs for the AI helper, once a day
+    __wu('retalClear1218', retalClear1218(env).then(() => retalRestore1218(env)).catch(() => {}));
+    __wu('pollProbe1217', pollProbe1217(env).catch(() => {}));
+    __wu('pollProbe1217b', pollProbe1217b(env).catch(() => {}));
+    __wu('pollProbe1217c', pollProbe1217c(env).catch(() => {}));
+    __wu('pollProbe1217d', pollProbe1217d(env).catch(() => {}));
+    __wu('pollProbe1217e', pollProbe1217e(env).catch(() => {}));
+    __wu('pollProbe1217f', pollProbe1217f(env).catch(() => {}));
+    __wu('haliDiag1217', haliDiag1217(env).catch(() => {}));
+    __wu('injProbe1217', injProbe1217(env).catch(() => {}));
+    __wu('injCheck1217', injCheck1217(env).catch(() => {}));
+    __wu('activeDiag1218', activeDiag1218(env).catch(() => {}));
+    __wu('supNudgeCheck1218', supNudgeCheck1218(env).catch(() => {}));
+    __wu('supLogCheck1218', supLogCheck1218(env).catch(() => {}));
+    __wu('supSkip1218', supSkip1218(env).catch(() => {}));
+    __wu('budgetCheck1218', budgetCheck1218(env).catch(() => {}));
+    __wu('budgetDo1218', budgetDo1218(env).catch(() => {}));
+    __wu('collectorDiag1218', collectorDiag1218(env).catch(() => {}));
+    __wu('pastDayNudge', pastDayNudge(env).catch(() => {}));
+    __wu('avFillTick', avFillTick(env).catch(() => {}));
+    __wu('fcLineupPushTick', fcLineupPushTick(env).catch(() => {}));
+    __wu('cfbFaceCheck', cfbFaceCheck(env).catch(() => {}));
+    __wu('pollsTick', pollsTick(env).catch(() => {}));   // Real's game polls for /polls   // FC lineup notifications (opt-in)
+    __wu('passLbBuild', passLbBuild(env).then(() => passLbBuild(env, false, 'team')).catch(() => {}));   // top 500 player and team passes, once a day
+    __wu('job@10501', (async () => { if (await env.RATEBOARD_KV.get('projforce_nba_1209')) return; await env.RATEBOARD_KV.put('proj_force_v1_nba', String(Date.now())); await env.RATEBOARD_KV.put('projforce_nba_1209', '1', { expirationTtl: 7 * 86400 }); })().catch(() => {}));
+    __wu('job@10502', (async () => { if (await env.RATEBOARD_KV.get('projforce_nfl_1209')) return; await env.RATEBOARD_KV.delete('projsched_v2_nfl'); await env.RATEBOARD_KV.put('proj_force_v1_nfl', String(Date.now())); await env.RATEBOARD_KV.put('projforce_nfl_1209', '1', { expirationTtl: 7 * 86400 }); })().catch(() => {}));
+    __wu('job@10503', (async () => { if (await env.RATEBOARD_KV.get('projforce_nhl_1209')) return; await env.RATEBOARD_KV.delete('projsched_v2_nhl'); await env.RATEBOARD_KV.put('proj_force_v1_nhl', String(Date.now())); await env.RATEBOARD_KV.put('projforce_nhl_1209', '1', { expirationTtl: 7 * 86400 }); })().catch(() => {}));
+    __wu('fcGameRefresh', fcGameRefresh(env).catch(() => {}));
+    __wu('gapPush', gapPush(ctx).catch(() => {}));
+    __wu('botMainLane', botMainLane(ctx).catch(() => {}));
+    __wu('golfHoleLane', golfHoleLane(ctx).catch(() => {}));
+    __wu('g16Lane', g16Lane(ctx).catch(() => {}));
+    __wu('bulkTick', bulkTick(env).catch(() => {}));
     // Top players on Boosts kept built for today and tomorrow (2026-12-01: a build on the tap took ~10s).
-    ctx.waitUntil((async () => { const k = 'boosttop_warm_at'; const last = Number(await env.RATEBOARD_KV.get(k)) || 0; if (Date.now() - last < 20 * 60000) return;   // every 20 min (2026-12-02: ESPN started refusing the server - fewer calls)
+    __wu('job@10511', (async () => { const k = 'boosttop_warm_at'; const last = Number(await env.RATEBOARD_KV.get(k)) || 0; if (Date.now() - last < 20 * 60000) return;   // every 20 min (2026-12-02: ESPN started refusing the server - fewer calls)
       await env.RATEBOARD_KV.put(k, String(Date.now()), { expirationTtl: 3600 });
       const f = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' });
       for (let i = 0; i < 2; i++) await boostTopBuild(env, f.format(new Date(Date.now() + i * 86400000)), p => ctx.waitUntil(p));   // 4 days (a cold Friday timed out, 2026-12-01)
     })().catch(() => {}));
-    ctx.waitUntil(draftScan(env).catch(() => {}));
-    ctx.waitUntil(predTick(env).catch(() => {}));
+    __wu('draftScan', draftScan(env).catch(() => {}));
+    __wu('predTick', predTick(env).catch(() => {}));
     // CBB market on its own minute (2026-11-19): riding the collector calls left it ~1 page a minute between their phases.
-    if (MARKET_ON && env.RS_MARKET_TOKEN) ctx.waitUntil(marketSlice(env, env.RS_MARKET_TOKEN, 50000).catch(() => {}));
-    ctx.waitUntil(marketWipe(env).catch(() => {}));
+    if (MARKET_ON && env.RS_MARKET_TOKEN) __wu('marketSlice', marketSlice(env, env.RS_MARKET_TOKEN, 50000).catch(() => {}));
+    __wu('marketWipe', marketWipe(env).catch(() => {}));
     if (url.searchParams.get('ticks') === '1') return new Response('{"ok":true}', { headers: { 'content-type': 'application/json' } });
   }
   // Read-only collector progress, no sign-in: counts and dates only, nothing from the market or any account.
