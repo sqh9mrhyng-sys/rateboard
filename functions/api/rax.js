@@ -1188,9 +1188,8 @@ async function predReal(env) {
     __bc('predReal', 'round ' + round + ' save'); await env.RATEBOARD_KV.put('pred_ev_v1', JSON.stringify(out), { expirationTtl: 3600 });
     __bc('predReal', 'round ' + round + ' buildTick'); try { await predBuildTick(env, out); } catch (e) {}
     __bc('predReal', 'round ' + round + ' memberAlerts'); try { await predMemberAlerts(env, out); } catch (e) {}
-    __bc('predReal', 'round ' + round + ' planDiag'); try { await planDiag(env); } catch (e) {}
+    // planDiag and recDiag (one-offs from 2026-11-18/19) no longer run: each read every member's whole pass list, which no longer fits in the jobs process (2026-12-20).
     __bc('predReal', 'round ' + round + ' done');
-    try { await recDiag(env); } catch (e) {}
     try { await env.RATEBOARD_KV.delete('diag_nbarare2_1202'); } catch (e) {}   // NBA rare read done
     try { await diskTidy(env); } catch (e) {}
     try { backupCheck(env).catch(() => {}); } catch (e) {}   // restore test, once a day after the backup (not awaited)
