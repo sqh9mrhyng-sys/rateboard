@@ -25,6 +25,7 @@
    people loading the board in the same moment now cost one query instead of
    hundreds, and any write clears the cache so nobody sees their own listing
    missing right after posting it. ------------------------------------- */
+import { passStore, passCheck } from '../../lib/auth.js';
 import { ADMINS, newSession, endSession, isAdminRequest, sameHash, allow, clientIp,
          forbidden, newViewSession, sessionKey } from '../../lib/auth.js';
 import { watchEnv } from '../../lib/dbwatch.js';
@@ -259,7 +260,7 @@ async function applyOp(env, body) {
     await db.prepare(
       `INSERT INTO users (key, name, hash, created, banned) VALUES (?, ?, ?, ?, 0)
        ON CONFLICT(key) DO NOTHING`
-    ).bind(key, name || key, hash, Date.now()).run();
+    ).bind(key, name || key, await passStore(hash), Date.now()).run();
     return null;
   }
 
@@ -376,7 +377,7 @@ async function applyOp(env, body) {
     if (!key || !hash) return 'bad reset';
     const res = await db.prepare(
       "UPDATE users SET hash=? WHERE key=? AND (hash='' OR hash IS NULL)"
-    ).bind(hash, key).run();
+    ).bind(await passStore(hash), key).run();
     if (!res.meta || !res.meta.changes) return 'that account is not awaiting a reset';
     return null;
   }
@@ -685,19 +686,22 @@ export async function onRequestPost({ request, env, waitUntil }) {
         }
         await db.prepare(
           `INSERT INTO users (key, name, hash, created, banned) VALUES (?, ?, ?, ?, 0)
-           ON CONFLICT(key) DO NOTHING`).bind(key, name || key, hash, Date.now()).run();
+           ON CONFLICT(key) DO NOTHING`).bind(key, name || key, await passStore(hash), Date.now()).run();
         const now = await db.prepare('SELECT hash FROM users WHERE key=?').bind(key).first();
-        if (!now || !sameHash(now.hash, hash)) return json({ error: 'Wrong password for that username.' }, 401);
+        if (!now || !(await passCheck(now.hash, hash))) return json({ error: 'Wrong password for that username.' }, 401);
         created = true;
       } else if (u.banned) {
         return json({ error: 'This account has been removed from the board.' }, 403);
       } else if (!u.hash) {
         const res = await db.prepare(
-          "UPDATE users SET hash=? WHERE key=? AND (hash='' OR hash IS NULL)").bind(hash, key).run();
+          "UPDATE users SET hash=? WHERE key=? AND (hash='' OR hash IS NULL)").bind(await passStore(hash), key).run();
         if (!res.meta || !res.meta.changes) return json({ error: 'Could not set that password. Try again.' }, 409);
         reset = true;
-      } else if (!sameHash(u.hash, hash)) {
+      } else if (!(await passCheck(u.hash, hash))) {
         return json({ error: 'Wrong password for that username.' }, 401);
+      } else if (!String(u.hash).startsWith('p2$')) {
+        // An old stored value: converted now (the background job does the rest).
+        try { await db.prepare('UPDATE users SET hash=? WHERE key=? AND hash=?').bind(await passStore(hash), key, u.hash).run(); } catch (e) {}
       }
       const token = await newSession(env, key);
       if (created) await bustBoard(origin);
