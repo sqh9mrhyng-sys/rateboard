@@ -2521,13 +2521,16 @@ export async function passLbBuild(env, force, kind = 'player') {
 // the names in the bot's numbered lines here, so they no longer depend on the bot copying them.
 const aiNorm = n => String(n || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 function aiLinksFrom(content, map) {
+  // Each player row, in compact JSON, holds player, realPlayerLink and seasonName before any nested object, so the text is read
+  // chunk by chunk ("{" to the next brace). That also works on a result that was cut off.
   const s = typeof content === 'string' ? content : JSON.stringify(content || '');
-  const add = (n, u) => { if (n && /^https:\/\/(www\.)?realapp\.com\//.test(u || '') && !map.has(aiNorm(n))) map.set(aiNorm(n), u); };
-  let walked = false;
-  try { const walk = o => { if (Array.isArray(o)) return o.forEach(walk); if (o && typeof o === 'object') { const u = o.realPlayerLink || o.u; add(o.player || o.name || o.n, u); Object.values(o).forEach(walk); } }; walk(JSON.parse(s)); walked = true; } catch (e) {}
-  if (!walked) {   // a cut-off result: read the pairs straight from the text
-    for (const m of s.matchAll(/"(?:player|name|n)":"((?:[^"\\]|\\.)+)"[^{}]{0,400}?"(?:realPlayerLink|u)":"(https:[^"]+)"/g)) add(m[1], m[2]);
-    for (const m of s.matchAll(/"(?:realPlayerLink|u)":"(https:[^"]+)"[^{}]{0,400}?"(?:player|name|n)":"((?:[^"\\]|\\.)+)"/g)) add(m[2], m[1]);
+  for (const ch of s.split('{')) {
+    const body = ch.split('}')[0], g = k => { const m = new RegExp('"' + k + '":"((?:[^"\\\\]|\\\\.)*)"').exec(body); return m ? m[1] : null; };
+    const n = g('player') || g('name') || g('n'), u = g('realPlayerLink') || g('u');
+    if (!n || !u || !/^https:\/\/(www\.)?realapp\.com\//.test(u)) continue;
+    let nm = n; try { nm = JSON.parse('"' + n + '"'); } catch (e) {}
+    const k = aiNorm(nm), list = map.get(k) || map.set(k, []).get(k);
+    if (!list.some(x => x.u === u)) list.push({ u, s: g('seasonName') || '' });
   }
 }
 function aiLinkNames(text, map) {
@@ -2535,8 +2538,10 @@ function aiLinkNames(text, map) {
   return String(text).split('\n').map(l => {
     const m = /^(\s*\d+\.\s+)(\*\*)?([^|*\[\]\n]+?)(\*\*)?(\s*(?:\||[-–—:(]|$).*)$/.exec(l);
     if (!m || /\]\(https?:/.test(l)) return l;
-    const u = map.get(aiNorm(m[3])); if (!u) return l;
-    return `${m[1]}[${m[3].trim()}](${u})${m[5]}`;
+    const list = map.get(aiNorm(m[3])); if (!list || !list.length) return l;
+    // The same player can be listed for two seasons: take the link whose season the line names.
+    const pick = list.find(x => x.s && m[5].includes(x.s)) || list[0];
+    return `${m[1]}[${m[3].trim()}](${pick.u})${m[5]}`;
   }).join('\n');
 }
 
