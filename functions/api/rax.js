@@ -10313,7 +10313,7 @@ async function collectorHealth(env, url) {
         const runs = ((await db.prepare('SELECT hour, at FROM swap_runs ORDER BY hour DESC LIMIT 12').all()).results) || [];
         const st2 = ((await db.prepare("SELECT day, k, n FROM bot_stats WHERE k IN ('matches','match_runs','match_refresh') ORDER BY day DESC LIMIT 12").all()).results) || [];
         return { fails: f.map(x => ({ at: new Date(x.at).toISOString().slice(5, 19), kind: x.kind, msg: String(x.msg || '').replace(/@[A-Za-z0-9._-]+/g, '@…').slice(0, 300) })), runs: runs.map(r => r.hour + ' ' + new Date(r.at).toISOString().slice(11, 19)), stats: st2 };
-      } catch (e) { return { error: String(e.message || e).slice(0, 200) }; } })(), dmFailures: dmFails.map(f => ({ at: new Date(f.at).toISOString().slice(11, 19), kind: f.kind, msg: String(f.msg || '').replace(/@[A-Za-z0-9._-]+/g, '@…').slice(0, 160) })),
+      } catch (e) { return { error: String(e.message || e).slice(0, 200) }; } })(), dmFailures: dmFails.map(f => ({ at: new Date(f.at).toISOString().slice(11, 19), kind: f.kind, msg: String(f.msg || '').replace(/@[A-Za-z0-9._-]+/g, '@…').replace(/^[A-Za-z0-9._-]{1,40}:/, '…:').slice(0, 160) })),
         dmFailKinds, lastFailures: fails.map(f => ({ at: new Date(f.at).toISOString(), msg: String(f.msg || '').replace(/^[^:]{1,60}:\s*/, '') })) };
     } catch (e) { return { error: String(e.message || e).slice(0, 100) }; } })(),
     // Slow database calls and slow page opens (path only - no query values, no names).
