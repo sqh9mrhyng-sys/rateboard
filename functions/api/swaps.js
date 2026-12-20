@@ -10027,7 +10027,7 @@ async function handle({ request, env, waitUntil }) {
     /* Each earlier answer carries which lookups it used (2026-12-20: without them the bot decided its own earlier
        numbers were made up and retracted correct answers, or claimed a lookup it never ran). Answers kept to 4,000
        characters (was 1,500 - long lists were cut and then disowned). */
-    const TOOLN = new Set(AI_TOOLS.map(t => t.name));
+    const TOOLN = new Set((await import('../../lib/aitools.js')).AI_TOOLS.map(t => t.name));   // its own import: AI_TOOLS is declared further down
     const msgs = (Array.isArray(b.messages) ? b.messages : []).slice(-8).map(m => { const isA = m.role === 'assistant', c = String(m.content || '').slice(0, isA ? 4000 : 2000);
         if (!isA || !c.trim() || !Array.isArray(m.tools)) return { role: isA ? 'assistant' : 'user', content: c };
         const used = [...new Set(m.tools.map(String).filter(t => TOOLN.has(t)))];
