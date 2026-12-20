@@ -5837,7 +5837,13 @@ export async function otdBackground(env) {
         if (!names.size) { try { const mb = await mmaBouts(env); const days = new Set([1, 2].map(b => new Date(ak.getTime() - b * 86400000).toISOString().slice(0, 10)));
           for (const x of ((mb && mb.bouts) || [])) if (days.has(x.day) || days.has(new Date(Date.parse(x.start) - 9 * 3600000).toISOString().slice(0, 10))) { names.add(nm(x.a)); names.add(nm(x.b)); } } catch (e) {} }
         const fought = new Set();
-        for (const r of ((await db.prepare('SELECT passes FROM swap_users WHERE passes IS NOT NULL').all()).results || [])) for (const p of parse(r.passes, [])) if (p.sport === 'ufc' && p.kind === 'team' && Number(p.season) === ak.getUTCFullYear() && names.has(nm(p.name))) fought.add(`ufc:${p.season}:${p.id}`);   // this year's pass: past seasons never change
+        /* Marked done first, and only UFC fighter passes read (2026-12-20: this read every member's whole pass list at
+           once - past 900MB - so from 6am AK Sunday the jobs process died every minute and, never getting to mark the
+           Sunday done, tried again every minute; predictions, polls, the bot and Bulk all stopped). */
+        await env.RATEBOARD_KV.put('otd_ufc_sun_v1', sunKey, { expirationTtl: 8 * 86400 });
+        for (const p of ((await db.prepare(`SELECT json_extract(j.value, '$.name') AS name, json_extract(j.value, '$.season') AS season, json_extract(j.value, '$.id') AS id
+            FROM swap_users u, json_each(u.passes) j WHERE u.passes IS NOT NULL AND json_valid(u.passes) AND json_extract(j.value, '$.sport') = 'ufc' AND json_extract(j.value, '$.kind') = 'team'`).all()).results || []))
+          if (Number(p.season) === ak.getUTCFullYear() && names.has(nm(p.name))) fought.add(`ufc:${p.season}:${p.id}`);   // this year's pass: past seasons never change
         fought.forEach(k => Q.push(k)); st.ufcFought = fought.size; st.ufcNames = names.size;
         await env.RATEBOARD_KV.put('otd_ufc_sun_v1', sunKey, { expirationTtl: 8 * 86400 });
       } catch (e) {} } }
