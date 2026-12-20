@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
 <title>Giveaway wheel - Rax Academy</title>
-<!-- Dennis only (2026-12-20): spin for the survey giveaway winner (1 winner, 10,000 rax) from everyone who finished and
-     wasn't taken off after review. -->
+<!-- Dennis only (2026-12-20): the survey giveaway, 20k in all - a 10k wheel (1 winner) for everyone who picked "1 winner of
+     10k" and a 1k wheel (10 winners) for everyone who picked "10 winners of 1k", minus entries taken off after review. -->
 <style>
   :root{--bg:#141925;--panel:#1d2433;--panel2:#232b3d;--line:#2c3549;--ink:#e9e7e1;--mute:#9aa3b5;--accent:#2ec4b6;--gold:#f2c94c;--bad:#ef6b6b;--good:#5fd38d}
   *{box-sizing:border-box}
@@ -50,16 +50,17 @@
 <div class="wrap">
   <h1>Giveaway wheel</h1>
   <p class="note" id="sub">Loading…</p>
+  <div class="chips" id="wt" style="margin-top:10px"><button class="chip" data-w="one" aria-pressed="true">10k · 1 winner</button><button class="chip" data-w="ten" aria-pressed="false">1k · 10 winners</button></div>
   <section>
-    <div class="wheel"><div class="pin"></div><canvas id="cv" width="1040" height="1040"></canvas><div class="hub" id="hub">10,000<br>rax</div></div>
+    <div class="wheel"><div class="pin"></div><canvas id="cv" width="1040" height="1040"></canvas><div class="hub" id="hub"></div></div>
     <div style="margin-top:14px"><button class="btn go" type="button" id="spin" disabled>Spin</button></div>
-    <div class="win" id="win"><small>Winner · 10,000 rax</small><b id="wname"></b><span class="note" id="wof"></span>
-      <div class="row"><button class="btn" type="button" id="again">Take them off and spin again</button></div></div>
+    <div class="win" id="win"><small id="wlab">Winner</small><b id="wname"></b><span class="note" id="wof"></span>
+      <div class="row"><button class="btn" type="button" id="again">Doesn't count - take them off and spin again</button></div></div>
   </section>
-  <section><h3 style="margin:0 0 8px;font-size:15px">Past spins</h3><div id="spins"><p class="empty">None yet.</p></div></section>
+  <section><h3 style="margin:0 0 8px;font-size:15px" id="wh">Winners</h3><div id="spins"><p class="empty">None yet.</p></div></section>
   <section>
     <h3 style="margin:0 0 4px;font-size:15px">Who's on the wheel</h3>
-    <p class="note" style="margin:0 0 8px">Everyone who finished the survey, minus the rushed or fake answers taken off after review. Tap to put someone on or take them off.</p>
+    <p class="note" style="margin:0 0 8px" id="lnote"></p>
     <div class="chips" id="f"><button class="chip" data-f="on" aria-pressed="true">On the wheel</button><button class="chip" data-f="off" aria-pressed="false">Taken off</button></div>
     <input id="q" type="search" placeholder="Search a username" autocomplete="off">
     <div id="list"><p class="empty">Loading…</p></div>
@@ -71,7 +72,9 @@ const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&a
 const tok = () => { try { return localStorage.getItem('ratebrd_token_v1') || ''; } catch (e) { return ''; } };
 const when = t => t ? new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
 const api = async body => { try { return await (await fetch('/api/swaps?op=surveyadmin', body ? { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-rb-token': tok() }, body: JSON.stringify(body) } : { headers: { 'x-rb-token': tok() } })).json(); } catch (e) { return { error: 'Could not reach the site.' }; } };
-let D = null, F = 'on', names = [], angle = 0, spinning = false;
+let D = null, F = 'on', W = 'one', names = [], angle = 0, spinning = false;
+const WH = { one: { n: 1, amt: '10,000', lab: '1 winner of 10k' }, ten: { n: 10, amt: '1,000', lab: '10 winners of 1k' } };
+const wins = w => (D.spins || []).filter(x => x.w === w && !x.void);
 const COLS = ['#2ec4b6', '#f2c94c', '#c08bff', '#ff7a6b', '#3d6fd6', '#7bd88f', '#ff4fa3', '#e9c46a', '#1f9fb0', '#8b5cf6'];
 // The wheel: one slice per name, names along the slices (smaller as the wheel fills up).
 function drawWheel() {
@@ -88,14 +91,20 @@ function drawWheel() {
   x.restore(); x.beginPath(); x.arc(W / 2, W / 2, R, 0, 2 * Math.PI); x.lineWidth = 10; x.strokeStyle = '#f2c94c'; x.stroke();
 }
 function drawList() {
-  const on = D.rows.filter(r => r.onWheel), off = D.rows.filter(r => r.doneAt && !r.onWheel);
-  names = on.map(r => r.who).sort((a, b) => a.localeCompare(b));
-  $('#sub').textContent = `${on.length} on the wheel · ${off.length} taken off · ${D.rows.filter(r => r.doneAt).length} finished the survey. Only you can see this page.`;
-  $('#spin').disabled = spinning || names.length < 2;
+  const mine = D.rows.filter(r => r.doneAt && r.answers && r.answers.pick === W), won = new Set(wins(W).map(x => x.who));
+  const on = mine.filter(r => r.onWheel), off = mine.filter(r => !r.onWheel), cfg = WH[W], left = cfg.n - won.size;
+  names = on.filter(r => !won.has(r.who)).map(r => r.who).sort((a, b) => a.localeCompare(b));   // a 1k winner can't win twice
+  $('#sub').textContent = `20,000 rax in all: 10k to 1 winner, and 1k each to 10 winners. Each person is on the wheel for the option they picked. Only you can see this page.`;
+  $('#hub').innerHTML = `${cfg.amt}<br>rax`;
+  $('#lnote').textContent = `Everyone who picked "${cfg.lab}" and finished the survey (${mine.length}), minus rushed or fake answers taken off after review. ${on.length} on, ${off.length} off. Tap to put someone on or take them off.`;
+  $('#wh').textContent = `Winners · ${won.size} of ${cfg.n}`;
+  $('#spin').textContent = left <= 0 ? 'All winners picked' : cfg.n > 1 ? `Spin for winner ${won.size + 1} of ${cfg.n}` : 'Spin';
+  $('#spin').disabled = spinning || names.length < 2 || left <= 0;
   const q = $('#q').value.trim().toLowerCase().replace(/^@/, ''), l = (F === 'on' ? on : off).filter(r => !q || r.who.includes(q));
   $('#list').innerHTML = l.length ? l.map(r => `<div class="r${r.onWheel ? '' : ' off'}"><span><b>@${esc(r.who)}</b><span class="sm">${r.secs != null ? Math.floor(r.secs / 60) + 'm ' + (r.secs % 60) + 's' : ''}</span></span>
     <button type="button" data-who="${esc(r.who)}" data-out="${r.onWheel ? 1 : 0}">${r.onWheel ? 'Take off' : 'Put back on'}</button>${r.reject && !r.onWheel ? `<span class="why">${esc(r.reject)}</span>` : ''}</div>`).join('') : '<p class="empty">No one here.</p>';
-  $('#spins').innerHTML = (D.spins || []).length ? D.spins.slice().reverse().map(s => `<div class="sp"><b>@${esc(s.who)}</b> <span class="note">· ${when(s.at)}${s.of ? ` · out of ${s.of}` : ''}</span></div>`).join('') : '<p class="empty">None yet.</p>';
+  const sp = (D.spins || []).filter(x => x.w === W);
+  $('#spins').innerHTML = sp.length ? sp.map(x => `<div class="sp"${x.void ? ' style="opacity:.55"' : ''}><b${x.void ? ' style="text-decoration:line-through"' : ''}>@${esc(x.who)}</b> <span class="note">· ${cfg.amt} rax · ${when(x.at)}${x.of ? ` · out of ${x.of}` : ''}${x.void ? ' · redrawn' : ''}</span></div>`).join('') : '<p class="empty">None yet.</p>';
   if (!spinning) drawWheel();
 }
 // Spin: the winner is picked with crypto randomness first; the wheel then turns 6-9 full times and lands on them.
@@ -111,8 +120,10 @@ function spin() {
   requestAnimationFrame(step);
 }
 async function done(who, of) {
-  spinning = false; $('#wname').textContent = '@' + who; $('#wof').textContent = `out of ${of} on the wheel`; $('#win').classList.add('on'); $('#win').dataset.who = who;
-  const j = await api({ wheel: { spin: who, of } }); if (j && !j.error) { D = j; drawList(); }
+  spinning = false; const won = wins(W).length + 1;
+  $('#wlab').textContent = WH[W].n > 1 ? `Winner ${won} of ${WH[W].n} · ${WH[W].amt} rax` : `Winner · ${WH[W].amt} rax`;
+  $('#wname').textContent = '@' + who; $('#wof').textContent = `out of ${of} on the wheel`; $('#win').classList.add('on'); $('#win').dataset.who = who;
+  const j = await api({ wheel: { spin: who, of, w: W } }); if (j && !j.error) { D = j; const last = wins(W).filter(x => x.who === who).pop(); $('#win').dataset.at = last ? last.at : ''; drawList(); }
 }
 (async () => {
   const j = await api(); if (!j || j.error) { $('#sub').textContent = (j && j.error) || 'Only Dennis can see this.'; return; }
@@ -122,7 +133,8 @@ async function done(who, of) {
   $('#list').addEventListener('click', async e => { const b = e.target.closest('button[data-who]'); if (!b || spinning) return; b.disabled = true;
     const j = await api({ wheel: { who: b.dataset.who, out: b.dataset.out === '1' } }); if (j && !j.error) { D = j; drawList(); } });
   $('#again').onclick = async () => { const w = $('#win').dataset.who; if (!w) return; $('#win').classList.remove('on');
-    const j = await api({ wheel: { who: w, out: true } }); if (j && !j.error) { D = j; drawList(); spin(); } };
+    const j = await api({ wheel: { who: w, out: true, voidAt: Number($('#win').dataset.at) || 0 } }); if (j && !j.error) { D = j; drawList(); spin(); } };
+  document.querySelectorAll('#wt .chip').forEach(b => b.onclick = () => { if (spinning) return; W = b.dataset.w; document.querySelectorAll('#wt .chip').forEach(x => x.setAttribute('aria-pressed', String(x === b))); $('#win').classList.remove('on'); angle = 0; drawList(); });
 })();
 </script>
 <script src="/tabs.js?v=10" defer></script>

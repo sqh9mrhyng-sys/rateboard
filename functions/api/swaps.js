@@ -9657,7 +9657,9 @@ async function handle({ request, env, waitUntil }) {
         w.out = w.out || []; w.in = w.in || []; w.spins = w.spins || [];
         const who = String(b.wheel.who || '').toLowerCase().replace(/^@/, '').slice(0, 40);
         if (who && b.wheel.out != null) { w.out = w.out.filter(x => x !== who); w.in = w.in.filter(x => x !== who); (b.wheel.out ? w.out : w.in).push(who); }
-        if (b.wheel.spin) w.spins.push({ who: String(b.wheel.spin).toLowerCase().slice(0, 40), at: Date.now(), of: Number(b.wheel.of) || null });
+        // Two wheels (Dennis, 2026-12-20: "20k giveaway total ... 1 with just 10k to 1, 1 with 1k to 10"): w = 'one' or 'ten'.
+        if (b.wheel.spin) w.spins.push({ who: String(b.wheel.spin).toLowerCase().slice(0, 40), at: Date.now(), of: Number(b.wheel.of) || null, w: ['one', 'ten'].includes(b.wheel.w) ? b.wheel.w : null });
+        if (b.wheel.voidAt) for (const x of w.spins) if (x.at === Number(b.wheel.voidAt)) x.void = Date.now();   // a winner redrawn
         if (b.wheel.clearSpins) w.spins = [];
         await env.RATEBOARD_KV.put(WHEEL_K, JSON.stringify(w)); } }
     let wheel = {}; try { wheel = JSON.parse((await env.RATEBOARD_KV.get(WHEEL_K)) || '{}') || {}; } catch (e) {}
