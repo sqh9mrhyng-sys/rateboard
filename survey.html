@@ -83,14 +83,14 @@
       <button class="chip" data-f="all" aria-pressed="true">All</button>
       <button class="chip" data-f="done" aria-pressed="false">Finished</button>
       <button class="chip" data-f="mid" aria-pressed="false">Said yes, didn't finish</button>
-      <button class="chip" data-f="no" aria-pressed="false">No thanks</button>
+      <button class="chip" data-f="no" aria-pressed="false">No thanks / left</button>
       <button class="chip" data-f="none" aria-pressed="false">No answer yet</button>
     </div>
     <input id="q" type="search" placeholder="Search a username" autocomplete="off">
     <div id="list"><p class="empty">Loading…</p></div>
   </section>
 </div>
-<script src="/survey.js?v=2"></script>
+<script src="/survey.js?v=3"></script>
 <script>
 const $ = s => document.querySelector(s);
 const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -106,8 +106,8 @@ function draw() {
   $('#tg').hidden = false; $('#tg').textContent = on ? 'Take it down' : 'Put it live for everyone'; $('#tg').className = 'btn ' + (on ? 'stop' : 'go');
   $('#liven').textContent = on ? `Live since ${when(D.cfg.liveAt)}. Signed-in members see the popup the next time they open the site, until they finish it or tap No thanks.`
     : 'When it\u2019s live, signed-in members see the popup the next time they open the site. Preview shows you exactly what they\u2019ll see (pick which kind of member below); nothing you answer there is saved.';
-  $('#tiles').innerHTML = [['Saw it', n(r => r.nShown > 0)], ['Said yes', n(r => r.yesAt)], ['No thanks', n(r => r.noAt)], ['Finished', done.length],
-    ['Yes, not finished', n(r => r.yesAt && !r.doneAt)], ['No answer yet', n(r => !r.yesAt && !r.noAt)]]
+  $('#tiles').innerHTML = [['Saw it', n(r => r.nShown > 0)], ['Said yes', n(r => r.yesAt)], ['No thanks', n(r => r.noAt && !r.yesAt)], ['Left partway', n(r => r.noAt && r.yesAt)], ['Finished', done.length],
+    ['Still in progress', n(r => r.yesAt && !r.doneAt && !r.noAt)], ['No answer yet', n(r => !r.yesAt && !r.noAt)]]
     .map(([l, v]) => `<div class="tile"><small>${l}</small><b>${v.toLocaleString()}</b></div>`).join('');
   const pts = {}, first = {}, any = {}, others = [];
   for (const r of done) r.answers.top.forEach((f, k) => { const key = /^Other:/.test(f) ? 'Other' : f; pts[key] = (pts[key] || 0) + (3 - k); any[key] = (any[key] || 0) + 1; if (!k) first[key] = (first[key] || 0) + 1; if (key === 'Other') others.push([r.who, f.replace(/^Other:\s*/, ''), k + 1]); });
@@ -129,14 +129,15 @@ function draw() {
   const nw = done.filter(r => r.answers.notifWant);
   $('#nwant').innerHTML = nw.length ? '<p class="note" style="margin-top:10px">Other notification types or changes they want:</p>' + nw.map(r => `<div class="idea">${esc(r.answers.notifWant)} <b>· @${esc(r.who)}</b></div>`).join('') : '';
   const q = $('#q').value.trim().toLowerCase().replace(/^@/, '');
-  const pick = { all: () => true, done: r => r.doneAt, mid: r => r.yesAt && !r.doneAt, no: r => r.noAt, none: r => !r.yesAt && !r.noAt }[F];
+  const pick = { all: () => true, done: r => r.doneAt, mid: r => r.yesAt && !r.doneAt && !r.noAt, no: r => r.noAt, none: r => !r.yesAt && !r.noAt }[F];
   const l = rows.filter(r => pick(r) && (!q || r.who.includes(q)));
   $('#list').innerHTML = l.length ? l.slice(0, 800).map(r => {
     const ev = r.nShown ? [`<span class="tag">Saw it ${r.nShown}× · first ${when(r.firstShown)}</span>`] : [];
-    if (r.noAt) ev.push(`<span class="tag b">No thanks · ${when(r.noAt)}</span>`);
+    if (r.noAt && r.answers && r.answers.quit) ev.push(`<span class="tag b">Left the survey at question ${r.answers.quit} · ${when(r.noAt)}</span>`);
+    else if (r.noAt) ev.push(`<span class="tag b">No thanks · ${when(r.noAt)}</span>`);
     else if (r.doneAt) ev.push(`<span class="tag g">Finished · ${when(r.doneAt)}</span>`);
     else if (r.yesAt) ev.push(`<span class="tag a">Said yes · ${when(r.yesAt)} · didn't finish</span>`);
-    const a = r.answers;
+    const a = r.answers && r.answers.top ? r.answers : null;
     return `<div class="r"><div class="top"><b>@${esc(r.who)}</b></div><div class="ev">${ev.join('')}</div>${a ? `<dl class="ans">
       <dt>Top 3</dt><dd>${a.top.map((f, k) => `${k + 1}. ${esc(f)}`).join('<br>')}</dd>
       <dt>Know little</dt><dd>${a.unknown.map(esc).join(', ')}</dd>

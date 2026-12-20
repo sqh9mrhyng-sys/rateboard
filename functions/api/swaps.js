@@ -9570,6 +9570,7 @@ async function handle({ request, env, waitUntil }) {
       const now = Date.now(), up = sql => db.prepare(`INSERT INTO survey_v1 (who) VALUES (?) ON CONFLICT(who) DO NOTHING`).bind(who).run().then(() => db.prepare(sql));
       if (b.ev === 'shown') { await (await up('UPDATE survey_v1 SET firstShown=COALESCE(firstShown, ?), lastShown=?, nShown=COALESCE(nShown,0)+1 WHERE who=?')).bind(now, now, who).run(); return json({ ok: true }); }
       if (b.ev === 'no') { await (await up('UPDATE survey_v1 SET noAt=? WHERE who=?')).bind(now, who).run(); return json({ ok: true }); }
+      if (b.ev === 'quit') { const at = Math.max(1, Math.min(6, Number(b.at) || 1)); await (await up('UPDATE survey_v1 SET noAt=?, answers=? WHERE who=?')).bind(now, JSON.stringify({ quit: at }), who).run(); return json({ ok: true }); }   // left partway (for good)
       if (b.ev === 'yes') { await (await up('UPDATE survey_v1 SET yesAt=COALESCE(yesAt, ?) WHERE who=?')).bind(now, who).run(); return json({ ok: true }); }
       if (b.ev === 'submit') {
         if (!dev) return json({ error: 'Reload the page and try again.' }, 400);

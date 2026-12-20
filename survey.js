@@ -66,8 +66,12 @@
     + '.rbsv .hl::after{content:"Tap";position:absolute;right:-6px;top:-26px;background:#f2c94c;color:#141925;font:800 11px system-ui,sans-serif;padding:2px 7px;border-radius:999px;white-space:nowrap}'
     + '.rbsv .hl.l::after{right:auto;left:-4px}'
     + '.rbsv .ph .row.hl{outline-offset:-3px;border-radius:8px}.rbsv .ph .row.hl::after{right:38px;left:auto;top:50%;transform:translateY(-50%)}'
+    + '.rbsv .ph i.cb{display:flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:50%;background:#3a3a3c;color:#fff;font-style:normal;font-size:18px;margin:0 auto 4px}'
+    + '.rbsv .ph .acts{grid-template-columns:repeat(3,1fr)!important;top:48px!important}.rbsv .ph .acts div{padding:8px 0!important;line-height:1.35}'
     + '.rbsv .hl.b::after{top:auto;bottom:-24px}.rbsv .hl.sd::after{right:calc(100% + 8px);top:50%;transform:translateY(-50%)}'
     + '@keyframes rbsvp{0%,100%{box-shadow:0 0 0 0 rgba(242,201,76,.65)}50%{box-shadow:0 0 0 9px rgba(242,201,76,0)}}'
+    + '.rbsv{position:relative}.rbsv .x{position:absolute;top:12px;right:12px;width:32px;height:32px;padding:0;border-radius:50%;background:#242d40;border:1px solid #34405a;color:#9aa3b5;font-size:15px;line-height:1}'
+    + '.rbsv .red{background:none;border-color:#ef6b6b;color:#ef6b6b}'
     + '.rbsv .ph .dim{position:absolute;inset:0;background:rgba(0,0,0,.28)}';
   var IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   var ANDROID = /Android/i.test(navigator.userAgent);
@@ -82,13 +86,13 @@
      ringed and labelled Tap. iPhone steps match the Notifications page. */
   var PG = '<div class="pg"><i></i><i></i><i></i><i></i></div>';
   var ALERTS = { cap: 'Go to Alerts on the app and activate what you want from there', sub: 'Alerts is on the Rax Academy home page.',
-    ph: '<div class="ph dark"><div class="bb top" style="background:#1d2433;box-shadow:none"><span class="url" style="background:#232b3d;color:#e9e7e1">Rax Academy</span></div><div class="acts"><div>Account</div><div>Report</div><div>Request</div><div class="hl">🔔<br>Alerts</div><div>Look</div></div></div>' };
+    ph: '<div class="ph dark"><div style="padding:12px 14px 0;font-weight:900;font-size:19px">Rax Academy</div><div class="acts"><div>🪪<br>Your account</div><div>👤<br>Connect</div><div>🚩<br>Report</div><div>💡<br>Request</div><div class="hl b">🔔<br>Alerts</div><div>🎨<br>UI</div></div></div>' };
   var TUT = {
     ios: [
-      { cap: 'Tap the 3 dots at the bottom of the screen', sub: 'In Safari, at the bottom.', ph: '<div class="ph">' + PG + '<div class="bb"><span class="ic">‹</span><span class="url">raxacademy.app</span><span class="ic hl">⋯</span></div></div>' },
-      { cap: 'Tap Share', ph: '<div class="ph">' + PG + '<div class="dim"></div><div class="sheet"><div class="row hl l">Share <span>⇧</span></div><div class="row">Add Bookmark <span>📖</span></div><div class="row">New Tab <span>＋</span></div></div></div>' },
-      { cap: 'Tap View More', ph: '<div class="ph">' + PG + '<div class="dim"></div><div class="sheet"><div class="apps"><i></i><i></i><i></i><i></i><i></i></div><div class="row">Copy <span>⧉</span></div><div class="row hl l">View More <span>›</span></div></div></div>' },
-      { cap: 'Tap Add to Home Screen', ph: '<div class="ph">' + PG + '<div class="dim"></div><div class="sheet"><div class="row">Add to Reading List <span>👓</span></div><div class="row hl l">Add to Home Screen <span>⊞</span></div><div class="row">Print <span>⎙</span></div></div></div>' },
+      { cap: 'Tap the puzzle piece on the left of the address bar', sub: 'In Safari. On some iPhones it\u2019s a page icon (\u2261) instead.', ph: '<div class="ph">' + PG + '<div class="bb" style="background:transparent;box-shadow:none;padding:0;gap:6px"><span class="ic" style="background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.15);width:38px;height:38px">\u2039</span><span class="url" style="background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.15);display:flex;align-items:center;gap:6px;padding:8px 10px;text-align:left"><b class="hl" style="font-size:15px;line-height:1">\ud83e\udde9</b><span style="flex:1;text-align:center">raxacademy.app</span>\u21bb</span><span class="ic" style="background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.15);width:38px;height:38px">\u29c9</span></div></div>' },
+      { cap: 'Tap Share', ph: '<div class="ph">' + PG + '<div class="dim"></div><div class="sheet" style="bottom:auto;top:14px;left:30px;right:30px"><div class="row hl l">Share <span>\u21e7</span></div><div class="row">Add to Bookmarks <span>\u2610</span></div><div class="row">Add Bookmark to\u2026 <span>\ud83d\udcd6</span></div><div class="row">Downloads <span>\u2b07</span></div></div></div>' },
+      { cap: 'Tap View More', ph: '<div class="ph" style="background:#1c1c1e;color:#fff"><div style="display:flex;gap:10px;align-items:center;padding:12px"><span class="icon" style="background:#fff;color:#8e8e93;width:38px;height:38px">\u2316</span><div><b>Rax Academy</b><div style="color:#8e8e93;font-size:12px">raxacademy.app</div></div></div><div style="display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:6px 8px;text-align:center;font-size:10.5px;color:#d1d1d6"><div><i class="cb">\u29c9</i>Copy</div><div><i class="cb">\u2610</i>Add to Bookmarks</div><div><i class="cb">\u221e</i>Add to Reading List</div><div><i class="cb hl">\u02c5</i>View More</div></div></div>' },
+      { cap: 'Scroll down a little and tap Add to Home Screen', ph: '<div class="ph" style="background:#1c1c1e"><div class="sheet" style="top:10px;bottom:auto;background:#3a3a3c;color:#fff"><div class="row" style="border-color:#48484a">Add to Favorites <span>\u2606</span></div><div class="row" style="border-color:#48484a">Add to Quick Note <span>\u270e</span></div><div class="row" style="border-color:#48484a">Find on Page <span>\u2315</span></div><div class="row hl l" style="border-color:#48484a">Add to Home Screen <span>\u2295</span></div></div></div>' },
       { cap: 'Don\u2019t change anything - just tap Add', ph: '<div class="ph"><div class="hd"><span>Cancel</span>Add to Home Screen<span class="hl b">Add</span></div><div style="display:flex;gap:12px;align-items:center;padding:14px"><div class="icon">R</div><div><b>Rax Academy</b><div style="color:#8e8e93;font-size:12px">raxacademy.app</div></div></div></div>' },
       { cap: 'Open Rax Academy from your Home Screen', sub: 'The app is separate from Safari, so sign in once there.', ph: '<div class="ph"><div class="home"><div><i></i>Photos</div><div><i></i>Maps</div><div><i></i>Real</div><div><i></i>Notes</div><div><i></i>Music</div><div><span class="icon hl l" style="width:42px;height:42px">R</span>Rax Academy</div></div></div>' },
       ALERTS
@@ -113,7 +117,7 @@
     var box = document.createElement('div'); box.className = 'rbsv'; bg.appendChild(box); document.body.appendChild(bg);
     var A = { top: ['', '', ''], other: ['', '', ''], unknown: ['', ''], want: '', annoy: '', notif: 'web', notifInterest: '', notifWant: '', pick: '' };
     var kind = o.as && o.as.kind || (IOS ? 'ios' : ANDROID ? 'android' : 'desktop');
-    var PAGES = ['ask', 'top', 'unk', 'want', 'annoy', 'notif', 'pick', 'done'], page = 0, tk = -1, tutDone = false;
+    var PAGES = ['ask', 'top', 'unk', 'want', 'annoy', 'notif', 'pick', 'done'], page = 0, tk = -1, tutDone = false, quit = 0;
     // Notifications: already on (this device or the account) skips the yes/no; the Home Screen app gets the Alerts note.
     var setNotif = function (devOn) { A.notif = o.as && o.as.notif || ((devOn || o.pushOn) ? 'on' : STANDALONE ? 'app' : 'web'); };
     setNotif(false); devicePush().then(function (on) { setNotif(on); if (PAGES[page] === 'notif') draw(); });
@@ -121,13 +125,19 @@
     var send = function (b) { if (preview) b.preview = true; return post(b); };
     if (!preview) send({ ev: 'shown' });
     var NQ = 6;   // questions after the giveaway ask
-    var head = function () { var n = page; return (preview ? '<span class="pv">Preview - nothing is saved' + (o.as ? ' · ' + o.as.label : '') + '</span>' : '')
+    var head = function () { var n = page; return X() + (preview ? '<span class="pv">Preview - nothing is saved' + (o.as ? ' · ' + o.as.label : '') + '</span>' : '')
       + (n >= 1 && n <= NQ ? '<div class="dots">' + PAGES.slice(1, NQ + 1).map(function (x, k) { return '<i class="' + (k < n ? 'on' : '') + '"></i>'; }).join('') + '</div><p class="st">Question ' + n + ' of ' + NQ + '</p>' : ''); };
     var opts = function (list, val, ph) { return '<option value="">' + ph + '</option>' + list.map(function (f) { return '<option' + (f === val ? ' selected' : '') + ' value="' + esc(f) + '">' + esc(f) + '</option>'; }).join(''); };
     var nav = function (back) { return '<div class="btns"><button type="button" class="go" data-a="next">Next</button>' + (back ? '<button type="button" class="no" data-a="back">Back</button>' : '') + '</div>'; };
     var notifBox = '<label for="rbsv-nw">Is there any other notification types/changes you want? <span style="font-weight:600">(optional)</span></label><textarea id="rbsv-nw" maxlength="400" style="min-height:80px">' + '</textarea>';
+    /* Leaving partway (Dennis, 2026-12-20): the ✕ asks twice before it counts, so it can't happen by accident. Leaving is for good. */
+    var X = function () { return page > 0 && PAGES[page] !== 'done' ? '<button type="button" class="x" data-a="quit" aria-label="Leave the survey">\u2715</button>' : ''; };
     function draw() {
       var P = PAGES[page]; box.classList.toggle('big', page > 0);
+      if (quit === 1) { box.innerHTML = (preview ? '<span class="pv">Preview - nothing is saved</span>' : '') + '<h2>Leave the survey?</h2><p style="margin:0;color:#c9cfdb">If you leave now you won\u2019t be entered in the 10,000 rax giveaway.</p>'
+          + '<div class="btns"><button type="button" class="go" data-a="stay">Keep going</button><button type="button" class="no" data-a="quit2">Leave survey</button></div>'; return; }
+      if (quit === 2) { box.innerHTML = (preview ? '<span class="pv">Preview - nothing is saved</span>' : '') + '<h2>Are you sure?</h2><p style="margin:0;color:#c9cfdb">Leaving is for good - the survey won\u2019t come back and you can\u2019t enter the giveaway.</p>'
+          + '<div class="btns"><button type="button" class="go" data-a="stay">Keep going</button><button type="button" class="red" data-a="quit3">Yes, leave for good</button></div>'; return; }
       if (P === 'ask') {
         box.innerHTML = head() + '<h2>Would you like to do a survey to enter a giveaway of <span class="prz">10,000 rax</span>?</h2>'
           + '<div class="btns"><button type="button" class="go" data-a="yes">Yes, continue</button><button type="button" class="no" data-a="no">No thanks</button></div>'
@@ -199,6 +209,10 @@
       if (a === 'yes') { send({ ev: 'yes' }); page = 1; draw(); }
       else if (a === 'no') { send({ ev: 'no' }); if (!preview) { try { localStorage.setItem('rb_survey_off_v1', '1'); } catch (x) {} } close(); }
       else if (a === 'back') { page--; tk = -1; draw(); }
+      else if (a === 'quit') { quit = 1; draw(); }
+      else if (a === 'quit2') { quit = 2; draw(); }
+      else if (a === 'stay') { quit = 0; draw(); }
+      else if (a === 'quit3') { send({ ev: 'quit', at: page }); if (!preview) { try { localStorage.setItem('rb_survey_off_v1', '1'); } catch (x) {} } close(); }
       else if (a === 'next' && ok()) { page++; tk = -1; draw(); }
       else if (a === 'nno') { A.notifInterest = 'no'; draw(); }
       else if (a === 'nsure') { A.notifInterest = 'sure'; tk = 0; draw(); }

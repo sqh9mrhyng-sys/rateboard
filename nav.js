@@ -211,7 +211,7 @@
     if (/^\/(survey|terms|privacy|ai-export)$/.test(p)) return;
     var t = localStorage.getItem('ratebrd_token_v1'); if (!t || localStorage.getItem('rb_survey_off_v1') === '1') return;
     var c = null; try { c = JSON.parse(sessionStorage.getItem('rb_survey_chk_v1') || 'null'); } catch (e) {}
-    var go = function () { var s = document.createElement('script'); s.src = '/survey.js?v=2'; s.onload = function () { if (window.RBSurvey) window.RBSurvey.open({ pushOn: !!go.pushOn }); }; document.head.appendChild(s); };
+    var go = function () { var s = document.createElement('script'); s.src = '/survey.js?v=3'; s.onload = function () { if (window.RBSurvey) window.RBSurvey.open({ pushOn: !!go.pushOn }); }; document.head.appendChild(s); };
     if (c && Date.now() - c.at < 10 * 60e3 && !c.show) return;
     setTimeout(function () {
       fetch('/api/swaps?op=survey', { headers: { 'x-rb-token': t } }).then(function (r) { return r.json(); }).then(function (j) {
