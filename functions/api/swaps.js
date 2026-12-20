@@ -6178,6 +6178,12 @@ export async function boostRefresh(env) {
   let n = 0;
   while (st.i < st.steps.length && n < (st.steps[st.i][0] === 'roster' ? 12 : 6)) {
     const [k, a, b] = st.steps[st.i];
+    /* A step that kills the process never comes back to save progress (2026-12-20: from the 10am ET run on, one step
+       ran the jobs process out of memory every minute and every minute job stopped). The step about to run is saved
+       first; if the process died in it, the next run skips it and notes it in st.crashed (health: boostRefresh). */
+    if (st.tryI === st.i) { st.crashed = [...(st.crashed || []), { step: st.steps[st.i].join(' '), at: Date.now() }].slice(-10); st.i++; st.tryI = null; continue; }
+    st.tryI = st.i; try { await env.RATEBOARD_KV.put(BOOST_REFRESH_KEY, JSON.stringify(st), { expirationTtl: 3 * 86400 }); } catch (e) {}
+    if (globalThis.__jobBc) { globalThis.__jobBc.boostRefresh = st.steps[st.i].join(' ') + ' @' + new Date().toISOString().slice(14, 23); if (globalThis.__jobRunChanged) globalThis.__jobRunChanged(); }
     try {
       if (k === 'inj') await boostInjuries(env, a, true);
       else if (k === 'sched') await boostSchedule(env, a, b, true);
@@ -6228,7 +6234,7 @@ export async function boostRefresh(env) {
         await env.RATEBOARD_KV.put('boostrostermap_v1_ncaam', JSON.stringify({ at: Date.now(), m, teams }), { expirationTtl: 30 * 86400 });
       }
     } catch (e) {}
-    st.i++; n++;
+    st.i++; n++; st.tryI = null;
   }
   st.done = st.i >= st.steps.length;
   try { await env.RATEBOARD_KV.put(BOOST_REFRESH_KEY, JSON.stringify(st), { expirationTtl: 3 * 86400 }); } catch (e) {}
