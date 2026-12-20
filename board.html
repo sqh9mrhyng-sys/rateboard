@@ -2610,6 +2610,34 @@ async function push(mutate){
 // Everyday edits — posting, changing and removing a listing, signing up.
 // The server does the read-and-write itself so nobody's listing gets written
 // over by someone else who loaded the page a moment earlier.
+/* Proving your username on Real before your first Board post (2026-12-20): a code in your Real bio, checked by the
+   bot like the password reset. Members verified through Swaps never see this. */
+let vTimer = null;
+function openVerify(){
+  let w = document.getElementById('vfy');
+  if(!w){ w = document.createElement('div'); w.id = 'vfy';
+    w.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.55);display:grid;place-items:center;padding:18px';
+    w.innerHTML = '<div style="max-width:380px;width:100%;background:var(--panel,#161b26);border:1px solid var(--line,#2a3142);border-radius:14px;padding:18px;text-align:center">'
+      + '<b style="font-size:17px">Prove this username is yours</b><p class="note" style="margin:8px 0">Before your first buy offer, put this code anywhere in your <b>bio on Real</b> (your profile, then Edit profile). You can take it out once this says done.</p>'
+      + '<div id="vfy-c" style="font-size:28px;font-weight:900;letter-spacing:.08em;margin:6px 0">…</div>'
+      + '<button class="btn" id="vfy-copy" type="button">Copy code</button> <button class="btn" id="vfy-x" type="button">Close</button>'
+      + '<p class="note" id="vfy-m" style="margin:10px 0 0">Getting a code…</p></div>';
+    document.body.appendChild(w);
+    w.querySelector('#vfy-x').onclick = () => { clearInterval(vTimer); w.remove(); };
+    w.querySelector('#vfy-copy').onclick = () => { try{ navigator.clipboard.writeText(w.querySelector('#vfy-c').textContent); toast('Copied'); }catch(e){} }; }
+  const m = t => { const e = document.getElementById('vfy-m'); if(e) e.textContent = t; };
+  (async () => {
+    let j = null; try{ j = await (await fetch('/api/swaps?op=verifystart')).json(); }catch(e){}
+    if(!j || !j.code){ m((j && j.error) || 'Could not get a code. Try again.'); return; }
+    document.getElementById('vfy-c').textContent = j.code; m('Put it in your Real bio. This checks for it every few seconds.');
+    clearInterval(vTimer);
+    vTimer = setInterval(async () => { if(!document.getElementById('vfy')){ clearInterval(vTimer); return; }
+      let c = null; try{ c = await (await fetch('/api/swaps?op=verifycheck')).json(); }catch(e){ return; }
+      if(c && c.verified){ clearInterval(vTimer); m('Done - your username is verified. Tap Post again.'); toast('Verified - tap Post again'); }
+      else if(c && c.error){ clearInterval(vTimer); m(c.error); }
+      else if(c && c.seen === false) m("Waiting… (we can't see a bio on that Real account yet)"); }, 20000);
+  })();
+}
 async function patch(op, payload){
   try{
     const r = await fetch('/api/kv', {
@@ -2617,6 +2645,7 @@ async function patch(op, payload){
       body: JSON.stringify({ op, ...payload })
     });
     const data = await r.json().catch(()=>({}));
+    if(!r.ok && data && data.verify){ openVerify(); return false; }   // post needs the username proven on Real first
     if(!r.ok){
       showConnBanner(true);
       toast(data.error === 'board unavailable, nothing was changed'

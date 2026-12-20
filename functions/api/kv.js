@@ -797,7 +797,12 @@ export async function onRequestPost({ request, env, waitUntil }) {
     if (['addOffer', 'updateOffer', 'removeOffer', 'featureRequest', 'dataReport'].includes(body.op)) {
       const me = await sessionKey(env, request); if (!me) return json({ error: 'Sign in again to do that.' }, 401);
       const mine = String(me).toLowerCase(), admin = ADMINS.includes(mine);
-      if (body.op === 'addOffer') { const o = body.offer = { ...(body.offer || {}) }; if (!admin || !o.user) o.user = mine; }
+      if (body.op === 'addOffer') { const o = body.offer = { ...(body.offer || {}) }; if (!admin || !o.user) o.user = mine;
+        // A new post needs the username proven on Real: Swaps-verified (the bot knows them) or a bio code (op=verifystart).
+        if (!admin) { const db0 = env.RATEBOARD_DB; let ok = false;
+          try { ok = !!(await db0.prepare('SELECT 1 AS x FROM swap_users WHERE LOWER(key)=? AND hashId IS NOT NULL').bind(mine).first()); } catch (e) {}
+          if (!ok) { try { ok = !!(await db0.prepare('SELECT 1 AS x FROM users WHERE key=? AND verifiedAt IS NOT NULL').bind(mine).first()); } catch (e) {} }
+          if (!ok) return json({ error: 'Prove this username is yours on Real first.', verify: true }, 403); } }
       else if (body.op === 'updateOffer' || body.op === 'removeOffer') { if (str(body.user, 60) && !admin) body.user = mine; }
       else if (!admin) body.by = mine;
     }

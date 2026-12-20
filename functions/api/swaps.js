@@ -8614,6 +8614,31 @@ async function handle({ request, env, waitUntil }) {
   }
   // Password resets happen signed out, so they come before the access check.
   if (op === 'resetstart' || op === 'resetcheck') return resetFlow(env, db, url, request, op, waitUntil);
+  /* Proving a Board username is yours on Real (2026-12-20, Dennis: "Ok do that"): anyone could make a site account with
+     another member's Real username and post offers as them. Posting needs a verified account: verified through Swaps
+     (the bot knows your Real account), or with a code put in your Real bio, as in the password reset. */
+  if (op === 'verifystart' || op === 'verifycheck') {
+    const me0 = String((await sessionKey(env, request)) || '').toLowerCase(); if (!me0) return json({ error: 'Sign in first.' }, 401);
+    const vk = 'boardverify_v1_' + me0;
+    if (op === 'verifystart') {
+      if (!(await allow(url.origin, 'bverify-user:' + me0, 6, 3600))) return json({ error: 'Too many tries. Try again in an hour.' }, 429);
+      const A = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', b = new Uint8Array(5); crypto.getRandomValues(b);
+      const code = 'RB-' + [...b].map(x => A[x % A.length]).join('');
+      await env.RATEBOARD_KV.put(vk, JSON.stringify({ code, at: Date.now() }), { expirationTtl: 3600 });
+      return json({ code, minutes: 30 });
+    }
+    let c = null; try { c = JSON.parse((await env.RATEBOARD_KV.get(vk)) || 'null'); } catch (e) {}
+    if (!c || Date.now() - c.at > 30 * 60000) return json({ error: 'That code has run out. Get a new one.' }, 410);
+    if (!(await allow(url.origin, 'bverify-check:' + me0, 3, 60))) return json({ waiting: true });
+    const auth = swapToken(env); if (!auth) return json({ error: 'The bot is not set up.' }, 503);
+    const found = await findCodeInBio(auth, me0, c.code);
+    if (found.error) return json({ waiting: true, note: found.error });
+    if (!found.ok) return json({ waiting: true, seen: found.seen });
+    try { await db.prepare('ALTER TABLE users ADD COLUMN verifiedAt INTEGER').run(); } catch (e) {}
+    await db.prepare('UPDATE users SET verifiedAt=? WHERE key=?').bind(Date.now(), me0).run();
+    await env.RATEBOARD_KV.delete(vk);
+    return json({ ok: true, verified: true });
+  }
   /* The page a member's DM links to: their swaps at one hour. No sign-in; the
      link's signature is the key. */
   /* The hour page's time menu: every swap time this member had in the last
