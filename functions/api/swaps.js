@@ -4327,7 +4327,13 @@ const SURVEY_GRACE = 20 * 60000;
 const WHEEL_K = 'survey_wheel_v1';
 /* Entries taken off the giveaway wheel after review (Dennis, 2026-12-20: "filter all the answers that were clearly
    rushed/faked just to get in the giveaway"). username -> reason. Dennis can put anyone back on from /wheel. */
-const SURVEY_REJECT = {};
+const SURVEY_REJECT = {
+  leomessijr: 'Rushed: 28s, the fastest entry, every answer "N/A."',
+  emps: 'Fake: the feature request is "Psps", the rest one word',
+  mambadagoat: 'Rushed: 43s, "messaging" / "none" / "nooe"',
+  _dante: 'Rushed: 44s, "Cool app" / "Nothing" / "No"',
+  froggyhopz: 'Rushed: 51s, "None" / "nothing"'
+};
 export const SURVEY_FEATS = ['Swaps', 'Boosts', 'Predictions', 'OTD', 'Board', 'Bulk', 'Pack data', 'Polls', 'Graphics', 'Ask Rax Academy (AI)'];
 const SURVEY_PICKS = { one: '1 winner of 10k rax', ten: '10 winners of 1k rax' };
 const RR1218 = [
