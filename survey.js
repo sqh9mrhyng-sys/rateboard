@@ -109,6 +109,9 @@
   function tutBox(kind, k) { var L = TUT[kind], s = L[k];
     return '<div class="tut"><span class="sn">' + (L.length > 1 ? 'Step ' + (k + 1) + ' of ' + L.length : 'How to') + '</span>' + s.ph + '<p class="cap">' + s.cap + '</p>' + (s.sub ? '<p class="sub">' + s.sub + '</p>' : '') + '</div>'; }
 
+  // Done or declined on this device, for this account only (other accounts on the phone still get asked).
+  function markOff() { var tk = window.RB_SURVEY_TK; if (!tk) return; var v = localStorage.getItem('rb_survey_off_v1') || ''; var l = v && v !== '1' ? v.split(',') : [];
+    if (l.indexOf(tk) < 0) l.push(tk); localStorage.setItem('rb_survey_off_v1', l.slice(-10).join(',')); }
   function open(o) {
     o = o || {}; var preview = !!o.preview;
     if (document.querySelector('.rbsv-bg')) return;
@@ -207,12 +210,12 @@
       if (t.id === 'rbsv-nw') A.notifWant = t.value; });
     box.addEventListener('click', function (e) { var b = e.target.closest('button[data-a]'); if (!b || b.disabled) return; var a = b.dataset.a;
       if (a === 'yes') { send({ ev: 'yes' }); page = 1; draw(); }
-      else if (a === 'no') { send({ ev: 'no' }); if (!preview) { try { localStorage.setItem('rb_survey_off_v1', '1'); } catch (x) {} } close(); }
+      else if (a === 'no') { send({ ev: 'no' }); if (!preview) { try { markOff(); } catch (x) {} } close(); }
       else if (a === 'back') { page--; tk = -1; draw(); }
       else if (a === 'quit') { quit = 1; draw(); }
       else if (a === 'quit2') { quit = 2; draw(); }
       else if (a === 'stay') { quit = 0; draw(); }
-      else if (a === 'quit3') { send({ ev: 'quit', at: page }); if (!preview) { try { localStorage.setItem('rb_survey_off_v1', '1'); } catch (x) {} } close(); }
+      else if (a === 'quit3') { send({ ev: 'quit', at: page }); if (!preview) { try { markOff(); } catch (x) {} } close(); }
       else if (a === 'next' && ok()) { page++; tk = -1; draw(); }
       else if (a === 'nno') { A.notifInterest = 'no'; draw(); }
       else if (a === 'nsure') { A.notifInterest = 'sure'; tk = 0; draw(); }
@@ -223,7 +226,7 @@
       else if (a === 'submit' && ok()) { b.disabled = true; b.textContent = 'Sending\u2026';
         send({ ev: 'submit', top: A.top.map(function (x, k) { return x === 'Other' ? 'Other: ' + A.other[k].trim() : x; }), unknown: A.unknown, want: A.want.trim(), annoy: A.annoy.trim(),
           notif: A.notif, notifInterest: A.notif === 'web' ? A.notifInterest : null, notifWant: A.notifWant.trim(), pick: A.pick }).then(function (r) {
-          if (r && r.ok) { if (!preview) { try { localStorage.setItem('rb_survey_off_v1', '1'); } catch (x) {} } page = PAGES.indexOf('done'); tk = -1; draw(); return; }
+          if (r && r.ok) { if (!preview) { try { markOff(); } catch (x) {} } page = PAGES.indexOf('done'); tk = -1; draw(); return; }
           var er = box.querySelector('#rbsv-e'); if (er) { er.hidden = false; er.textContent = (r && r.error) || 'Something went wrong - try again.'; } b.disabled = false; b.textContent = 'Submit and enter'; }); } });
     draw();
   }

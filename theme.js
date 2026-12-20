@@ -281,3 +281,26 @@ window.addEventListener('pageshow', rbNavSoon);
   addEventListener('pagehide', clear);
   addEventListener('pageshow', clear);
 })();
+/* Giveaway survey popup (Dennis, 2026-12-20): signed-in members, while the survey is live, until they finish it or tap
+   No thanks. Lives here, not in nav.js, because Home doesn't load nav.js (2026-12-20, @stan: "There's no survey").
+   The "done on this device" flag is kept per account, so another account on the same phone still gets asked. */
+(function () {
+  try {
+    if (window.__rbSurveyLoader || window.top !== window.self) return; window.__rbSurveyLoader = 1;
+    var p = location.pathname.replace(/\.html$/, '');
+    if (/^\/(survey|terms|privacy|ai-export|look)$/.test(p)) return;
+    var t = localStorage.getItem('ratebrd_token_v1'); if (!t) return;
+    var h = 5381; for (var i = 0; i < t.length; i++) h = ((h << 5) + h + t.charCodeAt(i)) | 0; var tk = 't' + h;
+    var off = localStorage.getItem('rb_survey_off_v1'); if (off && off !== '1' && off.split(',').indexOf(tk) >= 0) return;
+    window.RB_SURVEY_TK = tk;
+    var c = null; try { c = JSON.parse(sessionStorage.getItem('rb_survey_chk_v2') || 'null'); } catch (e) {}
+    if (c && c.tk === tk && Date.now() - c.at < 5 * 60e3 && !c.show) return;
+    var go = function (pushOn) { var s = document.createElement('script'); s.src = '/survey.js?v=4'; s.onload = function () { if (window.RBSurvey) window.RBSurvey.open({ pushOn: !!pushOn }); }; document.head.appendChild(s); };
+    setTimeout(function () {
+      fetch('/api/swaps?op=survey', { headers: { 'x-rb-token': t } }).then(function (r) { return r.json(); }).then(function (j) {
+        try { sessionStorage.setItem('rb_survey_chk_v2', JSON.stringify({ at: Date.now(), tk: tk, show: !!(j && j.show) })); } catch (e) {}
+        if (j && j.show) go(j.pushOn);
+      }).catch(function () {});
+    }, 1200);
+  } catch (e) {}
+})();
