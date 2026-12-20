@@ -6150,7 +6150,7 @@ async function boostMatchups(env, sp) {
   try { await env.RATEBOARD_KV.put('boostmatch_v1_' + sp, JSON.stringify({ at: Date.now(), f }), { expirationTtl: 5 * 86400 }); } catch (e) {}
 }
 
-const BOOST_REFRESH_OFF = true;
+const BOOST_REFRESH_OFF = false;
 const BOOST_REFRESH_HOURS = [10, 13, 17, 20];   // ET: injuries, slates, depth charts (13 and 20 added 2026-11-04)
 const BOOST_REFRESH_KEY = 'boostrefresh_v2';
 export async function boostRefresh(env) {
