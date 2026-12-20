@@ -148,6 +148,7 @@
   .supnudge button.x{flex:0 0 auto;width:30px;height:30px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--mute);font-size:16px;line-height:1}
 </style>
 <script src="/theme.js?v=6"></script>
+<script src="/lookshare.js?v=1" defer></script>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/img/favicon-48.png">
 <link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
@@ -459,6 +460,7 @@ function openUI(){
       ${[['bg', 'Background', '#141925'], ['tile', 'Boxes and buttons', '#3d6fd6'], ['accent', 'Highlights and links', '#E8A33D']].map(([k, l, d]) => `<label class="tg">${l}<input type="color" class="cw" data-c="${k}" value="${esc(((UI.custom || {})[k]) || d)}"></label>`).join('')}
       <button class="x" type="button" id="ui-reset" style="margin-top:8px">Reset to Classic colours</button></div>
     <h3>Background</h3><label class="tg">Moving clouds behind the page<input type="checkbox" id="ui-move"${UI.still ? '' : ' checked'}></label>
+    <h3>Share your UI</h3><div id="ui-share"></div>
     <h3>Home layout</h3><label class="tg">Compact - two boxes a line<input type="checkbox" id="ui-compact"${UI.compact ? ' checked' : ''}></label><label class="tg">Hide descriptions - names only<input type="checkbox" id="ui-short"${UI.short ? ' checked' : ''}></label>
     <h3>Show on Home</h3><p class="note" style="margin:0 0 4px">Untick a page to hide its box. It's still in the menu and at its link.</p>
     ${pages.map(([h, t]) => `<label class="tg">${esc(t)}<input type="checkbox" data-page="${esc(h)}"${(UI.hidden || []).includes(h) ? '' : ' checked'}></label>`).join('')}
@@ -467,6 +469,7 @@ function openUI(){
     <button class="x" type="button" id="ui-navreset" style="margin-top:8px">Reset to the default order</button>
     <p class="note" style="margin:14px 0 0">Saved to your account, so it follows you to other devices.</p></div>`;
   document.body.appendChild(el);
+  if (window.rbShareLookBox) rbShareLookBox(el.querySelector('#ui-share'));   // Share your UI (2026-12-20)
   el.addEventListener('click', e => { if(e.target === el || e.target.closest('[data-close]')) el.remove();
     if(e.target.id === 'ui-navreset'){ saveUI({ navOrder: [] }); el.querySelector('#ui-navlist').innerHTML = navRows(); return; }
     const mv = e.target.closest('[data-nmove]'); if(mv){ const o = navOrdered().map(p => p[0]), i = o.indexOf(mv.dataset.nh), j = i + Number(mv.dataset.nmove);
@@ -516,7 +519,7 @@ try { if (/[?&]ui=1/.test(location.search)) setTimeout(openUI, 400); } catch (e)
   $('#me').textContent = (d && (d.name || d.key)) || '';
   drawNav();
   // The account's saved look, from the server (it follows them to other devices).
-  api('/api/kv', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ op: 'uiPrefs' }) }).then(r => { if(r && r.prefs){ UI = r.prefs; ls.set('rb_ui_v1', JSON.stringify(UI)); if(window.rbApplyTheme) rbApplyTheme(UI.theme || '', UI.custom); document.documentElement.classList.toggle('rb-still', !!UI.still); if(window.rbApplyClouds) rbApplyClouds(UI.clouds || null); drawNav(); } });
+  api('/api/kv', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ op: 'uiPrefs' }) }).then(r => { if(r && r.prefs){ UI = r.prefs; ls.set('rb_ui_v1', JSON.stringify(UI)); if(!window.RB_UI_TEST){ if(window.rbApplyTheme) rbApplyTheme(UI.theme || '', UI.custom); document.documentElement.classList.toggle('rb-still', !!UI.still); if(window.rbApplyClouds) rbApplyClouds(UI.clouds || null); }; drawNav(); } });
   // "Customize this menu" in the page menu lands here (2026-11-17): opens the UI panel.
   if(/[?&]ui=/.test(location.search)){ try{ history.replaceState(null, '', '/'); }catch(e){} openUI(); }
   $('#lock').classList.add('hide'); $('#hs-about').hidden = true; $('#page').classList.remove('hide');

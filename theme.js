@@ -30,6 +30,10 @@
     r.setAttribute('data-theme', t ? name : 'default');
   };
   var p = {}; try { p = JSON.parse(localStorage.getItem('rb_ui_v1') || '{}') || {}; } catch (e) {}
+  /* Testing someone's shared UI (2026-12-20, /look): their look replaces yours in this tab until you keep it or stop. */
+  var tst = null; try { tst = JSON.parse(sessionStorage.getItem('rb_ui_test_v1') || 'null'); } catch (e) {}
+  if (tst && tst.look) p = Object.assign({}, p, { theme: tst.look.theme || '', custom: tst.look.custom, clouds: tst.look.clouds || null, still: !!tst.look.still });
+  window.RB_UI_TEST = tst && tst.look ? tst : null;
   if (p.theme) window.rbApplyTheme(p.theme, p.custom);
   /* Moving background (2026-12-17): on unless the member switched it off on Home's UI panel. */
   if (p.still) document.documentElement.classList.add('rb-still');
@@ -57,7 +61,41 @@
     var el = document.getElementById('rbclouds'); if (!el) { el = document.createElement('style'); el.id = 'rbclouds'; (document.head || document.documentElement).appendChild(el); }
     el.textContent = cl ? window.rbCloudCSS(cl, 'html.glass-on:root body') : '';
   };
-  try { var p = JSON.parse(localStorage.getItem('rb_ui_v1') || '{}') || {}; if (p.clouds) window.rbApplyClouds(p.clouds); } catch (e) {}
+  try { var p = JSON.parse(localStorage.getItem('rb_ui_v1') || '{}') || {}; if (window.RB_UI_TEST) p = window.RB_UI_TEST.look; if (p.clouds) window.rbApplyClouds(p.clouds); } catch (e) {}
+})();
+/* Shared UIs (2026-12-20). rbLookOf: your current look. rbKeepLook: make a look yours (saved to your account when signed in).
+   While testing someone's look, a bar at the bottom of every page offers Keep it / Stop testing. */
+(function () {
+  window.rbLookOf = function () { var u = {}; try { u = JSON.parse(localStorage.getItem('rb_ui_v1') || '{}') || {}; } catch (e) {}
+    return { theme: u.theme || '', custom: u.custom || null, clouds: u.clouds || null, still: !!u.still }; };
+  window.rbKeepLook = function (look) {
+    var u = {}; try { u = JSON.parse(localStorage.getItem('rb_ui_v1') || '{}') || {}; } catch (e) {}
+    try { localStorage.setItem('rb_ui_prev_v1', JSON.stringify(window.rbLookOf())); } catch (e) {}   // for Undo
+    var set = { theme: look.theme || '', still: !!look.still, clouds: look.clouds || null };
+    if (look.custom) set.custom = look.custom;
+    u.theme = set.theme; u.still = set.still; if (look.custom) u.custom = look.custom; if (look.clouds) u.clouds = look.clouds; else delete u.clouds;
+    try { localStorage.setItem('rb_ui_v1', JSON.stringify(u)); sessionStorage.removeItem('rb_ui_test_v1'); } catch (e) {}
+    var t = ''; try { t = localStorage.getItem('ratebrd_token_v1') || ''; } catch (e) {}
+    if (!t) return Promise.resolve({ ok: true, local: true });
+    return fetch('/api/kv', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-rb-token': t }, body: JSON.stringify({ op: 'uiPrefs', set: set }) })
+      .then(function (r) { return r.json(); }).catch(function () { return { ok: true, local: true }; });
+  };
+  var tst = window.RB_UI_TEST; if (!tst) return;
+  function bar() {
+    if (!document.body || document.getElementById('rbtestbar')) return;
+    var d = document.createElement('div'); d.id = 'rbtestbar';
+    d.setAttribute('style', 'position:fixed;left:50%;transform:translateX(-50%);bottom:calc(92px + env(safe-area-inset-bottom));z-index:2147482000;display:flex;gap:8px;align-items:center;max-width:calc(100% - 20px);padding:8px 8px 8px 14px;border-radius:999px;background:rgba(15,19,28,.92);border:1px solid rgba(255,255,255,.14);box-shadow:0 10px 30px rgba(0,0,0,.45);color:#eceae4;font:700 13.5px/1.2 system-ui,-apple-system,sans-serif;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)');
+    var b = 'font:inherit;font-weight:800;border-radius:999px;padding:8px 12px;cursor:pointer;white-space:nowrap;';
+    d.innerHTML = '<span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Testing ' + (tst.by ? '@' + String(tst.by).replace(/[<>&"]/g, '') + '\u2019s' : 'a shared') + ' UI</span>'
+      + '<button type="button" data-k="keep" style="' + b + 'border:0;background:var(--accent,#2ec4b6);color:#141925">Keep it</button>'
+      + '<button type="button" data-k="stop" style="' + b + 'border:1px solid rgba(255,255,255,.25);background:none;color:#eceae4">Stop</button>';
+    d.addEventListener('click', function (e) { var k = e.target.closest('button'); if (!k) return;
+      if (k.dataset.k === 'stop') { try { sessionStorage.removeItem('rb_ui_test_v1'); } catch (x) {} location.reload(); return; }
+      k.textContent = 'Saving\u2026'; if (tst.id) fetch('/api/swaps?op=lookcopy&id=' + encodeURIComponent(tst.id), { method: 'POST' }).catch(function () {});
+      window.rbKeepLook(tst.look).then(function () { d.innerHTML = '<span style="padding:6px 6px 6px 0">It\u2019s yours now \u2713</span>'; setTimeout(function () { d.remove(); }, 2200); }); });
+    document.body.appendChild(d);
+  }
+  if (document.body) bar(); else document.addEventListener('DOMContentLoaded', bar);
 })();
 /* Light theme fixes (2026-12-17): pages were drawn for dark, so white-on-white spots are turned dark here. */
 (function () {

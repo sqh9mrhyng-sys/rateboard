@@ -55,6 +55,7 @@
 </style>
 <script src="/theme.js?v=6"></script>
 <script src="/nav.js?v=46"></script>
+<script src="/lookshare.js?v=1" defer></script>
 <link rel="manifest" href="/manifest.webmanifest">
 </head>
 <body>
@@ -77,6 +78,7 @@
     </div>
   </section>
   <section><h3>Clouds</h3><div id="list"></div></section>
+  <section><h3>Share your UI</h3><div id="share"></div></section>
 </div>
 <button type="button" id="bgexit" aria-label="Back"><span>Tap anywhere to go back</span></button>
 <script>
@@ -161,6 +163,7 @@ const exitPv = () => { clearTimeout(pvT); document.documentElement.classList.rem
 $('#bgexit').onclick = exitPv; addEventListener('keydown', e => { if (e.key === 'Escape') exitPv(); });
 paint();
 </script>
+<script>addEventListener('DOMContentLoaded', () => { if (window.rbShareLookBox) rbShareLookBox(document.getElementById('share')); });</script>
 <script src="/tabs.js?v=10" defer></script>
 </body>
 </html>

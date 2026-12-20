@@ -4316,6 +4316,21 @@ const SUPSKIP_DDL = 'CREATE TABLE IF NOT EXISTS supnudge_skip (who TEXT PRIMARY 
 /* Giveaway survey (Dennis, 2026-12-20). One row per member: when the popup was first and last shown, Yes / No thanks, and
    their answers once they finish. No thanks is for good. Off for members until Dennis puts it live on /survey. */
 const SURVEY_DDL = 'CREATE TABLE IF NOT EXISTS survey_v1 (who TEXT PRIMARY KEY, firstShown INTEGER, lastShown INTEGER, nShown INTEGER DEFAULT 0, yesAt INTEGER, noAt INTEGER, doneAt INTEGER, answers TEXT, dev TEXT)';
+const LOOK_DDL = 'CREATE TABLE IF NOT EXISTS ui_shares (id TEXT PRIMARY KEY, who TEXT UNIQUE, look TEXT, created INTEGER, updated INTEGER, views INTEGER DEFAULT 0, copies INTEGER DEFAULT 0)';
+const LOOK_THEMES = ['', 'midnight', 'ocean', 'forest', 'plum', 'crimson', 'slate', 'light', 'custom'];
+// A shared look, checked the same way Home's UI panel saves one (kv.js uiPrefs). Null when there's nothing to share.
+function cleanLook(v) {
+  if (!v || typeof v !== 'object') return null;
+  const o = {}, hx = x => /^#?[0-9a-f]{6}$/i.test(String(x || '')) ? '#' + String(x).replace('#', '') : null;
+  if (LOOK_THEMES.includes(v.theme)) o.theme = v.theme;
+  if (o.theme === 'custom' && v.custom && typeof v.custom === 'object') { o.custom = {}; for (const k of ['bg', 'accent', 'tile']) if (hx(v.custom[k])) o.custom[k] = hx(v.custom[k]); }
+  if (v.clouds && typeof v.clouds === 'object') { const cl = (a, lo, hi, d) => { const n = Number(a); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
+    const list = (Array.isArray(v.clouds.list) ? v.clouds.list : []).slice(0, 12).map(c => ({ x: cl(c.x, -30, 130, 50), y: cl(c.y, -30, 130, 50), r: cl(c.r, 10, 120, 60), a: cl(c.a, 0, 1, .5),
+      c: /^(tile|accent)$/.test(String(c.c)) ? String(c.c) : hx(c.c) || '#a56bff' }));
+    o.clouds = { list, tex: cl(v.clouds.tex, 0, 1, .95), speed: cl(v.clouds.speed, .25, 3, 1) }; }
+  if (v.still) o.still = true;
+  return (o.theme || o.clouds) ? o : null;
+}
 const SURVEY_CK = 'survey_cfg_v2';
 /* Live for everyone (Dennis, 2026-12-20 11:29 AK: "publish it to all"), for accounts that existed when it went live only
    ("new accounts will not see it"), until midnight Eastern tonight ("disappears at midnight est"). The switch on /survey
@@ -9556,6 +9571,35 @@ async function handle({ request, env, waitUntil }) {
   /* Support bar for the most active members (Dennis, 2026-12-18): "the people that use the app the most ... a bar at
      the top: enjoy the app? donate to keep it running". Days used in the last 30 (the day log the privacy policy
      describes); off for members until switched on, always shown to Dennis as a preview. Never shown to a donor. */
+  /* Share your UI (Dennis, 2026-12-20): "if you make a custom UI or add custom clouds, add ability to share your UI ... once
+     they get to view screen they can copy it or just test it". A look is the theme, own colours, clouds and moving
+     background. One share link per member; sharing again updates it. The sharer's name is shown to signed-in viewers only. */
+  if (op === 'lookshare' || op === 'lookget' || op === 'lookcopy') {
+    await db.prepare(LOOK_DDL).run();
+    if (op === 'lookshare') {
+      if (!acc.who) return json({ error: 'Sign in first to share your UI.' }, 401);
+      const who = String(acc.who).toLowerCase();
+      const old = await db.prepare('SELECT id, views, copies FROM ui_shares WHERE who=?').bind(who).first();
+      if (request.method !== 'POST') return json(old ? { id: old.id, views: old.views || 0, copies: old.copies || 0 } : { id: null });
+      if (!(await allow(url.origin, 'lookshare:' + who, 20, 3600))) return json({ error: 'Too many shares - wait a bit.' }, 429);
+      const b = await request.json().catch(() => ({})), look = cleanLook(b.look);
+      if (!look) return json({ error: 'Nothing to share yet - pick a theme or make your own colours or clouds first.' }, 400);
+      const now = Date.now();
+      if (old) { await db.prepare('UPDATE ui_shares SET look=?, updated=? WHERE who=?').bind(JSON.stringify(look), now, who).run(); return json({ id: old.id, views: old.views || 0, copies: old.copies || 0 }); }
+      let id = ''; for (let k = 0; k < 6; k++) { const a = new Uint8Array(6); crypto.getRandomValues(a); id = [...a].map(x => 'abcdefghjkmnpqrstuvwxyz23456789'[x % 31]).join('');
+        if (!(await db.prepare('SELECT 1 FROM ui_shares WHERE id=?').bind(id).first())) break; }
+      await db.prepare('INSERT INTO ui_shares (id, who, look, created, updated, views, copies) VALUES (?, ?, ?, ?, ?, 0, 0)').bind(id, who, JSON.stringify(look), now, now).run();
+      return json({ id, views: 0, copies: 0 });
+    }
+    const id = String(url.searchParams.get('id') || '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 12);
+    const row = id ? await db.prepare('SELECT * FROM ui_shares WHERE id=?').bind(id).first() : null;
+    if (!row) return json({ error: "That UI link doesn't exist (or its owner removed it)." }, 404);
+    const me = String(acc.who || '').toLowerCase(), mine = me && me === row.who;
+    if (op === 'lookcopy') { if (request.method === 'POST' && !mine && (await allow(url.origin, 'lookcopy:' + (me || clientIp(request)) + ':' + id, 3, 86400))) await db.prepare('UPDATE ui_shares SET copies=COALESCE(copies,0)+1 WHERE id=?').bind(id).run(); return json({ ok: true }); }
+    if (!mine && (await allow(url.origin, 'lookview:' + (me || clientIp(request)) + ':' + id, 1, 6 * 3600))) await db.prepare('UPDATE ui_shares SET views=COALESCE(views,0)+1 WHERE id=?').bind(id).run();
+    let look = null; try { look = JSON.parse(row.look); } catch (e) {}
+    return json({ id, look, by: me ? row.who : null, mine: !!mine, updated: row.updated });
+  }
   /* Giveaway survey (Dennis, 2026-12-20): the popup asks once; members only (the prize goes to a Real username). */
   if (op === 'survey') {
     if (!acc.who) return json({ show: false });
