@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>Giveaway survey - Rax Academy</title>
+<!-- Dennis only (2026-12-20): preview the giveaway survey, put it live, and see who saw it and what they answered. -->
+<style>
+  :root{--bg:#141925;--panel:#1d2433;--panel2:#232b3d;--line:#2c3549;--ink:#e9e7e1;--mute:#9aa3b5;--accent:#2ec4b6;--gold:#f2c94c;--good:#5fd38d;--bad:#ef6b6b}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+  .wrap{max-width:860px;margin:0 auto;padding:16px 16px 120px}
+  h1{font-size:28px;margin:6px 0 2px;font-weight:900;letter-spacing:-.01em}
+  .note{color:var(--mute);font-size:13px;margin:4px 0}
+  section{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px;margin:12px 0}
+  .sh{margin:0 0 8px;font-size:15px}
+  .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px}
+  .tile{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+  .tile small{display:block;color:var(--mute);font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
+  .tile b{display:block;font-size:24px;font-weight:900;font-variant-numeric:tabular-nums}
+  .ctl{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .btn{font:inherit;font-weight:800;font-size:14px;padding:9px 16px;border-radius:999px;border:1px solid var(--line);background:var(--panel2);color:var(--ink);cursor:pointer}
+  .btn.go{background:var(--accent);border-color:transparent;color:#0d1a1f}
+  .btn.stop{background:none;border-color:var(--bad);color:var(--bad)}
+  .live{font-weight:800;font-size:13px;border-radius:999px;padding:4px 11px;border:1px solid var(--line);color:var(--mute)}
+  .live.on{color:var(--good);border-color:color-mix(in srgb,var(--good) 55%,transparent)}
+  .bar{display:grid;grid-template-columns:140px 1fr 104px;gap:8px;align-items:center;padding:5px 0;font-size:14px}
+  .bar .tr{height:10px;border-radius:6px;background:var(--panel2);overflow:hidden}
+  .bar .tr i{display:block;height:100%;background:var(--accent);border-radius:6px}
+  .bar .tr i.g{background:var(--gold)}
+  .bar .n{text-align:right;font-weight:800;font-variant-numeric:tabular-nums}
+  .bar .n small{display:block;color:var(--mute);font-size:11px;font-weight:600}
+  .chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+  .chip{border:1px solid var(--line);background:var(--panel2);color:var(--ink);font:inherit;font-size:13px;font-weight:700;padding:6px 12px;border-radius:999px;cursor:pointer}
+  .chip[aria-pressed="true"]{background:var(--accent);border-color:transparent;color:#0d1a1f}
+  input[type=search]{font:inherit;width:100%;margin:0 0 8px;padding:9px 12px;border-radius:999px;border:1px solid var(--line);background:var(--panel2);color:var(--ink)}
+  .r{padding:10px 2px;border-top:1px solid var(--line)}
+  .r:first-child{border-top:0}
+  .r .top{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+  .r .ev{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+  .tag{font-size:12px;font-weight:700;border-radius:999px;padding:2px 9px;border:1px solid var(--line);color:var(--mute)}
+  .tag.g{color:var(--good);border-color:color-mix(in srgb,var(--good) 50%,transparent)}
+  .tag.b{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 50%,transparent)}
+  .tag.a{color:var(--gold);border-color:color-mix(in srgb,var(--gold) 50%,transparent)}
+  .ans{margin:8px 0 0;font-size:14px;display:grid;grid-template-columns:110px 1fr;gap:3px 10px}
+  .ans dt{color:var(--mute);font-size:12.5px;font-weight:700}
+  .ans dd{margin:0}
+  .idea{padding:8px 2px;border-top:1px solid var(--line);font-size:14px}
+  .idea:first-child{border-top:0}
+  .idea b{color:var(--mute);font-size:12.5px}
+  .empty{color:var(--mute);padding:12px 4px}
+  @media (max-width:520px){ .bar{grid-template-columns:104px 1fr 96px} }
+</style>
+<script src="/theme.js?v=6"></script>
+<script src="/nav.js?v=46"></script>
+<link rel="manifest" href="/manifest.webmanifest">
+</head>
+<body>
+<div class="wrap">
+  <h1>Giveaway survey</h1>
+  <p class="note" id="sub">Only you can see this page.</p>
+  <section>
+    <div class="ctl"><span class="live" id="live">–</span><button class="btn" type="button" id="pv">Preview the survey</button><button class="btn" type="button" id="tg" hidden></button></div>
+    <p class="note" id="liven"></p>
+  </section>
+  <section><div class="tiles" id="tiles"></div></section>
+  <section><h3 class="sh">Favorite features</h3><p class="note">Points: #1 = 3, #2 = 2, #3 = 1. Below each bar: #1 picks and picks in a top 3.</p><div id="fav"></div><div id="oth"></div></section>
+  <section><h3 class="sh">Never heard of / know little about</h3><div id="unk"></div></section>
+  <section><h3 class="sh">Giveaway preference</h3><div id="pick"></div></section>
+  <section><h3 class="sh">Features and changes they want</h3><div id="ideas"></div></section>
+  <section>
+    <h3 class="sh">Everyone who saw it</h3>
+    <div class="chips" id="f">
+      <button class="chip" data-f="all" aria-pressed="true">All</button>
+      <button class="chip" data-f="done" aria-pressed="false">Finished</button>
+      <button class="chip" data-f="mid" aria-pressed="false">Said yes, didn't finish</button>
+      <button class="chip" data-f="no" aria-pressed="false">No thanks</button>
+      <button class="chip" data-f="none" aria-pressed="false">No answer yet</button>
+    </div>
+    <input id="q" type="search" placeholder="Search a username" autocomplete="off">
+    <div id="list"><p class="empty">Loading…</p></div>
+  </section>
+</div>
+<script src="/survey.js?v=1"></script>
+<script>
+const $ = s => document.querySelector(s);
+const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const tok = () => { try { return localStorage.getItem('ratebrd_token_v1') || ''; } catch (e) { return ''; } };
+const when = t => t ? new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
+let D = null, F = 'all';
+const api = async body => { const t = tok(); try { return await (await fetch('/api/swaps?op=surveyadmin', body ? { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-rb-token': t }, body: JSON.stringify(body) } : { headers: { 'x-rb-token': t } })).json(); } catch (e) { return { error: 'Could not reach the site.' }; } };
+const bars = (list, max, gold) => list.map(([name, v, sub]) => `<div class="bar"><span>${esc(name)}</span><span class="tr"><i class="${gold ? 'g' : ''}" style="width:${max ? Math.round(v / max * 100) : 0}%"></i></span><span class="n">${v.toLocaleString()}${sub ? `<small>${sub}</small>` : ''}</span></div>`).join('');
+function draw() {
+  const rows = D.rows, done = rows.filter(r => r.doneAt), n = f => rows.filter(f).length;
+  const on = !!D.cfg.on;
+  $('#live').textContent = on ? 'Live for members' : 'Not live - only you can see it'; $('#live').classList.toggle('on', on);
+  $('#tg').hidden = false; $('#tg').textContent = on ? 'Take it down' : 'Put it live for everyone'; $('#tg').className = 'btn ' + (on ? 'stop' : 'go');
+  $('#liven').textContent = on ? `Live since ${when(D.cfg.liveAt)}. Signed-in members see the popup the next time they open the site, until they finish it or tap No thanks.`
+    : 'When it\u2019s live, signed-in members see the popup the next time they open the site. Preview shows you exactly what they\u2019ll see; nothing you answer there is saved.';
+  $('#tiles').innerHTML = [['Saw it', n(r => r.nShown > 0)], ['Said yes', n(r => r.yesAt)], ['No thanks', n(r => r.noAt)], ['Finished', done.length],
+    ['Yes, not finished', n(r => r.yesAt && !r.doneAt)], ['No answer yet', n(r => !r.yesAt && !r.noAt)]]
+    .map(([l, v]) => `<div class="tile"><small>${l}</small><b>${v.toLocaleString()}</b></div>`).join('');
+  const pts = {}, first = {}, any = {}, others = [];
+  for (const r of done) r.answers.top.forEach((f, k) => { const key = /^Other:/.test(f) ? 'Other' : f; pts[key] = (pts[key] || 0) + (3 - k); any[key] = (any[key] || 0) + 1; if (!k) first[key] = (first[key] || 0) + 1; if (key === 'Other') others.push([r.who, f.replace(/^Other:\s*/, ''), k + 1]); });
+  const fav = Object.keys(pts).sort((a, b) => pts[b] - pts[a]).map(k => [k, pts[k], `${first[k] || 0} #1 · ${any[k]} top 3`]);
+  $('#fav').innerHTML = fav.length ? bars(fav, fav[0][1]) : '<p class="empty">No answers yet.</p>';
+  $('#oth').innerHTML = others.length ? '<p class="note" style="margin-top:10px">Typed in as Other:</p>' + others.map(([w, t, k]) => `<div class="idea">${esc(t)} <b>· #${k} · @${esc(w)}</b></div>`).join('') : '';
+  const u = {}; for (const r of done) for (const f of r.answers.unknown) u[f] = (u[f] || 0) + 1;
+  const ul = Object.keys(u).sort((a, b) => u[b] - u[a]).map(k => [k, u[k], done.length ? Math.round(u[k] / done.length * 100) + '% of answers' : '']);
+  $('#unk').innerHTML = ul.length ? bars(ul, ul[0][1], true) : '<p class="empty">No answers yet.</p>';
+  const pk = { one: 0, ten: 0 }; for (const r of done) pk[r.answers.pick] = (pk[r.answers.pick] || 0) + 1;
+  const pl = [[D.picks.one, pk.one, done.length ? Math.round(pk.one / done.length * 100) + '%' : ''], [D.picks.ten, pk.ten, done.length ? Math.round(pk.ten / done.length * 100) + '%' : '']];
+  $('#pick').innerHTML = done.length ? bars(pl, Math.max(pk.one, pk.ten), true) : '<p class="empty">No answers yet.</p>';
+  $('#ideas').innerHTML = done.length ? done.map(r => `<div class="idea">${esc(r.answers.want)} <b>· @${esc(r.who)}</b></div>`).join('') : '<p class="empty">No answers yet.</p>';
+  const q = $('#q').value.trim().toLowerCase().replace(/^@/, '');
+  const pick = { all: () => true, done: r => r.doneAt, mid: r => r.yesAt && !r.doneAt, no: r => r.noAt, none: r => !r.yesAt && !r.noAt }[F];
+  const l = rows.filter(r => pick(r) && (!q || r.who.includes(q)));
+  $('#list').innerHTML = l.length ? l.slice(0, 800).map(r => {
+    const ev = [`<span class="tag">Saw it ${r.nShown}× · first ${when(r.firstShown)}</span>`];
+    if (r.noAt) ev.push(`<span class="tag b">No thanks · ${when(r.noAt)}</span>`);
+    else if (r.doneAt) ev.push(`<span class="tag g">Finished · ${when(r.doneAt)}</span>`);
+    else if (r.yesAt) ev.push(`<span class="tag a">Said yes · ${when(r.yesAt)} · didn't finish</span>`);
+    const a = r.answers;
+    return `<div class="r"><div class="top"><b>@${esc(r.who)}</b></div><div class="ev">${ev.join('')}</div>${a ? `<dl class="ans">
+      <dt>Top 3</dt><dd>${a.top.map((f, k) => `${k + 1}. ${esc(f)}`).join('<br>')}</dd>
+      <dt>Know little</dt><dd>${a.unknown.map(esc).join(', ')}</dd>
+      <dt>Wants</dt><dd>${esc(a.want)}</dd>
+      <dt>Giveaway</dt><dd>${esc(D.picks[a.pick] || a.pick)}</dd></dl>` : ''}</div>`;
+  }).join('') : '<p class="empty">No one here yet.</p>';
+}
+(async () => {
+  const j = await api();
+  if (!j || j.error) { $('#list').innerHTML = `<p class="empty">${esc((j && j.error) || 'Only Dennis can see this.')}</p>`; document.querySelectorAll('section').forEach((s, i) => { if (i < 6) s.hidden = true; }); return; }
+  D = j; draw();
+  document.querySelectorAll('#f .chip').forEach(b => b.onclick = () => { F = b.dataset.f; document.querySelectorAll('#f .chip').forEach(x => x.setAttribute('aria-pressed', String(x === b))); draw(); });
+  $('#q').oninput = draw;
+  $('#pv').onclick = () => window.RBSurvey && window.RBSurvey.open({ preview: true });
+  $('#tg').onclick = async () => {
+    const on = !D.cfg.on;
+    if (!confirm(on ? 'Put the survey live? Every signed-in member will see the popup the next time they open the site.' : 'Take the survey down? Members stop seeing the popup; answers so far are kept.')) return;
+    const r = await api({ on }); if (r.error) { $('#sub').textContent = r.error; return; } D = r; draw(); };
+})();
+</script>
+<script src="/tabs.js?v=10" defer></script>
+</body>
+</html>

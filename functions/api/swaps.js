@@ -4313,6 +4313,12 @@ const RR1217C = [
 ];
 const SUPNUDGE_DDL = 'CREATE TABLE IF NOT EXISTS supnudge_log (who TEXT, ev TEXT, at INTEGER)';
 const SUPSKIP_DDL = 'CREATE TABLE IF NOT EXISTS supnudge_skip (who TEXT PRIMARY KEY, at INTEGER)';   // members Dennis took the bar off (2026-12-18)
+/* Giveaway survey (Dennis, 2026-12-20). One row per member: when the popup was first and last shown, Yes / No thanks, and
+   their answers once they finish. No thanks is for good. Off for members until Dennis puts it live on /survey. */
+const SURVEY_DDL = 'CREATE TABLE IF NOT EXISTS survey_v1 (who TEXT PRIMARY KEY, firstShown INTEGER, lastShown INTEGER, nShown INTEGER DEFAULT 0, yesAt INTEGER, noAt INTEGER, doneAt INTEGER, answers TEXT, dev TEXT)';
+const SURVEY_CK = 'survey_cfg_v1';
+export const SURVEY_FEATS = ['Swaps', 'Boosts', 'Predictions', 'OTD', 'Board', 'Bulk', 'Pack data', 'Polls', 'Graphics', 'Ask Rax Academy (AI)'];
+const SURVEY_PICKS = { one: '1 winner of 10k rax', ten: '10 winners of 1k rax' };
 const RR1218 = [
   { k: 'R', by: 'lasvegasllama', re: /quick bar|claims|otd/i, close: true, msg: 'Fixed - on OTD, a day\'s claims now open on top of the bottom bar, so every claim shows (all 4 on a 4-claim day). The same fix went to the other pop-up windows on the site. Thanks for reporting it!' },
 ];
@@ -9545,6 +9551,55 @@ async function handle({ request, env, waitUntil }) {
   /* Support bar for the most active members (Dennis, 2026-12-18): "the people that use the app the most ... a bar at
      the top: enjoy the app? donate to keep it running". Days used in the last 30 (the day log the privacy policy
      describes); off for members until switched on, always shown to Dennis as a preview. Never shown to a donor. */
+  /* Giveaway survey (Dennis, 2026-12-20): the popup asks once; members only (the prize goes to a Real username). */
+  if (op === 'survey') {
+    if (!acc.who) return json({ show: false });
+    const who = String(acc.who).toLowerCase(); let cfg = { on: false }; try { cfg = Object.assign(cfg, JSON.parse((await env.RATEBOARD_KV.get(SURVEY_CK)) || '{}')); } catch (e) {}
+    await db.prepare(SURVEY_DDL).run();
+    const row = await db.prepare('SELECT * FROM survey_v1 WHERE who=?').bind(who).first();
+    /* One entry per device (Dennis, 2026-12-20): the site's device cookie (rb_dv, set on every page). Once any account
+       finishes on a device, the survey stops showing there and no other account can enter from it. */
+    const dev = (/(?:^|;\s*)rb_dv=([A-Za-z0-9]{16,40})/.exec(request.headers.get('cookie') || '') || [])[1] || null;
+    const devUsed = dev ? await db.prepare('SELECT who FROM survey_v1 WHERE dev=? AND doneAt IS NOT NULL AND who<>? LIMIT 1').bind(dev, who).first() : null;
+    if (request.method === 'POST') {
+      const b = await request.json().catch(() => ({}));
+      if (b.preview) return json({ ok: true, preview: true });   // Dennis's preview: nothing is saved
+      if (!cfg.on) return json({ error: 'The survey is closed.' }, 400);
+      if (!(await allow(url.origin, 'survey:' + who, 30, 3600))) return json({ error: 'Too many tries - wait a bit.' }, 429);
+      if (row && (row.noAt || row.doneAt)) return json({ error: row.doneAt ? "You've already done the survey - you're entered." : 'You chose not to do the survey.' }, 400);
+      const now = Date.now(), up = sql => db.prepare(`INSERT INTO survey_v1 (who) VALUES (?) ON CONFLICT(who) DO NOTHING`).bind(who).run().then(() => db.prepare(sql));
+      if (b.ev === 'shown') { await (await up('UPDATE survey_v1 SET firstShown=COALESCE(firstShown, ?), lastShown=?, nShown=COALESCE(nShown,0)+1 WHERE who=?')).bind(now, now, who).run(); return json({ ok: true }); }
+      if (b.ev === 'no') { await (await up('UPDATE survey_v1 SET noAt=? WHERE who=?')).bind(now, who).run(); return json({ ok: true }); }
+      if (b.ev === 'yes') { await (await up('UPDATE survey_v1 SET yesAt=COALESCE(yesAt, ?) WHERE who=?')).bind(now, who).run(); return json({ ok: true }); }
+      if (b.ev === 'submit') {
+        if (!dev) return json({ error: 'Reload the page and try again.' }, 400);
+        if (devUsed) return json({ error: 'Someone already entered the giveaway from this device - one entry per device.' }, 400);
+        const F = new Set(SURVEY_FEATS), txt = (v, n) => String(v || '').replace(/[\u0000-\u001f]+/g, ' ').trim().slice(0, n);
+        const top = (Array.isArray(b.top) ? b.top : []).slice(0, 3).map(x => F.has(x) ? x : 'Other: ' + txt(String(x).replace(/^Other:\s*/i, ''), 80));
+        const unknown = (Array.isArray(b.unknown) ? b.unknown : []).slice(0, 2).filter(x => F.has(x));
+        const want = txt(b.want, 600), pick = SURVEY_PICKS[b.pick] ? b.pick : null;
+        if (top.length !== 3 || new Set(top).size !== 3 || top.some(x => x === 'Other: ')) return json({ error: 'Pick your top 3 features.' }, 400);
+        if (unknown.length !== 2 || new Set(unknown).size !== 2 || unknown.some(x => top.includes(x))) return json({ error: 'Pick 2 features you know little about.' }, 400);
+        if (want.length < 3) return json({ error: 'Write one feature or change you want.' }, 400);
+        if (!pick) return json({ error: 'Pick a giveaway option.' }, 400);
+        await (await up('UPDATE survey_v1 SET yesAt=COALESCE(yesAt, ?), doneAt=?, answers=?, dev=? WHERE who=?')).bind(now, now, JSON.stringify({ top, unknown, want, pick }), dev, who).run();
+        return json({ ok: true, done: true });
+      }
+      return json({ error: 'Unknown step.' }, 400);
+    }
+    return json({ show: !!cfg.on && who !== 'dennis' && !devUsed && !(row && (row.noAt || row.doneAt)), on: !!cfg.on, feats: SURVEY_FEATS, owner: who === 'dennis' });
+  }
+  /* Dennis's survey page (/survey): views, answers, every submission, and the switch that puts the popup on members' screens. */
+  if (op === 'surveyadmin') {
+    if (String(acc.who || '').toLowerCase() !== 'dennis') return forbidden('Only Dennis can see this.');
+    let cfg = { on: false }; try { cfg = Object.assign(cfg, JSON.parse((await env.RATEBOARD_KV.get(SURVEY_CK)) || '{}')); } catch (e) {}
+    if (request.method === 'POST') { const b = await request.json().catch(() => ({}));
+      if (b.on != null) { cfg.on = !!b.on; if (cfg.on && !cfg.liveAt) cfg.liveAt = Date.now(); await env.RATEBOARD_KV.put(SURVEY_CK, JSON.stringify(cfg)); } }
+    await db.prepare(SURVEY_DDL).run();
+    const rows = ((await db.prepare('SELECT * FROM survey_v1 ORDER BY COALESCE(doneAt, noAt, yesAt, lastShown) DESC').all()).results || []).filter(r => r.who !== 'dennis')
+      .map(r => { let a = null; try { a = r.answers ? JSON.parse(r.answers) : null; } catch (e) {} return { who: r.who, dev: r.dev ? 1 : 0, firstShown: r.firstShown, lastShown: r.lastShown, nShown: r.nShown || 0, yesAt: r.yesAt, noAt: r.noAt, doneAt: r.doneAt, answers: a }; });
+    return json({ cfg, feats: SURVEY_FEATS, picks: SURVEY_PICKS, rows });
+  }
   if (op === 'supnudge') {
     if (!acc.who) return json({ error: 'Sign in first.' }, 401);
     const who = String(acc.who).toLowerCase(), CK = 'supnudge_cfg_v1';

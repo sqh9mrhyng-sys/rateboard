@@ -30,6 +30,7 @@
     ['/send', 'Send a notification', 'owner'],   // Dennis only (2026-12-06): a custom notification to chosen members   // everyone (Dennis, 2026-12-05): 2016 golf's own board, packs and top players
     ['/testers', 'Testers', 'owner'],   // Dennis only (2026-11-25): who can test pages still being built
     ['/supportbar', 'Support bar & budget', 'owner'],   // Dennis only (2026-12-18)
+    ['/survey', 'Giveaway survey', 'owner'],   // Dennis only (2026-12-20)
     ['/ai', 'Ask Rax Academy', 'ai']   // Dennis + his early-access list (2026-12-18)
   ];
   // Default menu order (Dennis, 2026-11-17); a member's own order from the UI panel replaces it.
@@ -201,3 +202,22 @@
 
 /* Bottom tabs and supporter badges live in /tabs.js (2026-12-17), loaded here and on pages without this menu. */
 (function(){ if (document.querySelector('script[src^="/tabs.js"]')) return; var t = document.createElement('script'); t.src = '/tabs.js?v=10'; t.defer = true; document.head.appendChild(t); })();
+/* Giveaway survey popup (Dennis, 2026-12-20): signed-in members, while the survey is live, until they finish it or tap
+   No thanks. Checked at most every 10 minutes per tab; survey.js is only loaded when it should show. */
+(function () {
+  try {
+    if (window.top !== window.self) return;
+    var p = location.pathname.replace(/\.html$/, '');
+    if (/^\/(survey|terms|privacy|ai-export)$/.test(p)) return;
+    var t = localStorage.getItem('ratebrd_token_v1'); if (!t || localStorage.getItem('rb_survey_off_v1') === '1') return;
+    var c = null; try { c = JSON.parse(sessionStorage.getItem('rb_survey_chk_v1') || 'null'); } catch (e) {}
+    var go = function () { var s = document.createElement('script'); s.src = '/survey.js?v=1'; s.onload = function () { if (window.RBSurvey) window.RBSurvey.open(); }; document.head.appendChild(s); };
+    if (c && Date.now() - c.at < 10 * 60e3 && !c.show) return;
+    setTimeout(function () {
+      fetch('/api/swaps?op=survey', { headers: { 'x-rb-token': t } }).then(function (r) { return r.json(); }).then(function (j) {
+        try { sessionStorage.setItem('rb_survey_chk_v1', JSON.stringify({ at: Date.now(), show: !!(j && j.show) })); } catch (e) {}
+        if (j && j.show) go();
+      }).catch(function () {});
+    }, 1200);
+  } catch (e) {}
+})();
