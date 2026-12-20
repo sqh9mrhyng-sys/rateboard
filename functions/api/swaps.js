@@ -6150,9 +6150,11 @@ async function boostMatchups(env, sp) {
   try { await env.RATEBOARD_KV.put('boostmatch_v1_' + sp, JSON.stringify({ at: Date.now(), f }), { expirationTtl: 5 * 86400 }); } catch (e) {}
 }
 
+const BOOST_REFRESH_OFF = true;
 const BOOST_REFRESH_HOURS = [10, 13, 17, 20];   // ET: injuries, slates, depth charts (13 and 20 added 2026-11-04)
 const BOOST_REFRESH_KEY = 'boostrefresh_v2';
 export async function boostRefresh(env) {
+  if (BOOST_REFRESH_OFF) return null;   // test switch (2026-12-20): is this what runs the jobs process out of memory?
   const f = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hour12: false });
   const o = Object.fromEntries(f.formatToParts(new Date()).map(x => [x.type, x.value]));
   const hour = Number(o.hour) % 24, today = `${o.year}-${o.month}-${o.day}`;
