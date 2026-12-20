@@ -81,11 +81,22 @@ function drawMock(look) {
       <div class="c"><p>Swaps · Boosts · Predictions</p><i>Highlight</i><u>Button</u></div></div><div class="sw" id="sw"></div></section>
     <section><div class="btns">
       <button class="btn go" type="button" id="test">Test it on the whole site</button>
-      <button class="btn" type="button" id="copy">Copy it - make it my UI</button></div>
+      <button class="btn" type="button" id="copy">Copy it - make it my UI</button>${tok() && !j.mine ? '<button class="btn" type="button" id="keep">Save it to my UIs for later</button>' : ''}</div>
       <p class="note" style="margin:10px 2px 0">Test it: the site uses this look in this tab until you tap <b>Keep it</b> or <b>Stop</b> on the bar at the bottom. Copy it: it replaces your theme, colours and clouds${tok() ? ' on all your devices' : ''}. Your page layout and menu stay the same.</p>
       <p class="msg" id="msg"></p></section>`;
   drawMock(look);
   $('#test').onclick = () => { try { sessionStorage.setItem('rb_ui_test_v1', JSON.stringify({ id, by: who, look })); } catch (e) {} location.href = '/'; };
+  // Save it to the viewer's saved UIs without switching to it (2026-12-20).
+  if ($('#keep')) $('#keep').onclick = async () => { const b = $('#keep'); b.disabled = true; b.textContent = 'Saving\u2026';
+    const call = body => fetch('/api/kv', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-rb-token': tok() }, body: JSON.stringify(body) }).then(r => r.json()).catch(() => ({ error: 'Could not reach the site.' }));
+    const cur = await call({ op: 'uiPrefs' }); if (!cur || cur.error) { b.disabled = false; b.textContent = (cur && cur.error) || 'Try again'; return; }
+    const list = (cur.prefs.saved || []).slice();
+    if (list.length >= 12) { b.disabled = false; b.textContent = 'You have 12 saved - delete one in UI first'; return; }
+    list.push({ id: Math.random().toString(36).slice(2, 10), name: (who ? '@' + who + '\u2019s UI' : 'Shared UI').slice(0, 30), look });
+    const r = await call({ op: 'uiPrefs', set: { saved: list } });
+    if (r && r.prefs) { try { const u = JSON.parse(localStorage.getItem('rb_ui_v1') || '{}') || {}; u.saved = r.prefs.saved; localStorage.setItem('rb_ui_v1', JSON.stringify(u)); } catch (e) {}
+      if (!j.mine) fetch('/api/swaps?op=lookcopy&id=' + encodeURIComponent(id), { method: 'POST', headers: { 'x-rb-token': tok() } }).catch(() => {});
+      b.textContent = 'Saved \u2713 - switch to it any time in Home \u2192 UI'; } else { b.disabled = false; b.textContent = 'Try again'; } };
   $('#copy').onclick = async () => {
     const b = $('#copy'); b.disabled = true; b.textContent = 'Saving\u2026';
     if (!j.mine) fetch('/api/swaps?op=lookcopy&id=' + encodeURIComponent(id), { method: 'POST', headers: tok() ? { 'x-rb-token': tok() } : {} }).catch(() => {});

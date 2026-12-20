@@ -25,6 +25,7 @@
    people loading the board in the same moment now cost one query instead of
    hundreds, and any write clears the cache so nobody sees their own listing
    missing right after posting it. ------------------------------------- */
+import { cleanSaved } from '../../lib/look.js';
 import { passStore, passCheck } from '../../lib/auth.js';
 import { ADMINS, newSession, endSession, isAdminRequest, sameHash, allow, clientIp,
          forbidden, newViewSession, sessionKey } from '../../lib/auth.js';
@@ -769,6 +770,7 @@ export async function onRequestPost({ request, env, waitUntil }) {
         const list = (Array.isArray(s0.clouds.list) ? s0.clouds.list : []).slice(0, 12).map(c => ({ x: cl(c.x, -30, 130, 50), y: cl(c.y, -30, 130, 50), r: cl(c.r, 10, 120, 60), a: cl(c.a, 0, 1, .5),
           c: /^(tile|accent)$/.test(String(c.c)) ? String(c.c) : /^#[0-9a-f]{6}$/i.test(String(c.c)) ? String(c.c) : '#a56bff' }));
         p.clouds = { list, tex: cl(s0.clouds.tex, 0, 1, .95), speed: cl(s0.clouds.speed, .25, 3, 1) }; }
+      if (Array.isArray(s0.saved)) p.saved = cleanSaved(s0.saved);   // saved UIs (2026-12-20)
       if (s0.custom && typeof s0.custom === 'object') { const c = {}; for (const k of ['bg', 'accent', 'tile']) if (/^#?[0-9a-f]{6}$/i.test(String(s0.custom[k] || ''))) c[k] = '#' + String(s0.custom[k]).replace('#', ''); p.custom = c; }
       await env.RATEBOARD_KV.put(K, JSON.stringify(p));
     }

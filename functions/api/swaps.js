@@ -14,6 +14,7 @@ const ET_DAY_FMT = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_Yor
    market's), never the board's main key.
    ------------------------------------------------------------------------- */
 import { pushTo, vapidKeys, PUSH_DDL, pushTable, flushHeldPushes } from '../../lib/webpush.js';
+import { cleanLook } from '../../lib/look.js';
 import { isAdminRequest, sessionKey, forbidden, allow, clientIp, touchSeen, ADMINS, etDay } from '../../lib/auth.js';
 import { watchEnv, noteSlowRequest } from '../../lib/dbwatch.js';
 import { TESTER_PAGES, TESTER_LINKS, TESTER_KV, testerMap, testerPagesFor } from '../../lib/testers.js';
@@ -4317,20 +4318,6 @@ const SUPSKIP_DDL = 'CREATE TABLE IF NOT EXISTS supnudge_skip (who TEXT PRIMARY 
    their answers once they finish. No thanks is for good. Off for members until Dennis puts it live on /survey. */
 const SURVEY_DDL = 'CREATE TABLE IF NOT EXISTS survey_v1 (who TEXT PRIMARY KEY, firstShown INTEGER, lastShown INTEGER, nShown INTEGER DEFAULT 0, yesAt INTEGER, noAt INTEGER, doneAt INTEGER, answers TEXT, dev TEXT)';
 const LOOK_DDL = 'CREATE TABLE IF NOT EXISTS ui_shares (id TEXT PRIMARY KEY, who TEXT UNIQUE, look TEXT, created INTEGER, updated INTEGER, views INTEGER DEFAULT 0, copies INTEGER DEFAULT 0)';
-const LOOK_THEMES = ['', 'midnight', 'ocean', 'forest', 'plum', 'crimson', 'slate', 'light', 'custom'];
-// A shared look, checked the same way Home's UI panel saves one (kv.js uiPrefs). Null when there's nothing to share.
-function cleanLook(v) {
-  if (!v || typeof v !== 'object') return null;
-  const o = {}, hx = x => /^#?[0-9a-f]{6}$/i.test(String(x || '')) ? '#' + String(x).replace('#', '') : null;
-  if (LOOK_THEMES.includes(v.theme)) o.theme = v.theme;
-  if (o.theme === 'custom' && v.custom && typeof v.custom === 'object') { o.custom = {}; for (const k of ['bg', 'accent', 'tile']) if (hx(v.custom[k])) o.custom[k] = hx(v.custom[k]); }
-  if (v.clouds && typeof v.clouds === 'object') { const cl = (a, lo, hi, d) => { const n = Number(a); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
-    const list = (Array.isArray(v.clouds.list) ? v.clouds.list : []).slice(0, 12).map(c => ({ x: cl(c.x, -30, 130, 50), y: cl(c.y, -30, 130, 50), r: cl(c.r, 10, 120, 60), a: cl(c.a, 0, 1, .5),
-      c: /^(tile|accent)$/.test(String(c.c)) ? String(c.c) : hx(c.c) || '#a56bff' }));
-    o.clouds = { list, tex: cl(v.clouds.tex, 0, 1, .95), speed: cl(v.clouds.speed, .25, 3, 1) }; }
-  if (v.still) o.still = true;
-  return (o.theme || o.clouds) ? o : null;
-}
 const SURVEY_CK = 'survey_cfg_v2';
 /* Live for everyone (Dennis, 2026-12-20 11:29 AK: "publish it to all"), for accounts that existed when it went live only
    ("new accounts will not see it"), until midnight Eastern tonight ("disappears at midnight est"). The switch on /survey

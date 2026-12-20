@@ -75,6 +75,7 @@
   .sheet .x{background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:6px 12px;font-weight:700}
   .thm{display:grid;grid-template-columns:repeat(4,1fr);gap:8px} .thm button{border:2px solid var(--line);border-radius:12px;padding:10px 4px 8px;background:var(--panel2);font-size:12px;font-weight:700}
   .thm button[aria-pressed="true"]{border-color:var(--accent)} .thm i{display:flex;justify-content:center;gap:3px;margin-bottom:6px} .thm i b{width:14px;height:14px;border-radius:50%;display:block}
+  .svr{display:flex;align-items:center;gap:10px} .svr .svt{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .svr .svt em{font-style:normal;font-size:11.5px;font-weight:800;color:var(--accent);margin-left:4px} .svr .nvb button{width:auto;min-width:34px;padding:0 10px} .svr input.svn{flex:1;min-width:0;font:inherit;padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);color:var(--ink)} i.svd{display:flex;gap:2px;flex:none} i.svd b{width:12px;height:12px;border-radius:50%;display:block}
   .nvb{display:flex;align-items:center;gap:6px} .nvb button{width:34px;height:30px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);color:var(--ink);font-size:13px;cursor:pointer;padding:0} .nvb button:disabled{opacity:.3;cursor:default} .nvb input{margin-left:6px}
   .tg{display:flex;justify-content:space-between;align-items:center;padding:10px 2px;border-top:1px solid var(--line);font-weight:700} .tg input{width:22px;height:22px;accent-color:var(--accent)} .tg input.cw{width:52px;height:34px;padding:0;border:1px solid var(--line);border-radius:8px;background:none;cursor:pointer}
   .hsign{display:flex;flex-direction:column;gap:10px;text-align:left}
@@ -450,6 +451,23 @@ function navRows(){
   const sub = h => h === '/swaps' ? `<div class="tg nvr nvsub"><span>↳ Your swaps page</span><span class="nvb"><input type="checkbox" data-navpage="/hour"${(UI.navHidden || []).includes('/hour') ? '' : ' checked'} aria-label="Show Your swaps page in the menu"></span></div>` : '';
   return l.map(([h, t], i) => `<div class="tg nvr"><span>${esc(t)}</span><span class="nvb"><button type="button" data-nmove="-1" data-nh="${esc(h)}" aria-label="Move ${esc(t)} up"${i ? '' : ' disabled'}>&#9650;</button><button type="button" data-nmove="1" data-nh="${esc(h)}" aria-label="Move ${esc(t)} down"${i < l.length - 1 ? '' : ' disabled'}>&#9660;</button><input type="checkbox" data-navpage="${esc(h)}"${(UI.navHidden || []).includes(h) ? '' : ' checked'} aria-label="Show ${esc(t)} in the menu"></span></div>`+ sub(h)).join('');
 }
+/* Saved UIs (Dennis, 2026-12-20: "save multiple custom UIs"): up to 12 looks (theme, own colours, clouds, moving or still)
+   kept on the account. Use one to switch to it; Save current UI adds the look you have now. */
+const lookKey = l => JSON.stringify([l.theme || '', l.theme === 'custom' ? l.custom || null : null, l.clouds || null, !!l.still]);
+function lookDots(l){ const T = window.RB_THEMES || {}, t = l.theme === 'custom' && window.rbCustomTheme ? rbCustomTheme(l.custom) : T[l.theme] || { bg: '#141925', tile: '#3d6fd6', accent: '#E8A33D' };
+  return `<i class="svd"><b style="background:${t.bg};border:1px solid #555"></b><b style="background:${t.tile}"></b><b style="background:${t.accent}"></b></i>`; }
+let svDel = null, svEdit = null;
+function savedRows(){
+  const list = UI.saved || [], cur = window.rbLookOf ? lookKey(rbLookOf()) : '';
+  const rows = list.map(x => { const on = lookKey(x.look) === cur;
+    if (svEdit === x.id) return `<div class="tg svr">${lookDots(x.look)}<input class="svn" data-svname="${esc(x.id)}" maxlength="30" value="${esc(x.name)}" aria-label="Name"><span class="nvb"><button type="button" data-svok="${esc(x.id)}">Save</button></span></div>`;
+    return `<div class="tg svr">${lookDots(x.look)}<span class="svt">${esc(x.name)}${on ? ' <em>In use</em>' : ''}</span><span class="nvb">${on ? '' : `<button type="button" data-svuse="${esc(x.id)}">Use</button>`}<button type="button" data-svren="${esc(x.id)}" aria-label="Rename ${esc(x.name)}">&#9998;</button><button type="button" data-svdel="${esc(x.id)}" aria-label="Delete ${esc(x.name)}">${svDel === x.id ? 'Delete?' : '&#10005;'}</button></span></div>`; }).join('');
+  const have = list.some(x => lookKey(x.look) === cur);
+  return (rows || '<p class="note" style="margin:0 0 6px">None saved yet.</p>')
+    + (list.length >= 12 ? '<p class="note" style="margin:6px 0 0">That\u2019s the most you can save (12) - delete one to save another.</p>'
+      : `<button class="x" type="button" id="ui-svadd" style="margin-top:8px"${have ? ' disabled title="Your current UI is already saved"' : ''}>${have ? 'Current UI is saved' : '+ Save current UI'}</button>`);
+}
+function saveSaved(list){ UI.saved = list; return saveUI({ saved: list }); }
 function openUI(){
   const T = window.RB_THEMES || {}, cls = { '': { bg: '#141925', accent: '#E8A33D', tile: '#3d6fd6' } };
   const pages = PAGES.filter(p => p[0] !== '/' && p[0] !== '/notifications' && canOpen(p));
@@ -460,6 +478,7 @@ function openUI(){
       ${[['bg', 'Background', '#141925'], ['tile', 'Boxes and buttons', '#3d6fd6'], ['accent', 'Highlights and links', '#E8A33D']].map(([k, l, d]) => `<label class="tg">${l}<input type="color" class="cw" data-c="${k}" value="${esc(((UI.custom || {})[k]) || d)}"></label>`).join('')}
       <button class="x" type="button" id="ui-reset" style="margin-top:8px">Reset to Classic colours</button></div>
     <h3>Background</h3><label class="tg">Moving clouds behind the page<input type="checkbox" id="ui-move"${UI.still ? '' : ' checked'}></label>
+    <h3>Saved UIs</h3><p class="note" style="margin:0 0 6px">Save your theme, colours and clouds, then switch between them any time.</p><div id="ui-saved">${savedRows()}</div>
     <h3>Share your UI</h3><div id="ui-share"></div>
     <h3>Home layout</h3><label class="tg">Compact - two boxes a line<input type="checkbox" id="ui-compact"${UI.compact ? ' checked' : ''}></label><label class="tg">Hide descriptions - names only<input type="checkbox" id="ui-short"${UI.short ? ' checked' : ''}></label>
     <h3>Show on Home</h3><p class="note" style="margin:0 0 4px">Untick a page to hide its box. It's still in the menu and at its link.</p>
@@ -471,6 +490,20 @@ function openUI(){
   document.body.appendChild(el);
   if (window.rbShareLookBox) rbShareLookBox(el.querySelector('#ui-share'));   // Share your UI (2026-12-20)
   el.addEventListener('click', e => { if(e.target === el || e.target.closest('[data-close]')) el.remove();
+    const sv = el.querySelector('#ui-saved'), redrawSv = () => { sv.innerHTML = savedRows(); };
+    if(e.target.id === 'ui-svadd'){ const list = (UI.saved || []).slice(); const n = list.length + 1;
+      const id = Math.random().toString(36).slice(2, 10); list.push({ id, name: 'My UI ' + n, look: rbLookOf() }); svEdit = id; saveSaved(list); redrawSv(); const i = sv.querySelector('[data-svname]'); if(i){ i.focus(); i.select(); } return; }
+    if(e.target.dataset.svuse){ const x = (UI.saved || []).find(y => y.id === e.target.dataset.svuse); if(!x) return; const l = x.look;
+      Object.assign(UI, { theme: l.theme || '', still: !!l.still }); if(l.custom) UI.custom = l.custom; if(l.clouds) UI.clouds = l.clouds; else delete UI.clouds;
+      if(window.rbApplyTheme) rbApplyTheme(UI.theme, UI.custom); if(window.rbApplyClouds) rbApplyClouds(UI.clouds || null); document.documentElement.classList.toggle('rb-still', !!UI.still);
+      saveUI({ theme: UI.theme, still: UI.still, clouds: UI.clouds || null, ...(l.custom ? { custom: l.custom } : {}) });
+      el.querySelectorAll('[data-theme]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.theme === UI.theme))); el.querySelector('#ui-own').hidden = UI.theme !== 'custom';
+      el.querySelectorAll('.cw').forEach(c => { if(UI.custom && UI.custom[c.dataset.c]) c.value = UI.custom[c.dataset.c]; }); const mv = el.querySelector('#ui-move'); if(mv) mv.checked = !UI.still;
+      svDel = null; redrawSv(); return; }
+    if(e.target.dataset.svren){ svEdit = e.target.dataset.svren; svDel = null; redrawSv(); const i = sv.querySelector('[data-svname]'); if(i){ i.focus(); i.select(); } return; }
+    if(e.target.dataset.svok){ const i = sv.querySelector('[data-svname]'); const list = (UI.saved || []).map(y => y.id === e.target.dataset.svok ? { ...y, name: (i && i.value.trim()) || y.name } : y); svEdit = null; saveSaved(list); redrawSv(); return; }
+    if(e.target.dataset.svdel){ const id = e.target.dataset.svdel; if(svDel !== id){ svDel = id; redrawSv(); return; }   // two taps to delete
+      svDel = null; saveSaved((UI.saved || []).filter(y => y.id !== id)); redrawSv(); return; }
     if(e.target.id === 'ui-navreset'){ saveUI({ navOrder: [] }); el.querySelector('#ui-navlist').innerHTML = navRows(); return; }
     const mv = e.target.closest('[data-nmove]'); if(mv){ const o = navOrdered().map(p => p[0]), i = o.indexOf(mv.dataset.nh), j = i + Number(mv.dataset.nmove);
       if(i >= 0 && j >= 0 && j < o.length){ [o[i], o[j]] = [o[j], o[i]]; saveUI({ navOrder: o }); const box = el.querySelector('#ui-navlist'); box.innerHTML = navRows(); const nb = box.querySelector(`[data-nh="${CSS.escape(mv.dataset.nh)}"][data-nmove="${mv.dataset.nmove}"]`); if(nb && !nb.disabled) nb.focus(); } return; }
@@ -481,6 +514,9 @@ function openUI(){
   el.addEventListener('input', e => { if(!e.target.classList.contains('cw')) return; const c = Object.assign({}, UI.custom || {}, { [e.target.dataset.c]: e.target.value }); UI.custom = c;
     if(window.rbApplyTheme) rbApplyTheme('custom', c); const sw = el.querySelector('[data-theme="custom"] i'); if(sw && window.rbCustomTheme){ const t = rbCustomTheme(c); sw.innerHTML = `<b style="background:${t.bg};border:1px solid #555"></b><b style="background:${t.tile}"></b><b style="background:${t.accent}"></b>`; }
     clearTimeout(cwT); cwT = setTimeout(() => saveUI({ custom: c }), 600); });
+  el.addEventListener('keydown', e => { if(e.key === 'Enter' && e.target.dataset.svname){ e.preventDefault(); const b = el.querySelector('[data-svok]'); if(b) b.click(); } });
+  const svRefresh = () => { if(!svEdit){ const sv = el.querySelector('#ui-saved'); if(sv) sv.innerHTML = savedRows(); } };
+  el.addEventListener('click', () => setTimeout(svRefresh, 50)); el.addEventListener('change', () => setTimeout(svRefresh, 50));
   el.addEventListener('change', e => { if(e.target.id === 'ui-move'){ document.documentElement.classList.toggle('rb-still', !e.target.checked); saveUI({ still: !e.target.checked }); } if(e.target.id === 'ui-compact') saveUI({ compact: e.target.checked }); if(e.target.id === 'ui-short') saveUI({ short: e.target.checked });
     if(e.target.dataset.navpage){ const h = new Set(UI.navHidden || []); e.target.checked ? h.delete(e.target.dataset.navpage) : h.add(e.target.dataset.navpage); saveUI({ navHidden: [...h] }); }
     if(e.target.dataset.page){ const h = new Set(UI.hidden || []); e.target.checked ? h.delete(e.target.dataset.page) : h.add(e.target.dataset.page); saveUI({ hidden: [...h] }); } });
