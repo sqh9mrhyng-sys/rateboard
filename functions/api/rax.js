@@ -1034,13 +1034,13 @@ async function realMarketsJson(r, sp, out) {
   for (;;) { const { done, value } = await reader.read(); if (done) break; n += value.length;
     if (n > CAP) { try { await reader.cancel(); } catch (e) {} (out.realBytes = out.realBytes || {})[sp] = '>' + Math.round(CAP / 1048576) + 'MB'; out.errs.push(`${sp} real list too big (over ${Math.round(CAP / 1048576)}MB) - skipped`); return null; }
     parts.push(value); }
-  (out.realBytes = out.realBytes || {})[sp] = Math.round(n / 104857.6) / 10 + 'MB';
+  (out.realBytes = out.realBytes || {})[sp] = Math.round(n / 104857.6) / 10 + 'MB'; __bc('predReal', sp + ' got ' + out.realBytes[sp]);
   let txt = Buffer.concat(parts, n).toString('utf8'); parts.length = 0;
   if (n > 8 * 1048576) {
     txt = txt.replace(/"probabilityHistory":(\[[^\]]*\])/g, (all, arr) => { try { return '"probabilityHistory":' + JSON.stringify(JSON.parse(arr).slice(-24)); } catch (e) { return '"probabilityHistory":[]'; } });
     out.realBytes[sp] += ' -> ' + Math.round(txt.length / 104857.6) / 10 + 'MB';
     if (txt.length > 40 * 1048576) { out.errs.push(`${sp} real list too big (${out.realBytes[sp]}) - skipped`); return null; } }
-  return JSON.parse(txt);
+  __bc('predReal', sp + ' parse ' + out.realBytes[sp]); const j = JSON.parse(txt); __bc('predReal', sp + ' parsed ' + ((j && j.gameMarkets) || []).length + ' markets'); return j;
 }
 /* Breadcrumbs (2026-12-20, finding the step that runs the jobs process out of memory): the latest step of each
    prediction job is kept in the job trace (server/app.mjs), written as it happens. */
@@ -1060,7 +1060,7 @@ async function predReal(env) {
         mk = [];
         try { const r = await fetch(`https://web.realapp.com/predictions/gamemarkets/${sp}`, { headers: rsHeaders(toks[ti++ % toks.length]) }); if (r.ok) { const j = await realMarketsJson(r, sp, out); mk = (j || {}).gameMarkets || []; } else out.errs.push(`${sp} real ${r.status}`); } catch (e) { out.errs.push(`${sp} real ${e.message}`); }
         // Results for placed bets (2026-11-16): which side won each settled market, kept a week.
-        const st = mk.filter(m => m.isSettled && Array.isArray(m.outcomes) && m.outcomes.some(o => o.isWinner));
+        __bc('predReal', 'round ' + round + ' ' + sp + ' settled'); const st = mk.filter(m => m.isSettled && Array.isArray(m.outcomes) && m.outcomes.some(o => o.isWinner));
         if (st.length) { try { const S = JSON.parse((await env.RATEBOARD_KV.get('pred_settled_v1')) || '{}') || {}; let ch = false;
           for (const m of st) { const w = m.outcomes.findIndex(o => o.isWinner); if (S[m.id] == null || S[m.id].w !== w) { S[m.id] = { w, at: Date.now() }; ch = true; } }
           if (ch) { for (const k of Object.keys(S)) if (Date.now() - S[k].at > 90 * 86400000) delete S[k]; await env.RATEBOARD_KV.put('pred_settled_v1', JSON.stringify(S)); } } catch (e) {} }
@@ -1070,7 +1070,7 @@ async function predReal(env) {
            open market's volume and price when either changed (2 hours a market), so the move per rax can be
            measured from real bets instead of guessed. Field names are kept once to find Real's raw volume. */
         try { if (mk.length && !(await env.RATEBOARD_KV.get('pred_mkeys_v1'))) { const m0 = mk[0]; await env.RATEBOARD_KV.put('pred_mkeys_v1', JSON.stringify({ px: mk.slice(0, 8).flatMap(m => (m.outcomes || []).map(o => [o.label, o.probability, o.priceLabel])),  m: Object.keys(m0), o: Object.keys((m0.outcomes || [])[0] || {}), num: Object.fromEntries(Object.entries(m0).filter(([, v]) => typeof v === 'number' || (typeof v === 'string' && /^[\d.,]+[kKmM]?$/.test(v)))) }), { expirationTtl: 86400 }); }
-          const SL = JSON.parse((await env.RATEBOARD_KV.get('pred_slip_v1')) || '{}') || {}; let ch = false;
+          __bc('predReal', 'round ' + round + ' ' + sp + ' slip read'); const SLs = (await env.RATEBOARD_KV.get('pred_slip_v1')) || '{}'; __bc('predReal', 'round ' + round + ' ' + sp + ' slip parse ' + Math.round(SLs.length / 104857.6) / 10 + 'MB'); const SL = JSON.parse(SLs) || {}; let ch = false;
           const volOf = m => { for (const k of ['volume', 'totalVolume', 'volumeAmount', 'totalAmount']) if (Number.isFinite(Number(m[k])) && m[k] !== null && m[k] !== '') return Number(m[k]);
             const d = String(m.volumeDisplay || '').replace(/,/g, '').match(/([\d.]+)\s*([kKmM]?)/); return d ? Number(d[1]) * (/k/i.test(d[2]) ? 1e3 : /m/i.test(d[2]) ? 1e6 : 1) : null; };
           for (const m of mk) { if (m.isLocked) continue; const v = volOf(m), p0 = Number((m.outcomes[0] || {}).probability); if (!(v >= 0) || !(p0 > 0)) continue;
