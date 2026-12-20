@@ -280,12 +280,6 @@ globalThis.__jobRunChanged = () => { if (ROLE !== 'jobs' && ROLE !== 'all') retu
     jobs: [...((globalThis.__jobRun && globalThis.__jobRun.entries()) || [])].map(([k, t]) => k.split('#')[0] + ' ' + Math.round((now - t) / 1000) + 's'),
     requests: [...liveReq.values()].map(([u, t]) => u + ' ' + Math.round((now - t) / 1000) + 's'), steps: globalThis.__jobBc || {} })); } catch (e) {} };
 setInterval(() => globalThis.__jobRunChanged(), 1000).unref();
-/* Each database read the jobs process starts is noted in the trace before it runs (2026-12-20: a query that returns
-   millions of rows blocks the process and fills its heap; the trace then names it). SQL text only, never the values. */
-if (ROLE === 'jobs' || ROLE === 'all') { try { const SP = Object.getPrototypeOf(env.RATEBOARD_DB.prepare('SELECT 1')), a0 = SP._all, g0 = SP.first;
-  const note = (sql, what) => { const B = globalThis.__jobBc || (globalThis.__jobBc = {}); B.sql = what + ' ' + String(sql).replace(/\s+/g, ' ').slice(0, 160) + ' @' + new Date().toISOString().slice(14, 23); globalThis.__jobRunChanged(); };
-  SP._all = function (...x) { note(this.sql, 'all'); return a0.apply(this, x); };
-  SP.first = function (...x) { note(this.sql, 'first'); return g0.apply(this, x); }; } catch (e) {} }
 setInterval(() => { const mb = process.memoryUsage().heapUsed / 1048576; if (mb < 600 || Date.now() - oomLogAt < 20000) return; oomLogAt = Date.now();
   const now = Date.now(), jobs = [...((globalThis.__jobRun && globalThis.__jobRun.entries()) || [])].map(([k, t]) => k.split('#')[0] + ' ' + Math.round((now - t) / 1000) + 's');
   const reqs = [...liveReq.values()].map(([u, t]) => u + ' ' + Math.round((now - t) / 1000) + 's');
