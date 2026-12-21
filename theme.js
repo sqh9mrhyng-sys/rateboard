@@ -304,3 +304,26 @@ window.addEventListener('pageshow', rbNavSoon);
     }, 1200);
   } catch (e) {}
 })();
+/* "What's new" note on Home (Dennis, 2026-12-21: survey request "stop changing the layout so often"): once Dennis shares the
+   New features page, members see a one-time note at the top of Home linking to it. Checked once per tab session. */
+(function () {
+  try {
+    if (window.top !== window.self || !/^\/(index(\.html)?)?$/.test(location.pathname)) return;
+    var seen = localStorage.getItem('rb_new_seen_v1') || '', ck = sessionStorage.getItem('rb_new_chk_v1');
+    if (ck === 'none') return;
+    var t = localStorage.getItem('ratebrd_token_v1') || '';
+    setTimeout(function () {
+      fetch('/api/swaps?op=whatsnew', { headers: t ? { 'x-rb-token': t } : {} }).then(function (r) { return r.json(); }).then(function (j) {
+        if (!j || !j.share || !j.sharedAt || String(j.sharedAt) === seen) { try { sessionStorage.setItem('rb_new_chk_v1', 'none'); } catch (e) {} return; }
+        if (document.getElementById('rbnew')) return;
+        var d = document.createElement('div'); d.id = 'rbnew';
+        d.setAttribute('style', 'position:fixed;left:50%;transform:translateX(-50%);top:calc(10px + env(safe-area-inset-top));z-index:2147481000;display:flex;gap:8px;align-items:center;max-width:calc(100% - 20px);padding:8px 8px 8px 14px;border-radius:999px;background:rgba(15,19,28,.94);border:1px solid rgba(255,255,255,.16);box-shadow:0 10px 30px rgba(0,0,0,.45);color:#eceae4;font:700 14px/1.2 system-ui,-apple-system,sans-serif');
+        var b = 'font:inherit;font-weight:800;border-radius:999px;padding:8px 12px;cursor:pointer;white-space:nowrap;text-decoration:none;';
+        d.innerHTML = '<span>New features from your survey ideas</span><a href="/new" data-k="go" style="' + b + 'background:var(--accent,#2ec4b6);color:#141925">See what\u2019s new</a><button type="button" data-k="x" aria-label="Close" style="' + b + 'border:1px solid rgba(255,255,255,.25);background:none;color:#eceae4">\u2715</button>';
+        var done = function () { try { localStorage.setItem('rb_new_seen_v1', String(j.sharedAt)); } catch (e) {} };
+        d.addEventListener('click', function (e) { var k = e.target.closest('[data-k]'); if (!k) return; done(); if (k.dataset.k === 'x') d.remove(); });
+        document.body.appendChild(d);
+      }).catch(function () {});
+    }, 1500);
+  } catch (e) {}
+})();

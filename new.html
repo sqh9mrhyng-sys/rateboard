@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>New features - Rax Academy</title>
+<!-- New features (Dennis, 2026-12-21): the 15 survey requests that were built, what each does and where it is. Dennis sees it
+     always; members once he switches "Show to members" on (that also puts a one-time "What's new" note on Home). -->
+<style>
+  :root{--bg:#141925;--panel:#1d2433;--panel2:#232b3d;--line:#2c3549;--ink:#e9e7e1;--mute:#9aa3b5;--accent:#2ec4b6;--gold:#f2c94c}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+  .wrap{max-width:760px;margin:0 auto;padding:16px 16px 140px}
+  h1{font-size:30px;margin:6px 0 4px;font-weight:900}
+  .note{color:var(--mute);font-size:13.5px;margin:4px 0}
+  section{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px;margin:12px 0}
+  .own{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .btn{font:inherit;font-weight:800;font-size:14px;border-radius:999px;padding:9px 16px;cursor:pointer;border:1px solid var(--line);background:var(--panel2);color:var(--ink);text-decoration:none;display:inline-block}
+  .btn.go{background:var(--accent);border-color:transparent;color:#0d1a1f}
+  .chips{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}
+  .chip{border:1px solid var(--line);background:var(--panel2);color:var(--ink);font:inherit;font-size:13px;font-weight:700;padding:6px 12px;border-radius:999px;cursor:pointer}
+  .chip[aria-pressed="true"]{background:var(--accent);border-color:transparent;color:#0d1a1f}
+  .f{border-top:1px solid var(--line);padding:14px 2px}
+  .f:first-child{border-top:0}
+  .f h2{font-size:17px;margin:0 0 2px;display:flex;gap:8px;align-items:baseline}
+  .f h2 b{color:var(--gold);font-size:13px;font-weight:800;white-space:nowrap}
+  .f .where{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0 0}
+  .f .where span{color:var(--mute);font-size:13px}
+  .f ul{margin:6px 0 0;padding-left:18px}.f li{margin:2px 0}
+  .tag{display:inline-block;font-size:12px;font-weight:800;border-radius:999px;padding:2px 9px;margin-left:2px;vertical-align:2px}
+  .tag.n{background:color-mix(in srgb,var(--accent) 20%,transparent);color:var(--accent)}
+  .dec{margin-top:8px;padding:8px 10px;border-radius:10px;background:color-mix(in srgb,var(--gold) 12%,transparent);border:1px solid color-mix(in srgb,var(--gold) 40%,transparent);font-size:13.5px}
+  .dec b{color:var(--gold)}
+  .empty{color:var(--mute);padding:20px 4px;text-align:center}
+</style>
+<script src="/theme.js?v=6"></script>
+<script src="/nav.js?v=47"></script>
+<link rel="manifest" href="/manifest.webmanifest">
+</head>
+<body>
+<div class="wrap">
+  <h1>New features</h1>
+  <p class="note" id="sub">Built from your ideas in the giveaway survey. Tap <b>Open it</b> to go straight there.</p>
+  <section id="own" hidden>
+    <div class="own"><b id="shst"></b><button class="btn" type="button" id="share"></button></div>
+    <p class="note" id="shnote"></p>
+  </section>
+  <div class="chips" id="cats"></div>
+  <section id="list"><p class="empty">Loading…</p></section>
+</div>
+<script>
+{
+const $ = s => document.querySelector(s);
+const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const tok = () => { try { return localStorage.getItem('ratebrd_token_v1') || ''; } catch (e) { return ''; } };
+/* The 15 survey requests built on 2026-12-21. asked = how many members asked; dec = something only Dennis sees, for him to decide. */
+const F = [
+  { c: 'Packs & OTD', t: 'Best to pack', asked: 7, href: '/packs#best', where: 'Pack data → Best to pack tab',
+    d: ['Ranks players to pack by season profit (with a Legendary booster), pack-to-Rare-and-sell-on-Bulk profit, or OTD rax a year.', 'Packs a day and a daily budget turn it into a plan: which players to open and how many of each.', 'Tap a player for packs, rax, days and profit to Rare and to Legendary. If every player loses rax it says none pay back instead of listing them as picks.'],
+    dec: 'The first load of a sport can be slow on the live site while pack averages are looked up; it is cached after that.' },
+  { c: 'Packs & OTD', t: 'Account check-up', asked: 5, href: '/my', where: 'Your account → Passes tab, first card',
+    d: ['Your weakest and strongest OTD sport, passes closest to their next rarity (with packs and rax to get there), past-season passes worth thinking about selling, and your top 3 next OTD adds to pack.', 'If your scan is missing or over 3 days old it asks you to scan first.'],
+    dec: 'It shows an "Ahead of X%" score once 10+ members have run a check-up (it compares OTD rax a year, counts only). Say if you\'d rather not show a score.' },
+  { c: 'Bulk', t: 'Bulk alerts for everyone', asked: 4, href: '/bulk', where: 'Bulk ratings → 🔔 next to any player, or the "Get alerts" button; manage them on Notifications → Auction alerts',
+    d: ['Alerts for one player: "tell me when X is listed under N rax", any or one rarity, this season or any.', 'Iconic and Mystic are now options, and cheap-listing alerts compare against the same rarity\'s sales.', 'Alerts go out within seconds of a listing being seen (they used to wait up to 5 minutes).'],
+    dec: 'Bulk notifications used to be on for you only. They\'re now on for every member (BULK_PUSH_ALL in swaps.js, set it to false to undo). Same limit of 30 an hour each and quiet hours.' },
+  { c: 'Bulk', t: 'Fresher Bulk data', asked: 3, href: '/bulk', where: 'Bulk ratings → Deals and Live',
+    d: ['Sold and expired listings drop off an open page within a minute.', 'Early buy-now sales are now dated when they sold, not at the listing\'s end time (why sales looked 2-3 days behind).', 'Sort Deals and Live by profit, price, rax per rating, newest or ending soon.'] },
+  { c: 'Swaps', t: 'How swaps work', asked: 4, href: '/swaps', where: 'Swaps → "How swaps work", "Am I set up right?" and "Glossary" buttons',
+    d: ['A 6-step walkthrough on a member\'s first visit, then from the button.', '"Am I set up right?" checks their own settings and lists what\'s missing.', 'A plain glossary of the swap terms and times.'],
+    dec: 'Nothing on the site defines "210", so the glossary doesn\'t explain it. Tell me what it means and I\'ll add it.' },
+  { c: 'Swaps', t: 'Skip today', asked: 1, href: '/swaps', where: 'Swaps → step 4 "Who you want" → Skip today on a player',
+    d: ['Leaves that player out of today\'s matching and turns back on by itself at the next swap day (7am ET).'] },
+  { c: 'Swaps', t: 'Swap notifications fixed', asked: 1, href: '/swaps', where: 'Fixed behind the scenes',
+    d: ['On busy days the notification job read old finished swaps first and ran out of room before the next hour\'s, so later swaps got no "buy packs" or "swap time" notification. It now reads the swaps that still need one first.'] },
+  { c: 'Boosts', t: 'Boosts fixes', asked: 3, href: '/boosts', where: 'Boosts/Buys',
+    d: ['Ticks are kept per account, so switching accounts no longer carries them over.', 'Settings that change the list are saved with your account, so PC and phone match.', 'A tab left open overnight moves to the new day by itself.', 'An old boosters read now shows its date ("old - tap Re-read them").', 'FC clubs that share a code on Real (AC Milan/Millwall, Leverkusen/Levante, Porto, Bologna…) now get the right games.'] },
+  { c: 'Boosts', t: 'Use up what I have most of + FC Epic', asked: 1, href: '/boosts', where: 'Boosts/Buys → Boosts tab, under the Setting line',
+    d: ['"Use up what I have most of" leans on the booster types you hold the most of.', '"FC: use Epic boosters more readily" lowers the FC Epic bar a little.', 'Both are off unless a member turns them on; off gives exactly the same boosts as before.'] },
+  { c: 'Boosts', t: 'Everyone playing, then filter out', asked: 1, href: '/boosts', where: 'Boosts/Buys → All → Show my boosts',
+    d: ['Shows every one of your players playing that day, boosts first, with why the rest got none.', 'A Hide button on each player; hidden players are listed at the bottom to bring back.', 'Can be turned off in the View menu.'] },
+  { c: 'Other', t: 'Safer picks', asked: 1, href: '/predictions', where: 'Predictions → Markets → "Safer picks" chip',
+    d: ['Hides picks under a win chance you set (35% by default, 20-60%) and lists the rest best EV first. Off unless turned on.'] },
+  { c: 'Other', t: 'Board offers come down at Iconic', asked: 1, href: '/board', where: 'Board → Buyer → Your buys (setting and note above the list)',
+    d: ['When your scan shows a pass at Iconic, your own Board offers for it come down, with a note on the Board. On by default; a switch turns it off.'],
+    dec: 'An offer whose goal is above Iconic 1 (say Iconic 3) stays up until that goal is reached. Say if it should come down at any Iconic.' },
+  { c: 'Other', t: 'Switch accounts on every page', asked: 1, href: '/swaps', where: 'Menu ▾ → Accounts (at the bottom of the menu)',
+    d: ['Switch to another saved account from any page; the page reloads as that account.'] },
+  { c: 'Other', t: 'Projections back in the Menu', asked: 1, href: '/projections', where: 'Menu ▾ → Projections (still in Miscellaneous too)',
+    d: ['Projections has its own menu entry again, and a box on Home.'] },
+  { c: 'Other', t: 'What\'s new, without moving things around', asked: 1, href: '/new', where: 'This page',
+    d: ['Changes get listed here instead of being moved around without warning. Once shared, members get a one-time "What\'s new" note on Home that links here.'] },
+];
+let cat = 'All', ME = { owner: false, share: false };
+function draw() {
+  const cats = ['All', ...new Set(F.map(f => f.c))];
+  $('#cats').innerHTML = cats.map(c => `<button class="chip" data-c="${esc(c)}" aria-pressed="${c === cat}">${esc(c)}</button>`).join('');
+  $('#list').innerHTML = F.filter(f => cat === 'All' || f.c === cat).map(f => `<div class="f">
+    <h2>${esc(f.t)} <b>${f.asked} asked</b></h2>
+    <ul>${f.d.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
+    <div class="where"><a class="btn go" href="${esc(f.href)}">Open it</a><span>${esc(f.where)}</span></div>
+    ${ME.owner && f.dec ? `<div class="dec"><b>For you:</b> ${esc(f.dec)}</div>` : ''}</div>`).join('');
+}
+function drawOwn() {
+  if (!ME.owner) return; $('#own').hidden = false;
+  $('#shst').textContent = ME.share ? 'Members can see this page' : 'Only you can see this page';
+  $('#share').textContent = ME.share ? 'Hide it from members' : 'Show it to members';
+  $('#share').className = 'btn' + (ME.share ? '' : ' go');
+  $('#shnote').textContent = ME.share ? 'Members get a one-time "What\'s new" note on Home that links here.' : 'Showing it also gives members a one-time "What\'s new" note on Home. The yellow "For you" notes stay for you only.';
+}
+$('#cats').addEventListener('click', e => { const b = e.target.closest('[data-c]'); if (!b) return; cat = b.dataset.c; draw(); });
+$('#share').addEventListener('click', async () => {
+  const b = $('#share'); b.disabled = true;
+  try { const j = await (await fetch('/api/swaps?op=whatsnew', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-rb-token': tok() }, body: JSON.stringify({ share: !ME.share }) })).json(); if (!j.error) ME = j; } catch (e) {}
+  b.disabled = false; drawOwn(); });
+(async () => {
+  let j = null; try { j = await (await fetch('/api/swaps?op=whatsnew', { headers: tok() ? { 'x-rb-token': tok() } : {} })).json(); } catch (e) {}
+  if (!j || !j.open) { $('#cats').hidden = true; $('#list').innerHTML = '<p class="empty">Nothing new to show yet - check back soon.</p>'; return; }
+  ME = j; drawOwn(); draw();
+})();
+}
+</script>
+<script src="/tabs.js?v=10" defer></script>
+</body>
+</html>

@@ -924,7 +924,7 @@ $('#tabs').addEventListener('click', e => { const b = e.target.closest('[data-t]
   // Opens on what was picked last time - nothing is picked for you.
   selSp = selSp.filter(sp => allSports().includes(sp)); picks = picks.filter(k => seasons.some(x => `${x.sport}:${x.season}` === k));
   drawSports(); drawSeasons();
-  showTab('all');
+  showTab(location.hash === '#best' ? 'best' : 'all');   // #best opens Best to pack (New features page links here, 2026-12-21)
 })();
 </script>
 <script src="/acct.js" defer></script>
