@@ -230,5 +230,29 @@
           var er = box.querySelector('#rbsv-e'); if (er) { er.hidden = false; er.textContent = (r && r.error) || 'Something went wrong - try again.'; } b.disabled = false; b.textContent = 'Submit and enter'; }); } });
     draw();
   }
-  window.RBSurvey = { open: open };
+  /* Notifications set-up guide (Dennis, 2026-12-21): the same tutorial boxes, on their own, for the Notifications page.
+     In the Home Screen app (or on a computer) it skips the install steps and shows only turning them on. */
+  var TURN_ON = { cap: 'Go to Alerts, tap Turn on notifications, then Allow', sub: 'Then tap Activate next to the ones you want (Swaps, Boosts, OTD claim...). Nothing comes until you activate at least one.',
+    ph: '<div class="ph dark"><div style="padding:12px 14px 0;font-weight:900;font-size:17px">Notifications</div><div style="margin:12px 14px;padding:12px;border-radius:12px;background:#1d2433;border:1px solid #2c3549"><b style="font-size:12px;color:#9aa3b5">Push notifications</b><div style="margin-top:8px"><span class="hl b" style="display:inline-block;background:#2ec4b6;color:#0d1a1f;font-weight:800;border-radius:999px;padding:6px 12px">Turn on notifications</span></div></div><div class="sheet" style="left:40px;right:40px;bottom:10px;background:#f3f4f7;color:#1c1c1e;text-align:center"><div class="row" style="justify-content:center;font-weight:700">\u201cRax Academy\u201d would like to send you notifications</div><div class="row" style="justify-content:space-around"><span style="color:#007aff">Don\u2019t Allow</span><b class="hl l" style="color:#007aff">Allow</b></div></div></div>' };
+  function guide(o) {
+    o = o || {};
+    if (document.querySelector('.rbsv-bg')) return;
+    if (!document.getElementById('rbsv-css')) { var st = document.createElement('style'); st.id = 'rbsv-css'; st.textContent = CSS; document.head.appendChild(st); }
+    var kind = o.kind || (IOS ? 'ios' : ANDROID ? 'android' : 'desktop');
+    var here = /^\/notifications/.test(location.pathname), last = TURN_ON;
+    if (STANDALONE || kind === 'desktop') last = { cap: here ? 'Tap Turn on notifications at the top of this page, then Allow' : 'Go to Alerts, tap Turn on notifications, then Allow', sub: TURN_ON.sub, ph: TURN_ON.ph };
+    var L = (STANDALONE || kind === 'desktop') ? [last] : TUT[kind].slice(0, -1).concat([TURN_ON]);
+    var bg = document.createElement('div'); bg.className = 'rbsv-bg'; bg.setAttribute('role', 'dialog'); bg.setAttribute('aria-modal', 'true');
+    var box = document.createElement('div'); box.className = 'rbsv big'; bg.appendChild(box); document.body.appendChild(bg);
+    var k = 0;
+    function draw() { var s = L[k];
+      box.innerHTML = '<button type="button" class="x" data-g="x" aria-label="Close">\u2715</button><p class="st">How to set up notifications</p>'
+        + '<div class="tut"><span class="sn">' + (L.length > 1 ? 'Step ' + (k + 1) + ' of ' + L.length : 'How to') + '</span>' + s.ph + '<p class="cap">' + s.cap + '</p>' + (s.sub ? '<p class="sub">' + s.sub + '</p>' : '') + '</div>'
+        + '<div class="yn"><button type="button" class="no" data-g="b">' + (k ? 'Back' : 'Close') + '</button><button type="button" class="go" data-g="n">' + (k < L.length - 1 ? 'Next step' : 'Got it') + '</button></div>'; }
+    box.addEventListener('click', function (e) { var b = e.target.closest('[data-g]'); if (!b) return;
+      if (b.dataset.g === 'x' || (b.dataset.g === 'b' && !k) || (b.dataset.g === 'n' && k === L.length - 1)) { bg.remove(); return; }
+      k += b.dataset.g === 'n' ? 1 : -1; draw(); });
+    draw();
+  }
+  window.RBSurvey = { open: open, guide: guide };
 })();

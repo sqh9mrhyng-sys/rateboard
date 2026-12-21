@@ -10098,7 +10098,9 @@ async function handle({ request, env, waitUntil }) {
     if (op === 'pushtest') { if (!(await allow(url.origin, 'pushtest:' + who, 6, 600))) return json({ error: 'A few tests is plenty - try again in a few minutes.' }, 429);
       sent = await pushTo(env, db, who, { title: 'Rax Academy', body: 'Notifications are working. You\'ll get swap alerts and replies here.', url: '/notifications', tag: 'test' }); }
     const n = await db.prepare('SELECT COUNT(*) AS n FROM push_subs WHERE key=?').bind(who).first();
-    return json({ ok: true, devices: Number(n && n.n) || 0, sent });
+    // "Am I set up right?" on Notifications (2026-12-21): is THIS device on file for this account, and has sending to it failed?
+    let thisDevice = null; if (op === 'pushstatus' && b.endpoint) { const r = await db.prepare('SELECT fails FROM push_subs WHERE endpoint=? AND key=?').bind(String(b.endpoint).slice(0, 600), who).first(); thisDevice = { onFile: !!r, fails: r ? Number(r.fails) || 0 : 0 }; }
+    return json({ ok: true, devices: Number(n && n.n) || 0, sent, ...(thisDevice ? { thisDevice } : {}) });
   }
   if (op === 'notifs') {
     if (!acc.who) return forbidden('Sign in first (raxacademy.app).');
