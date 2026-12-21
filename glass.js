@@ -8,6 +8,9 @@
     // A control that wraps onto more than one row (the sport chips) gets no sliding pill: the picked one is just gold.
     var bs = seg.querySelectorAll('button'), wraps = bs.length > 1 && Math.abs(bs[0].offsetTop - bs[bs.length - 1].offsetTop) > 4;
     seg.classList.toggle('gwrap', wraps); if (wraps) { k.style.opacity = '0'; return; }
+    // Several picked at once (Tag finder's sports and rarities): one pill can't cover them all, so each picked one is gold itself (2026-12-21).
+    var multi = seg.querySelectorAll('button[aria-pressed="true"]').length > 1;
+    seg.classList.toggle('gmulti', multi); if (multi) { k.style.opacity = '0'; return; }
     var r = on.getBoundingClientRect(), s = seg.getBoundingClientRect(), cs = getComputedStyle(seg), bl = parseFloat(cs.borderLeftWidth) || 0, bt = parseFloat(cs.borderTopWidth) || 0;
     var tx = 'translate(' + (r.left - s.left - bl) + 'px,' + (r.top - s.top - bt) + 'px)';
     k.style.opacity = '1'; k.style.width = r.width + 'px'; k.style.height = r.height + 'px'; k.style.transform = tx; k.style.setProperty('--tx', tx);
