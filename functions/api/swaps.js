@@ -1763,7 +1763,8 @@ async function acceptRequests(db, auth) {
    admin from a Real link); each one's player pool is read on account 1 and
    kept 10 minutes. Ratings are projected from the game log's Real rating. */
 const DRAFT_LIST_KV = 'draft_contests_v1';
-const BULK_MEMO = { text: null, at: 0, building: null };   // Bulk ratings' shared data, per server process
+const BULK_MEMO = { text: null, at: 0, building: null };
+const BEST_PACK_MEMO = new Map();   // Pack data's Best to pack lists, per server process (2026-12-21)   // Bulk ratings' shared data, per server process
 // The first two, from the links Dennis sent (2026-11-15).
 const DRAFT_SEED = [{ id: 2460, type: 'sport', sport: 'nfl', day: '2026-11-16' }, { id: 55724, type: 'game', sport: 'nfl', day: '2026-11-16', gameId: 19603, post: 'https://www.realapp.com/YDiptOFGvRM', title: 'Ravens @ Chargers' }];
 async function draftList(env) { try { const v = await env.RATEBOARD_KV.get(DRAFT_LIST_KV); return v ? (JSON.parse(v) || []) : DRAFT_SEED.slice(); } catch (e) { return []; } }
@@ -10113,6 +10114,76 @@ async function handle({ request, env, waitUntil }) {
      Anyone can read the links; only Dennis can change them. */
   /* Data keys (Dennis, 2026-12-14): a paid feed's key saved from the Admin page into the server's own store - for when
      the server's settings file can't be edited from a phone. Never shown back, only whether it's set. */
+  /* Best to pack (Dennis, 2026-12-21: survey request, 7 members - "Best players to pack or upgrade, with cost and profit").
+     The Pack data page's "Best to pack" tab, for every signed-in member. Read-only: it runs the Ask bot's own tools
+     (lib/aitools.js keep_ranking, bulk_grind, otd_best_adds, level_cost) with the same ctx op=ai builds, so the math
+     lives in one place. Each list is kept in memory a few minutes per sport + sort (OTD lists per member, since they
+     count that member's scanned passes), served stale while one rebuild runs, so a crowd costs one build. */
+  if (op === 'bestpack') {
+    if (!acc.who) return json({ error: 'Sign in to see the best players to pack.' }, 401);
+    if (!(await allow(url.origin, 'bestpack:' + acc.who, 40, 60))) return json({ error: 'Too many loads - wait a minute.' }, 429);
+    const { runAiTool, seasonName: snm } = await import('../../lib/aitools.js');
+    const tctx = { env, db, who: acc.who,
+      swaps: async (o, params) => { const u = new URL('https://raxacademy.app/api/swaps'); u.searchParams.set('op', o); for (const [k, v] of Object.entries(params || {})) if (v != null && v !== '') u.searchParams.set(k, String(v));
+        const rq = new Request(u.toString()); INTERNAL_AS.set(rq, acc.who); INTERNAL_TRUST.add(rq); const r = await onRequest({ request: rq, env, waitUntil }); try { return await r.json(); } catch (e) { return { error: 'bad reply' }; } },
+      rax: async (params) => { const u = new URL('https://raxacademy.app/api/rax'); for (const [k, v] of Object.entries(params || {})) if (v != null && v !== '') u.searchParams.set(k, String(v));
+        const R = await import('./rax.js'); const r = await R.onRequestGet({ request: new Request(u.toString()), env, waitUntil, params: {} }); try { return await r.json(); } catch (e) { return { error: 'bad reply' }; } } };
+    const tool = async (n, inp) => { try { return JSON.parse(await runAiTool(n, inp, tctx)); } catch (e) { return { error: 'Could not work that out just now.' }; } };
+    // Sports with player packs (FC and UFC have none).
+    const BP_SP = ['nfl', 'ncaaf', 'nba', 'ncaam', 'nhl', 'mlb', 'wnba', 'golf'], KEEP_SP = ['nfl', 'ncaaf', 'nba', 'ncaam', 'nhl'], OTD_SP = ['nfl', 'ncaaf', 'nba', 'ncaam', 'nhl', 'mlb', 'wnba'];
+    const sp = BP_SP.includes(url.searchParams.get('sport')) ? url.searchParams.get('sport') : 'nfl';
+    const memo = async (k, ttl, build) => {   // fresh for ttl, then served stale (up to 30 min) while one rebuild runs
+      const m = BEST_PACK_MEMO.get(k), now = Date.now();
+      if (m && m.val && now - m.at < ttl) return m.val;
+      if (m && m.building) { if (m.val && now - m.at < 30 * 60000) return m.val; return m.building; }
+      const e = m || {}; e.building = build().then(v => { if (v && !v.error) { e.val = v; e.at = Date.now(); } return v; }).finally(() => { e.building = null; });
+      BEST_PACK_MEMO.set(k, e);
+      if (BEST_PACK_MEMO.size > 400) for (const [kk, v] of BEST_PACK_MEMO) { if (!v.building && Date.now() - v.at > 30 * 60000) BEST_PACK_MEMO.delete(kk); }
+      if (e.val && now - e.at < 30 * 60000) { e.building.catch(() => {}); return e.val; }
+      return e.building;
+    };
+    // Tapping a row: packs and rax to Rare and to Legendary from level_cost (kept 10 minutes per player).
+    if (url.searchParams.get('detail') === '1') {
+      const se = Number(url.searchParams.get('season')), pid = Number(url.searchParams.get('pid'));
+      if (!(se > 2000) || !(pid > 0)) return json({ error: 'Pick a player.' }, 400);
+      const v = await memo(`lc:${sp}:${se}:${pid}`, 10 * 60000, async () => {
+        const [ra, lg] = await Promise.all(['Rare', 'Legendary'].map(t => tool('level_cost', { sport: sp, season: se, playerId: pid, target: t })));
+        const one = (t, x) => ({ target: t, packs: x && x.packsNeeded != null ? Number(x.packsNeeded) : null, rax: x && x.raxOpeningPacks != null ? Number(x.raxOpeningPacks) : null, rating: x ? x.ratingNeeded : null, avgPlayRating: x ? x.avgPlayRating : null, error: x && x.error ? String(x.error) : undefined });
+        return { sport: sp, season: se, seasonName: snm(sp, se), playerId: pid, rare: one('Rare', ra), legendary: one('Legendary', lg) }; });
+      return json(v);
+    }
+    const sort = ['keep', 'bulk', 'otd'].includes(url.searchParams.get('sort')) ? url.searchParams.get('sort') : 'keep';
+    const key = sort === 'otd' ? `otd:${sp}:${String(acc.who).toLowerCase()}` : `${sort}:${sp}`;
+    const v = await memo(key, sort === 'otd' ? 3 * 60000 : 5 * 60000, async () => {
+      const base = { sport: sp, sort, at: Date.now(), rows: [] };
+      if (sort === 'keep') {
+        if (!KEEP_SP.includes(sp)) return { ...base, noData: true };
+        const j = await tool('keep_ranking', { sport: sp, top: 60 }); if (j.error) return { ...base, error: j.error };
+        const se = (PROJ_SEASON[sp] || [])[0];
+        base.rows = (j.players || []).filter(x => x.packsToLegendary != null).map(x => ({ player: x.player, link: x.realPlayerLink || null, team: x.team || '', playerId: x.playerId || null, season: se, seasonName: snm(sp, se),
+          target: 'Legendary', packs: x.packsToLegendary, cost: x.packCostRax, profit: x.profitWithLegendaryBooster, perGame: x.perGame, gamesLeft: x.gamesLeft,
+          ros: x.restOfSeasonRax || null, value: (x.restOfSeasonRax || {}).legendary }));
+        base.updated = j.updated || null;
+      } else if (sort === 'bulk') {
+        const j = await tool('bulk_grind', { sport: sp, rarity: 'Rare', top: 50 }); if (j.error) return { ...base, error: j.error };
+        base.rows = (j.top || []).filter(x => x.best && x.best.packs != null).map(x => ({ player: x.player, link: x.realPlayerLink || null, playerId: x.playerId || null, season: x.season, seasonName: x.seasonName || snm(sp, x.season),
+          target: 'Rare', packs: x.best.packs, cost: x.best.cost, profit: x.best.profit, sellsFor: x.best.sellsFor, afterTax: x.best.afterTax, sales: x.salesInWindow, value: x.best.afterTax }));
+        base.rules = j.rules || null;
+      } else {
+        if (!OTD_SP.includes(sp)) return { ...base, noData: true };
+        const j = await tool('otd_best_adds', { sport: sp, packsOnly: true }); if (j.error) return { ...base, error: j.error };
+        const best = (j.best || []).slice(0, 12);
+        // Packs and rax to Legendary 1 (the level the OTD numbers assume) from level_cost, for each pick.
+        const lc = await Promise.all(best.map(x => tool('level_cost', { sport: sp, season: x.season, playerId: x.playerId, target: 'Legendary' })));
+        base.rows = best.map((x, n) => { const c = lc[n] || {}, cost = c.raxOpeningPacks != null ? Number(c.raxOpeningPacks) : null;
+          return { player: x.player, link: realPlayerUrl(sp, x.playerId, x.season), team: x.team || '', playerId: x.playerId, season: x.season, seasonName: x.seasonName || snm(sp, x.season),
+            target: 'Legendary', packs: c.packsNeeded != null ? Number(c.packsNeeded) : null, cost, profit: cost != null ? Math.round(x.addsPerYear - cost) : null, addsPerYear: x.addsPerYear, value: x.addsPerYear }; });
+        base.passesCounted = j.yourPassesCounted || 0;
+      }
+      return base;
+    });
+    return json(v);
+  }
   /* AI helper (Dennis, 2026-12-18; private to Dennis while it's tested). Claude Haiku 5.5 answers from:
      - the site's own pages (lib/aikb.js) and an index of Real's help docs (lib/realdocs.js), cached for an hour;
      - lookups it makes mid-answer (lib/aitools.js): Bulk market, prices, pack odds, projections, OTD, boosts,

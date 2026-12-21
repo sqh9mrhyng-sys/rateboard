@@ -115,6 +115,16 @@
   .lock{max-width:460px;margin:12vh auto;text-align:center}
   .empty{padding:18px 6px;text-align:center;color:var(--mute)}
   td.pl .ms{display:none}
+  /* Best to pack tab (2026-12-21: survey request) */
+  .pos{color:var(--ok);font-weight:700} .neg{color:var(--bad);font-weight:700}
+  .bpctl{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin-top:4px}
+  .bpctl label{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--mute);font-weight:600}
+  .bpctl input{width:130px}
+  .bpplan{border:1px solid color-mix(in srgb,var(--accent) 45%,var(--line));background:color-mix(in srgb,var(--accent) 8%,var(--panel2));border-radius:10px;padding:10px 12px;margin:10px 0 0;font-size:13.5px}
+  .bpplan ul{margin:6px 0 0;padding-left:18px} .bpplan li{margin:2px 0}
+  .bpnone{border:1px solid var(--bad);background:color-mix(in srgb,var(--bad) 10%,var(--panel2));border-radius:10px;padding:10px 12px;margin:0 0 10px;font-weight:700}
+  #bpsort{margin:0 0 10px} #bpsort button{font-size:13px;padding:9px 8px}
+  td.pl .v{display:block;color:var(--mute);font-size:11.5px;font-weight:400}
   @media (max-width:640px){
     th.hm,td.hm{display:none} .wrap{padding:10px} section{padding:10px}
     td.pl .ms{display:inline}
@@ -147,7 +157,7 @@
   <!-- One quiet strip instead of two loud boxes (2026-11-30). -->
   <div class="rbinfo warn"><b>Heads up:</b> opening player packs for Legendary boosters isn't profitable outside of football.</div>
   <p class="rbmeta">Updates 11am ET (7am Alaska) after the game-data sweep · NBA, CBB, NHL daily · NFL Fri, Mon, Tue · CFB Sun</p>
-  <div class="seg" id="tabs"><button data-t="all" aria-pressed="true">All players</button><button data-t="team" aria-pressed="false" id="teamtab" hidden>Team packs</button><button data-t="fav" aria-pressed="false">★ Favorites <span id="favn"></span></button><button data-t="calc" aria-pressed="false">Rating calculator</button></div>
+  <div class="seg" id="tabs"><button data-t="all" aria-pressed="true">All players</button><button data-t="team" aria-pressed="false" id="teamtab" hidden>Team packs</button><button data-t="fav" aria-pressed="false">★ Favorites <span id="favn"></span></button><button data-t="calc" aria-pressed="false">Rating calculator</button><button data-t="best" aria-pressed="false">Best to pack</button></div>
   <section id="filters">
     <div id="pickrow">
       <div class="note pk-h">Sports - pick any number</div>
@@ -170,6 +180,27 @@
   </section>
   <!-- Rating calculator (Dennis, 2026-11-09): a pass you own, a target rarity,
        the rating it still needs and what that costs each way. -->
+  <!-- Best to pack (Dennis, 2026-12-21: survey request "Best players to pack or upgrade, with cost and profit"):
+       the Ask bot's packing numbers (keep ranking, Bulk grind, OTD adds, level cost) as a list, for every signed-in member. -->
+  <p id="bguest" hidden style="margin:12px 0">Best to pack counts your own passes for OTD, so it needs an account. <a href="/?next=/packs">Sign in or sign up</a> - it's free.</p>
+  <div id="best" hidden>
+    <section>
+      <div class="note pk-h">Sport (sports with player packs)</div>
+      <div class="chips" id="bpsp"></div>
+      <div class="seg" id="bpsort"><button data-bs="keep" aria-pressed="true">Season profit</button><button data-bs="bulk" aria-pressed="false">Pack to Rare, sell on Bulk</button><button data-bs="otd" aria-pressed="false">OTD rax a year</button></div>
+      <div class="bpctl">
+        <label>Packs a day (each player) <input id="bpppd" type="number" inputmode="numeric" min="1" max="5" step="1" value="1"></label>
+        <label>Daily budget (rax, optional) <input id="bpbud" type="number" inputmode="numeric" min="0" step="100" placeholder="e.g. 1000"></label>
+      </div>
+      <div id="bpplan"></div>
+    </section>
+    <section>
+      <p class="note" id="bpstatus" style="margin:0 0 8px">Loading…</p>
+      <div id="bpnone"></div>
+      <div class="scroll"><table><thead id="bphead"></thead><tbody id="bpbody"></tbody></table></div>
+      <p class="note" id="bpfoot" style="margin:8px 0 0"></p>
+    </section>
+  </div>
   <p id="cguest" hidden style="margin:12px 0">The rating calculator reads your own passes, so it needs an account. <a href="/?next=/packs">Sign in or sign up</a> - it's free.</p>
   <div id="calc" hidden>
     <section>
@@ -610,8 +641,10 @@ $('#body').addEventListener('change', e => { if(e.target.id === 'price'){ price 
 function showTab(t){
   tab = t; document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.t === t)));
   $('#pickrow').hidden = t === 'fav';
-  $('#filters').hidden = $('#tablesec').hidden = t === 'calc'; $('#calc').hidden = t !== 'calc'; $('#cguest').hidden = true;
+  $('#filters').hidden = $('#tablesec').hidden = t === 'calc' || t === 'best'; $('#calc').hidden = t !== 'calc'; $('#cguest').hidden = true;
+  $('#best').hidden = t !== 'best'; $('#bguest').hidden = true;
   if(t === 'calc') return calcOpen();
+  if(t === 'best') return bestOpen();
   // Team packs: only MLB, NBA, NFL and CFB can be picked.
   drawSports(); drawSeasons();
   if(t === 'fav') loadFavs(); else reload();
@@ -761,6 +794,120 @@ window.rbAfterScan = async () => {
   if(cPass){ const p = myPasses().find(x => x.key === cPass.key); if(p){ cPass = p; drawCalc(); } }
   $('#cscanmsg').textContent = scanLine() + ' Saved entries keep their rating until you tap Update based on recent scan.';
 };
+/* ---- Best to pack (Dennis, 2026-12-21: survey request, 7 members) --------
+   "Best players to pack or upgrade, with cost and profit": the Ask bot's own
+   numbers (op=bestpack runs its keep_ranking, bulk_grind, otd_best_adds and
+   level_cost tools on the server, saved a few minutes per sport and sort).
+   Days are worked out here from the packs and the member's packs a day. */
+const BP_SP = ['nfl', 'ncaaf', 'nba', 'ncaam', 'nhl', 'mlb', 'wnba', 'golf'];
+const BP_PACK = 200, BP_MAX = 5;   // a player pack 200 rax; Real allows 5 packs of a player a day
+const BP_SORT = {
+  keep: { lbl: 'Season profit', profit: 'Profit', none: 'None of these pay back this season - even with a Legendary booster, the packs cost more than the rax he is projected to earn in the games left.',
+    intro: 'Ranked by rest-of-season profit with a Legendary booster (projected rax over his games left x25, minus the packs at 200 rax).' },
+  bulk: { lbl: 'Pack to Rare, sell on Bulk', profit: 'Profit', none: 'None of these pay back right now - building a Rare from packs costs more than it sells for on Bulk after Real\'s 10% cut.',
+    intro: 'Ranked by profit per Rare built from packs at 200 rax and sold on Bulk after Real\'s 10% cut. Players with 75+ sales in the last 7 days only.' },
+  otd: { lbl: 'OTD rax a year', profit: '1st year', none: 'None of these pay back in a year - the packs to Legendary cost more than the OTD rax he would add to your calendar in a year.',
+    intro: 'Ranked by the OTD rax a year a new Legendary pass would add on top of your scanned passes (claim limits and overlaps counted). 1st year = that minus the packs.' } };
+let bp = Object.assign({ sp: 'nfl', sort: 'keep', ppd: 1, bud: '' }, ls.get('packs_best_v1', {}) || {});
+if(!BP_SP.includes(bp.sp)) bp.sp = 'nfl'; if(!BP_SORT[bp.sort]) bp.sort = 'keep';
+let bpData = null, bpOpen = null, bpTok = 0; const bpDet = new Map();
+const bpSave = () => ls.set('packs_best_v1', bp);
+const bpPPD = () => Math.max(1, Math.min(BP_MAX, Math.round(Number(bp.ppd) || 1)));
+const bpDays = packs => packs == null ? null : Math.ceil(packs / bpPPD());
+const bpMoney = v => v == null ? '–' : `<span class="${v > 0 ? 'pos' : v < 0 ? 'neg' : ''}">${v > 0 ? '+' : ''}${num(v)}</span>`;
+const bpKey = r => `${r.season}:${r.playerId}:${r.player}`;
+function bpDrawCtl(){
+  $('#bpsp').innerHTML = BP_SP.map(sp => `<button type="button" data-bsp="${sp}" aria-pressed="${bp.sp === sp}">${SP_LBL[sp]}</button>`).join('');
+  document.querySelectorAll('#bpsort [data-bs]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.bs === bp.sort)));
+  $('#bpppd').value = bpPPD(); $('#bpbud').value = bp.bud || '';
+}
+async function bestOpen(){
+  if(guest){ $('#best').hidden = true; $('#bguest').hidden = false; return; }
+  bpDrawCtl(); bpLoad();
+}
+async function bpLoad(){
+  const mine = ++bpTok; bpData = null; bpOpen = null;
+  $('#bpstatus').textContent = bp.sort === 'otd' ? 'Checking every season against your passes - this can take a few seconds…' : 'Loading…';
+  $('#bpnone').innerHTML = ''; $('#bphead').innerHTML = ''; $('#bpbody').innerHTML = ''; $('#bpfoot').textContent = ''; $('#bpplan').innerHTML = '';
+  const j = await api(`/api/swaps?op=bestpack&sport=${bp.sp}&sort=${bp.sort}`);
+  if(mine !== bpTok) return;
+  bpData = j; bpPaint();
+}
+function bpPlan(list){
+  const bud = Math.max(0, Number(bp.bud) || 0); if(!bud) return '';
+  const P = Math.floor(bud / BP_PACK), cap = bpPPD();
+  if(P < 1) return `<div class="bpplan">A ${num(bud)} rax budget is under one pack (${BP_PACK} rax) a day.</div>`;
+  const good = list.filter(r => r.profit > 0 && r.packs > 0);
+  if(!good.length) return `<div class="bpplan">${num(bud)} rax a day = ${P} pack${P > 1 ? 's' : ''} a day, but nobody in this list pays back, so there's nothing to suggest.</div>`;
+  let left = P; const plan = [];
+  for(const r of good){ if(left <= 0) break; const n = Math.min(cap, left); left -= n; plan.push({ r, n, days: Math.ceil(r.packs / n) }); }
+  const used = P - left;
+  return `<div class="bpplan"><b>Plan:</b> ${num(bud)} rax a day / ${BP_PACK} = <b>${P} pack${P > 1 ? 's' : ''} a day</b>${cap > 1 ? ` (up to ${cap} of each player)` : ' (1 of each player)'}. Open:<ul>`
+    + plan.map(({ r, n, days }) => `<li>${n} of <b>${esc(r.player)}</b> a day (${n * BP_PACK} rax) - ${esc(r.target)} in ${days} day${days > 1 ? 's' : ''} (${r.packs} packs), ${bpMoney(r.profit)} at the end</li>`).join('')
+    + `</ul><span class="note">${num(used * BP_PACK)} of ${num(bud)} rax a day used${left ? ` - only ${plan.length} player${plan.length > 1 ? 's' : ''} in this list pay back, so ${left} pack${left > 1 ? 's' : ''} a day ${left > 1 ? 'are' : 'is'} left over (raise packs a day to put more on each)` : ''}. Pack results are random, so these use each player's average.</span></div>`;
+}
+function bpPaint(){
+  const j = bpData; if(!j) return;
+  const S = BP_SORT[bp.sort], spL = SP_LBL[bp.sp] || bp.sp, ppd = bpPPD();
+  $('#bpplan').innerHTML = ''; $('#bpnone').innerHTML = ''; $('#bpfoot').textContent = '';
+  if(j.error){ $('#bpstatus').textContent = 'Could not load: ' + j.error; $('#bphead').innerHTML = ''; $('#bpbody').innerHTML = ''; return; }
+  const list = j.rows || [];
+  if(!list.length){
+    $('#bpstatus').textContent = bp.sort === 'keep' ? `The site has no projections for ${spL} right now${j.noData ? ' (season profit covers NFL, CFB, NBA, CBB and NHL)' : ''}.`
+      : bp.sort === 'bulk' ? `The site has no Bulk numbers for ${spL} right now - no player has 75+ sales this week with a pack pool to build from.`
+      : `The site has no OTD numbers for ${spL} right now.`;
+    $('#bphead').innerHTML = ''; $('#bpbody').innerHTML = ''; return;
+  }
+  const allLose = list.every(r => !(r.profit > 0));
+  $('#bpstatus').innerHTML = esc(S.intro) + ` <span class="note">${list.length} ${spL} players${j.at ? ' · as of ' + new Date(j.at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : ''}. Tap a player for Rare and Legendary costs.</span>`;
+  if(allLose) $('#bpnone').innerHTML = `<div class="bpnone">${esc(S.none)}</div><p class="note" style="margin:0 0 8px">The list below is for reference only - every one loses rax.</p>`;
+  else $('#bpplan').innerHTML = bpPlan(list);
+  const tgt = list[0].target;
+  $('#bphead').innerHTML = `<tr><th class="l hm">#</th><th class="l">Player</th><th>Packs<span class="sub2">to ${tgt === 'Legendary' ? 'Leg.' : esc(tgt)}</span></th><th>Rax</th><th>${esc(S.profit)}</th><th>Days<span class="sub2">at ${ppd}/day</span></th></tr>`;
+  const val = r => bp.sort === 'keep' ? (r.value != null ? `Leg. booster ${num(r.value)} rax · ${r.gamesLeft} games left` : '')
+    : bp.sort === 'bulk' ? `Rare sells ~${num(r.sellsFor)} (${num(r.afterTax)} after cut) · ${num(r.sales)} sales this week`
+    : `+${num(r.addsPerYear)} OTD rax a year`;
+  $('#bpbody').innerHTML = list.map((r, i) => { const k = bpKey(r), open = bpOpen === k, d = bpDays(r.packs);
+    return `<tr class="row${open ? ' open' : ''}" data-bk="${esc(k)}"><td class="l hm">${i + 1}</td><td class="l pl">${r.link ? `<a href="${esc(r.link)}" target="_blank" rel="noopener">${esc(r.player)}</a>` : esc(r.player)}<span class="sub">${esc(r.seasonName || r.season)}${r.team ? ' · ' + esc(r.team) : ''}</span><span class="v">${esc(val(r))}</span></td>`
+      + `<td>${r.packs == null ? '–' : num(r.packs)}</td><td>${num(r.cost)}</td><td>${bpMoney(r.profit)}</td><td>${d == null ? '–' : num(d)}</td></tr>`
+      + (open ? `<tr class="det"><td colspan="6">${bpDetail(r)}</td></tr>` : ''); }).join('');
+  $('#bpfoot').textContent = (bp.sort === 'keep' ? 'Season profit assumes the Legendary booster is on for all his games left - a slower pace misses some games. ' : '')
+    + (bp.sort === 'otd' && !j.passesCounted ? 'No scanned passes on file, so these count only the new player - tap Scan at the top for numbers that fit your passes. ' : '')
+    + `Packs at ${BP_PACK} rax each, at each player's average pack. Days = packs / ${ppd} a day (Real allows ${BP_MAX} packs of a player a day).`;
+}
+function bpDetail(r){
+  const c = bpDet.get(`${bp.sp}:${r.season}:${r.playerId}`);
+  if(!r.playerId) return '<p class="note">No player id for this row.</p>';
+  if(!c) return '<p class="note">Loading his costs…</p>';
+  if(c.error) return `<p class="note">Could not load his costs (${esc(c.error)}). Tap him again.</p>`;
+  const ppd = bpPPD();
+  // Profit at the end of each build, where this list's numbers say it.
+  const endProfit = (t, x) => x.rax == null ? null
+    : bp.sort === 'keep' ? (r.ros ? Math.round((t === 'Rare' ? r.ros.rare : r.ros.legendary) - x.rax) : null)
+    : bp.sort === 'bulk' ? (t === 'Rare' && r.afterTax != null ? Math.round(r.afterTax - x.rax) : null)
+    : (t === 'Legendary' && r.addsPerYear != null ? Math.round(r.addsPerYear - x.rax) : null);
+  const pl = bp.sort === 'keep' ? 'rest-of-season booster rax minus packs' : bp.sort === 'bulk' ? 'Bulk sale after the 10% cut minus packs' : 'OTD rax a year minus packs';
+  const line = (t, x) => { if(x.error || x.packs == null) return `<tr><td class="l"><span class="${rarCls(t)}">${t}</span></td><td colspan="4" class="l note">${esc(x.error || 'No pack history for him yet.')}</td></tr>`;
+    const d = Math.ceil(x.packs / ppd);
+    return `<tr><td class="l"><span class="${rarCls(t)}">${t}</span></td><td>${num(x.packs)}</td><td>${num(x.rax)}</td><td>${num(d)}</td><td>${bpMoney(endProfit(t, x))}</td></tr>`; };
+  return `<div class="dtabs"><b>${esc(r.player)}</b><span class="note">${esc(c.seasonName || r.seasonName || '')} · from a new pass${c.legendary && c.legendary.avgPlayRating ? ` · his plays average ${fmtR(c.legendary.avgPlayRating)}` : ''}</span></div>`
+    + `<div class="scroll"><table class="lad"><thead><tr><th class="l">To</th><th>Packs</th><th>Rax</th><th>Days<span class="sub2">at ${ppd}/day</span></th><th>Profit<span class="sub2">at the end</span></th></tr></thead><tbody>${line('Rare', c.rare || {})}${line('Legendary', c.legendary || {})}</tbody></table></div>`
+    + `<p class="note" style="margin:6px 0 0">Days at ${ppd} pack${ppd > 1 ? 's' : ''} a day. Profit at the end = ${pl}${bp.sort === 'bulk' ? ' (Legendary sale prices aren\'t in this list)' : bp.sort === 'otd' ? ' (OTD numbers are for a Legendary pass)' : ''}. Packs are random - this is his average.</p>`;
+}
+async function bpToggle(k){
+  bpOpen = bpOpen === k ? null : k; bpPaint();
+  const r = bpOpen && (bpData.rows || []).find(x => bpKey(x) === bpOpen); if(!r || !r.playerId) return;
+  const dk = `${bp.sp}:${r.season}:${r.playerId}`; if(bpDet.has(dk) && !bpDet.get(dk).error) return;
+  bpDet.delete(dk);
+  const j = await api(`/api/swaps?op=bestpack&detail=1&sport=${bp.sp}&season=${r.season}&pid=${r.playerId}`);
+  bpDet.set(dk, j); if(bpOpen === k) bpPaint();
+}
+$('#bpsp').addEventListener('click', e => { const b = e.target.closest('[data-bsp]'); if(!b || b.dataset.bsp === bp.sp) return; bp.sp = b.dataset.bsp; bpSave(); bpDrawCtl(); bpLoad(); });
+$('#bpsort').addEventListener('click', e => { const b = e.target.closest('[data-bs]'); if(!b || b.dataset.bs === bp.sort) return; bp.sort = b.dataset.bs; bpSave(); bpDrawCtl(); bpLoad(); });
+$('#bpppd').addEventListener('input', () => { const v = Math.round(Number($('#bpppd').value)); if(!(v >= 1)) return; bp.ppd = Math.min(BP_MAX, v); bpSave(); bpPaint(); });
+$('#bpppd').addEventListener('change', () => { $('#bpppd').value = bpPPD(); });
+$('#bpbud').addEventListener('input', () => { bp.bud = $('#bpbud').value.trim(); bpSave(); bpPaint(); });
+$('#bpbody').addEventListener('click', e => { if(e.target.closest('a, .det')) return; const tr = e.target.closest('tr.row'); if(tr) bpToggle(tr.dataset.bk); });
 $('#tabs').addEventListener('click', e => { const b = e.target.closest('[data-t]'); if(b) showTab(b.dataset.t); });
 
 (async () => {
