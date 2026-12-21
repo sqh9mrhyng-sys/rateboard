@@ -384,7 +384,7 @@
 .pkpl{display:flex;flex-direction:column;gap:6px;margin-top:6px}.pkpl label.pkrow{display:flex;align-items:center;gap:10px;font-weight:400;color:var(--ink);margin:0}.pkrow>span:first-child{width:44px;font-weight:700}.pkrow select{min-height:36px}
 </style>
 <script src="/theme.js?v=6"></script>
-<script src="/nav.js?v=46"></script>
+<script src="/nav.js?v=47"></script>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/img/favicon-48.png">
 <link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
@@ -1097,7 +1097,7 @@ $('#scan').addEventListener('click', async () => {
     if(lbl) hid.set(lbl, (hid.get(lbl) || 0) + 1); else shown++;
   }
   const why = [...hid].sort((a, b) => b[1] - a[1]).map(([k, n]) => `${n} ${k}`).join(', ');
-  $('#scanmsg').innerHTML = `${prof.passes.length.toLocaleString()} passes found · <b>${shown.toLocaleString()}</b> can be swapped` + (why ? ` <span class="note">(not shown: ${esc(why)} - team passes, FC, UFC and 2026-27 CBB/NBA can't be swapped)</span>` : '') + (j.note && !j.cached ? ` <span class="note">${esc(j.note)}</span>` : '') + (j.cached ? ` <span class="note">${esc(j.note || '')}</span>` : '') + ((j.errors || []).length ? ` <span style="color:var(--bad)">${j.errors.length} seasons failed: ${esc(j.errors[0])}</span>` : '')
+  $('#scanmsg').innerHTML = `${prof.passes.length.toLocaleString()} passes found · <b>${shown.toLocaleString()}</b> can be swapped` + (why ? ` <span class="note">(not shown: ${esc(why)} - team passes, FC, UFC and 2026-27 CBB/NBA can't be swapped)</span>` : '') + (j.note && !j.cached ? ` <span class="note">${esc(j.note)}</span>` : '') + (j.cached ? ` <span class="note">${esc(j.note || '')}</span>` : '') + ((j.boardDown || []).length ? ` <span class="note">Taken off the Board (Iconic): ${esc(j.boardDown.join(', '))}</span>` : '') + ((j.errors || []).length ? ` <span style="color:var(--bad)">${j.errors.length} seasons failed: ${esc(j.errors[0])}</span>` : '')
     + (j.sample ? `<details><summary>What Real sent (first pass)</summary><pre>${esc(JSON.stringify(j.sample, null, 2))}</pre></details>` : '');
   drawPasses();
 });

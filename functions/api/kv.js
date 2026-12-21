@@ -776,6 +776,19 @@ export async function onRequestPost({ request, env, waitUntil }) {
     }
     return json({ prefs: p });
   }
+  /* Board: "Take down my offers when I reach Iconic" (Dennis, 2026-12-21: survey request). The switch lives in the
+     member's ui_prefs (iconicDown, default on); what a scan took down is kept in board_iconic_gone_v1_<key> until the
+     Board has shown it (seen: true clears it). Only ever the signed-in member's own. */
+  if (body && body.op === 'boardIconic') {
+    const me = await sessionKey(env, request);
+    if (!me) return json({ error: 'Sign in first.' }, 401);
+    const uk = String(me).toLowerCase(), K = 'ui_prefs_v1_' + uk, G = 'board_iconic_gone_v1_' + uk;
+    let p = {}; try { p = JSON.parse((await env.RATEBOARD_KV.get(K)) || '{}') || {}; } catch (e) {}
+    if (typeof body.on === 'boolean') { p.iconicDown = body.on; await env.RATEBOARD_KV.put(K, JSON.stringify(p)); }
+    let gone = []; try { gone = JSON.parse((await env.RATEBOARD_KV.get(G)) || '[]') || []; } catch (e) {}
+    if (body.seen && gone.length) { await env.RATEBOARD_KV.delete(G); }
+    return json({ on: p.iconicDown !== false, gone: body.seen ? [] : gone });
+  }
   if (body && body.op === 'signout') {
     await endSession(env, request);
     return json({ ok: true });

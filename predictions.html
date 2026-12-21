@@ -206,6 +206,7 @@
   .sum{grid-template-columns:repeat(3,1fr);gap:6px;margin:8px 0}
   .sum>div{padding:8px 10px!important;border-radius:10px!important} .sum b{font-size:18px!important} .sum span{font-size:11.5px!important}
   .bar{margin:8px 0 4px} .chips button{padding:5px 11px}
+  .sd.ls{opacity:.45} /* Safer picks: long-shot side (2026-12-21) */
   .chips .minev{background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:999px;padding:5px 10px;font:inherit;font-size:13px;font-weight:700} .vbtn{padding:6px 11px;font-size:13px}
   .bkbox{padding:7px 12px;border-radius:10px} .bkbox summary{font-size:12.5px}
   .gh .nm{font-size:16px!important} .tag{font-size:11px}
@@ -286,7 +287,7 @@
   body.pub .place{display:none!important}
 </style>
 <script src="/theme.js?v=6"></script>
-<script src="/nav.js?v=46"></script>
+<script src="/nav.js?v=47"></script>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/img/favicon-48.png">
 <link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
@@ -396,6 +397,7 @@
 <p>Once you hold a side, Real's price often swings the other way during a game. If you then buy the <b>other side</b> so both sides pay the same, you win the same amount whichever team wins. Example: 300 rax on a team at 30% pays 1,000. If the other side drops to 55%, buying it for 570 rax also pays 1,000 - you've staked 870 total and get 1,000 back either way: <b>+130 locked (15%)</b>. The Arbitrage tab works this out for every open bet, adds slippage worked out per hedge (how far your buy pushes Real's price for that market's volume, plus how much the line has been swinging; you can add an extra cushion), and only calls it ready at <b>10%+ guaranteed profit</b>. It also shows the price the other side has to reach. After you buy, tap <b>Hedge placed</b> and it shows as locked.</p></div>
 <h2>Step 5 - When not to trust it</h2>
 <p><b>Thin odds</b>: during a game, if fewer than 3 books have a line, or the newest line is over a minute old, the EV is greyed out and gets no unit size - books freeze their lines in blowouts and late in games, so a huge EV there is usually just an old line. Open <b>Book breakdown</b> to see every book's % and how old its line is.</p>
+<p><b>Safer picks</b>: long shots can show a big EV from a small gap in %, but they lose most of the time. Turn on <b>Safer picks</b> to hide every pick under a win chance you choose (35% to start, 20-60%) and list the rest best EV first. Long-shot sides still on the card are greyed out. Saved on this device.</p>
 <p><b>Hidden games</b>: the <b>+EV</b> tab shows only games with a bet to make, best EV first, and leaves out games where a side's fair % is under 7% (basically decided). <b>All</b> shows every open market. Locked markets are always hidden.</p>
 <h2>Step 6 - Staying disciplined</h2>
 <p>Bet the size it says, not more because you feel sure. Big edges on long shots still lose most of the time; the point is that over a few hundred bets the +EV ones come out ahead. Real's prices update every 10 seconds and live sportsbook odds every 20 seconds, so check the timers at the top before you bet.</p>
@@ -413,6 +415,10 @@ const logo = (s, cls = '') => s.logo ? `<span class="lgw ${cls}"><img class="lg"
   : `<span class="lgw nol ${cls}" style="--tc:${esc(s.color || '#4a5468')}"><em>${esc(String(s.key || s.label || s.name || '').slice(0, 4))}</em></span>`;
 const SPN = { nhl: 'NHL', nba: 'NBA', nfl: 'NFL', ncaaf: 'CFB', ncaam: 'CBB', ufc: 'UFC', soccer: 'FC' };
 let J = null, chip = ls.get('pred_chip') || '', preOnly = ls.get('pred_pre') === '1', minEv = Number(ls.get('pred_minev')) || 0;   // min EV % (member request, 2026-11-27)
+/* Safer picks (Dennis, 2026-12-21: survey request - "low likelihood bets having a lot higher ev for small differences
+   in percentage"): off by default; when on, sides under the minimum win chance (fair %) aren't picks, games with no
+   pick left are hidden, and what's left is sorted by EV. Saved on this device. */
+let safeOn = ls.get('pred_safe') === '1', safeMin = Math.min(60, Math.max(20, Number(ls.get('pred_safemin')) || 35));
 const MIN_FAIR = 0.07, MIN_EV_U = 0.02;
 let bank = Number(ls.get('pred_bank')) || 0;
 // Unit size (Dennis, 2026-11-17): 1u = 0.5% to 4% of your rax, 1% unless you pick another. Saved on this device.
@@ -476,6 +482,8 @@ const bkOf = g => (g.sources || []).flatMap(x => x.bk || []).filter(b => !b.out)
 const thin = g => { const b = bkOf(g); if (!b.length) return true; if (!g.live) return b.length < 2; const newest = Math.max(...b.map(x => x.u || 0)); return b.length < 3 || Date.now() - newest > 60000; };
 const best = g => thin(g) ? -9 : Math.max(...g.sides.map(s => evNet(g, s, units(g, s)) ?? -9));
 /* Hidden (unless Show all): games where a side's fair chance is under 7% - basically decided. */
+const safeOk = s => s.fair != null && s.fair >= safeMin / 100;
+const safeBest = g => thin(g) ? -9 : Math.max(-9, ...g.sides.filter(s => safeOk(s) && units(g, s)).map(s => evNet(g, s, units(g, s)) ?? -9));
 const decided = g => g.sides.some(s => s.fair != null && s.fair < MIN_FAIR);
 /* Unit size (Dennis, 2026-11-16): a tenth of the Kelly stake, so 10% Kelly = 1u, rounded down to 0.5u,
    0.5-2u. Long shots are capped: under 20% on Real 0.5u, under 35% 1u, under 50% 1.5u. */
@@ -641,7 +649,7 @@ function card(g){
       ${g.path ? `<a class="nm" href="https://www.realapp.com${esc(g.path)}" target="_blank" rel="noopener">${esc(g.game)}</a>` : `<span class="nm">${esc(g.game)}</span>`}
       <div class="meta"><span class="tag">${esc(SPN[g.sport] || g.sport)}</span>${g.kind === 'spread' ? '<span class="tag" title="Fair % from books at this exact spread; books at a nearby line are moved to it and count half">Spread</span>' : ''}${when(g)}${thin(g) && bkOf(g).length ? '<span class="tag lock" title="Too few books or lines too old to trust the EV">Thin odds</span>' : ''}${g.volume ? `<span class="tag vol">${esc(g.volume)} vol</span>` : ''}</div></div><button class="wt${WATCH.has(String(g.id)) ? ' on' : ''}" data-w="${g.id}" aria-pressed="${WATCH.has(String(g.id))}" title="${WATCH.has(String(g.id)) ? 'Watching - tap to stop' : 'Watch this market'}">${WATCH.has(String(g.id)) ? '★ Watching' : '☆ Watch'}</button>
       ${c ? (units(g, bestS) ? `<span class="u">${esc(bestS.label)} +${pc(evNet(g, bestS, units(g, bestS)))} · ${units(g, bestS)}u</span>` : '') : g.link ? `<a class="go" href="${esc(g.link)}" target="_blank" rel="noopener">Predict ↗</a>` : ''}</div>
-    ${c ? '' : g.sides.map((s, si) => { const u = units(g, s); return `<div class="sd"><span class="t">${logo(s)}<span>${esc(s.name || s.label)}<small class="fr">Fair <b>${pc(s.fair)}</b></small>${xtra(g, si)}${(g.refs || []).length ? `<small class="ref">${g.refs.map(r => `${esc(r.src)} ${pc(r.p[si])}`).join(' · ')}</small>` : ''}${s.price > 0 ? `<button class="place inl${u ? '' : ' dim'}" data-g="${g.id}" data-s="${si}">Bet placed</button>` : ''}</span></span>
+    ${c ? '' : g.sides.map((s, si) => { const u = units(g, s); return `<div class="sd${safeOn && u && !safeOk(s) ? ' ls' : ''}"${safeOn && u && !safeOk(s) ? ` title="Long shot: under ${safeMin}% to win (Safer picks)"` : ''}><span class="t">${logo(s)}<span>${esc(s.name || s.label)}<small class="fr">Fair <b>${pc(s.fair)}</b></small>${xtra(g, si)}${(g.refs || []).length ? `<small class="ref">${g.refs.map(r => `${esc(r.src)} ${pc(r.p[si])}`).join(' · ')}</small>` : ''}${s.price > 0 ? `<button class="place inl${u ? '' : ' dim'}" data-g="${g.id}" data-s="${si}">Bet placed</button>` : ''}</span></span>
       <span class="c">Real<b>${pw(s.price)}</b></span>
       <span class="ev ${s.ev == null || thin(g) ? 'nil' : evNet(g, s, u) > 0 ? 'pos' : 'neg'}"${s.ev != null && s.ev > 0 ? (() => { const st = stakeOf(g, s, u) || slipUnit(); return ` title="After slippage on ${Math.round(st).toLocaleString()} rax (about ${movePts(g, st).toFixed(1)} points)${unitRax() > 0 ? '' : ' - set your rax for your own size'}"`; })() : ''}>${s.ev == null ? '-' : (evNet(g, s, u) > 0 ? '+' : '') + pc(evNet(g, s, u))}<small>EV</small>${u ? `<span class="u${!BUILD() && addMore(g, s, u) && !addMore(g, s, u).more ? ' off' : ''}">${u}u</span>${unitRax() > 0 ? (BUILD() ? (() => { const P = pieceNow(g, s, u); return P ? (P.done ? `<span class="rx">full size in</span>` : `<span class="rx">${P.piece ? P.piece.toLocaleString() + ' rax now' : 'wait'}</span>${P.placed > 0 ? `<span class="bld">${Math.round(P.placed).toLocaleString()} / ${Math.round(P.target).toLocaleString()}</span>` : ''}`) : ''; })() : (() => { const A = addMore(g, s, u); if (!A) return `<span class="rx">${Math.round(u * unitRax()).toLocaleString()} rax</span>`;
         return A.more ? `<span class="rx">add ${A.more.toLocaleString()} rax</span><span class="bld">${Math.round(A.placed).toLocaleString()} already placed</span>` : `<span class="rx done">${Math.round(A.placed).toLocaleString()} placed · no more</span>`; })()) : ''}` : (() => { const A = !BUILD() && addMore(g, s, null); return A ? `<span class="rx done">${Math.round(A.placed).toLocaleString()} placed · no more</span>` : ''; })()}</span></div>${(() => { const L = ladder(g, s); if (!L.length && !u) return '';
@@ -967,6 +975,8 @@ function draw(){
   if (chip === '_watch' && !WATCH.size) chip = '';
   $('#chips').innerHTML = ['', '_ev', ...(WATCH.size ? ['_watch'] : []), ...(sps.length > 1 ? sps : [])].map(s => `<button data-c="${s}" aria-pressed="${chip === s}">${s === '_best' ? 'Best EV' : s === '_ev' ? '+EV' : s === '_watch' ? `★ Watching ${WATCH.size}` : s ? SPN[s] || s : 'All'}</button>`).join('')
     + `<button data-pre="1" aria-pressed="${preOnly}" title="Only games that haven't started">Not started</button>`
+    + `<button data-safe="1" aria-pressed="${safeOn}" title="Hide long shots: only picks that win at least ${safeMin}% of the time, best EV first">Safer picks</button>`
+    + (safeOn ? `<select id="safemin" class="minev" aria-label="Minimum win chance">${[20, 25, 30, 35, 40, 45, 50, 55, 60].map(v => `<option value="${v}"${v === safeMin ? ' selected' : ''}>Win ${v}%+</option>`).join('')}</select>` : '')
     + `<select id="minev" class="minev" aria-label="Minimum EV">${[0, 1, 2, 3, 5, 7, 10, 15, 20].map(v => `<option value="${v}"${v === minEv ? ' selected' : ''}>${v ? 'Min EV ' + v + '%' : 'Min EV: off'}</option>`).join('')}</select>`;
   const pos = games.filter(g => g.sides.some(s => stillToBet(g, s))), top = games.reduce((a, g) => Math.max(a, best(g)), -9);
   $('#sum').innerHTML = `<div><b>${games.length}</b><span>open markets${pos.length ? ` · <em class="pos">${pos.length} to bet</em>` : ''}</span></div>`;
@@ -975,13 +985,18 @@ function draw(){
   /* Not started (member request 2026-11-18): hides live games; stacks with the other chips. */
   const notStarted = g => !g.live && !g.ended && !(g.start && Date.parse(g.start) <= Date.now());
   const vis = (chip === '_ev' ? games.filter(g => !decided(g) && g.sides.some(s => units(g, s))) : games).filter(g => !preOnly || notStarted(g))
-    .filter(g => !minEv || best(g) >= minEv / 100);   // games whose best side is under the minimum don't show
+    .filter(g => !minEv || (safeOn ? safeBest(g) : best(g)) >= minEv / 100)   // games whose best side is under the minimum don't show
+    .filter(g => !safeOn || safeBest(g) > -9);   // Safer picks: only games with a pick at or above the win chance
   $('#livenote').hidden = !vis.some(g => g.live);   // note shows whenever a live game is listed (Dennis, 2026-11-17)
   let html;
   if (chip === '_watch') {
     // Watching: only the markets you starred, in a fixed order (start time, then game) - prices refresh, nothing moves.
     const wl = (J.games || []).filter(g => !g.locked && WATCH.has(String(g.id)) && g.id !== FOCUS.gid).map(derive).sort(stable);
     html = wl.map(card).join('') || '<div class="empty">Nothing you\'re watching is open right now.</div>';
+  } else if (safeOn) {
+    // Safer picks: one list, best EV among the safer sides first (sport chip still narrows it).
+    html = vis.filter(g => !chip || chip === '_ev' || g.sport === chip).sort((a, b) => safeBest(b) - safeBest(a) || stable(a, b)).map(card).join('')
+      || `<div class="empty">No picks at ${safeMin}%+ win chance right now. Lower the win chance or turn off Safer picks to see long shots.</div>`;
   } else if (chip === '_ev') {
     // +EV: games with a bet to make (not decided), best EV first.
     html = vis.slice().sort((a, b) => best(b) - best(a) || stable(a, b)).map(card).join('') || '<div class="empty">No +EV bets right now.</div>';
@@ -1010,8 +1025,8 @@ document.addEventListener('click', e => { const b = e.target.closest('.jumpb'); 
   const t = document.getElementById(el.id) || el; t.scrollIntoView({ behavior: 'smooth', block: 'start' });
   t.classList.add('flash'); setTimeout(() => t.classList.remove('flash'), 1600); });
 document.addEventListener('toggle', e => { const d = e.target; if(!d.matches || !d.matches('details.bd')) return; d.open ? openBd.add(d.dataset.bd) : openBd.delete(d.dataset.bd); }, true);
-$('#chips').addEventListener('change', e => { if (e.target.id !== 'minev') return; minEv = Number(e.target.value) || 0; ls.set('pred_minev', String(minEv)); draw(); });
-$('#chips').addEventListener('click', e => { if (e.target.closest('[data-pre]')) { preOnly = !preOnly; ls.set('pred_pre', preOnly ? '1' : '0'); draw(); return; } const b = e.target.closest('[data-c]'); if(!b) return; chip = b.dataset.c; ls.set('pred_chip', chip); draw(); });
+$('#chips').addEventListener('change', e => { if (e.target.id === 'safemin') { safeMin = Number(e.target.value) || 35; ls.set('pred_safemin', String(safeMin)); draw(); return; } if (e.target.id !== 'minev') return; minEv = Number(e.target.value) || 0; ls.set('pred_minev', String(minEv)); draw(); });
+$('#chips').addEventListener('click', e => { if (e.target.closest('[data-safe]')) { safeOn = !safeOn; ls.set('pred_safe', safeOn ? '1' : '0'); draw(); return; } if (e.target.closest('[data-pre]')) { preOnly = !preOnly; ls.set('pred_pre', preOnly ? '1' : '0'); draw(); return; } const b = e.target.closest('[data-c]'); if(!b) return; chip = b.dataset.c; ls.set('pred_chip', chip); draw(); });
 $('#tabs').addEventListener('click', e => { const b = e.target.closest('[data-t]'); if(!b) return; for (const x of document.querySelectorAll('#tabs button')) x.setAttribute('aria-pressed', x === b); $('#vm').hidden = b.dataset.t !== 'm'; $('#vg').hidden = b.dataset.t !== 'g'; $('#va').hidden = b.dataset.t !== 'a'; $('#vf').hidden = b.dataset.t !== 'f'; if (b.dataset.t === 'f') { fbCall(); } if (b.dataset.t === 'a') accLoad(); $('#vb').hidden = b.dataset.t !== 'b'; if (b.dataset.t === 'b') loadPort(); if (b.dataset.t === 'b') drawBets(); $('#vr').hidden = b.dataset.t !== 'r'; if (b.dataset.t === 'r') drawArb(); $('#vn').hidden = b.dataset.t !== 'n'; if (b.dataset.t === 'n') naLoad(); });
 $('#list').addEventListener('click', e => {
   const w = e.target.closest('[data-w]'); if (w) { const k = w.dataset.w; WATCH.has(k) ? WATCH.delete(k) : WATCH.add(k); saveWatch(); draw(); return; }

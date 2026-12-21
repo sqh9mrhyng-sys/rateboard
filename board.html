@@ -602,6 +602,9 @@
     color:var(--accent);background:color-mix(in srgb,var(--accent) 16%,transparent)}
   .suggest li.shd{font-size:11.5px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:var(--mute);padding:8px 14px 4px;cursor:default}
   .suggest li .ownr{flex-basis:100%;margin:2px 0 0 14px;font-size:13px;color:var(--mute)} .suggest li .ownr b{color:var(--accent)}
+  .icdown{display:flex;gap:10px;align-items:flex-start;margin:0 16px 10px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;font-size:14px;font-weight:700;cursor:pointer}
+  .icdown[hidden],.icgone[hidden]{display:none} .icdown input{width:18px;height:18px;margin-top:1px;flex:none;accent-color:var(--accent)} .icdown small{display:block;font-weight:500;font-size:12.5px;color:var(--mute);margin-top:2px}
+  .icgone{margin:0 16px 10px;padding:10px 12px;border-radius:10px;background:rgba(63,191,127,.12);border:1px solid rgba(63,191,127,.4);font-size:13.5px;line-height:1.4;display:flex;gap:10px;align-items:flex-start} .icgone button{margin-left:auto;flex:none;background:none;border:0;color:var(--mute);font-size:16px;cursor:pointer;padding:0 2px}
   .goalto{margin-left:8px;font-size:12px;color:var(--mute);white-space:nowrap}
   .fine{margin:0;color:var(--mute);font-size:12.5px;line-height:1.5}
   .fine .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--bad);margin-right:7px;vertical-align:1px}
@@ -772,7 +775,7 @@
 })();
 </script>
 <script src="/theme.js?v=6"></script>
-<script src="/nav.js?v=46"></script>
+<script src="/nav.js?v=47"></script>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/img/favicon-48.png">
 <link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
@@ -961,6 +964,9 @@
 
         <div id="pane-mine" class="panel">
           <div class="panel-hd"><h2>Your buys</h2><span class="count" id="mine-count"></span></div>
+          <!-- Take down at Iconic (Dennis, 2026-12-21: survey request): per member, on by default. -->
+          <div class="icgone" id="icgone" hidden></div>
+          <label class="icdown" id="icdown" hidden><input type="checkbox" id="icdown-on" checked> <span>Take down my offers when I reach Iconic<small>When your account scan shows your pass for a player at Iconic, your buy offer for that player comes down by itself.</small></span></label>
           <ul class="board" id="mine"></ul>
         </div>
 
@@ -3669,6 +3675,19 @@ async function render(){
     : `<li class="empty"><b>No buy offers yet</b>Anything you post shows up here.</li>`;
 }
 
+/* Take down at Iconic (Dennis, 2026-12-21: survey request): the member's own switch, and a note for offers a scan
+   took down since they last looked (cleared once shown and closed). */
+async function icCall(body){ const t = getToken(); if(!t) return null;
+  try{ const r = await fetch('/api/kv', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-rb-token': t }, body: JSON.stringify({ op: 'boardIconic', ...body }) }); const j = await r.json().catch(() => null); return r.ok ? j : null; }catch(e){ return null; } }
+async function icLoad(){ const j = await icCall({}); if(!j) return;
+  $('#icdown').hidden = false; $('#icdown-on').checked = !!j.on;
+  const g = j.gone || [];
+  if(g.length){ $('#icgone').innerHTML = `<span>&#10003; Your pass${g.length === 1 ? '' : 'es'} reached Iconic, so your offer${g.length === 1 ? ' for' : 's for'} <b>${g.map(x => esc(x.player)).join(', ')}</b> ${g.length === 1 ? 'was' : 'were'} taken off the Board. Congrats!</span><button type="button" id="icgone-x" aria-label="Dismiss">&#10005;</button>`; $('#icgone').hidden = false; }
+}
+$('#icdown-on').addEventListener('change', async e => { const on = e.target.checked; const j = await icCall({ on }); if(!j){ e.target.checked = !on; return toast('Could not save - try again.'); } toast(on ? 'Your offers come down when you reach Iconic.' : 'Your offers stay up at Iconic.'); });
+document.addEventListener('click', e => { if(!e.target.closest('#icgone-x')) return; $('#icgone').hidden = true; icCall({ seen: true }); });
+setTimeout(icLoad, 800);
+
 document.addEventListener('click', async e => {
   const ed = e.target.closest('[data-edit]');
   const dl = e.target.closest('[data-del]');
@@ -5579,7 +5598,7 @@ async function modBackup(box){
 async function modAutoHTML(){
   let j; try{ j = await (await fetch('/api/swaps?op=automod')).json(); }catch(e){ j = { error: 'Could not reach the site.' }; }
   if(j.error) return `<p class="nohit">${esc(j.error)}</p>`;
-  const WHY = { goal: 'goal reached', report: 'report closed itself', deleted: 'comment deleted', closed: 'replies turned off', notyours: 'comment posted by someone else', missing: "comment couldn't be found" };
+  const WHY = { iconic: 'pass reached Iconic (member\'s scan)', goal: 'goal reached', report: 'report closed itself', deleted: 'comment deleted', closed: 'replies turned off', notyours: 'comment posted by someone else', missing: "comment couldn't be found" };
   const rows = (j.log || []).map(x => `<div class="mcard"><div class="mtop"><span class="msrc ${x.act === 'removed' ? 's-board' : 's-swap'}">${x.act === 'removed' ? 'Taken down' : x.act === 'restored' ? 'Put back' : x.act === 'report' ? 'Report closed' : x.act === 'swappaused' ? 'Swaps paused' : 'Flagged'}</span><span class="mm">${esc(modAgo(x.at))}</span></div>
       <div class="mhead">${modUser(x.user)} <span class="mm">${esc(x.sport || '')}</span> ${esc(x.player || '')} <b class="num">${esc(x.rate)}</b>/1</div>
       <div class="mm" style="margin-top:4px">${x.act === 'report' ? `reported by @${esc(x.reporter)} - ${x.why === 'goal' ? 'goal already reached' : 'comment deleted'}, listing taken down` : x.why === 'goal' ? `goal ${esc(x.goal)} reached (pass at ${esc(x.rating)})` : esc(WHY[x.why] || x.why)}${x.author ? ` - posted by @${esc(x.author)}` : ''}${x.link ? ` · <a class="mlink" href="${esc(x.link)}" target="_blank" rel="noopener">Comment ↗</a>` : ''}</div>

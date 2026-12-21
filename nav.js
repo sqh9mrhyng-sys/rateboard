@@ -21,6 +21,7 @@
     ['/polls', 'Polls'],   // Dennis, 2026-12-17: 3rd OTD and karma picks
     ['/fantasy', 'Fantasy optimizer', 'admin'],
     ['/graphics', 'Graphics'],   // everyone (2026-11-21)
+    ['/projections', 'Projections'],   // its own entry again (Dennis, 2026-12-21: survey request); still on /misc too
     ['/misc', 'Miscellaneous features'],   // Dennis, 2026-12-17: Top 500, 1,000+ owners, Projections, Game data, Tag finder
     ['/my', 'Your account'],
     ['/notifications', 'Notifications'],
@@ -75,8 +76,34 @@
     + '.rbnav-top.even{display:grid!important;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px}.rbnav-top.even .rbbar-r,.rbnav-top.even .rbnav{display:contents}.rbnav-top.even{grid-template-rows:auto}.rbnav-top.even .rbscan-m{position:absolute;left:12px;right:12px;top:calc(100% + 6px);background:var(--panel,#1d2433);border:1px solid var(--line,#2c3549);border-radius:12px;padding:8px 12px;z-index:5}'
     + '.rbnav-top.even .rbnav-b{width:100%;min-width:0;justify-content:center;white-space:nowrap;padding-left:4px!important;padding-right:4px!important;display:inline-flex;align-items:center;gap:5px}.rbnav-top.even .rbnav-b i{flex:none}'
     + '.rbscan-m{flex-basis:100%;text-align:center;font:600 13px system-ui,-apple-system,sans-serif;color:var(--mute,#9aa3b5);min-height:0;padding:0 8px}.rbscan-m:empty{display:none}'
-    + '.rbnav-m a.cur{color:var(--accent,#E8A33D);font-weight:800}.rbnav-m a.cur .d{background:var(--accent,#E8A33D)}.rbnav-m .s{height:1px;background:var(--line,#2a3346);margin:6px 4px}.rbnav-m a.cz{font-size:13px;color:var(--mute,#9aa3b5)}.rbnav-m a.sub{padding:7px 12px 7px 30px;font-size:14px;color:var(--mute,#9aa3b5)}.rbnav-m a.sub .d{width:5px;height:5px}.rbnav-m a.sub.cur{color:var(--accent,#E8A33D)}';
+    + '.rbnav-m a.cur{color:var(--accent,#E8A33D);font-weight:800}.rbnav-m a.cur .d{background:var(--accent,#E8A33D)}.rbnav-m .s{height:1px;background:var(--line,#2a3346);margin:6px 4px}.rbnav-m a.cz{font-size:13px;color:var(--mute,#9aa3b5)}.rbnav-m a.sub{padding:7px 12px 7px 30px;font-size:14px;color:var(--mute,#9aa3b5)}.rbnav-m a.sub .d{width:5px;height:5px}.rbnav-m a.sub.cur{color:var(--accent,#E8A33D)}'
+    + '.rbacc-h{padding:6px 12px 2px;font:800 11px system-ui,-apple-system,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:var(--mute,#9aa3b5)}.rbnav-m a.rbacc{font-size:14.5px}.rbnav-m a.rbacc em{margin-left:auto;font-style:normal;font-size:11px;font-weight:600;color:var(--mute,#9aa3b5)}.rbnav-m a.rbacc.me{color:var(--accent,#E8A33D);font-weight:800;cursor:default}.rbnav-m a.rbacc.me .d{background:var(--accent,#E8A33D)}.rbnav-m a.rbacc.add{color:var(--accent,#E8A33D);font-weight:700;padding-left:29px}';
   document.head.appendChild(css);
+
+  /* Accounts in the Menu (Dennis, 2026-12-21: survey request "Switch accounts on every page"): the same saved
+     accounts as Home's "Accounts" switcher and acct.js (ratebrd_accounts_v1 + the live token/device/session keys,
+     same format), so switching here reloads this page as the other account. Signed-in only. */
+  var A_TOKEN = 'ratebrd_token_v1', A_DEVICE = 'ratebrd_device_v1', A_SESSION = 'ratebrd_session', A_ACCTS = 'ratebrd_accounts_v1';
+  var aSet = function (k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} };
+  function aDevice() { try { var d = JSON.parse(ls.get(A_DEVICE) || 'null'); if (d && d.key) return d; } catch (e) {} var s = ls.get(A_SESSION); return s ? { key: s, name: s } : null; }
+  function aList() { try { var a = JSON.parse(ls.get(A_ACCTS) || '[]'); return Array.isArray(a) ? a.filter(function (x) { return x && x.key && x.token; }) : []; } catch (e) { return []; } }
+  function aKeep() { var d = aDevice(), t = ls.get(A_TOKEN); if (!d || !d.key || !t) return; var a = aList().filter(function (x) { return x.key !== d.key; }); a.unshift({ key: d.key, name: d.name || d.key, token: t }); aSet(A_ACCTS, JSON.stringify(a.slice(0, 8))); }
+  function acctItems() {
+    var d = aDevice(); if (!tok || !d) return '';
+    var others = aList().filter(function (x) { return x.key !== d.key; });
+    return '<div class="s"></div><div class="rbacc-h">Accounts</div><a role="menuitem" class="rbacc me" aria-disabled="true"><span class="d"></span>@' + esc(d.name || d.key) + '<em>active</em></a>'
+      + others.map(function (x) { return '<a role="menuitem" class="rbacc" href="#" data-acct-use="' + esc(x.key) + '"><span class="d"></span>@' + esc(x.name || x.key) + '<em>switch</em></a>'; }).join('')
+      + '<a role="menuitem" class="rbacc add" href="#" data-acct-add="1">+ Add account</a>';
+  }
+  function acctClick(a) {
+    if (a.dataset.acctUse) { var x = aList().filter(function (y) { return y.key === a.dataset.acctUse; })[0]; if (!x) return; aKeep();
+      aSet(A_TOKEN, x.token); aSet(A_DEVICE, JSON.stringify({ key: x.key, name: x.name, ts: Date.now() })); aSet(A_SESSION, x.key);
+      try { sessionStorage.removeItem('rb_nav_acc_v2'); } catch (e) {}
+      location.reload(); return; }
+    if (a.dataset.acctAdd) { aKeep(); aSet(A_TOKEN, null); aSet(A_DEVICE, null); aSet(A_SESSION, null);   // this account stays saved
+      try { sessionStorage.setItem('rb_addacct', '1'); } catch (e) {}
+      location.href = '/?next=' + encodeURIComponent(location.pathname + location.search + location.hash); }
+  }
 
   var open = null;
   function close() { if (open) { open.m.remove(); open.b.setAttribute('aria-expanded', 'false'); open = null; } }
@@ -84,12 +111,13 @@
     close();
     var m = document.createElement('div'); m.className = 'rbnav-m'; m.setAttribute('role', 'menu');
     m.innerHTML = list().map(function (p) { var c = here(p[0]), cl = (c ? 'cur' : '') + (p[3] ? ' sub' : ''); return '<a role="menuitem" href="' + esc(p[0]) + '"' + (cl.trim() ? ' class="' + cl.trim() + '"' : '') + (c ? ' aria-current="page"' : '') + '><span class="d"></span>' + esc(p[1]) + '</a>' + (p[0] === '/' ? '<div class="s"></div>' : ''); }).join('')
+      + acctItems()
       + '<div class="s"></div><a role="menuitem" class="cz" href="/?ui=1">Customize this menu</a>';
     document.body.appendChild(m);
     var r = b.getBoundingClientRect(), w = m.offsetWidth;
     m.style.top = Math.round(r.bottom + 6) + 'px';
     m.style.left = Math.round(Math.max(12, Math.min(r.left + r.width / 2 - w / 2, innerWidth - w - 12))) + 'px';
-    m.addEventListener('click', function (e) { var a = e.target.closest('a'); if (a && a.getAttribute('href').indexOf('#') > 0 && location.pathname.replace(/\.html$/, '') === a.getAttribute('href').split('#')[0]) setTimeout(close, 0); });
+    m.addEventListener('click', function (e) { var ac = e.target.closest('a.rbacc'); if (ac) { e.preventDefault(); if (!ac.classList.contains('me')) acctClick(ac); return; } var a = e.target.closest('a'); if (a && a.getAttribute('href').indexOf('#') > 0 && location.pathname.replace(/\.html$/, '') === a.getAttribute('href').split('#')[0]) setTimeout(close, 0); });
     b.setAttribute('aria-expanded', 'true'); open = { m: m, b: b };
   }
   document.addEventListener('click', function (e) {
@@ -166,7 +194,8 @@
     if (j.error) { say(j.error); return; }
     if (j.cached) { say(j.note || 'Using your last scan.'); return; }
     // A scan Real refused keeps the last one: say that, not "read just now" (2026-11-30).
-    say(j.realDown || /nothing could be read/i.test(j.note || '') ? 'Real is limiting reads right now - using your last scan (' + (j.passes || []).length + ' passes). Try again in a few minutes.' : ((j.passes || []).length) + ' passes read just now.' + (j.note ? ' ' + j.note : ''));
+    say(j.realDown || /nothing could be read/i.test(j.note || '') ? 'Real is limiting reads right now - using your last scan (' + (j.passes || []).length + ' passes). Try again in a few minutes.' : ((j.passes || []).length) + ' passes read just now.' + (j.note ? ' ' + j.note : '')
+      + (j.boardDown && j.boardDown.length ? ' Taken off the Board (Iconic): ' + j.boardDown.join(', ') + '.' : ''));   // 2026-12-21 survey request
     try { window.dispatchEvent(new CustomEvent('rb-scanned', { detail: j })); } catch (e) {}
     if (typeof window.rbAfterScan === 'function') { try { await window.rbAfterScan(j); } catch (e) {} }
     else setTimeout(function () { location.reload(); }, 1200);

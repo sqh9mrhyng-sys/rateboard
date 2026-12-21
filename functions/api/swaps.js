@@ -2166,6 +2166,33 @@ async function amPasses(env, db, user, tok, memo, bsport, only) {
   } catch (e) { list = /429/.test(String(e && e.message)) ? 'busy' : null; }
   memo.set(k, list); return list;
 }
+/* Take down at Iconic (Dennis, 2026-12-21: survey request - "have the board remove cards when you get iconic. Keep
+   forgetting to take down"): when a member's own account scan finishes, any of THEIR OWN Board offers for a player
+   whose pass they now hold at Iconic comes down, unless they turned it off on the Board (ui_prefs iconicDown=false).
+   Matched like the goal check: board sport + season -> Real's sport/season, and the player's name. What came down is
+   kept for the Board to show once (board_iconic_gone_v1_<key>). Never touches anyone else's offers. */
+const isIconicPass = p => /^iconic/i.test(String((p && p.levelLabel) || '').trim()) || Number(p && p.rating) >= ((p && p.kind) === 'team' ? 10140 : 3380);
+export async function boardIconicTakeDown(env, db, me, passes) {
+  const uk = String(me || '').toLowerCase(); if (!uk || !db || !Array.isArray(passes)) return [];
+  try { const pr = JSON.parse((await env.RATEBOARD_KV.get('ui_prefs_v1_' + uk)) || '{}') || {}; if (pr.iconicDown === false) return []; } catch (e) {}
+  const ic = passes.filter(isIconicPass); if (!ic.length) return [];
+  const offs = ((await db.prepare('SELECT id, user, sport, player, rate, season, goal FROM offers WHERE LOWER(user)=?').bind(uk).all().catch(() => ({ results: [] }))).results) || [];
+  const gone = [];
+  for (const o of offs) {
+    const [sp, se0] = AM_SP[o.sport] || []; if (!sp) continue;
+    const se = boardSeasonKey(o.sport, o.season) || se0, nm = amNorm(o.player);
+    const hit = ic.find(p => p.sport === sp && (se == null || Number(p.season) === se) && amNorm(p.name) === nm); if (!hit) continue;
+    if (Number(o.goal) > 0 && Number(hit.rating) < Number(o.goal)) continue;   // a goal past Iconic (Iconic 3...) keeps it up until it's reached
+    const row = await db.prepare('SELECT * FROM offers WHERE id=?').bind(o.id).first().catch(() => null);   // kept so admin can put it back
+    const res = await db.prepare('DELETE FROM offers WHERE id=? AND LOWER(user)=?').bind(o.id, uk).run().catch(() => null);   // own offers only
+    if (!res || !res.meta || !res.meta.changes) continue;
+    gone.push({ player: o.player, sport: o.sport, season: o.season || '', rate: o.rate, level: hit.levelLabel || 'Iconic', rating: Math.round(Number(hit.rating) || 0), at: Date.now() });
+    try { await amLog(env, { act: 'removed', why: 'iconic', user: o.user, player: o.player, sport: o.sport, rate: o.rate, rating: Math.round(Number(hit.rating) || 0), row }); } catch (e) {}
+  }
+  if (gone.length) { const K = 'board_iconic_gone_v1_' + uk; let l = []; try { l = JSON.parse((await env.RATEBOARD_KV.get(K)) || '[]') || []; } catch (e) {}
+    await env.RATEBOARD_KV.put(K, JSON.stringify(gone.concat(l).slice(0, 30))); }
+  return gone;
+}
 // Which account reads: the swap bot while Swaps are on hold (it's idle), else the market account.
 async function amToken(env) { let hold = false; try { hold = !!(await env.RATEBOARD_KV.get('swaps_hold')); } catch (e) {}
   return (hold && env.RS_SWAP_TOKEN) || env.RS_MARKET_TOKEN || env.RS_SWAP_TOKEN; }
@@ -3318,9 +3345,12 @@ async function scanWork(env, db, me, job, auth) {
     l.unshift({ at: new Date().toISOString(), secs: Math.round((Date.now() - job.at) / 1000), steps: (job.steps || SCAN_STEPS).length, full: job.full !== false,
       calls: job.calls || 0, avgMs: job.calls ? Math.round(job.callMs / job.calls) : null, failed: job.failed.length, firstErr: job.firstErr || null, botTok: !!auth, one: job.one ? 1 : 0, oneErr: job.oneErr || null });
     await env.RATEBOARD_KV.put(k, JSON.stringify(l.slice(0, 15))); } catch (e) {}
+  // Board offers for passes now at Iconic come down (2026-12-21 survey request; the member can turn it off on the Board).
+  let boardDown = []; if (!job.realDown) { try { boardDown = await boardIconicTakeDown(env, db, me, job.passes); } catch (e) {} }
   if (job.kept) { await stat(db, 'scan_partial'); await botFail(db, 'scan', `${me}: ${job.kept} season(s) kept from last scan - ${job.errors.slice(0, 3).join(' | ')}`); }
   else await stat(db, 'scan_ok');
   return { done: true, job: { self: job.self, hashId: job.hashId, rsUser: job.rsUser }, hashId: job.hashId, passes: job.passes, errors: job.errors, scannedAt: Date.now(),
+    ...(boardDown.length ? { boardDown: boardDown.map(g => g.player) } : {}),
     note: job.realDown ? 'Real is limiting reads right now, so nothing could be read - your passes from your last scan are kept. Try again in 15-30 minutes.' : job.kept ? `${job.kept} season${job.kept === 1 ? '' : 's'} couldn't be read from Real just now, so ${job.kept === 1 ? 'it keeps' : 'they keep'} your passes from your last scan. Scan again in 5 minutes to refresh ${job.kept === 1 ? 'it' : 'them'}.` : null };
 }
 /* "Scan done" DMs (Dennis, 2026-11-08): tap scan, leave, and the bot tells
