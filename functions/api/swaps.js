@@ -2373,7 +2373,7 @@ async function bwLive(env, id) {
       gone = L.purchasedUserId != null || L.finalPurchaseAmount != null || /sold|complete|purchas|cancel|expire|closed/i.test(String(L.status || '')); }
     if (!gone) return 'live';
     const db = env.RATEBOARD_DB; if (db) await bwSettle(env, db, id, L).catch(() => {});
-    await bulkGoneNote(env, [id]); BULK_MEMO.text = null; return 'gone'; } catch (e) { return null; }
+    await bulkGoneNote(env, [id]); return 'gone'; } catch (e) { return null; }
 }
 const bwWhat = w => `${w.rarity ? w.rarity[0].toUpperCase() + w.rarity.slice(1) + ' ' : ''}${Number(w.maxPrice) > 0 ? 'under ' + Math.round(w.maxPrice).toLocaleString() + ' rax' : ''}${Number(w.maxPrice) > 0 && Number(w.maxRpr) > 0 ? ', ' : ''}${Number(w.maxRpr) > 0 ? Number(w.maxRpr).toFixed(2) + ' rax/rating or less' : ''}`;
 /* One alert: its matches now; new ones not seen in the last 3 minutes are read live first (at most 8, 700ms apart) so
@@ -3419,7 +3419,7 @@ async function scanWork(env, db, me, job, auth) {
       calls: job.calls || 0, avgMs: job.calls ? Math.round(job.callMs / job.calls) : null, failed: job.failed.length, firstErr: job.firstErr || null, botTok: !!auth, one: job.one ? 1 : 0, oneErr: job.oneErr || null });
     await env.RATEBOARD_KV.put(k, JSON.stringify(l.slice(0, 15))); } catch (e) {}
   // Board offers for passes now at Iconic come down (2026-12-21 survey request; the member can turn it off on the Board).
-  let boardDown = []; if (!job.realDown) { try { boardDown = await boardIconicTakeDown(env, db, me, job.passes); } catch (e) {} }
+  let boardDown = []; if (!job.realDown && job.self !== false) { try { boardDown = await boardIconicTakeDown(env, db, me, job.passes); } catch (e) {} }
   if (job.kept) { await stat(db, 'scan_partial'); await botFail(db, 'scan', `${me}: ${job.kept} season(s) kept from last scan - ${job.errors.slice(0, 3).join(' | ')}`); }
   else await stat(db, 'scan_ok');
   return { done: true, job: { self: job.self, hashId: job.hashId, rsUser: job.rsUser }, hashId: job.hashId, passes: job.passes, errors: job.errors, scannedAt: Date.now(),
@@ -10259,11 +10259,12 @@ async function handle({ request, env, waitUntil }) {
     if (!acc.who) return json({ error: 'Sign in to see the best players to pack.' }, 401);
     if (!(await allow(url.origin, 'bestpack:' + acc.who, 40, 60))) return json({ error: 'Too many loads - wait a minute.' }, 429);
     const { runAiTool, seasonName: snm } = await import('../../lib/aitools.js');
+    const bpIp = request.headers.get('cf-connecting-ip') || request.headers.get('x-forwarded-for') || '', bpHdr = bpIp ? { 'cf-connecting-ip': bpIp } : {};
     const tctx = { env, db, who: acc.who,
       swaps: async (o, params) => { const u = new URL('https://raxacademy.app/api/swaps'); u.searchParams.set('op', o); for (const [k, v] of Object.entries(params || {})) if (v != null && v !== '') u.searchParams.set(k, String(v));
         const rq = new Request(u.toString()); INTERNAL_AS.set(rq, acc.who); INTERNAL_TRUST.add(rq); const r = await onRequest({ request: rq, env, waitUntil }); try { return await r.json(); } catch (e) { return { error: 'bad reply' }; } },
       rax: async (params) => { const u = new URL('https://raxacademy.app/api/rax'); for (const [k, v] of Object.entries(params || {})) if (v != null && v !== '') u.searchParams.set(k, String(v));
-        const R = await import('./rax.js'); const r = await R.onRequestGet({ request: new Request(u.toString()), env, waitUntil, params: {} }); try { return await r.json(); } catch (e) { return { error: 'bad reply' }; } } };
+        const R = await import('./rax.js'); const r = await R.onRequestGet({ request: new Request(u.toString(), { headers: bpHdr }), env, waitUntil, params: {} }); try { return await r.json(); } catch (e) { return { error: 'bad reply' }; } } };
     const tool = async (n, inp) => { try { return JSON.parse(await runAiTool(n, inp, tctx)); } catch (e) { return { error: 'Could not work that out just now.' }; } };
     // Sports with player packs (FC and UFC have none).
     const BP_SP = ['nfl', 'ncaaf', 'nba', 'ncaam', 'nhl', 'mlb', 'wnba', 'golf'], KEEP_SP = ['nfl', 'ncaaf', 'nba', 'ncaam', 'nhl'], OTD_SP = ['nfl', 'ncaaf', 'nba', 'ncaam', 'nhl', 'mlb', 'wnba'];
@@ -10272,9 +10273,10 @@ async function handle({ request, env, waitUntil }) {
       const m = BEST_PACK_MEMO.get(k), now = Date.now();
       if (m && m.val && now - m.at < ttl) return m.val;
       if (m && m.building) { if (m.val && now - m.at < 30 * 60000) return m.val; return m.building; }
-      const e = m || {}; e.building = build().then(v => { if (v && !v.error) { e.val = v; e.at = Date.now(); } return v; }).finally(() => { e.building = null; });
+      const e = m || {}; e.building = build().then(v => { if (v && !v.error) { e.val = v; e.at = v.cacheShort ? Date.now() - ttl + 30000 : Date.now(); } return v; }).finally(() => { e.building = null; });
       BEST_PACK_MEMO.set(k, e);
-      if (BEST_PACK_MEMO.size > 400) for (const [kk, v] of BEST_PACK_MEMO) { if (!v.building && Date.now() - v.at > 30 * 60000) BEST_PACK_MEMO.delete(kk); }
+      if (BEST_PACK_MEMO.size > 400) { for (const [kk, v] of BEST_PACK_MEMO) { if (!v.building && !(Date.now() - (v.at || 0) < 30 * 60000)) BEST_PACK_MEMO.delete(kk); }
+        for (const kk of BEST_PACK_MEMO.keys()) { if (BEST_PACK_MEMO.size <= 600) break; if (!BEST_PACK_MEMO.get(kk).building) BEST_PACK_MEMO.delete(kk); } }   // hard cap, oldest first
       if (e.val && now - e.at < 30 * 60000) { e.building.catch(() => {}); return e.val; }
       return e.building;
     };
@@ -10285,6 +10287,7 @@ async function handle({ request, env, waitUntil }) {
       const v = await memo(`lc:${sp}:${se}:${pid}`, 10 * 60000, async () => {
         const [ra, lg] = await Promise.all(['Rare', 'Legendary'].map(t => tool('level_cost', { sport: sp, season: se, playerId: pid, target: t })));
         const one = (t, x) => ({ target: t, packs: x && x.packsNeeded != null ? Number(x.packsNeeded) : null, rax: x && x.raxOpeningPacks != null ? Number(x.raxOpeningPacks) : null, rating: x ? x.ratingNeeded : null, avgPlayRating: x ? x.avgPlayRating : null, error: x && x.error ? String(x.error) : undefined });
+        if ((ra && ra.error) || (lg && lg.error)) return { error: (ra && ra.error) || lg.error };   // not cached: try again next tap
         return { sport: sp, season: se, seasonName: snm(sp, se), playerId: pid, rare: one('Rare', ra), legendary: one('Legendary', lg) }; });
       return json(v);
     }
@@ -10315,6 +10318,7 @@ async function handle({ request, env, waitUntil }) {
           return { player: x.player, link: realPlayerUrl(sp, x.playerId, x.season), team: x.team || '', playerId: x.playerId, season: x.season, seasonName: x.seasonName || snm(sp, x.season),
             target: 'Legendary', packs: c.packsNeeded != null ? Number(c.packsNeeded) : null, cost, profit: cost != null ? Math.round(x.addsPerYear - cost) : null, addsPerYear: x.addsPerYear, value: x.addsPerYear }; });
         base.passesCounted = j.yourPassesCounted || 0;
+        if (lc.some(c => c && /too many|wait/i.test(String(c.error || '')))) base.cacheShort = true;
       }
       return base;
     });
