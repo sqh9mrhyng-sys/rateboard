@@ -267,6 +267,8 @@ async function load(){
   { const wk = new URLSearchParams(location.hash.slice(1)).get('watch'); if(wk){ const r = D.rows.concat(D.ended).find(x => wKey(x) === wk); if(r){ $('#q').value = r.name || ''; view = 'live'; }
       // From an alert: check his listings with Real so ones already bought drop off (2026-12-17).
       if(D.signedIn && !CHECKED.has(wk)) checkPlayer(wk); } }
+  // A link straight to a tab, e.g. /bulk#view=mine from Your account's check-up (2026-12-21: survey request).
+  { const hv = new URLSearchParams(location.hash.slice(1)).get('view'); if(['deals', 'history', 'grind', 'mine', 'live'].includes(hv) && document.querySelector(`#seg [data-v="${hv}"]`)) view = hv; }
   $('#seg').hidden = false; $('#bar').hidden = false; $('#list').hidden = false; setView(view);
 }
 function setView(v){ view = v; ls.set('bulk_view', v); shown = 150;

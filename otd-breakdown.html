@@ -1003,7 +1003,8 @@ function showV(v){ document.querySelectorAll('#otdtabs button').forEach(b => b.s
   $('#v-opt').hidden = v !== 'opt'; $('#v-view').hidden = v !== 'view'; try{ localStorage.setItem('otd_tab_v1', v); }catch(e){}
   if(v === 'view') vLoad(V).then(vDraw); }
 $('#otdtabs').addEventListener('click', e => { const b = e.target.closest('[data-v]'); if(b) showV(b.dataset.v); });
-try{ if(localStorage.getItem('otd_tab_v1') === 'view') showV('view'); }catch(e){}
+// #add opens Add players (Your account's check-up links here - 2026-12-21: survey request).
+try{ if(location.hash === '#add' || localStorage.getItem('otd_tab_v1') === 'view') showV('view'); }catch(e){}
 </script>
 <script src="/sponsor.js" data-page="otd" defer></script>
 </body>
