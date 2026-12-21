@@ -5939,7 +5939,7 @@ async function modRecord(db, key) {
   return { banned: !!(s0 && s0.banned), strikes: evs.filter(e => e.kind === 'strike').length, max: MOD_STRIKES,
     events: evs.map(e => ({ kind: e.kind, n: e.n, at: e.period, when: modTime(e.period), reports: e.reports, appeal: apOf(e.period) })), request: req || null };
 }
-const BOOST_OPS = new Set(['me', 'scan', 'scanstatus', 'boostplan', 'boostdays', 'projections', 'tagview', 'boostinv', 'buys', 'legboosts', 'resell', 'nosell', 'cfbexpect']);
+const BOOST_OPS = new Set(['me', 'scan', 'scanstatus', 'boostplan', 'boostdays', 'projections', 'tagview', 'boostinv', 'buys', 'legboosts', 'resell', 'nosell', 'cfbexpect', 'boostprefs']);   // boostprefs: settings kept with the account (2026-12-21)
 const BOOSTS_OPEN = true;   // opened to everyone signed in, 2026-11-02
 const PAGE_OPS = new Set(['projections', 'me', 'procheck', 'myswaps', 'hourcounts', 'wantcounts', 'boostplan', 'boostinv', 'buys', 'legboosts', 'resell', 'boostdays', 'cfbexpect']);
 
@@ -7012,6 +7012,21 @@ async function afCodes(env, lgId) {
    Norway, so their league games were dropped). */
 const FC_NAT_NAME = /^(netherlands|holland|germany|serbia|greece|norway|denmark|portugal|wales|italy|belgium|turkey|turkiye|france|czech|czechia|croatia|england|spain)\b/;
 const fcIsNat = t => !!FC_NATS[t.k] && FC_NAT_NAME.test(fcTokens(t.n || t.sn).join(' '));
+/* The ESPN id a schedule side gets (Dennis, 2026-12-21: survey - "FC misses certain teams"). Real reuses some codes
+   for two or three clubs (MIL = Millwall and AC Milan, LEV = Levante, Leverkusen and Levski, BOL, BRE, POR...), and the
+   API-Football slate always took the first id - so AC Milan's game was filed as Millwall's, Leverkusen's as Levante's,
+   and their players, found by their own club's id, read as not playing. Now: the club whose name matches, else the
+   one in this competition's league (his Real conference for a European game), else the first as before. */
+function fcAfSideId(t, lg, nm0) {
+  const ids = FC_CLUBS[t.k] || []; if (!ids.length) return 'r' + t.id; if (ids.length === 1) return String(ids[0]);
+  const named = Object.values(FC_NAMED).flatMap(s => String(s || '').split('|')).map(x => /^(\S+) (\d+) (.+)$/.exec(x)).filter(m => m && m[1] === t.k && ids.includes(Number(m[2])));
+  let best = null, bs = 0;
+  for (const m of named) for (const n of [t.n, t.sn, nm0].filter(Boolean)) { const sc = fcSim(fcNorm(n), fcNorm(m[3])); if (sc > bs) { bs = sc; best = m[2]; } }
+  if (best && bs >= 0.6) return String(best);
+  const want = /^(uefa|fifa)/.test(lg) ? FC_CONF_LG[String(t.conf || '').toUpperCase()] : lg;
+  const f = want ? ids.find(i => FC_CLUB_LG[i] === want) : null;
+  return String(f || ids[0]);
+}
 async function fcScheduleAF(env, day) {
   if (!(await afKey(env))) return null;
   const T = (await fcrTeams(env, 0)).t || {}; if (Object.keys(T).length < 40) return null;
@@ -7021,7 +7036,7 @@ async function fcScheduleAF(env, day) {
     if (etDayOf(x.at) !== day) continue; const lg = AF_LG[x.lgId]; if (!lg) continue;
     const natComp = /^(uefa\.nations|fifa\.)/.test(lg), TT = Object.fromEntries(Object.entries(T).filter(([, t]) => fcIsNat(t) === natComp));
     const cm = await afCodes(env, x.lgId), [h, hs] = fcrMatchScore(x.h, TT, cm[x.hid]), [a, as2] = fcrMatchScore(x.a, TT, cm[x.aid]);
-    const side = t => ({ id: String((FC_CLUBS[t.k] && FC_CLUBS[t.k][0]) || 'r' + t.id), ab: t.k, nm: t.n });
+    const side = (t, nm0) => ({ id: fcAfSideId(t, lg, nm0), ab: t.k, nm: t.n });
     /* One club not in Real's club list yet (2026-12-18: West Brom v Sheffield Utd dropped whole because Sheffield wasn't
        known): keep the game for the club that matched, so its players show; the other side is named from API-Football. */
     const okH = h && hs >= 0.75, okA = a && as2 >= 0.75;
@@ -7029,7 +7044,7 @@ async function fcScheduleAF(env, day) {
     if (!okH || !okA) { miss.push(`${lg}: ${okH ? x.a : x.h} (unknown club - ${x.h} v ${x.a} kept)`); fcrUnknown = true; }
     const ph = (nm0, id0) => ({ id: 'af' + id0, ab: String(cm[id0] || '').toUpperCase() || nm0.slice(0, 3).toUpperCase(), nm: nm0 });
     if (events.some(e => e.afid === x.id)) continue;
-    events.push({ id: 'af_' + x.id, afid: x.id, lg, at: x.at, state: '', h: okH ? side(h) : ph(x.h, x.hid), a: okA ? side(a) : ph(x.a, x.aid) });
+    events.push({ id: 'af_' + x.id, afid: x.id, lg, at: x.at, state: '', h: okH ? side(h, x.h) : ph(x.h, x.hid), a: okA ? side(a, x.a) : ph(x.a, x.aid) });
   } }
   // A club Real carries that the club list hasn't learned yet: read a few more games now (at most once an hour) instead of waiting a day.
   if (fcrUnknown) { try { if (!(await env.RATEBOARD_KV.get('fcr_unknown_step'))) { await env.RATEBOARD_KV.put('fcr_unknown_step', '1', { expirationTtl: 3600 }); const c = await fcrTeams(env, 0); c.checkedAt = 0; c.complete = false; await env.RATEBOARD_KV.put(FCR_TEAMS, JSON.stringify(c), { expirationTtl: 30 * 86400 }); } } catch (e) {} }
@@ -7593,6 +7608,9 @@ async function fcTeamOn(env, sched, sides, name, jersey, lineups) {
     let ids = all.filter(id => sched.teams[id] && sched.teams[id].lg !== 'usa.1');
     if (!ids.length && !(nat ? FC_NATS : FC_CLUBS)[String(x.team).toUpperCase()])   // a code we don't know yet: ESPN's abbreviation
       ids = Object.values(sched.teams).filter(t => t.ab === x.team && t.lg !== 'usa.1' && FC_NAT_LG.has(t.lg) === nat).map(t => t.id);
+    /* A club API-Football names but Real's club list hasn't learned yet is on the slate under a stand-in id ("af...")
+       with API-Football's code (Dennis, 2026-12-21: survey - FC missing teams): his code matching it counts. */
+    if (!ids.length && !nat) ids = Object.values(sched.teams).filter(t => /^af/.test(String(t.id)) && t.ab === String(x.team).toUpperCase() && t.lg !== 'usa.1' && !FC_NAT_LG.has(t.lg)).map(t => t.id);
     for (const id of ids) cand.push({ id, nat, check: nat || all.length > 1 });
   }
   const ok = [];
@@ -13126,6 +13144,11 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
     // "Hide games that already started", every sport (Dennis, 2026-11-09; FC had it already, above):
     // those players come off before boosters are handed out, so they go to games still to come.
     if (sp !== 'soccer' && url.searchParams.get('upcoming') === '1') { const now = Date.now(), n0 = rows.length; rows = rows.filter(r => !(r.at && Date.parse(r.at) <= now)); if (sched) sched.started = n0 - rows.length; }
+    /* Players the member filtered out (Dennis, 2026-12-21: survey - "show all of your players, then filter out what you
+       don't want to boost"): taken off before boosters are handed out, so their boosters go to the next players. */
+    const hideIds = new Set(String(url.searchParams.get('hide') || '').split(',').map(Number).filter(n => Number.isFinite(n) && n > 0).slice(0, 300));
+    let hiddenRows = [];
+    if (hideIds.size) { hiddenRows = rows.filter(r => hideIds.has(Number(r.id))).map(r => ({ id: r.id, name: r.name, team: r.team || null })); rows = rows.filter(r => !hideIds.has(Number(r.id))); }
     const pinOf = r => sp === 'ncaam' && CBB_PIN[r.id] && !r.skip ? CBB_PIN[r.id] : null;
     rows.sort((a, b) => (a.skip - b.skip) || (((pinOf(a) || [99])[0]) - ((pinOf(b) || [99])[0]))
       || ((a.noData ? 1 : 0) - (b.noData ? 1 : 0)) || ((b.proj ?? -1) - (a.proj ?? -1)));
@@ -13138,7 +13161,7 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
          saver     Legendary 18+, Epic 14.5+, everyone else 5+ a Rare
        capped by what the member holds; pinned CBB players go first. */
     const left = inv ? inv.map(b => ({ ...b })) : null;
-    const spread = url.searchParams.get('spread') !== '0';
+    const spread = url.searchParams.get('spread') !== '0', surplus = url.searchParams.get('surplus') === '1';
     const scale = { ncaam: 1, ncaaf: 2.17, nfl: 1.65 }[sp] || 1;
     const MODE_RULES = { balanced: { leg: 14.5, epic: 10, cap: 0.15 }, heavy: { leg: 11.5, epic: 9, cap: 0.4 }, saver: { leg: 18, epic: 14.5, cap: 1 } };
     const R = { ...(MODE_RULES[mode] || MODE_RULES.balanced) };
@@ -13186,6 +13209,11 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
     let legBar = cfb ? cfb.leg : R.leg * scale, epicBar = cfb ? cfb.epic : R.epic * scale, rareFloor = sp === 'ncaaf' && mode === 'balanced' ? 15 : sp === 'ncaaf' || sp === 'golf' ? 10 : sp === 'soccer' ? 6 : sp === 'nfl' && mode === 'balanced' ? 7 : sp === 'nba' || sp === 'nhl' ? 4 : 5;
     const cutAt = null;
     if (CUS) { legBar = CUS.leg ?? Infinity; epicBar = CUS.epic ?? Infinity; rareFloor = CUS.rare ?? Infinity; }
+    /* FC: use Epic boosters more readily (Dennis, 2026-12-21: survey - "more aggressive use of epic boosters as rare is
+       not a common one to get"). Opt-in (fcepic=1): the Epic bar comes down a fifth (not under the Rare floor; Custom
+       keeps its own bars), and a player good for a Rare gets an Epic once the Rares run out. Off = as before. */
+    const fcEpic = sp === 'soccer' && url.searchParams.get('fcepic') === '1';
+    if (fcEpic && !CUS && Number.isFinite(epicBar)) epicBar = Math.max(rareFloor, Math.round(epicBar * 0.8 * 10) / 10);
     bars.splice(0, 3, Math.round(legBar * 10) / 10, Math.round(epicBar * 10) / 10, rareFloor);
     const held = r => inv ? inv.filter(b => b.rarity === r).reduce((t, b) => t + b.count, 0) : 0;
     const dayCap = CUS ? { 5: CUS.max[5] ?? Infinity, 4: CUS.max[4] ?? Infinity, 3: CUS.max[3] ?? Infinity }
@@ -13218,6 +13246,7 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
         const pin = pinOf(r); if (pin && mode !== 'saver' && !CUS && (!want || want < pin[1])) want = pin[1];
       }
       const want0 = want;
+      if (fcEpic && want === 3 && (left || capped) && own(3) <= 0 && own(4) > 0) want = 4;   // FC Epic option: no Rares left, an Epic instead
       while (want && (left || capped) && own(want) <= 0) want = want > 3 ? want - 1 : null;
       // Good enough for a booster but none left to give him (2026-12-15: said on the row).
       if (want0 && !want) r.noInv = 1;
@@ -13242,7 +13271,11 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
          and left piles of saves and the like. Choosing weighs each type by how many of it you hold against the
          others of that rarity, so a plentiful type gets used when it's nearly as good. spread=0 turns it off. */
       const n0 = new Map(groups.map(b => [b, b.count])), mean = groups.reduce((t, b) => t + b.count, 0) / groups.length;
-      const wOf = b => spread && groups.length > 1 && mean > 0 ? Math.min(1.25, Math.max(0.6, Math.pow(n0.get(b) / mean, 0.4))) : 1;
+      /* "Use up what I have most of" (Dennis, 2026-12-21: survey - "NHL I have like 200 hits and saves boosts, one that
+         just suggests using them to bring the total down"). Opt-in (surplus=1): the same weighing, much stronger, so
+         the types held most go out unless another is clearly better. Off = exactly as before. */
+      const wOf = b => surplus && groups.length > 1 && mean > 0 ? Math.min(2.5, Math.max(0.4, Math.pow(n0.get(b) / mean, 0.8)))
+        : spread && groups.length > 1 && mean > 0 ? Math.min(1.25, Math.max(0.6, Math.pow(n0.get(b) / mean, 0.4))) : 1;
       const g = (r, b) => g0(r, b) * wOf(b);
       const pairs = [];
       for (const r of ps) for (const b of groups) pairs.push({ r, b, v: g(r, b) });
@@ -13290,7 +13323,25 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
     if (inv) used = inv.map((b, i) => ({ ...b, used: b.count - left[i].count }));
 
     return json({ sport: sp, season: se, date: day, mode, binvMsg: binvMsg || undefined, bars: bars.map(x => Number.isFinite(x) ? x : null), cutAt, totals, lineups: sched.lineups ?? null, lineupsAt: sched.lineupsAt || null, started: sched.started ?? null, legCap: inv && Number.isFinite(dayCap[5]) ? dayCap[5] : null, inv: used, statMode: !!used, rsUser: u.rsUser, cardsAt: cards.at, invAt, games: sched.games, event: sched.event || null, course: sched.course || null, field: sched.field ?? null, depth: !!depth,
-      rows, notPlaying: idle.length, idleWhy, players: cards.players.length });
+      rows, notPlaying: idle.length, idleWhy, players: cards.players.length, ...(hiddenRows.length ? { hiddenRows } : {}), ...(surplus ? { surplus: true } : {}), ...(fcEpic ? { fcEpic: true } : {}) });
+  }
+  /* Boosts settings kept with the account (Dennis, 2026-12-21: survey - "on my pc vs my phone the totals are different",
+     "switching accounts it doesn't un-tick"): the settings that change what Boosts lists - per-sport setting, Custom
+     bars, sports hidden in All, players filtered out, hide started games, spare types, surplus, FC Epic, card
+     rarities - saved per account so every device shows the same list. Small JSON, signed-in members only. */
+  if (op === 'boostprefs') {
+    if (!acc.who) return json({ error: 'Sign in first.' }, 401);
+    const K = 'boostprefs_v1_' + String(acc.who).toLowerCase();
+    if (request.method === 'POST') {
+      let b = {}; try { b = await request.json(); } catch (e) {}
+      const p = b && typeof b.prefs === 'object' && b.prefs ? b.prefs : null; if (!p) return json({ error: 'bad prefs' }, 400);
+      const s = JSON.stringify({ at: Date.now(), prefs: p }); if (s.length > 20000) return json({ error: 'too big' }, 400);
+      if (!(await allow(url.origin, 'bprefs:' + acc.who, 60, 600))) return json({ error: 'Saving too often - wait a minute.' }, 429);
+      await env.RATEBOARD_KV.put(K, s, { expirationTtl: 365 * 86400 });
+      return json({ ok: true, at: JSON.parse(s).at });
+    }
+    let c = null; try { c = JSON.parse((await env.RATEBOARD_KV.get(K)) || 'null'); } catch (e) {}
+    return json({ prefs: (c && c.prefs) || null, at: (c && c.at) || null });
   }
 
   if (op === 'matches') {

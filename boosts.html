@@ -93,6 +93,14 @@
   .cum .tgl{margin-top:10px;width:100%;font-weight:700}
   .cum .tgl[aria-pressed="true"]{border-color:var(--accent);color:var(--accent)}
   .allnone{margin-top:12px;color:var(--mute);font-size:13px;line-height:1.6}
+  /* Survey requests (2026-12-21): extra booster settings, players filtered out, everyone playing in All. */
+  .xset{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
+  .xtgl[aria-pressed="true"]{border-color:var(--accent);color:var(--accent);font-weight:700}
+  .hidep{margin-left:6px;padding:1px 7px;font-size:12px;line-height:1.4;border-radius:999px;background:none;border:1px solid var(--line);color:var(--mute);cursor:pointer;vertical-align:middle}
+  .hidlist{margin-top:10px;font-size:13px;color:var(--mute);line-height:1.8}
+  .hidlist button{margin:0 4px 4px 0;padding:2px 9px;font-size:12px;border-radius:999px;background:none;border:1px solid var(--line);color:var(--ink,inherit);cursor:pointer}
+  .srow.nob .smeta .b.none{opacity:.8}
+  .srow.nob{opacity:.78}
   .spl{margin-left:4px;font-size:11px;font-weight:800;letter-spacing:.04em;color:var(--mute);border:1px solid var(--line);border-radius:6px;padding:1px 6px}
   body.boxlink .srow[data-href]{cursor:pointer}
   body.boxlink .srow[data-href]:hover{border-color:var(--accent)}
@@ -331,6 +339,8 @@
         <button class="sm" id="c-reset" type="button" style="grid-column:1 / -1;justify-self:start">Reset to Balanced</button>
       </div>
       <p class="note modenote" id="modenote"></p>
+      <!-- More booster settings (Dennis, 2026-12-21: survey requests). Both off unless turned on; kept with the account. -->
+      <div class="xset" id="xset"><button class="sm xtgl" type="button" id="surplusbtn" aria-pressed="false" title="Among boosters that are about as good, use the types you hold the most of, to bring those piles down">Use up what I have most of: off</button><button class="sm xtgl" type="button" id="fcepicbtn" aria-pressed="false" hidden title="FC: Epic boosters from a lower projection, and an Epic instead of a Rare once your Rares run out">FC: use Epic boosters more readily: off</button></div>
       <div class="allctl" id="allctl" hidden><span class="note">Sports in All - tap to hide</span><div class="chips" id="allshow"></div></div>
       <button class="go big" id="run">Show my boosts</button>
     </section>
@@ -342,6 +352,7 @@
         <details class="vw"><summary>View</summary><div class="vwp">
           <button class="sm hidestart" id="allhidestart" type="button" aria-pressed="false">Hide games that already started</button>
           <button class="sm simplebtn" id="allfullbtn" type="button" aria-pressed="false">View full layout</button>
+          <button class="sm simplebtn" id="allshowall" type="button" aria-pressed="true" title="Every one of your players playing that day, or only the ones getting a booster">Show everyone playing: on</button>
           <button class="sm simplebtn boxlinkbtn" type="button" aria-pressed="false">Whole box opens the player: off</button><button class="sm outeditbtn" type="button" aria-pressed="false" hidden>Mark players out: off</button></div></details></div>
       <div class="sum" id="allsum"></div>
       <div id="alllist"></div>
@@ -360,6 +371,7 @@
       <p class="note" id="cfbinj" hidden style="margin:0 0 8px">Confirm CFB injuries on the <a href="https://confinjrepxyz.hdintelligence-app.com/?source=CFPreports" target="_blank" rel="noopener">official College Football Playoff availability report ↗</a> - every playoff team posts it 3 days before each game, with a final one 90 minutes before kickoff. Players skipped here as "likely hurt" are a guess from missed games.</p>
       <div class="sum" id="sum"></div>
       <div class="scroll"><table class="cards"><thead><tr><th>Rarity</th><th>Player</th><th style="text-align:left">Boost</th><th style="text-align:left">Game</th><th>Avg rax</th><th>Proj rax</th><th>Proj w/ boost</th></tr></thead><tbody id="rows"></tbody></table></div>
+      <div class="hidlist" id="hidout" hidden></div>
       <details class="how"><summary>How this is worked out</summary><p class="note" id="foot"></p><p class="note">Projections are estimates from averages.</p></details>
     </section>
   </div>
@@ -960,6 +972,11 @@ async function loadBuys(){
     <td data-l="Team" style="text-align:left">${esc(x.team)}</td>
     <td data-l="You">${x.owned ? '<span class="b none">Owned</span>' : '<span class="b rare">Buy</span>'}</td></tr>`).join('') || '<tr><td colspan="4" class="note">You own all of them.</td></tr>';
 }
+/* When the boosters were last read (Dennis, 2026-12-21: survey - "it'll say boost but that booster was used the
+   previous day"): only the time was shown, so a read from yesterday (Real refusing reads keeps the last copy) looked
+   like today's. Now an older read shows its day and says so. */
+const invReadTxt = ms => { const d = new Date(ms), et = x => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(x), old = Date.now() - ms > 3 * 3600000;
+  return (et(d) !== et(new Date()) ? d.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : d.toLocaleString('en-US', { hour: 'numeric', minute: '2-digit' })) + (old ? ' (old - boosters used since may still show; tap Re-read them)' : ''); };
 const tm = iso => iso ? new Date(iso).toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' }) + ' ET' : '';
 let binvNext = false;   // the next plan reads boosters fresh from Real
 async function run(){
@@ -974,9 +991,9 @@ async function run(){
       : `No ${nm} games in the next 4 days.`;
     return; }
   try{ localStorage.setItem('boosts_pick_v1', JSON.stringify({ sport: sp, mode })); }catch(e){} saveMode(sp, mode);
-  $('#run').disabled = true; $('#out').hidden = false; $('#copybtn').hidden = true; copyText = ''; $('#rows').innerHTML = ''; $('#simple').innerHTML = ''; $('#sum').innerHTML = ''; $('#foot').textContent = ''; { const ci = $('#cfbinj'); if (ci) ci.hidden = sp !== 'ncaaf'; }
+  $('#run').disabled = true; $('#out').hidden = false; $('#copybtn').hidden = true; copyText = ''; $('#rows').innerHTML = ''; $('#simple').innerHTML = ''; $('#sum').innerHTML = ''; $('#hidout').hidden = true; $('#foot').textContent = ''; { const ci = $('#cfbinj'); if (ci) ci.hidden = sp !== 'ncaaf'; }
   $('#outhead').textContent = 'Working it out…';
-  const bpUrl = `/api/swaps?op=boostplan&page=boosts&sport=${sp}&date=${day}&mode=${mode}` + (mode === 'custom' ? cusQuery() : '') + (hideStarted() ? '&upcoming=1' : '') + (spreadOn() ? '' : '&spread=0') + (binvNext ? '&binv=1' : '');
+  const bpUrl = `/api/swaps?op=boostplan&page=boosts&sport=${sp}&date=${day}&mode=${mode}` + (mode === 'custom' ? cusQuery() : '') + (hideStarted() ? '&upcoming=1' : '') + (spreadOn() ? '' : '&spread=0') + xq(sp) + (binvNext ? '&binv=1' : '');
   binvNext = false;
   // Redrawing (the card-rarity toggle) reuses the answer from the last 5 minutes instead of asking again.
   const j = redrawOnly && lastOne && lastOne.url === bpUrl && Date.now() - lastOne.t < 300000 ? lastOne.j : await api(bpUrl);
@@ -990,7 +1007,7 @@ async function run(){
   lastOne = { j, sp, url: bpUrl, t: lastOne && lastOne.j === j ? lastOne.t : Date.now() }; drawTot();
   $('#outhead').textContent = `${$('#sport').selectedOptions[0].textContent} · ${$('#day').selectedOptions[0].textContent} · ${j.started ? `${rows.length} of your ${j.players} passes still to play (${j.started} already started, hidden)` : `${rows.length} of your ${j.players} passes play`}` + (sp === 'golf' ? ` (${j.event || 'this week'}${j.course ? ' · ' + j.course : ''}${j.field === 0 ? ' · field not out yet - showing all your golfers' : ''})` : sp === 'soccer' ? ` (${j.games} games on the slate · lineups out for ${j.lineups || 0}${j.lineupsAt ? ', checked ' + new Date(j.lineupsAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : ''})` : ` (${j.games} games on the slate)`)
     + (j.cardsAt ? ` · passes read ${new Date(j.cardsAt).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}` : '')
-    + (j.invAt ? ` · boosters read ${new Date(j.invAt).toLocaleString('en-US', { hour: 'numeric', minute: '2-digit' })}` : '');
+    + (j.invAt ? ` · boosters read ${invReadTxt(j.invAt)}` : '');
   /* Boosters put on a player since the last read still show as yours (a member,
      2026-11-12): one tap reads them again from Real. */
   if(j.invAt){ const a = document.createElement('a'); a.href = '#'; a.textContent = ' · Used boosters since? Re-read them'; a.onclick = e => { e.preventDefault(); binvNext = true; run(); }; $('#outhead').appendChild(a); }
@@ -1002,7 +1019,8 @@ async function run(){
   } else {
     $('#sum').innerHTML = ['legendary','epic','rare'].map((k, i) => `<span><span class="b ${k}">${LBL[k]}</span> × ${c[k]} <span class="note">(${j.bars ? (j.bars[i] == null ? 'off' : j.bars[i] + '+ proj') : ''})</span></span>`).join('');
   }
-  if(!rows.length){ $('#rows').innerHTML = `<tr><td colspan="7" class="note" style="text-align:left">None of your players for this sport play that day.</td></tr>`; return; }
+  $('#hidout').innerHTML = hidListHtml((j.hiddenRows || []).map(h => [sp, h])); $('#hidout').hidden = !(j.hiddenRows || []).length;
+  if(!rows.length){ $('#rows').innerHTML = `<tr><td colspan="7" class="note" style="text-align:left">${(j.hiddenRows || []).length ? 'Every player that day is filtered out - tap a name below to show him again.' : 'None of your players for this sport play that day.'}</td></tr>`; return; }
   let cutDone = false;
   const golf = sp === 'golf', fc = sp === 'soccer';
   doneDay = sp + ':' + day; doneSet = loadDone(doneDay);
@@ -1013,7 +1031,7 @@ async function run(){
     const nm = u ? `<a href="${u}" target="_blank" rel="noopener">${esc(r.name)}</a>` : esc(r.name);
     const one = o => esc(o.label) + (o.avg != null ? ` <span class="note">${o.avg}/${o.gain}</span>` : '');
     return cutRow + `<tr class="${r.skip ? 'skip' : ''}${r.belowCut ? ' below' : ''}${r.boost && r.best && doneSet.has(doneKey(r)) ? ' boosted' : ''}" data-pid="${Number(r.id) || ''}" data-sp="${sp}"${u ? ` data-href="${esc(u)}"` : ''}><td data-l="Rarity">${r.boost ? `<span class="b ${r.boost}">${LBL[r.boost]}</span>` : '<span class="b none">None</span>'}</td>
-      <td data-l="Player" class="pc">${nm}${outBtn(sp, r)}${r.noData ? ' <span class="note">*not enough data*</span>' : ''}<span class="sub">${esc([r.pos, r.team].filter(Boolean).join(' · '))}${r.basis ? ' · ' + esc(r.basis) : ''}</span>${(r.flags || []).map(f => flagTag(f)).join('')}</td>
+      <td data-l="Player" class="pc">${nm}${outBtn(sp, r)}${hideBtn(sp, r)}${r.noData ? ' <span class="note">*not enough data*</span>' : ''}<span class="sub">${esc([r.pos, r.team].filter(Boolean).join(' · '))}${r.basis ? ' · ' + esc(r.basis) : ''}</span>${(r.flags || []).map(f => flagTag(f)).join('')}</td>
       <td data-l="Boost" class="${r.boost && r.best ? 'bcell' : ''}" style="text-align:left;white-space:normal">${r.boost && r.best ? `<b>${one(r.best)}</b>${r.alt ? `<span class="sub">or ${one(r.alt)}</span>` : ''}<button class="bdone${doneSet.has(doneKey(r)) ? ' on' : ''}" data-done="${esc(doneKey(r))}" aria-label="Boosted" title="Mark as boosted"></button>` : '<span class="note">–</span>'}</td>
       <td data-l="${golf ? 'Event' : 'Game'}" style="text-align:left">${golf ? esc(r.opp) : `${r.home ? 'vs' : '@'} ${esc(r.opp)}`}<span class="sub">${golf && r.at ? 'Starts ' + new Date(r.at).toLocaleDateString('en-US', { timeZone: 'America/New_York', weekday: 'short', month: 'short', day: 'numeric' }) : tm(r.at)}${fc && FC_LG[r.lg] ? ' · ' + FC_LG[r.lg] : ''}</span>${fc ? luChip(r) : ''}</td>
       <td data-l="${golf ? 'Form' : 'Avg rax'}">${r.avg != null ? r.avg + `<span class="sub">${r.games} ${golf ? 'event' : 'game'}${r.games === 1 ? '' : 's'}${r.avgLast != null ? (golf ? ' · here ' : ' · last yr ') + r.avgLast : ''}</span>` : r.avgLast != null ? `–<span class="sub">${golf ? 'here' : 'last yr'} ${r.avgLast}</span>` : '–'}</td>
@@ -1143,57 +1161,70 @@ async function runAll(reuse){
     const g = daysCache.golf || await api('/api/swaps?op=boostdays&page=boosts&sport=golf'); if(!g.error) daysCache.golf = g;
     golfEv = ((g && g.days) || []).find(d => d.day <= day && (Date.parse(day) - Date.parse(d.day)) / 86400000 <= 3) || null;
   }
-  const key = day + '|' + list.map(x => x[0] + ':' + modeFor(x[0])).join(',');
+  const key = day + '|' + list.map(x => x[0] + ':' + modeFor(x[0]) + xq(x[0])).join(',') + (hideStarted() ? '|u' : '') + (spreadOn() ? '' : '|s0');
   const res = reuse === true && allLast && allLast.key === key ? allLast.res : await Promise.all(list.map(async ([sp, lbl]) => {
     const m = modeFor(sp);
     if(sp === 'nfl' && wd === 2) return { sp, lbl, m, skip: 'No NFL games on a Tuesday.' };
     const date = sp === 'golf' ? golfEv && golfEv.day : day;
     if(!date) return { sp, lbl, m, skip: 'No tournament that day.' };
-    const j = await api(`/api/swaps?op=boostplan&page=boosts&sport=${sp}&date=${date}&mode=${m}` + (m === 'custom' ? cusQueryFor(sp) : '') + (hideStarted() ? '&upcoming=1' : '') + (spreadOn() ? '' : '&spread=0'));
+    const j = await api(`/api/swaps?op=boostplan&page=boosts&sport=${sp}&date=${date}&mode=${m}` + (m === 'custom' ? cusQueryFor(sp) : '') + (hideStarted() ? '&upcoming=1' : '') + (spreadOn() ? '' : '&spread=0') + xq(sp));
     return { sp, lbl, m, j, date };
   }));
   if(ask !== allAsk) return;
   allLast = { key, res };
   $('#run').disabled = false;
-  const tot = { legendary: 0, epic: 0, rare: 0 }, copyRows = [], quiet = [];
+  const tot = { legendary: 0, epic: 0, rare: 0 }, copyRows = [], quiet = [], restRows = [], hidRows = [];
   let err = null, anyPlay = 0;
   /* One list for every sport, best boosts first (Dennis, 2026-11-09): rarity,
      then projected rax with the boost. Sports with nothing listed underneath. */
+  /* Everyone playing (Dennis, 2026-12-21: survey - "default boosts should show ALL of your players and boosts, and then
+     you can filter out what you don't want to boost. Sometimes I forget who is playing"): on unless turned off under
+     View; the players without a booster come after the boosts, with why. Hide takes a player off (and his booster goes
+     to the next one); the filtered-out players are listed at the bottom to bring back. */
   for(const x of res){
     if(x.skip){ quiet.push(`${x.lbl}: ${x.skip}`); continue; }
     const j = x.j;
     if(j.error){ err = err || j.error; quiet.push(`${x.lbl}: ${j.error}`); continue; }
     const rows = j.rows || [];
     anyPlay += rows.length;
+    for(const h of (j.hiddenRows || [])) hidRows.push([x.sp, h]);
     const rec = rows.filter(r => r.boost && r.best && !r.belowCut);
-    if(!rec.length) quiet.push(`${x.lbl} (${MODE_LBL[x.m] || x.m}): ${rows.length ? 'no boosters recommended' : 'none of your passes play'}`);
+    if(!rec.length) quiet.push(`${x.lbl} (${MODE_LBL[x.m] || x.m}): ${rows.length ? 'no boosters recommended' : (j.hiddenRows || []).length ? 'every player filtered out' : 'none of your passes play'}`);
     rec.forEach(r => { tot[r.boost]++; copyRows.push([x.sp, r, j, x]); });
+    rows.forEach(r => { if(!rec.includes(r)) restRows.push([x.sp, r, j, x]); });
   }
   const val = r => Number(r.withBoost != null ? wbC(r) : projC(r)) || 0;
   copyRows.sort((a, b) => RANKR[a[1].boost] - RANKR[b[1].boost] || val(b[1]) - val(a[1]));
   if(bSort() !== 'rec'){ const o = sortBoost(copyRows, x => x[1]); copyRows.length = 0; copyRows.push(...o); }
+  restRows.sort((a, b) => (a[1].skip ? 1 : 0) - (b[1].skip ? 1 : 0) || (Number(projC(b[1])) || -1) - (Number(projC(a[1])) || -1));
+  if(bSort() !== 'rec'){ const o = sortBoost(restRows, x => x[1]); restRows.length = 0; restRows.push(...o); }
+  const everyone = showAllOn(), listRows = everyone ? copyRows.concat(restRows) : copyRows;
+  const isRec = r => !!(r.boost && r.best && !r.belowCut);
+  const whyNo = r => r.skip ? ((r.flags || [])[0] || 'not playing') : r.noInv ? 'none of that booster left' : r.proj == null ? 'not enough data' : r.belowCut ? 'below the cutoff' : r.boost && !r.best ? 'no booster held' : 'under the bars';
   const doneOf = {};
   const dOf = (sp, x) => { const dk = sp + ':' + x.date; return [dk, doneOf[dk] || (doneOf[dk] = loadDone(dk))]; };
   // Full layout: the same table as a sport's own tab, one table for every sport.
-  const full = allFull() && copyRows.length ? '<div class="scroll"><table class="cards"><thead><tr><th>Rarity</th><th>Player</th><th style="text-align:left">Boost</th><th style="text-align:left">Game</th><th>Avg rax</th><th>Proj rax</th><th>Proj w/ boost</th></tr></thead><tbody>'
-    + copyRows.map(([sp, r, j, x]) => { const [dk, done] = dOf(sp, x), u = passUrl(sp, r, j), k = doneKey(r), on = done.has(k), golf = sp === 'golf';
+  const full = allFull() && listRows.length ? '<div class="scroll"><table class="cards"><thead><tr><th>Rarity</th><th>Player</th><th style="text-align:left">Boost</th><th style="text-align:left">Game</th><th>Avg rax</th><th>Proj rax</th><th>Proj w/ boost</th></tr></thead><tbody>'
+    + listRows.map(([sp, r, j, x]) => { const [dk, done] = dOf(sp, x), u = passUrl(sp, r, j), k = doneKey(r), rc = isRec(r), on = rc && done.has(k), golf = sp === 'golf';
       const one = o => esc(o.label) + (o.avg != null ? ` <span class="note">${o.avg}/${o.gain}</span>` : '');
-      return `<tr class="${on ? 'boosted' : ''}"${u ? ` data-href="${esc(u)}"` : ''}><td data-l="Rarity"><span class="b ${r.boost}">${LBL[r.boost]}</span></td>
-        <td data-l="Player" class="pc">${u ? `<a href="${u}" target="_blank" rel="noopener">${esc(r.name)}</a>` : esc(r.name)} <span class="spl">${x.lbl}</span><span class="sub">${esc([r.pos, r.team].filter(Boolean).join(' · '))}${r.basis ? ' · ' + esc(r.basis) : ''}</span>${(r.flags || []).map(f => flagTag(f)).join('')}</td>
-        <td data-l="Boost" class="bcell" style="text-align:left;white-space:normal"><b>${one(r.best)}</b>${r.alt ? `<span class="sub">or ${one(r.alt)}</span>` : ''}<button class="bdone${on ? ' on' : ''}" data-alldone="${esc(dk)}" data-done="${esc(k)}" aria-label="Boosted" title="Mark as boosted"></button></td>
+      return `<tr class="${on ? 'boosted' : ''}${r.skip ? ' skip' : ''}"${u ? ` data-href="${esc(u)}"` : ''}><td data-l="Rarity">${rc ? `<span class="b ${r.boost}">${LBL[r.boost]}</span>` : '<span class="b none">None</span>'}</td>
+        <td data-l="Player" class="pc">${u ? `<a href="${u}" target="_blank" rel="noopener">${esc(r.name)}</a>` : esc(r.name)} <span class="spl">${x.lbl}</span>${hideBtn(sp, r)}<span class="sub">${esc([r.pos, r.team].filter(Boolean).join(' · '))}${r.basis ? ' · ' + esc(r.basis) : ''}</span>${(r.flags || []).map(f => flagTag(f)).join('')}</td>
+        <td data-l="Boost" class="${rc ? 'bcell' : ''}" style="text-align:left;white-space:normal">${rc ? `<b>${one(r.best)}</b>${r.alt ? `<span class="sub">or ${one(r.alt)}</span>` : ''}<button class="bdone${on ? ' on' : ''}" data-alldone="${esc(dk)}" data-done="${esc(k)}" aria-label="Boosted" title="Mark as boosted"></button>` : `<span class="note">– ${esc(whyNo(r))}</span>`}</td>
         <td data-l="${golf ? 'Event' : 'Game'}" style="text-align:left">${golf ? esc(r.opp) : `${r.home ? 'vs' : '@'} ${esc(r.opp || '')}`}<span class="sub">${golf ? '' : tm(r.at)}${sp === 'soccer' && FC_LG[r.lg] ? ' · ' + FC_LG[r.lg] : ''}</span>${sp === 'soccer' ? luChip(r) : ''}</td>
         <td data-l="${golf ? 'Form' : 'Avg rax'}">${r.avg != null ? r.avg + `<span class="sub">${r.games} ${golf ? 'event' : 'game'}${r.games === 1 ? '' : 's'}${r.avgLast != null ? (golf ? ' · here ' : ' · last yr ') + r.avgLast : ''}</span>` : r.avgLast != null ? `–<span class="sub">${golf ? 'here' : 'last yr'} ${r.avgLast}</span>` : '–'}</td>
         <td data-l="Proj rax"><b>${r.proj == null ? 'no data' : projC(r)}</b>${cardX(r) ? `<span class="sub">${r.proj} × ${cardX(r)} card</span>` : ''}</td>
-        <td data-l="Proj w/ boost">${r.withBoost != null ? Math.round(wbC(r)).toLocaleString() : (projC(r) ?? '–')}${r.withBoost != null ? `<span class="sub">${wbTxt(r)}</span>` : ''}</td></tr>`; }).join('') + '</tbody></table></div>' : '';
-  $('#alllist').innerHTML = full ? full + (quiet.length ? `<div class="allnone">${quiet.map(esc).join('<br>')}</div>` : '') : (copyRows.length ? '<div class="allsp">' + copyRows.map(([sp, r, j, x]) => {
-      const [dk, done] = dOf(sp, x), u = passUrl(sp, r, j), k = doneKey(r), on = done.has(k);
-      return `<div class="srow${on ? ' boosted' : ''}"${u ? ` data-href="${esc(u)}"` : ''}><span class="snm">${u ? `<a href="${u}" target="_blank" rel="noopener">${esc(r.name)}</a>` : esc(r.name)}</span><span class="smeta"><span class="spl">${x.lbl}</span><span class="b ${r.boost}">${LBL[r.boost]}</span><b class="sat">${esc(r.best.label)}</b>${r.proj != null ? `<span class="note">${projC(r)} proj${r.withBoost != null ? ` · ${Math.round(wbC(r))} w/ boost` : ''}</span>` : ''}${(r.flags || []).length ? flagTag(r.flags[0], true) : ''}</span>${outBtn(sp, r)}<button class="bdone${on ? ' on' : ''}" data-alldone="${esc(dk)}" data-done="${esc(k)}" aria-label="Boosted" title="Mark as boosted"></button></div>`; }).join('') + '</div>' : '')
-    + (quiet.length ? `<div class="allnone">${quiet.map(esc).join('<br>')}</div>` : '');
+        <td data-l="Proj w/ boost">${rc && r.withBoost != null ? Math.round(wbC(r)).toLocaleString() : (projC(r) ?? '–')}${rc && r.withBoost != null ? `<span class="sub">${wbTxt(r)}</span>` : ''}</td></tr>`; }).join('') + '</tbody></table></div>' : '';
+  const hidHtml = hidRows.length ? `<div class="hidlist">${hidListHtml(hidRows)}</div>` : '';
+  $('#alllist').innerHTML = full ? full + hidHtml + (quiet.length ? `<div class="allnone">${quiet.map(esc).join('<br>')}</div>` : '') : (listRows.length ? '<div class="allsp">' + listRows.map(([sp, r, j, x]) => {
+      const [dk, done] = dOf(sp, x), u = passUrl(sp, r, j), k = doneKey(r), rc = isRec(r), on = rc && done.has(k);
+      if(!rc) return `<div class="srow nob"${u ? ` data-href="${esc(u)}"` : ''}><span class="snm">${u ? `<a href="${u}" target="_blank" rel="noopener">${esc(r.name)}</a>` : esc(r.name)}${hideBtn(sp, r)}</span><span class="smeta"><span class="spl">${x.lbl}</span><span class="b none">No booster</span><span class="note">${r.proj != null ? projC(r) + ' proj · ' : ''}${esc(whyNo(r))}</span></span></div>`;
+      return `<div class="srow${on ? ' boosted' : ''}"${u ? ` data-href="${esc(u)}"` : ''}><span class="snm">${u ? `<a href="${u}" target="_blank" rel="noopener">${esc(r.name)}</a>` : esc(r.name)}${hideBtn(sp, r)}</span><span class="smeta"><span class="spl">${x.lbl}</span><span class="b ${r.boost}">${LBL[r.boost]}</span><b class="sat">${esc(r.best.label)}</b>${r.proj != null ? `<span class="note">${projC(r)} proj${r.withBoost != null ? ` · ${Math.round(wbC(r))} w/ boost` : ''}</span>` : ''}${(r.flags || []).length ? flagTag(r.flags[0], true) : ''}</span>${outBtn(sp, r)}<button class="bdone${on ? ' on' : ''}" data-alldone="${esc(dk)}" data-done="${esc(k)}" aria-label="Boosted" title="Mark as boosted"></button></div>`; }).join('') + '</div>' : '')
+    + (full ? '' : hidHtml) + (!full && quiet.length ? `<div class="allnone">${quiet.map(esc).join('<br>')}</div>` : '');
   allCum = res; drawCum();
   paintHide(res.reduce((t, x) => t + ((x.j && x.j.started) || 0), 0));
   const dl = $('#day').selectedOptions[0] ? $('#day').selectedOptions[0].textContent : day;
   if(err && !anyPlay && res.every(x => x.skip || (x.j && x.j.error))){ $('#allhead').textContent = err; return; }
-  $('#allhead').textContent = `All sports · ${dl} · ${copyRows.length} boost${copyRows.length === 1 ? '' : 's'}` + (h.size ? ` · ${h.size} sport${h.size === 1 ? '' : 's'} hidden` : '');
+  $('#allhead').textContent = `All sports · ${dl} · ${copyRows.length} boost${copyRows.length === 1 ? '' : 's'} · ${anyPlay} of your players playing` + (h.size ? ` · ${h.size} sport${h.size === 1 ? '' : 's'} hidden` : '') + (hidRows.length ? ` · ${hidRows.length} filtered out` : '') + (everyone ? '' : ' · showing boosts only');
   $('#allsum').innerHTML = ['legendary', 'epic', 'rare'].map(k => `<span><span class="b ${k}">${LBL[k]}</span> × ${tot[k]}</span>`).join('');
   allCopy = copyRows.length ? 'JOIN RAX ACADEMY ON REAL https://www.realapp.com/ngWcxFRF4E8\n\n' + copyRows.map(([sp, r, j], i) => copyLine(i, sp, r, j, HEARTS[r.boost])).join('\n\n') : '';
   $('#allcopy').hidden = !allCopy; $('#allcopy').textContent = `Copy boosts (all sports · ${dl} · ${copyRows.length})`;
@@ -1202,7 +1233,7 @@ $('#allcopy').addEventListener('click', async () => { if(!allCopy) return; const
   b.textContent = (await copyOut(allCopy)) ? '✓ Copied' : 'Copy failed - long-press to select instead'; setTimeout(() => { b.textContent = was; }, 1800); });
 $('#allout').addEventListener('click', e => { const b = e.target.closest('.bdone'); if(!b) return;
   const dk = b.dataset.alldone, k = b.dataset.done, set = loadDone(dk), on = !set.has(k);
-  on ? set.add(k) : set.delete(k); try{ localStorage.setItem('boost_done_' + dk, JSON.stringify([...set])); }catch(err){}
+  on ? set.add(k) : set.delete(k); saveDoneK(dk, set);
   b.classList.toggle('on', on); b.closest('.srow, tr').classList.toggle('boosted', on); });
 /* All sports, full layout (Dennis, 2026-11-09): the table instead of the list. Remembered in this browser. */
 function allFull(){ try{ return localStorage.getItem('boosts_allfull_v1') === '1'; }catch(e){ return false; } }
@@ -1227,6 +1258,69 @@ const spreadOn = () => { try{ return localStorage.getItem('boosts_spread_v1') !=
 const paintSpread = () => { const b = $('#spreadbtn'); if(b){ b.setAttribute('aria-pressed', String(spreadOn())); b.textContent = `Use spare booster types: ${spreadOn() ? 'on' : 'off'}`; } };
 document.addEventListener('click', e => { if(e.target.id !== 'spreadbtn') return; try{ localStorage.setItem('boosts_spread_v1', spreadOn() ? '0' : '1'); }catch(err){} paintSpread(); if(shown()) run(); });
 setTimeout(paintSpread, 0);
+/* More booster settings (Dennis, 2026-12-21: survey requests), both off to start:
+   - "Use up what I have most of": among boosters about as good, the types held most go out first (surplus=1).
+   - FC "Use Epic boosters more readily": a lower Epic bar, and an Epic once the Rares run out (fcepic=1).
+   Players filtered out (hide=ids): left off the plan, so their boosters go to the next players. */
+const lsOn = k => { try{ return localStorage.getItem(k) === '1'; }catch(e){ return false; } };
+const surplusOn = () => lsOn('boosts_surplus_v1'), fcEpicOn = () => lsOn('boosts_fcepic_v1');
+const showAllOn = () => { try{ return localStorage.getItem('boosts_showall_v1') !== '0'; }catch(e){ return true; } };
+const hidP = () => lsj('boosts_hideplayers_v1', {}) || {};
+const hideQ = sp => { const ids = Object.keys(hidP()[sp] || {}).filter(x => /^\d+$/.test(x)); return ids.length ? '&hide=' + ids.join(',') : ''; };
+const xq = sp => (surplusOn() ? '&surplus=1' : '') + (sp === 'soccer' && fcEpicOn() ? '&fcepic=1' : '') + hideQ(sp);
+const hideBtn = (sp, r) => r && Number(r.id) > 0 && !GUEST ? `<button type="button" class="hidep" data-hidep="${esc(sp)}" data-id="${Number(r.id)}" data-nm="${esc(r.name || '')}" title="Filter ${esc(r.name || '')} out - not boosting him (his booster goes to the next player)">Hide</button>` : '';
+const hidListHtml = list => list.length ? `<span>Filtered out (${list.length}) - tap to show again:</span> ` + list.map(([sp, h]) => `<button type="button" data-unhidep="${esc(sp)}" data-id="${Number(h.id)}">${esc(h.name || 'Player')}${isAll() ? ' · ' + esc(SP_LBL[sp] || '') : ''} ✕</button>`).join('') : '';
+function paintX(){ const sp = $('#sport').value, on1 = surplusOn(), on2 = fcEpicOn(), on3 = showAllOn();
+  $('#surplusbtn').setAttribute('aria-pressed', String(on1)); $('#surplusbtn').textContent = `Use up what I have most of: ${on1 ? 'on' : 'off'}`;
+  $('#fcepicbtn').hidden = !(sp === 'soccer' || sp === 'all'); $('#fcepicbtn').setAttribute('aria-pressed', String(on2)); $('#fcepicbtn').textContent = `FC: use Epic boosters more readily: ${on2 ? 'on' : 'off'}`;
+  $('#allshowall').setAttribute('aria-pressed', String(on3)); $('#allshowall').textContent = `Show everyone playing: ${on3 ? 'on' : 'off'}`; }
+const flipLs = k => { try{ localStorage.setItem(k, lsOn(k) ? '0' : '1'); }catch(e){} };
+$('#surplusbtn').addEventListener('click', () => { flipLs('boosts_surplus_v1'); paintX(); if(shown()) run(); });
+$('#fcepicbtn').addEventListener('click', () => { flipLs('boosts_fcepic_v1'); paintX(); if(shown()) run(); });
+$('#allshowall').addEventListener('click', () => { try{ localStorage.setItem('boosts_showall_v1', showAllOn() ? '0' : '1'); }catch(e){} paintX(); if(!$('#allout').hidden) runAll(true); });
+$('#sport').addEventListener('change', paintX);
+setTimeout(paintX, 0);
+document.addEventListener('click', e => { const b = e.target.closest('[data-hidep], [data-unhidep]'); if(!b) return; e.preventDefault(); e.stopPropagation();
+  const sp = b.dataset.hidep || b.dataset.unhidep, id = String(Number(b.dataset.id) || ''); if(!sp || !id) return;
+  const all = hidP(), m = all[sp] = all[sp] || {};
+  if(b.dataset.hidep) m[id] = String(b.dataset.nm || '').slice(0, 60); else delete m[id];
+  if(!Object.keys(m).length) delete all[sp];
+  lsput('boosts_hideplayers_v1', all); if(shown()) run(); }, true);
+/* Settings kept with the account (Dennis, 2026-12-21: survey - "on my pc vs my phone the total amounts are different,
+   sometimes players for certain sports are there and sometimes not"): the settings that change what's listed were
+   kept per browser, so a sport hidden on the phone, "Hide games that already started" on one device, a different
+   setting or Custom bars gave each device its own list. They're saved with the account now and loaded on every device;
+   view-only choices (layout, sort) stay per device. */
+const SYNC_KEYS = ['boosts_modes_v1', 'boosts_custom_v1', 'boosts_allhide_v1', 'boosts_hidestart_v1', 'boosts_spread_v1', 'boosts_cardmult_v1', 'boosts_surplus_v1', 'boosts_fcepic_v1', 'boosts_showall_v1', 'boosts_hideplayers_v1'];
+const prefSnap = () => { const o = {}; for(const k of SYNC_KEYS){ try{ const v = localStorage.getItem(k); if(v != null) o[k] = v; }catch(e){} } return o; };
+let prefLast = null, prefT = null, prefOn = false;
+async function prefPush(){ if(!prefOn) return; const snap = prefSnap(), js = JSON.stringify(snap); if(js === prefLast) return; prefLast = js;
+  await api('/api/swaps?op=boostprefs&page=boosts', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ prefs: snap }) }); }
+const prefSoon = () => { if(!prefOn) return; clearTimeout(prefT); prefT = setTimeout(prefPush, 1200); };
+['click', 'change', 'input'].forEach(ev => document.addEventListener(ev, prefSoon, true));
+async function prefLoad(acct){
+  const j = await Promise.race([api('/api/swaps?op=boostprefs&page=boosts'), new Promise(r => setTimeout(() => r({ error: 'slow' }), 5000))]);
+  if(!j || j.error) return;   // couldn't ask: this device's settings stand, nothing is saved over the account's
+  let owner = ''; try{ owner = localStorage.getItem('boosts_prefs_owner') || ''; }catch(e){}
+  if(j.prefs && typeof j.prefs === 'object'){
+    for(const k of SYNC_KEYS){ try{ const v = j.prefs[k]; if(v == null) localStorage.removeItem(k); else localStorage.setItem(k, String(v)); }catch(e){} }
+  } else if(owner && owner !== acct){
+    // A new account on this device: nothing saved for it yet, so the last account's filtered-out players don't carry over.
+    try{ localStorage.removeItem('boosts_hideplayers_v1'); }catch(e){}
+  }
+  try{ localStorage.setItem('boosts_prefs_owner', acct); }catch(e){}
+  prefOn = true; if(!j.prefs) prefPush(); else prefLast = JSON.stringify(prefSnap());
+  try{ loadSet(); drawShow(); paintHide(); paintSpread(); paintX(); }catch(e){}
+}
+/* A page left open overnight (Dennis, 2026-12-21: survey - "depending on the day and device"): a phone brings back
+   yesterday's page with yesterday's day still picked as "Today". When the Eastern date has moved on, the day lists are
+   read again (and a list on screen is worked out again for the new day). */
+const etToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+let pageDay = etToday();
+async function dayCheck(){ if(document.visibilityState !== 'visible') return; const t = etToday(); if(t === pageDay) return; pageDay = t;
+  for(const k of Object.keys(daysCache)) delete daysCache[k]; for(const k of Object.keys(dayBySport)) delete dayBySport[k];
+  const was = shown(); await drawDays(); if(was) run(); }
+document.addEventListener('visibilitychange', dayCheck); window.addEventListener('pageshow', dayCheck); window.addEventListener('focus', dayCheck);
 const hideStarted = () => { try{ const v = localStorage.getItem('boosts_hidestart_v1'); return v != null ? v === '1' : localStorage.getItem('boosts_fc_hidestart_v1') === '1'; }catch(e){ return false; } };
 function paintHide(started){ const on = hideStarted();
   document.querySelectorAll('.hidestart').forEach(b => { b.setAttribute('aria-pressed', String(on)); b.textContent = on ? `✓ Hiding games that already started${started ? ` (${started})` : ''}` : 'Hide games that already started'; }); }
@@ -1267,10 +1361,17 @@ function scheduleFcRefresh(rows){
   if(soon) fcTimer = setTimeout(() => { if($('#sport').value === 'soccer' && !$('#out').hidden && document.visibilityState === 'visible') run(); else scheduleFcRefresh(rows); }, 4 * 60000);
 }
 // Boost ticks: kept in this browser for that sport and day.
-let doneDay = '', doneSet = new Set();
+/* Per account too (Dennis, 2026-12-21: survey - "when you switch accounts to do boosts, it does not un-tick from the
+   previous"): the ticks were kept by sport and day only, so the next account opened with the last one's ticks. Now
+   each account (or looked-up Real username) has its own; the old shared ticks go to the first account that opens them. */
+let doneDay = '', doneSet = new Set(), ACCT = '';
 const doneKey = r => `${r.id || r.name}|${r.boost}`;
-function loadDone(k){ try{ return new Set(JSON.parse(localStorage.getItem('boost_done_' + k) || '[]')); }catch(e){ return new Set(); } }
-function saveDone(){ try{ localStorage.setItem('boost_done_' + doneDay, JSON.stringify([...doneSet])); }catch(e){} }
+const doneLs = k => 'boost_done_' + (ACCT ? ACCT + '|' : '') + k;
+function loadDone(k){ try{ let v = localStorage.getItem(doneLs(k));
+    if(v == null && ACCT){ const old = localStorage.getItem('boost_done_' + k); if(old != null){ v = old; localStorage.setItem(doneLs(k), old); localStorage.removeItem('boost_done_' + k); } }
+    return new Set(JSON.parse(v || '[]')); }catch(e){ return new Set(); } }
+function saveDoneK(k, set){ try{ localStorage.setItem(doneLs(k), JSON.stringify([...set])); }catch(e){} }
+function saveDone(){ saveDoneK(doneDay, doneSet); }
 // Ticks work in both layouts and stay in step.
 $('#out').addEventListener('click', e => {
   const b = e.target.closest('.bdone'); if(!b) return;
@@ -1432,7 +1533,7 @@ gmReload();
 
 /* Guest mode: the page as a member sees it, for the Real username typed in (passes read from Real by the server). */
 function guestMode(){
-  $('#lock').hidden = true; $('#main').hidden = false;
+  $('#lock').hidden = true; $('#main').hidden = false; ACCT = 'g:' + String(GUEST || '').toLowerCase();   // a looked-up account's ticks are its own (2026-12-21)
   $('#mode').innerHTML = '<option value="balanced">Balanced</option><option value="custom">Custom</option>';
   try { loadSet(); } catch (e) {}
   const bar = document.getElementById('guestbar') || Object.assign(document.createElement('div'), { id: 'guestbar' });
@@ -1463,6 +1564,7 @@ function guestMode(){
       pubTop(); }
     return; }
   $('#lock').hidden = true; $('#main').hidden = false;
+  ACCT = String(me.key || '').toLowerCase(); await prefLoad(ACCT);   // this account's ticks and settings (2026-12-21)
   EARNED = (me.profile && me.profile.earnedBy) || null; drawEarned(); setTimeout(drawEarned, 600);
   if(URL_SPORT && $('#sport').value === URL_SPORT){ try{ paintSport(); }catch(e){} setTimeout(() => { const r = $('#run'); if(r && !r.disabled) r.click(); }, 1500); }
   // The extra settings are only offered to the accounts that have them.
