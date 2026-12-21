@@ -410,7 +410,7 @@ function draw(){
   const ownSet = new Set(D.own || []), ownOnly = D.signedIn && ls.get('bulk_own') === '1';
   if ($('#ownonly')) $('#ownonly').onchange = e => { ls.set('bulk_own', e.target.checked ? '1' : '0'); shown = 150; draw(); };
   $('#lsort').value = ls.get('bulk_lsort') || 'end';
-  $('#maxr').oninput = e => { ls.set('bulk_maxr', e.target.value); clearTimeout(window._mrT); window._mrT = setTimeout(() => { shown = 150; draw(); setTimeout(() => { const m = $('#maxr'); if(m){ m.focus(); m.setSelectionRange(m.value.length, m.value.length); } }, 0); }, 400); };
+  $('#maxr').oninput = e => { ls.set('bulk_maxr', e.target.value); clearTimeout(window._mrT); window._mrT = setTimeout(() => { shown = 150; draw(); setTimeout(() => { const m = $('#maxr'); if(m){ m.focus(); try { m.setSelectionRange(m.value.length, m.value.length); } catch (_) {} } /* 2026-12-21: number inputs throw InvalidStateError on setSelectionRange (seen on phones); keep focus, skip the caret. */ }, 0); }, 400); };
   $('#lsort').onchange = e => { ls.set('bulk_lsort', e.target.value); draw(); };
   const mx = Number(ls.get('bulk_maxr')) || 0;
   const l = D.rows.filter(pass).filter(r => !ownOnly || ownSet.has(kOf(r))).filter(r => !mx || (rprOf(r) != null && rprOf(r) <= mx)).sort(ls.get('bulk_lsort') === 'rpr' ? (a, b) => (rprOf(a) ?? 1e9) - (rprOf(b) ?? 1e9) : (a, b) => a.endsAt - b.endsAt);
