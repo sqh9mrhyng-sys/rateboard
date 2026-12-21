@@ -47,7 +47,8 @@
   #pwres button{display:block;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);color:var(--ink);padding:9px 4px;font:inherit;font-size:14px;cursor:pointer}
   .evmode{display:flex;gap:6px} .evmode button{flex:1;font:inherit;font-weight:800;font-size:13px;border-radius:999px;padding:7px;border:1px solid var(--line);background:none;color:var(--mute);cursor:pointer} .evmode button[aria-pressed="true"]{background:var(--accent);color:#1a1205;border-color:var(--accent)}
   .evn{width:56px;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:3px 6px;font:inherit;font-size:16px}
-.nhelp{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 0}
+.nhelp{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0 4px}
+.nhelp button{flex:1 1 200px;font:inherit;font-size:16px;font-weight:800;min-height:52px;padding:12px 18px;border-radius:999px;cursor:pointer;border:2px solid var(--accent,#E8A33D);background:color-mix(in srgb,var(--accent,#E8A33D) 18%,transparent);color:inherit}
 .nchk{margin:10px 0 0;padding:12px 14px;border-radius:14px;border:1px solid var(--line,#2c3549);background:var(--panel,#1d2433)}
 .nchk h3{margin:0 0 8px;font-size:15px}.nchk ul{list-style:none;margin:0;padding:0}.nchk li{display:flex;gap:10px;align-items:flex-start;padding:7px 0;border-top:1px solid var(--line,#2c3549)}.nchk li:first-child{border-top:0}
 .nchk li i{font-style:normal;flex:none;width:22px;text-align:center}.nchk li span{flex:1;min-width:0}.nchk li small{display:block;color:var(--mute,#9aa3b5)}
@@ -391,7 +392,7 @@ const SEEN = 'rb_notifs_seen_v1', seen = Number(ls.get(SEEN) || 0);
     b.outerHTML = `<span class="note">Taken back${r.removed ? ` - their ${r.removed === 'warn' ? 'warning' : 'strike'} is removed` : ''}.</span>`; });
 })();
 </script>
-<script src="/survey.js?v=5"></script>
+<script src="/survey.js?v=6"></script>
 <script>
 /* "How to set up notifications" + "Am I set up right?" (Dennis, 2026-12-21: a member wasn't getting any). The check reads
    only this device and the signed-in account: is this the Home Screen app on iPhone, is permission given, is this

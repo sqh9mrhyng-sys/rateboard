@@ -232,16 +232,25 @@
   }
   /* Notifications set-up guide (Dennis, 2026-12-21): the same tutorial boxes, on their own, for the Notifications page.
      In the Home Screen app (or on a computer) it skips the install steps and shows only turning them on. */
-  var TURN_ON = { cap: 'Go to Alerts, tap Turn on notifications, then Allow', sub: 'Then tap Activate next to the ones you want (Swaps, Boosts, OTD claim...). Nothing comes until you activate at least one.',
-    ph: '<div class="ph dark"><div style="padding:12px 14px 0;font-weight:900;font-size:17px">Notifications</div><div style="margin:12px 14px;padding:12px;border-radius:12px;background:#1d2433;border:1px solid #2c3549"><b style="font-size:12px;color:#9aa3b5">Push notifications</b><div style="margin-top:8px"><span class="hl b" style="display:inline-block;background:#2ec4b6;color:#0d1a1f;font-weight:800;border-radius:999px;padding:6px 12px">Turn on notifications</span></div></div><div class="sheet" style="left:40px;right:40px;bottom:10px;background:#f3f4f7;color:#1c1c1e;text-align:center"><div class="row" style="justify-content:center;font-weight:700">\u201cRax Academy\u201d would like to send you notifications</div><div class="row" style="justify-content:space-around"><span style="color:#007aff">Don\u2019t Allow</span><b class="hl l" style="color:#007aff">Allow</b></div></div></div>' };
+  /* Turning them on, in three clear steps (Dennis, 2026-12-21: the one-box version was too messy). */
+  var PUSHCARD = function (btn) { return '<div class="ph dark"><div style="position:absolute;inset:0;display:block"><div style="padding:14px 16px 0;font-weight:900;font-size:19px">Notifications</div><div style="margin:12px 16px;padding:14px;border-radius:14px;background:#1d2433;border:1px solid #2c3549"><b style="font-size:13px">Push notifications</b><span style="float:right;font-size:12px;color:#9aa3b5">Off</span><div style="margin-top:14px">' + btn + '</div></div></div></div>'; };
+  var TURN_ON = [
+    { cap: 'Tap Turn on notifications', sub: 'It\u2019s at the top of the Notifications page (Alerts on Home).',
+      ph: PUSHCARD('<span class="hl b" style="display:inline-block;background:#2ec4b6;color:#0d1a1f;font-weight:800;border-radius:999px;padding:9px 16px">Turn on notifications</span>') },
+    { cap: 'Tap Allow', sub: 'Your phone asks once. If you tapped Don\u2019t Allow before, turn it on in Settings > Notifications > Rax Academy.',
+      ph: '<div class="ph dark"><div class="dim"></div><div style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:78%;background:#f3f4f7;color:#1c1c1e;border-radius:14px;text-align:center;overflow:visible"><div style="padding:14px 12px;font-weight:700;font-size:13px">\u201cRax Academy\u201d would like to send you notifications</div><div style="display:flex;border-top:1px solid #d8dbe1"><span style="flex:1;padding:11px 0;color:#007aff">Don\u2019t Allow</span><span style="flex:1;padding:11px 0;border-left:1px solid #d8dbe1"><b class="hl b" style="color:#007aff;padding:2px 8px">Allow</b></span></div></div></div>' },
+    { cap: 'Tap Activate on the ones you want', sub: 'Swaps, Boosts, OTD claim... each one starts off - nothing comes until you activate at least one.',
+      ph: '<div class="ph dark"><div style="position:absolute;inset:0;display:block"><div style="padding:12px 16px 4px;font-weight:900;font-size:17px">Activate notifications</div>' + ['Swaps', 'Boosts', 'OTD claim'].map(function (n, i) { return '<div style="display:flex;justify-content:space-between;align-items:center;margin:6px 16px;padding:9px 12px;border-radius:12px;background:#1d2433;border:1px solid #2c3549"><b style="font-size:13px">' + n + '</b><span' + (i ? '' : ' class="hl sd"') + ' style="font-size:12px;font-weight:800;border-radius:999px;padding:5px 11px;background:#2ec4b6;color:#0d1a1f">Activate</span></div>'; }).join('') + '</div></div>' }
+  ];
   function guide(o) {
     o = o || {};
     if (document.querySelector('.rbsv-bg')) return;
     if (!document.getElementById('rbsv-css')) { var st = document.createElement('style'); st.id = 'rbsv-css'; st.textContent = CSS; document.head.appendChild(st); }
     var kind = o.kind || (IOS ? 'ios' : ANDROID ? 'android' : 'desktop');
-    var here = /^\/notifications/.test(location.pathname), last = TURN_ON;
-    if (STANDALONE || kind === 'desktop') last = { cap: here ? 'Tap Turn on notifications at the top of this page, then Allow' : 'Go to Alerts, tap Turn on notifications, then Allow', sub: TURN_ON.sub, ph: TURN_ON.ph };
-    var L = (STANDALONE || kind === 'desktop') ? [last] : TUT[kind].slice(0, -1).concat([TURN_ON]);
+    var here = /^\/notifications/.test(location.pathname), on = TURN_ON.slice();
+    on[0] = { cap: on[0].cap, ph: on[0].ph, sub: here && (STANDALONE || kind === 'desktop') ? 'It\u2019s at the top of this page.' : on[0].sub };
+    if (kind === 'desktop') on[1] = { cap: 'Click Allow', sub: 'Your browser asks once. If you blocked it before, allow notifications for raxacademy.app in the browser\u2019s site settings.', ph: on[1].ph };
+    var L = (STANDALONE || kind === 'desktop') ? on : TUT[kind].slice(0, -1).concat(on);
     var bg = document.createElement('div'); bg.className = 'rbsv-bg'; bg.setAttribute('role', 'dialog'); bg.setAttribute('aria-modal', 'true');
     var box = document.createElement('div'); box.className = 'rbsv big'; bg.appendChild(box); document.body.appendChild(bg);
     var k = 0;
