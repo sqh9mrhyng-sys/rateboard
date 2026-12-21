@@ -9671,6 +9671,15 @@ async function handle({ request, env, waitUntil }) {
       x.onWheel = !!x.doneAt && ((wheel.in || []).includes(x.who) || (!rej && !(wheel.out || []).includes(x.who))); }
     return json({ cfg, feats: SURVEY_FEATS, picks: SURVEY_PICKS, rows, spins: wheel.spins || [] });
   }
+  /* New features page (Dennis, 2026-12-21): /new lists what was built from the survey. Dennis sees it always; members see
+     it (and a one-time "What's new" note on Home) only once he switches sharing on. */
+  if (op === 'whatsnew') {
+    let cfg = { share: false }; try { cfg = Object.assign(cfg, JSON.parse((await env.RATEBOARD_KV.get('whatsnew_cfg_v1')) || '{}')); } catch (e) {}
+    const owner = String(acc.who || '').toLowerCase() === 'dennis';
+    if (request.method === 'POST') { if (!owner) return forbidden('Only Dennis can change this.');
+      const b = await request.json().catch(() => ({})); if (b.share != null) { cfg.share = !!b.share; if (cfg.share) cfg.sharedAt = Date.now(); await env.RATEBOARD_KV.put('whatsnew_cfg_v1', JSON.stringify(cfg)); } }
+    return json({ share: !!cfg.share, sharedAt: cfg.sharedAt || null, owner, open: owner || !!cfg.share });
+  }
   if (op === 'supnudge') {
     if (!acc.who) return json({ error: 'Sign in first.' }, 401);
     const who = String(acc.who).toLowerCase(), CK = 'supnudge_cfg_v1';
