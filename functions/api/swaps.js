@@ -1033,7 +1033,7 @@ async function runMatchingInner(db, env) {
       AND LOWER(key) NOT IN (SELECT key FROM dm_403 WHERE n >= 3 AND last - first >= 600000 AND last > ${Date.now() - 86400000})
       AND LOWER(key) IN (SELECT key FROM push_subs)
       AND confirmDay = '${confirmDayNow()}'`))   /* only confirmed members are matched (Dennis, 2026-11-29) */
-    .map(u => ({ ...u, nicheReq: parse(u.niche, {}) || {}, bl: new Set((parse(u.blist, []) || []).map(k => String(k).toLowerCase())), lock1: new Set(parse(u.lock1, []) || []), noSp: parse(u.noSp, {}) || {} }))
+    .map(u => ({ ...u, nicheReq: parse(u.niche, {}) || {}, bl: new Set((parse(u.blist, []) || []).map(k => String(k).toLowerCase())), lock1: new Set(parse(u.lock1, []) || []), noSp: parse(u.noSp, {}) || {}, skip: parse(u.skipDay, {}) || {} }))
     .map(u => ({ ...u, sched: parse(u.sched, null), wants: parse(u.wants, []), keep: new Set(parse(u.keep, [])), touch: new Set(parse(u.touch, [])), slots: parse(u.slots, []),
                  passes: parse(u.passes, []), caps: parse(u.caps, {}) || {} }))
     // Only here for 160s: no swaps for them (their picks are ignored), and they sell.
@@ -1196,6 +1196,8 @@ async function runMatchingInner(db, env) {
      with members' full pass lists - and matching ran out of time). The
      day-by-day checks are made only for the few players the partner wants. */
   const canGive = new Map(users.map(u => [u.key, new Set(u.passes.filter(p => p.kind !== 'team' && !(p.untouchable && !u.touch.has(p.key))).map(p => p.key).filter(k => swappable(k) && !u.keep.has(k) && !u.wants.includes(k) && !(u.hold && u.hold.has(k))))]));
+  // Skip today (2026-12-21): a player they skipped is not swapped for on that swap day (turns back on by itself the next).
+  const wantOn = (u, w, d) => !u.skip || u.skip[w] !== d;
   const givesOne = (u, k, d) => canGive.get(u.key).has(k) && !given.has(`${u.key}|${k}|${d}`) && seasonRoom(u.key, k, d) && (u.noSp || {})[String(k).split(':')[0]] !== d;
   /* Every possible pair and shared hour, best first: an hour someone picked
      first is their primary, so pairs on both members' earliest picks go
@@ -1257,7 +1259,7 @@ async function runMatchingInner(db, env) {
     if (!roomFor(A.key, d) || !roomFor(B.key, d)) break;
     // The best pair of picks that works both ways (earlier picks first). The
     // exact same pass both ways is no swap; the same player in two seasons is fine.
-    const aOk = A.wants.filter(w => givesOne(B, w, d) && thinOk(B.key, w, due) && goalOk(A.key, w) && perDayOk(A.key, w, d)), bOk = B.wants.filter(w => givesOne(A, w, d) && thinOk(A.key, w, due) && goalOk(B.key, w) && perDayOk(B.key, w, d));
+    const aOk = A.wants.filter(w => wantOn(A, w, d) && givesOne(B, w, d) && thinOk(B.key, w, due) && goalOk(A.key, w) && perDayOk(A.key, w, d)), bOk = B.wants.filter(w => wantOn(B, w, d) && givesOne(A, w, d) && thinOk(A.key, w, due) && goalOk(B.key, w) && perDayOk(B.key, w, d));
     let pick = null;
     for (let s = 0; s < aOk.length + bOk.length && !pick; s++)
       for (let x = 0; x <= s && !pick; x++) { const aw = aOk[x], bw = bOk[s - x]; if (!aw || !bw || aw === bw) continue;
@@ -1294,7 +1296,7 @@ async function runMatchingInner(db, env) {
         for (const b of B) {
           if ((got.get(b.key) || 0) >= MAX_160_HOUR) continue;
           for (const w of b.wants) {
-            if (!goalOk(b.key, w) || !perDayOk(b.key, w, d)) continue;
+            if (!wantOn(b, w, d) || !goalOk(b.key, w) || !perDayOk(b.key, w, d)) continue;
             const can = S.filter(x => x.key !== b.key && !blocked(b, x) && !(x.lock1 && x.lock1.has(w)) && givesOne(x, w, d) && thinOk(x.key, w, due));
             if (!can.length) continue;
             const sl = can.reduce((m, x) => (sold.get(x.key) || 0) < (sold.get(m.key) || 0) ? x : m, can[0]);
@@ -1332,7 +1334,7 @@ async function runMatchingInner(db, env) {
         for (const b of askers) {
           if (ranks.get(b.key)[k] < 0) continue;
           for (const w of b.wants) {
-            const q = b.nicheReq[w]; if (!q || !(Number(q.n) > 0)) continue;
+            const q = b.nicheReq[w]; if (!q || !(Number(q.n) > 0) || !wantOn(b, w, d)) continue;
             let left = Math.min(NICHE_MAX_ASK, Number(q.n)) - (asked.get(b.key + '|' + w) || []).filter(t => t >= (Number(q.at) || 0)).length;
             while (left > 0) {
               if (!goalOk(b.key, w) || !perDayOk(b.key, w, d)) break;
@@ -2743,6 +2745,8 @@ async function matchCols(db) {
      given nothing in until that swap day ends. */
   try { await alterOnce(db, 'ALTER TABLE swap_users ADD COLUMN lock1 TEXT'); } catch (e) {}
   try { await alterOnce(db, 'ALTER TABLE swap_users ADD COLUMN noSp TEXT'); } catch (e) {}
+  // Skip today (Dennis, 2026-12-21: survey request): skipDay = { passKey: swap day } - players they want no swaps for that swap day only.
+  try { await alterOnce(db, 'ALTER TABLE swap_users ADD COLUMN skipDay TEXT'); } catch (e) {}
   // Packs kept for themselves a day, per sport (2026-12-17, @scantrawn): { sport: n }.
   try { await alterOnce(db, 'ALTER TABLE swap_users ADD COLUMN packKeep TEXT'); } catch (e) {}
   try { await alterOnce(db, T160_DDL); await alterOnce(db, 'ALTER TABLE swap_160 ADD COLUMN kind TEXT'); } catch (e) {}
@@ -4128,6 +4132,27 @@ async function confirmGate(env, db, auth) {
     catch (e) { await botFail(db, 'dm_noconfirm', `${k}: ${e.message || e}`); }
   } };
 }
+/* The swaps each minute's run looks at (Dennis, 2026-12-21: survey bug "swap notifications only come for the first
+   swap of the day"). It was one read of every live swap from 3 hours back to 45 minutes ahead, oldest first, capped at
+   800. A swap stays 'warned' until both sides' follow-up mark, and that mark only comes 90 minutes after a member's LAST
+   swap hour - so anyone swapping hour after hour keeps every finished swap in that read for the full 3 hours. On a busy
+   day the finished swaps from earlier hours filled all 800 places and the coming hour's swaps were cut off the end:
+   no "buy your packs" and no "swap time" notification, or one that came late, once the old ones aged out. A member's
+   first hour of the day still worked (nothing finished ahead of it yet). Now the swaps still waiting on a notification
+   (or being called off) are read first, the coming hours ahead of stragglers, and the finished ones only fill in after,
+   for the follow-up mark. Exported for server/tests/swap-push-rounds.mjs. */
+export async function dueSwapRows(db, now = Date.now()) {
+  const from = now - 2 * 86400000, to = now + 45 * 60000, back = now - 3 * 3600000;
+  const todo = ((await db.prepare(`SELECT * FROM swap_matches WHERE status IN ('pending','warned','cancelling') AND createdAt > ?
+      AND (status='cancelling' OR (dueAt <= ? AND dueAt > ? AND (warnA IS NULL OR warnB IS NULL OR doneA IS NULL OR doneB IS NULL)))
+      ORDER BY CASE WHEN status='cancelling' OR dueAt > ? THEN 0 ELSE 1 END, COALESCE(dueAt, createdAt), id LIMIT 800`)
+    .bind(from, to, back, now - 15 * 60000).all()).results) || [];
+  const fin = ((await db.prepare(`SELECT * FROM swap_matches WHERE status='warned' AND createdAt > ? AND dueAt <= ? AND dueAt > ?
+      AND warnA IS NOT NULL AND warnB IS NOT NULL AND doneA IS NOT NULL AND doneB IS NOT NULL AND (followA IS NULL OR followB IS NULL)
+      ORDER BY dueAt DESC, id LIMIT 1200`).bind(from, to, back).all()).results) || [];
+  return [...todo, ...fin].sort((x, y) => (Number(x.dueAt || x.createdAt) - Number(y.dueAt || y.createdAt)) || (x.id - y.id));
+}
+export const runDmsForTest = (env, db, rows) => runDms(env, db, 'test', rows, DM_PER_TICK, false);
 async function dmTick(env) {
   TICK_T0 = Date.now(); TICK_BUDGET = ON_DROPLET ? 57000 : 26000;
   const db = env.RATEBOARD_DB, auth = swapToken(env);
@@ -4163,8 +4188,7 @@ async function dmTick(env) {
   let out = [];
   try {
     // Only what's due soon (warnings from 30 minutes out, swap DMs at the hour) plus call-offs.
-    const rows = ((await db.prepare(`SELECT * FROM swap_matches WHERE status IN ('pending','warned','cancelling') AND createdAt > ? AND (status='cancelling' OR (dueAt <= ? AND dueAt > ?)) ORDER BY COALESCE(dueAt, createdAt), id LIMIT 800`)
-      .bind(Date.now() - 2 * 86400000, Date.now() + 45 * 60000, Date.now() - 3 * 3600000).all()).results) || [];
+    const rows = await dueSwapRows(db);
     const j160 = () => dm160(env, db, auth).catch(e => botFail(db, 'dm_160', e.message));
     if (ON_DROPLET) { const r = await Promise.all([retryJob(), j160(), rows.length ? runDms(env, db, auth, rows, DM_PER_TICK, false) : []]); out = r[2] || []; }
     else { await j160(); if (rows.length) out = await runDms(env, db, auth, rows, DM_PER_TICK, false); }
@@ -8433,6 +8457,8 @@ export async function whyNotFull(db, env, key) {
   if (!picked.length) out.why.push('You have not picked a player to swap for (step 4).');
   else if (!wants.length) out.why.push(out.dropped.lowPlays ? 'Every player you picked has under 30 plays, so none can be matched - pick others.'
     : out.dropped.notOwned ? 'The players you picked are not in your last scan - scan again.' : 'None of the players you picked can be swapped yet.');
+  // Skip today (2026-12-21): every usable pick skipped for this swap day.
+  { const sk = parse(r.skipDay, {}) || {}; if (wants.length && wants.every(k => sk[k] === swapDay(now))) out.why.push('You tapped Skip today on every player you picked - they turn back on by themselves when the next swap day starts (7am ET).'); }
   // The hours the next 24 really give them (a weekly or one-day schedule can leave none).
   const dues = [];
   for (let t = Math.floor(now / 3600000) * 3600000 + 3600000; t - now <= 24 * 3600000; t += 3600000) if (!noSwapHour(t)) dues.push(t);
@@ -11506,7 +11532,7 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
       keep: parse(u.keep, []), touch: parse(u.touch, []), slots: parse(u.slots, []), sched: parse(u.sched, null), passes: lite ? [] : parse(u.passes, []),
       // Rax earned per sport and season, added up from the passes (Dennis, 2026-11-27: shown on Boosts for the current season).
       earnedBy: lite ? (() => { const o = {}; try { for (const p of parse(u.passes, [])) { const e = Number(p.earned); if (!Number.isFinite(e) || e <= 0) continue; const k = `${p.sport}:${p.season}`; o[k] = Math.round(((o[k] || 0) + e) * 10) / 10; } } catch (e) {} return o; })() : undefined,
-      passCount: (() => { try { return parse(u.passes, []).length; } catch (e) { return 0; } })(), passSummary: lite ? passSummary(parse(u.passes, [])) : undefined, lowPlays: lowP, thinPlays: String(u && u.key || '').toLowerCase() === THIN_OWNER ? [...thinP] : undefined, scannedAt: u.scannedAt, active: !!u.active, comment: u.comment || '', goal: u.goal ?? null, dayCap: u.dayCap ?? null, caps: parse(u.caps, {}) || {}, b160: !!u.b160, s160: !!u.s160, only160: !!u.only160, nicheIn: !!u.nicheIn, niche: parse(u.niche, {}) || {}, nicheLim: nicheLim(u), blist: parse(u.blist, []) || [], lock1: parse(u.lock1, []) || [], packKeep: parse(u.packKeep, {}) || {}, noSp: Object.entries(parse(u.noSp, {}) || {}).filter(([, d]) => d === swapDay(Date.now())).map(([sp]) => sp), sell160m: u.sell160m || null, sell160h: parse(u.sell160h, []) } : null, real: realN });
+      passCount: (() => { try { return parse(u.passes, []).length; } catch (e) { return 0; } })(), passSummary: lite ? passSummary(parse(u.passes, [])) : undefined, lowPlays: lowP, thinPlays: String(u && u.key || '').toLowerCase() === THIN_OWNER ? [...thinP] : undefined, scannedAt: u.scannedAt, active: !!u.active, comment: u.comment || '', goal: u.goal ?? null, dayCap: u.dayCap ?? null, caps: parse(u.caps, {}) || {}, b160: !!u.b160, s160: !!u.s160, only160: !!u.only160, nicheIn: !!u.nicheIn, niche: parse(u.niche, {}) || {}, nicheLim: nicheLim(u), blist: parse(u.blist, []) || [], lock1: parse(u.lock1, []) || [], packKeep: parse(u.packKeep, {}) || {}, noSp: Object.entries(parse(u.noSp, {}) || {}).filter(([, d]) => d === swapDay(Date.now())).map(([sp]) => sp), skipToday: Object.entries(parse(u.skipDay, {}) || {}).filter(([, d]) => d === swapDay(Date.now())).map(([k]) => k), sell160m: u.sell160m || null, sell160h: parse(u.sell160h, []) } : null, real: realN });
   }
 
   // A tick in the passes list saves at once: the passes they won't give.
@@ -11530,6 +11556,31 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
     const pk = {}; for (const [sp, v] of Object.entries((b && b.packKeep) || {})) { const n = Math.round(Number(v)); if (/^[a-z]+$/.test(sp) && n > 0 && n <= 30) pk[sp] = n; }
     await db.prepare('UPDATE swap_users SET packKeep=? WHERE key=?').bind(JSON.stringify(pk), me).run();
     return json({ ok: true, packKeep: pk });
+  }
+  /* Skip today (Dennis, 2026-12-21: survey request "skip a swap just for today, auto-reset tomorrow"). One player they
+     picked gets no swaps, 160s or niche buys for the rest of this swap day (7am to 7am ET, the same day noSp and the
+     one-pass-a-day rule use); the next swap day it is back on by itself - nothing is stored past today's date. Its
+     swaps today not yet warned are called off like a removed player (from 35 minutes out they stand). {key, on} */
+  if (op === 'skiptoday' && request.method === 'POST') {
+    let b = {}; try { b = await request.json(); } catch (e) {}
+    const k = String(b.key || ''); if (!/^[a-z]+:\d{4}:t?\d+$/.test(k)) return json({ error: 'Pick a player first.' }, 400);
+    try { await matchCols(db); } catch (e) {}
+    const r = await db.prepare('SELECT wants, skipDay FROM swap_users WHERE key=?').bind(me).first();
+    if (!r) return json({ error: 'Scan your passes first.' }, 400);
+    if (b.on !== false && !parse(r.wants, []).includes(k)) return json({ error: 'That player is not one of your picks.' }, 400);
+    const today = swapDay(Date.now()), old = parse(r.skipDay, {}) || {}, sk = {};
+    for (const [w, d] of Object.entries(old)) if (d === today) sk[w] = d;   // older days drop off here too
+    if (b.on === false) delete sk[k]; else sk[k] = today;
+    await db.prepare('UPDATE swap_users SET skipDay=?, updatedAt=? WHERE key=?').bind(JSON.stringify(sk), Date.now(), me).run();
+    let res = { n: 0, late: 0, soon: 0 };
+    if (b.on !== false) {
+      try { for (const m of (((await db.prepare(`SELECT * FROM swap_matches WHERE status='pending' AND ((a=? AND aGets=?) OR (b=? AND bGets=?)) AND dueAt > ?`).bind(me, k, me, k, Date.now()).all()).results) || []))
+        if (swapDay(sideDue(m)) === today) await callOff(db, m, `called off: @${me} skipped that player today`, res); } catch (e) {}
+      try { for (const x of (((await db.prepare(`SELECT id, dueAt FROM swap_160 WHERE status='pending' AND warnS IS NULL AND warnB IS NULL AND buyer=? AND pass=? AND dueAt > ?`).bind(me, k, Date.now() + 35 * 60000).all()).results) || []))
+        if (swapDay(Number(x.dueAt)) === today) { const c = await db.prepare(`UPDATE swap_160 SET status='cancelled', note=? WHERE id=? AND status='pending' AND warnS IS NULL AND warnB IS NULL`).bind(`called off: @${me} skipped that player today`, x.id).run(); res.n += (c && c.meta && c.meta.changes) || 0; } } catch (e) {}
+      try { await afterCallOff(env, db, auth, me, res); } catch (e) {}
+    }
+    return json({ ok: true, day: today, skipToday: Object.keys(sk), calledOff: res.n, late: res.late });
   }
   // Locks to the 1st pick, and sports maxed today (2026-11-11): saved as they're tapped.
   if (op === 'giveprefs' && request.method === 'POST') {
