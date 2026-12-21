@@ -50,6 +50,9 @@
   .bell{background:none;border:0;padding:0 2px;margin-left:6px;font-size:15px;cursor:pointer;opacity:.55;vertical-align:1px} .bell.on{opacity:1}
   .wsheet{border:1px solid var(--accent);border-radius:16px;padding:14px 16px;margin:0 0 14px;background:var(--panel)}
   .wrow{margin:12px 0 2px;font-size:15px;line-height:2.2} .wrow input{width:78px;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:6px 8px;font:inherit;font-size:16px}
+  .bar #galerts{background:var(--panel);color:var(--accent);border:1px solid var(--accent);border-radius:8px;padding:8px 12px;font-size:14px;font-weight:800;text-decoration:none;white-space:nowrap}
+  .wrow select{background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:6px 8px;font:inherit;font-size:15px}
+  .wl{display:flex;align-items:center;gap:8px;justify-content:space-between;border-top:1px solid var(--line);padding:7px 0;font-size:13.5px} .wl button{background:none;border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:4px 9px;font:inherit;font-size:12.5px;cursor:pointer}
   .wbtns{display:flex;gap:8px;flex-wrap:wrap} .wbtns button{font:inherit;font-weight:800;font-size:14px;border-radius:10px;padding:10px 14px;cursor:pointer;background:var(--accent);color:#1a1205;border:0} .wbtns .ghost{background:none;color:var(--ink);border:1px solid var(--line)}
 </style>
 <script src="/theme.js?v=6"></script>
@@ -76,6 +79,7 @@
 <div class="bar" id="bar" hidden>
   <input type="search" id="q" placeholder="Search player" autocomplete="off">
   <button type="button" id="rf" title="Check these listings with Real and reload">↻ Refresh</button>
+  <a id="galerts" href="/notifications#alerts" title="Push alerts for cheap new listings and for players you pick">🔔 Get alerts</a>
   <select id="sp"><option value="">All sports</option></select>
   <select id="rar"><option value="">All rarities</option><option>Rare</option><option>Epic</option><option>Legendary</option><option>Mystic</option><option>Iconic</option></select>
   <select id="per"><option value="1">Past 24 hours</option><option value="7" selected>Past week</option><option value="30">Past 30 days</option><option value="c">Custom…</option></select>
@@ -285,25 +289,39 @@ const openA = r => r.link ? `<a class="open" href="${esc(r.link)}" target="_blan
 const lkRow = x => `<a class="lk${SOLD(x) && !x.odd ? '' : ' dim'}" href="${esc(x.link)}" target="_blank" rel="noopener"><b>${SOLD(x) ? fmt(x.price) : x.endsAt > Date.now() ? fmt(nowPrice(x)) : '-'}</b><span class="note">${x.endsAt > Date.now() ? 'live · ends in ' + left(x.endsAt) : day(x.endsAt)} · rating ${fmt(x.rating)}${x.how === 'buy now' ? ' · buy now' : ''}</span><span class="tag">${x.odd ? 'ignored · ' : ''}Open ↗</span></a>`;
 /* Injured players (Dennis, 2026-11-27: a member's Davante Adams still read 8,400 after his injury). */
 /* Player alerts (2026-11-27): 🔔 by a name sets "tell me when N of him are listed at X rax per rating or less". */
-let WATCH = new Map();
+/* (Dennis, 2026-12-21: survey request) A player can have several alerts now: "under N rax" (whole price) and/or a
+   rax per rating, for one rarity or any, this season or any season. WATCHES is the member's list; the bell is lit
+   when one covers that player and season. */
+let WATCHES = [];
 const wKey = r => `${r.sport}:${r.season}:${r.playerId}`;
-const bell = r => D && D.signedIn && r.playerId ? `<button type="button" class="bell${WATCH.has(wKey(r)) ? ' on' : ''}" data-w="${esc(wKey(r))}" data-wn="${esc(r.name || '')}" title="Alert me when he's listed cheap" aria-label="Set an alert">${WATCH.has(wKey(r)) ? '🔔' : '🔕'}</button>` : '';
+const wFor = k => { const [sp, se, pid] = k.split(':'); return WATCHES.filter(w => w.sport === sp && String(w.playerId) === pid && (!(Number(w.season) > 0) || String(w.season) === se)); };
+const bell = r => D && D.signedIn && r.playerId ? (on => `<button type="button" class="bell${on ? ' on' : ''}" data-w="${esc(wKey(r))}" data-wn="${esc(r.name || '')}" title="Alert me when he's listed cheap" aria-label="Set an alert">${on ? '🔔' : '🔕'}</button>`)(wFor(wKey(r)).length > 0) : '';
 async function wCall(body){ const t = ls.get('ratebrd_token_v1') || ''; return (await fetch('/api/swaps?op=bulkwatch', body ? { method: 'POST', headers: { 'content-type': 'application/json', 'x-rb-token': t }, body: JSON.stringify(body) } : { headers: { 'x-rb-token': t } })).json(); }
-async function loadWatch(){ try{ const j = await wCall(); WATCH = new Map((j.watches || []).map(w => [`${w.sport}:${w.season}:${w.playerId}`, w])); }catch(e){} }
+async function loadWatch(){ try{ const j = await wCall(); WATCHES = j.watches || []; }catch(e){} }
+const WRAR = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary', 'Mystic', 'Iconic'];
 function watchSheet(k, name){
-  const [sport, season, playerId] = k.split(':'), w = WATCH.get(k), o = salesBook().by.get(k);
-  const sug = w ? w.maxRpr : o && o.ppr ? Math.round(o.ppr * 0.9 * 100) / 100 : '';
+  const [sport, season, playerId] = k.split(':'), o = salesBook().by.get(k);
+  const sug = o && o.ppr ? Math.round(o.ppr * 0.9 * 100) / 100 : '';
   const box = $('#deal'); box.hidden = false;
-  box.innerHTML = `<div class="wsheet"><div class="note" style="text-transform:uppercase;letter-spacing:.06em;font-weight:800;font-size:11px">Player alert</div>
+  const paint = msg => { const mine = wFor(k);
+    box.innerHTML = `<div class="wsheet"><div class="note" style="text-transform:uppercase;letter-spacing:.06em;font-weight:800;font-size:11px">Player alert</div>
     <div style="font-size:19px;font-weight:800;margin:4px 0 2px">${esc(name)}</div><div class="note">${esc(SPN[sport] || sport)} ${esc(seasonLbl(sport, season))}${o && o.ppr ? ` · usually sells ~${o.ppr.toFixed(2)} rax per rating` : ''}</div>
-    <div class="wrow">Tell me when <input id="wn" type="number" min="1" max="50" step="1" value="${w ? w.minN : 1}" inputmode="numeric"> or more are listed at <input id="wr" type="number" min="0.01" step="0.01" value="${sug}" inputmode="decimal"> rax per rating or less</div>
-    <p class="note" style="margin:6px 0 10px">Buy now price, else the current or minimum bid, divided by the card's rating. You get a push each time a new one shows up. Turn notifications on at <a href="/notifications">Notifications</a>.</p>
-    <div class="wbtns"><button type="button" id="wsave">${w ? 'Save' : 'Set alert'}</button>${w ? '<button type="button" id="wdel" class="ghost">Remove alert</button>' : ''}<button type="button" id="wx" class="ghost">Close</button></div><p class="note" id="wmsg"></p></div>`;
-  box.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  $('#wx').onclick = () => { box.hidden = true; };
-  $('#wsave').onclick = async () => { const j = await wCall({ add: { sport, season: Number(season), playerId: Number(playerId), name, maxRpr: Number($('#wr').value), minN: Number($('#wn').value) || 1 } }).catch(() => ({ error: 'Could not save.' }));
-    if(j.error){ $('#wmsg').textContent = j.error; return; } WATCH = new Map((j.watches || []).map(x => [`${x.sport}:${x.season}:${x.playerId}`, x])); $('#wmsg').textContent = '✓ Alert set' + (WATCH.get(k) && WATCH.get(k).now ? ` - ${WATCH.get(k).now} listed at that price right now` : ''); draw(); };
-  if($('#wdel')) $('#wdel').onclick = async () => { const j = await wCall({ del: w.id }); WATCH = new Map((j.watches || []).map(x => [`${x.sport}:${x.season}:${x.playerId}`, x])); box.hidden = true; draw(); };
+    ${mine.map(w => `<div class="wl"><span>${esc(w.what || '')} · ${Number(w.season) > 0 ? esc(seasonLbl(w.sport, w.season)) : 'any season'}${w.minN > 1 ? ` · ${w.minN}+ at once` : ''}<br><span class="note">${w.now ? `${w.now} listed now · cheapest ${w.cheapest.price.toLocaleString()}` : 'none listed at that price now'}</span></span><button type="button" data-wdel="${esc(w.id)}">Remove</button></div>`).join('')}
+    <div class="wrow">Tell me when a <select id="wrar"><option value="">any rarity</option>${WRAR.map(r => `<option value="${r.toLowerCase()}">${r}</option>`).join('')}</select>
+      from <select id="wse"><option value="${esc(season)}">${esc(seasonLbl(sport, season))}</option><option value="0">any season</option></select>
+      is listed under <input id="wp" type="number" min="1" step="1" inputmode="numeric" placeholder="rax" style="width:96px"> rax
+      <span class="note">and/or</span> at <input id="wr" type="number" min="0.01" step="0.01" value="" placeholder="${sug || 'any'}" inputmode="decimal"> rax per rating or less
+      · <input id="wn" type="number" min="1" max="50" step="1" value="1" inputmode="numeric" style="width:56px"> or more at once</div>
+    <p class="note" style="margin:6px 0 10px">Price = buy now, else the current or minimum bid. Leave a box empty to skip it. You get a push as soon as a new one is seen (each listing once). Turn notifications on at <a href="/notifications">Notifications</a>.</p>
+    <div class="wbtns"><button type="button" id="wsave">Add alert</button><a href="/notifications#alerts" class="ghost" style="font-weight:800;font-size:14px;border-radius:10px;padding:10px 14px;border:1px solid var(--line);color:var(--ink);text-decoration:none">All my alerts</a><button type="button" id="wx" class="ghost">Close</button></div><p class="note" id="wmsg">${esc(msg || '')}</p></div>`;
+    $('#wx').onclick = () => { box.hidden = true; };
+    box.querySelectorAll('[data-wdel]').forEach(b => b.onclick = async () => { const j = await wCall({ del: b.dataset.wdel }).catch(() => ({ error: 'Could not remove.' })); if(!j.error) WATCHES = j.watches || []; paint(j.error || 'Removed.'); draw(); });
+    $('#wsave').onclick = async () => { const mp = Number($('#wp').value) || 0, mx = Number($('#wr').value) || 0;
+      if(!mp && !mx){ $('#wmsg').textContent = 'Type a price in rax, or a rax per rating.'; return; }
+      const j = await wCall({ add: { sport, season: Number($('#wse').value), playerId: Number(playerId), name, rarity: $('#wrar').value, maxPrice: mp || null, maxRpr: mx || null, minN: Number($('#wn').value) || 1 } }).catch(() => ({ error: 'Could not save.' }));
+      if(j.error){ $('#wmsg').textContent = j.error; return; } WATCHES = j.watches || []; const w = wFor(k)[0]; paint('✓ Alert set' + (w && w.now ? ` - ${w.now} listed at that price right now` : '')); draw(); };
+  };
+  paint(); box.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 document.addEventListener('click', e => { const b = e.target.closest('[data-w]'); if(!b) return; e.preventDefault(); e.stopPropagation(); watchSheet(b.dataset.w, b.dataset.wn); }, true);
 const injNote = r => { const st = injOf(r); return st ? `<span class="injt">${esc(st)}</span><div class="injn">*value may be inaccurate, the value is based on previous auctions only, can't account for injury difference*</div>` : ''; };
@@ -355,16 +373,19 @@ function draw(){
     // 1. Only on solid data: 5+ sales of that exact player and season, buy-now listings or bids under the usual price.
     // No Mystic or Iconic on deals (Dennis, 2026-11-16).
     // Players I own here too (Dennis, 2026-12-17), the same switch as Live - one setting for both.
-    if (D.signedIn) { $('#bar2').hidden = false; $('#bar2').innerHTML = `<label class="note" style="display:flex;align-items:center;gap:6px"><input type="checkbox" id="ownonly"${ls.get('bulk_own') === '1' ? ' checked' : ''}> Players I own</label>`;
+    // Sort (2026-12-21: survey request): profit, price, rax per rating point, newest listed, ending soon.
+    $('#bar2').hidden = false; $('#bar2').innerHTML = `<select id="dsort">${Object.entries(SORTS_D).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select>`;
+    $('#dsort').value = SORTS_D[ls.get('bulk_dsort')] ? ls.get('bulk_dsort') : 'gain'; $('#dsort').onchange = e => { ls.set('bulk_dsort', e.target.value); shown = 150; draw(); };
+    if (D.signedIn) { $('#bar2').insertAdjacentHTML('beforeend', `<label class="note" style="display:flex;align-items:center;gap:6px"><input type="checkbox" id="ownonly"${ls.get('bulk_own') === '1' ? ' checked' : ''}> Players I own</label>`);
       $('#ownonly').onchange = e => { ls.set('bulk_own', e.target.checked ? '1' : '0'); shown = 150; draw(); }; }
     const ownSetD = new Set(D.own || []), ownOnlyD = D.signedIn && ls.get('bulk_own') === '1';
-    const l = D.rows.filter(r => pass(r) && !/mystic|iconic/i.test(r.rarity || '') && !injOf(r) && (!ownOnlyD || ownSetD.has(kOf(r)))).map(r => { const w = worth(book, r), p = nowPrice(r); return w && p != null ? { r, w, p, gain: w.v * TAX - p } : null; }).filter(x => x && x.gain >= 100).sort((a, b) => b.gain - a.gain);
+    const l = D.rows.filter(r => liveNow(r) && pass(r) && !/mystic|iconic/i.test(r.rarity || '') && !injOf(r) && (!ownOnlyD || ownSetD.has(kOf(r)))).map(r => { const w = worth(book, r), p = nowPrice(r); return w && p != null ? { r, w, p, gain: w.v * TAX - p } : null; }).filter(x => x && x.gain >= 100).sort(sortBy($('#dsort').value, x => x.r, (a, b) => b.gain - a.gain));
     const ready = [...book.by.values()].filter(o => o.sold.length >= MIN_SALES).length;
     // Still being built (Dennis, 2026-11-16): said plainly at the top.
     const dev = '<div class="rbinfo" style="margin:0 0 12px"><b>In development:</b> Prices get better as more auctions are tracked - check a deal yourself before buying.</div>';
     if(!l.length && ownOnlyD) return out(dev + `<div class="empty">${ownSetD.size ? 'No deals right now on players you own.' : 'No passes on file yet - scan your passes on Swaps first.'} Untick Players I own to see every deal.</div>`, 0, '');
     if(!l.length) return out(dev + `<div class="empty">No deals yet. Deals only show for a player, season and rarity with ${MIN_SALES}+ sales in the ${perTxt} - ${ready} so far. This fills in as auctions end.</div>`, 0, '');
-    return out(dev + l.slice(0, shown).map(({ r, w, p, gain }) => `<div class="row"><div>${nameCell(r)}<div class="sub">${esc(r.sp)} ${esc(seasonLbl(r.sport, r.season))} · rating ${fmt(r.rating)} · ends in ${left(r.endsAt)}${r.bids ? ` · ${r.bids} bids` : ''}</div>
+    return out(dev + l.slice(0, shown).map(({ r, w, p, gain }) => `<div class="row"><div>${nameCell(r)}<div class="sub">${esc(r.sp)} ${esc(seasonLbl(r.sport, r.season))} · rating ${fmt(r.rating)} · <b>${(p / r.rating).toFixed(1)}/1</b> · ends in ${left(r.endsAt)}${r.bids ? ` · ${r.bids} bids` : ''}${r.seenAt ? ` · checked ${ago(r.seenAt)}` : ''}</div>
       <div class="sub">Usually sells for ${r100(w.v)} · ${w.n} ${esc(r.rarity ? String(r.rarity).split(' ')[0] : '')} sales · profit after tax</div>${openA(r)}</div>
       <div class="px pos">+${r100(gain)}<small>${r.buyNow != null ? 'buy now' : r.curBid != null ? 'bid' : 'min bid'} ${fmt(p)}</small></div></div>`).join(''), l.length,
       `Under what that pass usually sells for, from ${MIN_SALES}+ sales of that player at the same rarity in the ${perTxt}. Buy now is exact; bids can still rise. Injured players (Out, IR, Doubtful) are left off.`);
@@ -404,19 +425,44 @@ function draw(){
   }
   // All live listings, ending soonest. Max rax per rating (a member, 2026-11-27: "only show cards 40/1 and under").
   const rprOf = r => r.rating > 0 && nowPrice(r) != null ? nowPrice(r) / r.rating : null;
-  $('#bar2').hidden = false; $('#bar2').innerHTML = `<label class="note" style="display:flex;align-items:center;gap:6px">At most <input id="maxr" type="number" min="0" step="0.5" inputmode="decimal" placeholder="any" style="width:80px" value="${esc(ls.get('bulk_maxr') || '')}">/1</label><select id="lsort"><option value="end">Ending soonest</option><option value="rpr">Cheapest per rating</option></select>`;
+  $('#bar2').hidden = false; $('#bar2').innerHTML = `<label class="note" style="display:flex;align-items:center;gap:6px">At most <input id="maxr" type="number" min="0" step="0.5" inputmode="decimal" placeholder="any" style="width:80px" value="${esc(ls.get('bulk_maxr') || '')}">/1</label><select id="lsort">${Object.entries(SORTS_L).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select>`;
   // Players I own (2026-12-17, @lasvegasllama): live listings for passes you hold, from your last scan.
   if (D.signedIn) $('#bar2').insertAdjacentHTML('beforeend', `<label class="note" style="display:flex;align-items:center;gap:6px"><input type="checkbox" id="ownonly"${ls.get('bulk_own') === '1' ? ' checked' : ''}> Players I own</label>`);
   const ownSet = new Set(D.own || []), ownOnly = D.signedIn && ls.get('bulk_own') === '1';
   if ($('#ownonly')) $('#ownonly').onchange = e => { ls.set('bulk_own', e.target.checked ? '1' : '0'); shown = 150; draw(); };
-  $('#lsort').value = ls.get('bulk_lsort') || 'end';
+  $('#lsort').value = SORTS_L[ls.get('bulk_lsort')] ? ls.get('bulk_lsort') : 'end';
   $('#maxr').oninput = e => { ls.set('bulk_maxr', e.target.value); clearTimeout(window._mrT); window._mrT = setTimeout(() => { shown = 150; draw(); setTimeout(() => { const m = $('#maxr'); if(m){ m.focus(); try { m.setSelectionRange(m.value.length, m.value.length); } catch (_) {} } /* 2026-12-21: number inputs throw InvalidStateError on setSelectionRange (seen on phones); keep focus, skip the caret. */ }, 0); }, 400); };
   $('#lsort').onchange = e => { ls.set('bulk_lsort', e.target.value); draw(); };
   const mx = Number(ls.get('bulk_maxr')) || 0;
-  const l = D.rows.filter(pass).filter(r => !ownOnly || ownSet.has(kOf(r))).filter(r => !mx || (rprOf(r) != null && rprOf(r) <= mx)).sort(ls.get('bulk_lsort') === 'rpr' ? (a, b) => (rprOf(a) ?? 1e9) - (rprOf(b) ?? 1e9) : (a, b) => a.endsAt - b.endsAt);
+  const l = D.rows.filter(liveNow).filter(pass).filter(r => !ownOnly || ownSet.has(kOf(r))).filter(r => !mx || (rprOf(r) != null && rprOf(r) <= mx)).sort(sortBy($('#lsort').value, r => r, (a, b) => a.endsAt - b.endsAt));
   out(l.slice(0, shown).map(r => `<div class="row"><div>${nameCell(r)}<div class="sub">${esc(r.sp)} ${esc(seasonLbl(r.sport, r.season))} · rating ${fmt(r.rating)}${rprOf(r) != null ? ` · <b>${rprOf(r).toFixed(1)}/1</b>` : ''} · ends in ${left(r.endsAt)}${r.bids ? ` · ${r.bids} bids` : ''}</div>${openA(r)}</div>
-    <div class="px">${fmt(nowPrice(r))}<small>${r.buyNow != null ? 'buy now' : r.curBid != null ? 'current bid' : 'min bid'}</small></div></div>`).join(''), l.length, ownOnly ? (ownSet.size ? 'Live listings for players you own (from your last scan on Swaps).' : 'No passes on file yet - scan your passes on Swaps first.') : 'Every live listing, ending soonest.');
+    <div class="px">${fmt(nowPrice(r))}<small>${r.buyNow != null ? 'buy now' : r.curBid != null ? 'current bid' : 'min bid'}</small></div></div>`).join(''), l.length, ownOnly ? (ownSet.size ? 'Live listings for players you own (from your last scan on Swaps).' : 'No passes on file yet - scan your passes on Swaps first.') : 'Every live listing. Sold, pulled and ended ones drop off within a minute of being seen gone.');
 }
+/* Sorts and freshness (Dennis, 2026-12-21: survey request "sold cards stay up, expired deals, sorting"). Newest = the
+   most recently listed: Real's listing ids count up, so the highest id is the newest. */
+const SORTS_D = { gain: 'Sort: biggest profit', price: 'Sort: price (low first)', rpr: 'Sort: rax per rating', new: 'Sort: newest', end: 'Sort: ending soon' };
+const SORTS_L = { end: 'Sort: ending soon', rpr: 'Sort: rax per rating', price: 'Sort: price (low first)', new: 'Sort: newest' };
+const rprN = r => r.rating > 0 && nowPrice(r) != null ? nowPrice(r) / r.rating : null;
+function sortBy(k, get, dflt){
+  if(k === 'price') return (a, b) => (nowPrice(get(a)) ?? 1e12) - (nowPrice(get(b)) ?? 1e12);
+  if(k === 'rpr') return (a, b) => (rprN(get(a)) ?? 1e12) - (rprN(get(b)) ?? 1e12);
+  if(k === 'new') return (a, b) => Number(get(b).id) - Number(get(a).id);
+  if(k === 'end') return (a, b) => get(a).endsAt - get(b).endsAt;
+  return dflt;
+}
+// Ended by the clock (the page may sit open for hours) or found gone since the page loaded.
+const GONE = new Set();
+const liveNow = r => r.endsAt > Date.now() && !GONE.has(Number(r.id));
+let goneSince = Date.now() - 10 * 60000;
+async function pollGone(){
+  if(!D || document.hidden || !['deals', 'live'].includes(view)) return;
+  let j = null; try{ j = await (await fetch('/api/swaps?op=bulkgone&since=' + goneSince)).json(); }catch(e){}
+  let hit = false;
+  if(j && Array.isArray(j.ids)){ goneSince = (j.at || Date.now()) - 5000; for (const id of j.ids) if(!GONE.has(Number(id))){ GONE.add(Number(id)); hit = true; } }
+  // Redraw when one on the list went (or ran out of time) - not otherwise, so the list doesn't jump.
+  if(hit || D.rows.some(r => r.endsAt <= Date.now() && r.endsAt > Date.now() - 70000)) draw();
+}
+setInterval(pollGone, 60000);
 const inSpan = x => { const [a, b] = span(); return x.endsAt >= a && x.endsAt <= b; };
 document.querySelectorAll('#seg button').forEach(b => b.addEventListener('click', () => setView(b.dataset.v)));
 $('#q').addEventListener('input', () => { shown = 150; draw(); });
