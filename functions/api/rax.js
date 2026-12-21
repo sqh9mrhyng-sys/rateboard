@@ -1,5 +1,5 @@
 import { isAdminRequest, allow, clientIp, forbidden, sessionKey, ADMINS, touchSeen, userStats, sessionState } from '../../lib/auth.js';
-import { aiProCheck1218, pollardDiag1218, aiSalesCheck1218, aiScopeCheck1218, aiGrindCheck1218, aiCap1218, aiOpen1218, aiCostDiag1218b, fcBayernDiag1218, aiEarnCheck1218, aiOtdCheck1218, aiTosCheck1218, boostDiag1218, aiTokDiag1218, aiCostDiag1218, leakDiag1218, aiCheck1218n, aiCheck1218m, aiCheck1218l, aiCheck1218k, aiCheck1218j, aiInvite1218, aiCheck1218i, aiCheck1218h, aiCheck1218g, aiCheck1218f, aiCheck1218e, aiCheck1218c, aiProbe1218, aiCheck1218, reporterRateCount1218, retalRestore1218, retalClear1218, budgetDo1218, budgetCheck1218, supSkip1218, supLogCheck1218, supNudgeCheck1218, activeDiag1218, injCheck1217, injProbe1217, haliDiag1217, pollProbe1217f, pollProbe1217e, pollProbe1217d, pollProbe1217c, pollProbe1217b, pollProbe1217, requestReplies1217d, requestReplies1218, requestReplies1217c, cfbFaceCheck, requestReplies1217b, fcLineupPushTick, avFillTick, pastDayNudge, requestReplies1217, feedWatch, boostOutTick, ownerListWarm, fcrSchedWarm, ufcFighterTick, passLbBuild, fcRealCheck, realSchedTick, realSchedStatus, boostTopBuild, boardAutoMod, swapCommentSweep, bulkWatchTick, nicheNudge, otdReminders, grpDmTick, grpDmStatus, draftScan, draftCheck, draftGap, swapTick, dmTickKey, boostRefresh, swapAccess, fcKeysOf, fcLineupTick, fcSchedule, whyNotFull, TAG_DEFS, scanProbe, boostProbe, wiltProbe, multProbe, untouchProbe, keepProbe, dennisProbe, pfpProbe, dmOwner, testPredPushOnce, tzProbe, cfbPassProbe, routeId, realWait, realBusy } from './swaps.js';
+import { aiProCheck1218, pollardDiag1218, aiSalesCheck1218, aiScopeCheck1218, aiGrindCheck1218, aiCap1218, aiOpen1218, aiCostDiag1218b, fcBayernDiag1218, aiEarnCheck1218, aiOtdCheck1218, aiTosCheck1218, boostDiag1218, aiTokDiag1218, aiCostDiag1218, leakDiag1218, aiCheck1218n, aiCheck1218m, aiCheck1218l, aiCheck1218k, aiCheck1218j, aiInvite1218, aiCheck1218i, aiCheck1218h, aiCheck1218g, aiCheck1218f, aiCheck1218e, aiCheck1218c, aiProbe1218, aiCheck1218, reporterRateCount1218, retalRestore1218, retalClear1218, budgetDo1218, budgetCheck1218, supSkip1218, supLogCheck1218, supNudgeCheck1218, activeDiag1218, injCheck1217, injProbe1217, haliDiag1217, pollProbe1217f, pollProbe1217e, pollProbe1217d, pollProbe1217c, pollProbe1217b, pollProbe1217, requestReplies1217d, requestReplies1218, requestReplies1217c, cfbFaceCheck, requestReplies1217b, fcLineupPushTick, avFillTick, pastDayNudge, requestReplies1217, feedWatch, boostOutTick, ownerListWarm, fcrSchedWarm, ufcFighterTick, passLbBuild, fcRealCheck, realSchedTick, realSchedStatus, boostTopBuild, boardAutoMod, swapCommentSweep, bulkWatchTick, bulkWatchFresh, bulkGoneNote, nicheNudge, otdReminders, grpDmTick, grpDmStatus, draftScan, draftCheck, draftGap, swapTick, dmTickKey, boostRefresh, swapAccess, fcKeysOf, fcLineupTick, fcSchedule, whyNotFull, TAG_DEFS, scanProbe, boostProbe, wiltProbe, multProbe, untouchProbe, keepProbe, dennisProbe, pfpProbe, dmOwner, testPredPushOnce, tzProbe, cfbPassProbe, routeId, realWait, realBusy } from './swaps.js';
 import { watchEnv, readSlow, readUse, jobOverBudget, addJobUse, jobUse, jobHistory, capNow } from '../../lib/dbwatch.js';
 import { packAllowed } from './kv.js';
 import { testerPagesFor } from '../../lib/testers.js';
@@ -566,9 +566,12 @@ async function bulkAlerts(env, db, L) {
   // The usual price of each listing.
   const med = a => { const x = a.slice().sort((p, q) => p - q), m = x.length >> 1; return x.length % 2 ? x[m] : (x[m - 1] + x[m]) / 2; };
   for (const x of L) {
-    try { const a = ((await db.prepare("SELECT price, rating FROM bulk_results WHERE sport=? AND season=? AND playerId=? AND price IS NOT NULL AND rating > 0 AND endsAt > ?").bind(x.sport, x.season, x.playerId, now - 30 * 86400000).all()).results || []).map(r => r.price / r.rating);
+    /* Per rarity (2026-12-21: survey request "cheap Iconics"): a rating point is worth far more at Mystic and Iconic, so
+       the usual price comes from the player's sales at the same rarity (3+), as Deals does since 2026-12-03 - mixing all
+       his rarities made every Iconic look cheap. */
+    const fam = String(x.rarity || '').trim().split(/\s+/)[0];
+    try { const a = ((await db.prepare("SELECT price, rating FROM bulk_results WHERE sport=? AND season=? AND playerId=? AND rarity LIKE ? AND price IS NOT NULL AND rating > 0 AND endsAt > ? LIMIT 400").bind(x.sport, x.season, x.playerId, fam + '%', now - 30 * 86400000).all()).results || []).map(r => r.price / r.rating);
       if (a.length >= 3) { x.usual = med(a) * x.rating; x.basis = a.length + ' sales'; continue; }
-      const fam = String(x.rarity || '').replace(/\s*\d+$/, '');
       const b = ((await db.prepare("SELECT price, rating FROM bulk_results WHERE sport=? AND season=? AND rarity LIKE ? AND price IS NOT NULL AND rating > 0 AND endsAt > ? LIMIT 400").bind(x.sport, x.season, fam + '%', now - 30 * 86400000).all()).results || []).map(r => r.price / r.rating);
       if (b.length >= 8) { x.usual = med(b) * x.rating; x.basis = 'same rarity'; } } catch (e) {} }
   for (const who of users) {
@@ -600,6 +603,7 @@ async function bulkTick(env) {
   const SK = 'bulk_state_v2';
   let st = {}; try { st = JSON.parse((await env.RATEBOARD_KV.get(SK)) || '{}') || {}; } catch (e) {}
   if (st.pauseUntil && Date.now() < st.pauseUntil) return;
+  try { if (await env.RATEBOARD_KV.get('bulk_pause_live')) return; } catch (e) {}   // a live read (alerts, Refresh) got a 429 (2026-12-21)
   /* A run still going (runs take ~8 min). It saves a heartbeat every few requests (2026-12-17: every deploy restarts the
      server and kills the run mid-way, and its lock then held the next one off for 12 minutes - with deploys every few
      minutes, nothing finished for 90 minutes). No heartbeat for 2 minutes = that run is dead. */
@@ -641,6 +645,8 @@ async function bulkTick(env) {
         buyNow: num(x.buyNowPrice), bid: num(x.currentBidAmount) ?? num(x.minBidPrice) }); }
     if (stmts.length) await db.batch(stmts);
     if (fresh.length) await bulkAlerts(env, db, fresh).catch(() => {});
+    // Player alerts on these players right away, not on the next 5-minute check (2026-12-21: survey request "faster").
+    if (fresh.length) await bulkWatchFresh(env, fresh).catch(() => {});
   };
   const page = async cursor => { const r = await get(`cardmarketplacelistings?${cursor ? 'beforeEndsAt=' + encodeURIComponent(cursor) + '&' : ''}${base}`);
     if (!r || r.status !== 200) return null; const L = (r.d && r.d.listings) || []; if (r.d && r.d.listingCount != null) st.count = r.d.listingCount; await save(L); return L; };
@@ -669,8 +675,8 @@ async function bulkTick(env) {
     if (gone) { const price = L ? (num(L.finalPurchaseAmount) ?? null) : null, sold = !!(L && L.purchasedUserId != null);
       const how = sold ? (num(L.buyNowPrice) != null && price === num(L.buyNowPrice) ? 'buy now' : 'sold') : 'unsold';
       await db.prepare(`INSERT OR REPLACE INTO bulk_results (id, endsAt, sport, season, playerId, name, rarity, rating, mult, buyNow, minBid, price, bids, how, lastSeenBid, lastSeenAt, savedAt) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
-        .bind(x.id, Math.min(Date.now(), x.endsAt || Date.now()), x.sport, x.season, x.playerId, x.name, x.rarity, x.rating, x.mult, x.buyNow, x.minBid, sold ? (price ?? x.buyNow) : null, x.bids, how, x.curBid, x.seenAt, Date.now()).run();
-      await db.prepare('DELETE FROM bulk_listings WHERE id=?').bind(x.id).run(); st.goneN = (st.goneN || 0) + 1; }
+        .bind(x.id, Math.min(Date.now(), x.missAt || x.endsAt || Date.now()), x.sport, x.season, x.playerId, x.name, x.rarity, x.rating, x.mult, x.buyNow, x.minBid, sold ? (price ?? x.buyNow) : null, x.bids, how, x.curBid, x.seenAt, Date.now()).run();   // dated when it went missing (2026-12-21)
+      await db.prepare('DELETE FROM bulk_listings WHERE id=?').bind(x.id).run(); st.goneN = (st.goneN || 0) + 1; await bulkGoneNote(env, [x.id]); }
     else if (L) await db.prepare('UPDATE bulk_listings SET curBid=?, bids=?, endsAt=?, seenAt=? WHERE id=?').bind(num(L.currentBidAmount), Number(L.numBids) || 0, Date.parse(L.endsAt) || x.endsAt, Date.now(), x.id).run();
   };
   try {
@@ -711,7 +717,7 @@ async function bulkTick(env) {
           if (gone) { const price = L ? (num(L.finalPurchaseAmount) ?? num(L.buyNowPrice) ?? x.buyNow) : null, sold = !!(L && L.purchasedUserId != null);   // a buyer, not just an amount (2026-12-18)
             await db.prepare(`INSERT OR REPLACE INTO bulk_results (id, endsAt, sport, season, playerId, name, rarity, rating, mult, buyNow, minBid, price, bids, how, lastSeenBid, lastSeenAt, savedAt) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
               .bind(x.id, Date.now(), x.sport, x.season, x.playerId, x.name, x.rarity, x.rating, x.mult, x.buyNow, x.minBid, sold ? price : null, x.bids, sold ? 'buy now' : 'unsold', x.curBid, x.seenAt, Date.now()).run();
-            await db.prepare('DELETE FROM bulk_listings WHERE id=?').bind(x.id).run(); st.dealsGone = (st.dealsGone || 0) + 1; }
+            await db.prepare('DELETE FROM bulk_listings WHERE id=?').bind(x.id).run(); st.dealsGone = (st.dealsGone || 0) + 1; await bulkGoneNote(env, [x.id]); }
           else if (L) await db.prepare('UPDATE bulk_listings SET curBid=?, bids=?, seenAt=? WHERE id=?').bind(num(L.currentBidAmount), Number(L.numBids) || 0, Date.now(), x.id).run();
         }
       } catch (e) {} }
@@ -729,14 +735,22 @@ async function bulkTick(env) {
         for (const [a, b] of spans) await db.prepare('UPDATE bulk_listings SET missAt=? WHERE endsAt >= ? AND endsAt <= ? AND seenAt < ? AND missAt IS NULL').bind(Date.now(), a, Number.isFinite(b) ? b : 9e15, runStart).run();
         const q = new Set(st.goneQ || []);
         for (const [a, b] of spans) for (const r of (((await db.prepare('SELECT id FROM bulk_listings WHERE endsAt >= ? AND endsAt <= ? AND seenAt < ?').bind(a, Number.isFinite(b) ? b : 9e15, runStart).all()).results) || [])) q.add(Number(r.id));
-        const ids = [...q]; st.goneQ = ids.slice(12, 600);
-        for (const id of ids.slice(0, 12)) { if (stop) break; const x = await db.prepare('SELECT * FROM bulk_listings WHERE id=?').bind(id).first(); if (x) await checkOne(x); }
+        /* Open pages drop the missing ones within a minute (2026-12-21); and once the one-off re-check of old buy-now
+           sales (step 4) is done, its 4 reads a run go to this queue instead, so a sale is dated and priced sooner. */
+        { const was = new Set(st.goneQ || []); await bulkGoneNote(env, [...q].filter(id => !was.has(id))); }
+        const per = st.verify && st.verify.done ? 16 : 12;
+        const ids = [...q]; st.goneQ = ids.slice(per, 600);
+        for (const id of ids.slice(0, per)) { if (stop) break; const x = await db.prepare('SELECT * FROM bulk_listings WHERE id=?').bind(id).first(); if (x) await checkOne(x); }
       } catch (e) {} }
       st.lastWatch = now; st.nextWatch = now + BULK_EVERY * 60000; st.watches = (st.watches || 0) + 1;
     }
     // 3. Ended listings: final result, one read each (at most 6 a run), else the last price seen.
     if (!stop) {
       const ended = ((await db.prepare('SELECT * FROM bulk_listings WHERE endsAt < ? ORDER BY endsAt LIMIT 40').bind(Date.now() - 60000).all()).results) || [];
+      /* The few detail reads go to listings that went missing before their end first (2026-12-21): most are buy-now
+         sales, which without a read went down as "no bids seen" and were lost from the sales; ones that ran to the end
+         are well covered by their last seen bid. */
+      ended.sort((a, b) => (b.missAt ? 1 : 0) - (a.missAt ? 1 : 0));
       let reads = 0;
       for (const x of ended) {
         let price = null, how = null;
@@ -752,7 +766,7 @@ async function bulkTick(env) {
         }
         if (!how) { how = x.bids ? 'last seen bid' : 'no bids seen'; price = x.bids ? x.curBid : null; }
         await db.prepare(`INSERT OR REPLACE INTO bulk_results (id, endsAt, sport, season, playerId, name, rarity, rating, mult, buyNow, minBid, price, bids, how, lastSeenBid, lastSeenAt, savedAt) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
-          .bind(x.id, x.endsAt, x.sport, x.season, x.playerId, x.name, x.rarity, x.rating, x.mult, x.buyNow, x.minBid, price, x.bids, how, x.curBid, x.seenAt, Date.now()).run();
+          .bind(x.id, x.missAt && x.missAt < x.endsAt ? x.missAt : x.endsAt, x.sport, x.season, x.playerId, x.name, x.rarity, x.rating, x.mult, x.buyNow, x.minBid, price, x.bids, how, x.curBid, x.seenAt, Date.now()).run();   // gone early: dated when it went missing (2026-12-21)
         await db.prepare('DELETE FROM bulk_listings WHERE id=?').bind(x.id).run();
       }
     }

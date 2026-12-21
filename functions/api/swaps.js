@@ -1764,7 +1764,8 @@ async function acceptRequests(db, auth) {
    kept 10 minutes. Ratings are projected from the game log's Real rating. */
 const DRAFT_LIST_KV = 'draft_contests_v1';
 const BULK_MEMO = { text: null, at: 0, building: null };
-const BEST_PACK_MEMO = new Map();   // Pack data's Best to pack lists, per server process (2026-12-21)   // Bulk ratings' shared data, per server process
+const BEST_PACK_MEMO = new Map();   // Pack data's Best to pack lists, per server process (2026-12-21)
+const BULK_PUSH_ALL = true;   // Bulk notifications (cheap new listings) for every member, not just Dennis (2026-12-21: survey request; false = Dennis only again)
 // The first two, from the links Dennis sent (2026-11-15).
 const DRAFT_SEED = [{ id: 2460, type: 'sport', sport: 'nfl', day: '2026-11-16' }, { id: 55724, type: 'game', sport: 'nfl', day: '2026-11-16', gameId: 19603, post: 'https://www.realapp.com/YDiptOFGvRM', title: 'Ravens @ Chargers' }];
 async function draftList(env) { try { const v = await env.RATEBOARD_KV.get(DRAFT_LIST_KV); return v ? (JSON.parse(v) || []) : DRAFT_SEED.slice(); } catch (e) { return []; } }
@@ -2311,46 +2312,113 @@ export async function swapCommentSweep(env) {
    on the market"): a member picks a player (sport + season) and the most rax per rating point they'll pay; when at
    least N live listings of that player are at or under it (buy now, else the current / minimum bid), they get a push.
    Each listing is only told about once. Checked every 5 minutes; at most 25 alerts a member. */
+/* (Dennis, 2026-12-21: survey request "Bulk alerts - cheap Iconics, new listings for a player, faster"): an alert can
+   now also be "under N rax" (the whole price), for one rarity (Common ... Mystic, Iconic) and for any season (season 0).
+   New listings are matched the moment the Bulk watch saves them (bulkWatchFresh), not on the next 5-minute check. */
 const BW_DDL = 'CREATE TABLE IF NOT EXISTS bulk_watch (id TEXT PRIMARY KEY, who TEXT, sport TEXT, season INTEGER, playerId INTEGER, name TEXT, maxRpr REAL, minN INTEGER, at INTEGER, lastAt INTEGER, told TEXT)';
 const BW_SPN = { nba: 'NBA', ncaam: 'CBB', nfl: 'NFL', ncaaf: 'CFB', nhl: 'NHL', mlb: 'MLB', wnba: 'WNBA', golf: 'Golf', soccer: 'FC', ufc: 'UFC' };
-const bwPrice = x => Number(x.buyNow) > 0 ? Number(x.buyNow) : Math.max(Number(x.minBid) || 0, Number(x.curBid) || 0) || null;
-async function bwMatches(db, w) {
-  const rows = ((await db.prepare('SELECT id, endsAt, rarity, rating, buyNow, minBid, curBid FROM bulk_listings WHERE sport=? AND season=? AND playerId=? AND endsAt > ? AND missAt IS NULL').bind(w.sport, w.season, w.playerId, Date.now()).all().catch(() => ({ results: [] }))).results) || [];
-  return rows.map(x => ({ ...x, price: bwPrice(x) })).filter(x => x.price && Number(x.rating) > 0).map(x => ({ ...x, rpr: x.price / Number(x.rating) }))
-    .filter(x => x.rpr <= Number(w.maxRpr) + 1e-9).sort((a, b) => a.rpr - b.rpr);
+const BW_RAR = ['common', 'uncommon', 'rare', 'epic', 'legendary', 'mystic', 'iconic'];
+async function bwTable(db) {
+  await db.prepare(BW_DDL).run();
+  for (const sql of ['ALTER TABLE bulk_watch ADD COLUMN rarity TEXT', 'ALTER TABLE bulk_watch ADD COLUMN maxPrice REAL']) { try { await alterOnce(db, sql); } catch (e) {} }
+  // One player's live listings are looked up per alert: an index keeps that off a full read of the table.
+  try { await alterOnce(db, 'CREATE INDEX IF NOT EXISTS bulk_listings_pid ON bulk_listings(playerId)'); } catch (e) {}
 }
-// One listing read live: 'gone' (bought, pulled, ended), 'live', or null when Real couldn't be asked.
+const bwPrice = x => Number(x.buyNow) > 0 ? Number(x.buyNow) : Math.max(Number(x.minBid) || 0, Number(x.curBid) || 0) || null;
+// "Uncommon" must not count as "common": a rarity matches on its first word.
+const bwRarOk = (w, x) => !w.rarity || String(x.rarity || '').trim().split(/\s+/)[0].toLowerCase() === String(w.rarity).toLowerCase();
+const bwHit = (w, x) => x.price && Number(x.rating) > 0 && bwRarOk(w, x)
+  && (!(Number(w.maxRpr) > 0) || x.rpr <= Number(w.maxRpr) + 1e-9) && (!(Number(w.maxPrice) > 0) || x.price <= Number(w.maxPrice) + 1e-9);
+async function bwMatches(db, w) {
+  const any = !(Number(w.season) > 0);
+  const rows = ((await db.prepare(`SELECT id, endsAt, season, rarity, rating, buyNow, minBid, curBid, seenAt FROM bulk_listings WHERE playerId=? AND sport=?${any ? '' : ' AND season=?'} AND endsAt > ? AND missAt IS NULL LIMIT 500`)
+    .bind(...(any ? [w.playerId, w.sport, Date.now()] : [w.playerId, w.sport, w.season, Date.now()])).all().catch(() => ({ results: [] }))).results) || [];
+  return rows.map(x => ({ ...x, price: bwPrice(x) })).filter(x => x.price && Number(x.rating) > 0).map(x => ({ ...x, rpr: x.price / Number(x.rating) }))
+    .filter(x => bwHit(w, x)).sort((a, b) => a.price - b.price || a.rpr - b.rpr);
+}
+/* Listings found gone (bought, pulled, ended) - kept a few hours in KV so an open Bulk page can drop them within a
+   minute (op=bulkgone) without reloading the whole market (2026-12-21: "sold cards stay up"). */
+export async function bulkGoneNote(env, ids) {
+  ids = (ids || []).map(Number).filter(Boolean); if (!ids.length || !env.RATEBOARD_KV) return;
+  try { const now = Date.now(); let a = []; try { a = JSON.parse((await env.RATEBOARD_KV.get('bulk_gone_v1')) || '[]') || []; } catch (e) {}
+    const have = new Set(a.map(x => x[0])); for (const id of ids) if (!have.has(id)) a.push([id, now]);
+    a = a.filter(x => now - x[1] < 6 * 3600000).slice(-3000); await env.RATEBOARD_KV.put('bulk_gone_v1', JSON.stringify(a)); } catch (e) {}
+}
+/* Moved to the results right away when a live read finds it gone (2026-12-21: sales showed days late - a listing bought
+   early sat hidden in the market until its original end time, then often went down as "no bids seen"). Same rule as
+   the Bulk watch: a buyer makes it a sale, else it's unsold (pulled or ended). Dated when it was found gone. */
+async function bwSettle(env, db, id, L) {
+  const x = await db.prepare('SELECT * FROM bulk_listings WHERE id=?').bind(id).first().catch(() => null); if (!x) return;
+  const n = v => { const f = parseFloat(v); return Number.isFinite(f) ? f : null; };
+  const sold = !!(L && L.purchasedUserId != null), price = sold ? (n(L.finalPurchaseAmount) ?? n(L.currentBidAmount) ?? x.buyNow) : null;
+  const how = sold ? (n(L.buyNowPrice) != null && price === n(L.buyNowPrice) ? 'buy now' : 'sold') : 'unsold';
+  try { await db.prepare(`INSERT OR REPLACE INTO bulk_results (id, endsAt, sport, season, playerId, name, rarity, rating, mult, buyNow, minBid, price, bids, how, lastSeenBid, lastSeenAt, savedAt) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+      .bind(x.id, Math.min(Date.now(), x.missAt || x.endsAt || Date.now()), x.sport, x.season, x.playerId, x.name, x.rarity, x.rating, x.mult, x.buyNow, x.minBid, price, L ? (Number(L.numBids) || x.bids || 0) : x.bids, how, x.curBid, x.seenAt, Date.now()).run();
+    await db.prepare('DELETE FROM bulk_listings WHERE id=?').bind(x.id).run(); }
+  catch (e) { try { await db.prepare('UPDATE bulk_listings SET missAt=? WHERE id=?').bind(Date.now(), x.id).run(); } catch (e2) {} }
+}
+/* One listing read live: 'gone' (bought, pulled, ended), 'live', or null when Real couldn't be asked. Same account as the
+   Bulk watch, so it holds off while that is paused after a refusal, and a 429 here pauses both for 30 minutes
+   (2026-12-21: these reads used to carry on through a refusal). A gone one is moved to the results (bwSettle). */
 async function bwLive(env, id) {
   const tok = env.RS_MARKET_TOKEN || scanTok(env); if (!tok) return null;
+  try { if (await env.RATEBOARD_KV.get('bulk_pause_live')) return null;
+    const st = JSON.parse((await env.RATEBOARD_KV.get('bulk_state_v2')) || '{}') || {}; if (st.pauseUntil && Date.now() < st.pauseUntil) return null; } catch (e) {}
   try { const res = await fetch(`https://web.realapp.com/cardmarketplacelistings/${id}`, { headers: rsHeaders(tok), signal: AbortSignal.timeout(10000) });
-    if (res.status === 403 || res.status === 404 || res.status === 410) return 'gone'; if (!res.ok) return null;
-    const d = await res.json().catch(() => null), L = d && (d.listing || d); if (!L) return null;
-    return (L.purchasedUserId != null || L.finalPurchaseAmount != null || /sold|complete|purchas|cancel|expire|closed/i.test(String(L.status || ''))) ? 'gone' : 'live'; } catch (e) { return null; }
+    if (res.status === 429) { try { await env.RATEBOARD_KV.put('bulk_pause_live', String(Date.now()), { expirationTtl: 1800 }); } catch (e) {} return null; }
+    let L = null, gone = res.status === 403 || res.status === 404 || res.status === 410;
+    if (!gone) { if (!res.ok) return null; const d = await res.json().catch(() => null); L = d && (d.listing || d); if (!L) return null;
+      gone = L.purchasedUserId != null || L.finalPurchaseAmount != null || /sold|complete|purchas|cancel|expire|closed/i.test(String(L.status || '')); }
+    if (!gone) return 'live';
+    const db = env.RATEBOARD_DB; if (db) await bwSettle(env, db, id, L).catch(() => {});
+    await bulkGoneNote(env, [id]); BULK_MEMO.text = null; return 'gone'; } catch (e) { return null; }
+}
+const bwWhat = w => `${w.rarity ? w.rarity[0].toUpperCase() + w.rarity.slice(1) + ' ' : ''}${Number(w.maxPrice) > 0 ? 'under ' + Math.round(w.maxPrice).toLocaleString() + ' rax' : ''}${Number(w.maxPrice) > 0 && Number(w.maxRpr) > 0 ? ', ' : ''}${Number(w.maxRpr) > 0 ? Number(w.maxRpr).toFixed(2) + ' rax/rating or less' : ''}`;
+/* One alert: its matches now; new ones not seen in the last 3 minutes are read live first (at most 8, 700ms apart) so
+   a bought one isn't announced; then one push for what's new. */
+/* onlyIds (from bulkWatchFresh): announce just those listings, read seconds ago, with no live reads - so the Bulk watch
+   run isn't held up; older matches are left for the 5-minute check. */
+async function bwRun(env, db, w, onlyIds) {
+  let hit = await bwMatches(db, w); const need = Math.max(1, Number(w.minN) || 1); if (hit.length < need) return false;
+  const told = new Set(parse(w.told, []) || []); let fresh = hit.filter(x => !told.has(String(x.id)) && (!onlyIds || onlyIds.has(String(x.id)))); if (!fresh.length) return false;
+  /* Checked live before the push (2026-12-17, chazwicksr: "just received a yamal notification and it sold 3 hours
+     ago"): the market table only notices a buy-now on its next sweep, hours later. Each new match is read on its own
+     from Real (at most 8 per alert); one that's gone is dropped from the market and from this alert. Ones the Bulk
+     watch read in the last 3 minutes (just listed) skip the read (2026-12-21) - fewer calls and no wait. */
+  const goneIds = new Set();
+  for (const x of (onlyIds ? [] : fresh.filter(x => !(x.seenAt && Date.now() - x.seenAt < 3 * 60000)).slice(0, 8))) { const st = await bwLive(env, x.id); if (st === 'gone') goneIds.add(String(x.id)); await sleep(700); }
+  if (goneIds.size) { hit = hit.filter(x => !goneIds.has(String(x.id))); fresh = fresh.filter(x => !goneIds.has(String(x.id))); }
+  if (!fresh.length || hit.length < need) { for (const id of goneIds) told.add(id); await db.prepare('UPDATE bulk_watch SET told=? WHERE id=?').bind(JSON.stringify([...told].slice(-300)), w.id).run(); return false; }
+  const c = fresh[0], se = Number(w.season) > 0 ? w.season : c.season, nm = `${w.name} ${BW_SPN[w.sport] || w.sport} ${se}`;
+  await pushTo(env, db, w.who, { title: fresh.length > 1 ? `🔔 ${w.name}: ${fresh.length} new listed ${bwWhat(w)}` : `🔔 ${w.name} listed for ${Math.round(c.price).toLocaleString()} rax`,
+    body: `${fresh.length > 1 ? 'Cheapest new: ' : ''}${c.rarity || ''} ${Math.round(c.rating)} for ${Math.round(c.price).toLocaleString()} rax (${c.rpr.toFixed(2)}/rating)${Number(c.buyNow) > 0 ? ' buy now' : ' bid'} · ${nm}`,
+    url: '/bulk#watch=' + encodeURIComponent(`${w.sport}:${c.season || se}:${w.playerId}`), tag: 'bw-' + w.id });
+  for (const x of (onlyIds ? fresh : hit)) told.add(String(x.id));
+  await db.prepare('UPDATE bulk_watch SET lastAt=?, told=? WHERE id=?').bind(Date.now(), JSON.stringify([...told].slice(-300)), w.id).run();
+  return true;
 }
 export async function bulkWatchTick(env) {
   const db = env.RATEBOARD_DB; if (!db) return;
   const last = Number(await env.RATEBOARD_KV.get('bw_last')) || 0; if (Date.now() - last < 5 * 60000) return;
   await env.RATEBOARD_KV.put('bw_last', String(Date.now()));
-  try { await db.prepare(BW_DDL).run();
+  try { await bwTable(db);
     const ws = ((await db.prepare('SELECT * FROM bulk_watch LIMIT 2000').all()).results) || [];
-    for (const w of ws) {
-      let hit = await bwMatches(db, w); if (hit.length < Math.max(1, Number(w.minN) || 1)) continue;
-      const told = new Set(parse(w.told, []) || []); let fresh = hit.filter(x => !told.has(String(x.id))); if (!fresh.length) continue;
-      /* Checked live before the push (2026-12-17, chazwicksr: "just received a yamal notification and it sold 3 hours
-         ago"): the market table only notices a buy-now on its next sweep, hours later. Each new match is read on its own
-         from Real (at most 8 per alert); one that's gone is dropped from the market and from this alert. */
-      const goneIds = new Set();
-      for (const x of fresh.slice(0, 8)) { const st = await bwLive(env, x.id); if (st === 'gone') { goneIds.add(String(x.id)); try { await db.prepare('UPDATE bulk_listings SET missAt=? WHERE id=?').bind(Date.now(), x.id).run(); } catch (e) {} } await sleep(700); }
-      if (goneIds.size) { hit = hit.filter(x => !goneIds.has(String(x.id))); fresh = fresh.filter(x => !goneIds.has(String(x.id))); }
-      if (!fresh.length || hit.length < Math.max(1, Number(w.minN) || 1)) { for (const id of goneIds) told.add(id); await db.prepare('UPDATE bulk_watch SET told=? WHERE id=?').bind(JSON.stringify([...told].slice(-300)), w.id).run(); continue; }
-      const c = hit[0], nm = `${w.name} ${BW_SPN[w.sport] || w.sport} ${w.season}`;
-      await pushTo(env, db, w.who, { title: hit.length > 1 ? `🔔 ${w.name}: ${hit.length} listed at ${Number(w.maxRpr).toFixed(2)} rax/rating or less` : `🔔 ${w.name} listed at ${c.rpr.toFixed(2)} rax/rating`,
-        body: `Cheapest: ${c.rarity || ''} ${Math.round(c.rating)} for ${Math.round(c.price).toLocaleString()} rax (${c.rpr.toFixed(2)}/rating)${Number(c.buyNow) > 0 ? ' buy now' : ' bid'} · ${nm}`,
-        url: '/bulk#watch=' + encodeURIComponent(`${w.sport}:${w.season}:${w.playerId}`), tag: 'bw-' + w.id });
-      for (const x of hit) told.add(String(x.id));
-      await db.prepare('UPDATE bulk_watch SET lastAt=?, told=? WHERE id=?').bind(Date.now(), JSON.stringify([...told].slice(-300)), w.id).run();
-    }
+    for (const w of ws) await bwRun(env, db, w);
   } catch (e) { try { await env.RATEBOARD_KV.put('bw_err', String(e.message || e).slice(0, 200), { expirationTtl: 86400 }); } catch (x) {} }
+}
+/* New listings, straight from the Bulk watch as it saves them (2026-12-21): only the alerts on those players are run,
+   so a push goes out within seconds of the listing being seen instead of up to 5 minutes later. No extra Real reads -
+   the listings were just read. */
+export async function bulkWatchFresh(env, fresh) {
+  const db = env.RATEBOARD_DB; if (!db || !fresh || !fresh.length) return 0;
+  const pids = [...new Set(fresh.map(x => Number(x.playerId)).filter(Boolean))].slice(0, 200); if (!pids.length) return 0;
+  let n = 0; const ids = new Set(fresh.map(x => String(x.id)));
+  try { await bwTable(db);
+    const ws = ((await db.prepare(`SELECT * FROM bulk_watch WHERE playerId IN (${pids.map(() => '?').join(',')}) LIMIT 2000`).bind(...pids).all()).results) || [];
+    for (const w of ws) { if (!fresh.some(x => Number(x.playerId) === Number(w.playerId) && x.sport === w.sport && (!(Number(w.season) > 0) || Number(x.season) === Number(w.season)))) continue;
+      if (await bwRun(env, db, w, ids)) n++; }
+  } catch (e) { try { await env.RATEBOARD_KV.put('bw_err', String(e.message || e).slice(0, 200), { expirationTtl: 86400 }); } catch (x) {} }
+  return n;
 }
 
 /* Niche owners and their requester (Dennis, 2026-11-27, from a member: "the people that bought my niche grind don't
@@ -9808,26 +9876,41 @@ async function handle({ request, env, waitUntil }) {
     const [sp, se, pid] = String(url.searchParams.get('k') || '').split(':'); if (!sp || !Number(se) || !Number(pid)) return json({ error: 'Which player?' }, 400);
     if (!(await allow(url.origin, 'bulkcheck:' + acc.who, 6, 600))) return json({ error: 'Checked a lot just now - try again in a few minutes.' }, 429);
     const L = ((await db.prepare('SELECT id FROM bulk_listings WHERE sport=? AND season=? AND playerId=? AND endsAt > ? AND missAt IS NULL ORDER BY seenAt ASC LIMIT 12').bind(sp, Number(se), Number(pid), Date.now()).all()).results) || [];
+    // bwLive moves a gone one to the results itself (2026-12-21).
     const gone = []; let live = 0;
-    for (const x of L) { const st = await bwLive(env, x.id); if (st === 'gone') { gone.push(x.id); try { await db.prepare('UPDATE bulk_listings SET missAt=? WHERE id=?').bind(Date.now(), x.id).run(); } catch (e) {} } else if (st === 'live') { live++; try { await db.prepare('UPDATE bulk_listings SET seenAt=? WHERE id=?').bind(Date.now(), x.id).run(); } catch (e) {} } await sleep(500); }
+    for (const x of L) { const st = await bwLive(env, x.id); if (st === 'gone') gone.push(x.id); else if (st === 'live') { live++; try { await db.prepare('UPDATE bulk_listings SET seenAt=? WHERE id=?').bind(Date.now(), x.id).run(); } catch (e) {} } await sleep(500); }
     if (gone.length) BULK_MEMO.text = null;
     return json({ checked: L.length, live, gone });
   }
+  /* Listings found gone in the last few hours (2026-12-21): an open Bulk page asks every minute and drops them. Public,
+     ids only (no names or users). */
+  if (op === 'bulkgone') {
+    if (!(await allow(url.origin, 'bulkgone:' + clientIp(request), 6, 60))) return json({ error: 'Too many checks - wait a minute.' }, 429);
+    const since = Number(url.searchParams.get('since')) || 0; let a = []; try { a = JSON.parse((await env.RATEBOARD_KV.get('bulk_gone_v1')) || '[]') || []; } catch (e) {}
+    return json({ at: Date.now(), ids: a.filter(x => x[1] > since).map(x => x[0]).slice(-1500) });
+  }
   if (op === 'bulkwatch') {
     const who = String(acc.who || '').toLowerCase(); if (!who) return json({ error: 'Sign in first.' }, 401);
-    await db.prepare(BW_DDL).run();
+    await bwTable(db);
     if (request.method === 'POST') { let b = {}; try { b = await request.json(); } catch (e) {}
       if (b.del) await db.prepare('DELETE FROM bulk_watch WHERE id=? AND who=?').bind(String(b.del), who).run();
       const num = (v, lo, hi) => { const n = Number(v); return Number.isFinite(n) && n >= lo && n <= hi ? n : null; };
-      if (b.add) { const a = b.add, sp = String(a.sport || '').toLowerCase(), se = num(a.season, 2000, 2100), pid = num(a.playerId, 1, 1e12), mx = num(a.maxRpr, 0.01, 1000), n = num(a.minN, 1, 50) || 1;
-        if (!BW_SPN[sp] || !se || !pid || !mx) return json({ error: 'Pick a player and a rax per rating.' }, 400);
-        const c = await db.prepare('SELECT COUNT(*) AS n FROM bulk_watch WHERE who=?').bind(who).first(); if (c && c.n >= 25) return json({ error: 'You can have 25 alerts - remove one first.' }, 400);
-        const ex = await db.prepare('SELECT id FROM bulk_watch WHERE who=? AND sport=? AND season=? AND playerId=?').bind(who, sp, se, pid).first();
-        if (ex) await db.prepare('UPDATE bulk_watch SET maxRpr=?, minN=?, told=NULL WHERE id=?').bind(mx, n, ex.id).run();
-        else await db.prepare('INSERT INTO bulk_watch (id, who, sport, season, playerId, name, maxRpr, minN, at, told) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)').bind(crypto.randomUUID(), who, sp, se, pid, String(a.name || 'Player').slice(0, 80), mx, n, Date.now()).run(); }
-      if (b.set) { const mx = num(b.set.maxRpr, 0.01, 1000), n = num(b.set.minN, 1, 50); if (mx || n) await db.prepare('UPDATE bulk_watch SET maxRpr=COALESCE(?, maxRpr), minN=COALESCE(?, minN), told=NULL WHERE id=? AND who=?').bind(mx, n, String(b.set.id), who).run(); } }
-    const ws = ((await db.prepare('SELECT id, sport, season, playerId, name, maxRpr, minN, lastAt FROM bulk_watch WHERE who=? ORDER BY at DESC').bind(who).all()).results) || [];
-    for (const w of ws) { const h = await bwMatches(db, w); w.now = h.length; w.cheapest = h[0] ? { price: Math.round(h[0].price), rating: Math.round(h[0].rating), rpr: Math.round(h[0].rpr * 100) / 100, rarity: h[0].rarity } : null; w.sp = BW_SPN[w.sport] || w.sport; }
+      // (2026-12-21) maxPrice = under N rax (whole price), rarity = one rarity or any, season 0 = any season. One of the two prices is needed.
+      const rarOf = v => { const r = String(v || '').trim().toLowerCase(); return BW_RAR.includes(r) ? r : ''; };
+      if (b.add) { const a = b.add, sp = String(a.sport || '').toLowerCase(), se = Number(a.season) === 0 ? 0 : num(a.season, 2000, 2100), pid = num(a.playerId, 1, 1e12), mx = num(a.maxRpr, 0.01, 1000), mp = num(a.maxPrice, 1, 1e8), n = num(a.minN, 1, 50) || 1, rr = rarOf(a.rarity);
+        if (!BW_SPN[sp] || se == null || !pid) return json({ error: 'Pick a player.' }, 400);
+        if (!mx && !mp) return json({ error: 'Type a price in rax, or a rax per rating.' }, 400);
+        const ex = await db.prepare("SELECT id FROM bulk_watch WHERE who=? AND sport=? AND season=? AND playerId=? AND COALESCE(rarity, '')=?").bind(who, sp, se, pid, rr).first();
+        if (ex) await db.prepare('UPDATE bulk_watch SET maxRpr=?, maxPrice=?, minN=?, told=NULL WHERE id=?').bind(mx, mp, n, ex.id).run();
+        else { const c = await db.prepare('SELECT COUNT(*) AS n FROM bulk_watch WHERE who=?').bind(who).first(); if (c && c.n >= 25) return json({ error: 'You can have 25 alerts - remove one first.' }, 400);
+          await db.prepare('INSERT INTO bulk_watch (id, who, sport, season, playerId, name, maxRpr, maxPrice, rarity, minN, at, told) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)').bind(crypto.randomUUID(), who, sp, se, pid, String(a.name || 'Player').slice(0, 80), mx, mp, rr || null, n, Date.now()).run(); } }
+      if (b.set) { const w = await db.prepare('SELECT * FROM bulk_watch WHERE id=? AND who=?').bind(String(b.set.id), who).first();
+        if (w) { const v = (k, lo, hi) => k in b.set ? (b.set[k] === '' || b.set[k] == null || Number(b.set[k]) === 0 ? null : num(b.set[k], lo, hi) ?? w[k]) : w[k];
+          const mx = v('maxRpr', 0.01, 1000), mp = v('maxPrice', 1, 1e8), n = num(b.set.minN, 1, 50) || w.minN || 1;
+          if (!mx && !mp) return json({ error: 'Keep a price in rax or a rax per rating (or remove the alert).' }, 400);
+          await db.prepare('UPDATE bulk_watch SET maxRpr=?, maxPrice=?, minN=?, told=NULL WHERE id=? AND who=?').bind(mx, mp, n, w.id, who).run(); } } }
+    const ws = ((await db.prepare('SELECT id, sport, season, playerId, name, maxRpr, maxPrice, rarity, minN, lastAt FROM bulk_watch WHERE who=? ORDER BY at DESC LIMIT 50').bind(who).all()).results) || [];
+    for (const w of ws) { const h = await bwMatches(db, w); w.now = h.length; w.cheapest = h[0] ? { price: Math.round(h[0].price), rating: Math.round(h[0].rating), rpr: Math.round(h[0].rpr * 100) / 100, rarity: h[0].rarity } : null; w.sp = BW_SPN[w.sport] || w.sport; w.what = bwWhat(w); }
     return json({ watches: ws });
   }
   // Players to pick for an alert: anyone sold or listed on Bulk lately.
@@ -9850,7 +9933,7 @@ async function handle({ request, env, waitUntil }) {
       if (!BULK_MEMO.building) BULK_MEMO.building = (async () => {
         let st = {}; try { st = JSON.parse((await env.RATEBOARD_KV.get('bulk_state_v2')) || '{}') || {}; } catch (e) {}
         let rows = [], ended = [];
-        try { rows = ((await db.prepare('SELECT id, endsAt, sport, season, playerId, name, rarity, rating, buyNow, minBid, curBid, bids FROM bulk_listings WHERE endsAt > ? AND missAt IS NULL ORDER BY endsAt LIMIT 6000').bind(Date.now()).all()).results) || []; } catch (e) {}
+        try { rows = ((await db.prepare('SELECT id, endsAt, sport, season, playerId, name, rarity, rating, buyNow, minBid, curBid, bids, seenAt FROM bulk_listings WHERE endsAt > ? AND missAt IS NULL ORDER BY endsAt LIMIT 6000').bind(Date.now()).all()).results) || []; } catch (e) {}
         // Not seen on the last read of their stretch of the list: likely gone, waiting to be checked (2026-11-26).
         { const gq = new Set((st.goneQ || []).map(Number)); if (gq.size) rows = rows.filter(r => !gq.has(Number(r.id))); }
         try { ended = ((await db.prepare("SELECT id, endsAt, sport, season, playerId, name, rarity, rating, buyNow, price, bids, how FROM bulk_results WHERE endsAt > ? AND price IS NOT NULL ORDER BY endsAt DESC LIMIT 20000").bind(Date.now() - 60 * 86400000).all()).results) || []; } catch (e) {}
@@ -9918,8 +10001,8 @@ async function handle({ request, env, waitUntil }) {
       clean.boosts = { on: !!bo.on, sports: sps, all: !!bo.all, allHours: Math.round(Math.max(0.25, Math.min(36, Number(bo.allHours) || 2)) * 4) / 4, out: !!bo.out }; clean.notes = { on: (b.notes || {}).on !== false };
       // Ruled-out alerts (2026-12-17): who wants them, so the job only reads those members.
       try { const ix = new Set(JSON.parse((await env.RATEBOARD_KV.get('push_boostout_users_v1')) || '[]')); if (clean.boosts.out) ix.add(who); else ix.delete(who); await env.RATEBOARD_KV.put('push_boostout_users_v1', JSON.stringify([...ix])); } catch (e) {}
-      // Bulk alerts: Dennis only for now (2026-11-19).
-      if (who === 'dennis') { const bu = b.bulk || {}, n = v => { const x = Math.round(Number(v)); return Number.isFinite(x) && x >= 0 ? Math.min(x, 10000000) : null; };
+      // Bulk alerts: Dennis only for now (2026-11-19). Open to every member (Dennis, 2026-12-21: survey request - members asked for cheap-listing alerts and couldn't find them).
+      if (BULK_PUSH_ALL || who === 'dennis') { const bu = b.bulk || {}, n = v => { const x = Math.round(Number(v)); return Number.isFinite(x) && x >= 0 ? Math.min(x, 10000000) : null; };
         let mn = n(bu.min) ?? 0, mx = n(bu.max) ?? 0; if (!mx) mx = 10000000; if (mx < mn) [mn, mx] = [mx, mn];
         const SPK = ['nba', 'ncaam', 'nfl', 'ncaaf', 'nhl', 'mlb', 'wnba', 'golf', 'soccer', 'ufc'], RK = ['common', 'uncommon', 'rare', 'epic', 'legendary', 'mystic', 'iconic'];
         clean.bulk = { on: !!bu.on, min: mn, max: mx, cut: [10, 15, 20, 25, 30, 40, 50].includes(Number(bu.cut)) ? Number(bu.cut) : 25, price: 'buy',
@@ -9941,7 +10024,7 @@ async function handle({ request, env, waitUntil }) {
       // Who has boost reminders on, so the minute job doesn't read every member.
       try { const ix = new Set(JSON.parse((await env.RATEBOARD_KV.get('push_boost_users_v1')) || '[]')); if (clean.boosts.on && Object.values(sps).some(x => x.on)) ix.add(who); else ix.delete(who); await env.RATEBOARD_KV.put('push_boost_users_v1', JSON.stringify([...ix])); } catch (e) {}
       try { const ix = new Set(JSON.parse((await env.RATEBOARD_KV.get('push_confirm_users_v1')) || '[]')); if (clean.swaps.on && clean.swaps.confirm && clean.swaps.confirmLead > 0) ix.add(who); else ix.delete(who); await env.RATEBOARD_KV.put('push_confirm_users_v1', JSON.stringify([...ix])); } catch (e) {} }
-    return json({ prefs: p, sports: BOOST_PUSH_SP, bulk: who === 'dennis' });   // cheap new bulk listings (2026-11-20); bot DMs stay off
+    return json({ prefs: p, sports: BOOST_PUSH_SP, bulk: BULK_PUSH_ALL || who === 'dennis' });   // cheap new bulk listings (2026-11-20); bot DMs stay off
   }
   if (op === 'pushsub' || op === 'pushunsub' || op === 'pushtest' || op === 'pushstatus') {
     if (!acc.who) return json({ error: 'Sign in first.' }, 401);
