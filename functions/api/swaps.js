@@ -10090,6 +10090,23 @@ async function handle({ request, env, waitUntil }) {
      Cost (Dennis: "if the site grows ... 1000+ daily users, 4 questions a day"): the fixed reading is kept small
      (Real's docs are read a page at a time), answers are short, only the last few turns are sent back, a first
      question already answered from the pages is reused for everyone for 12 hours, and members get a daily cap. */
+  /* Account check-up on Your account (Dennis, 2026-12-21: survey request - "what to buy, weakest sport, rank my account").
+     Read-only, the signed-in member's own scan only (no name or user can be passed in), built from the Ask bot's lookups
+     (lib/checkup.js) and kept 10 minutes per member. The lookups run as this member, like the bot's, with the member's
+     own address on them so the per-address limits count them, not one shared bucket. */
+  if (op === 'checkup') {
+    if (!acc.who) return json({ error: 'Sign in first.' }, 401);
+    const fresh = url.searchParams.get('fresh') === '1';
+    if (!(await allow(url.origin, 'checkup:' + String(acc.who).toLowerCase(), fresh ? 6 : 30, 600))) return json({ error: 'Give it a few minutes and try again.' }, 429);
+    const ip = request.headers.get('cf-connecting-ip'), hdr = ip ? { 'cf-connecting-ip': ip } : {};
+    const cctx = { env, db, who: acc.who,
+      swaps: async (o, params) => { const u = new URL('https://raxacademy.app/api/swaps'); u.searchParams.set('op', o); for (const [k, v] of Object.entries(params || {})) if (v != null && v !== '') u.searchParams.set(k, String(v));
+        const rq = new Request(u.toString(), { headers: hdr }); INTERNAL_AS.set(rq, acc.who); INTERNAL_TRUST.add(rq); const r = await onRequest({ request: rq, env, waitUntil }); try { return await r.json(); } catch (e) { return { error: 'bad reply' }; } },
+      rax: async (params) => { const u = new URL('https://raxacademy.app/api/rax'); for (const [k, v] of Object.entries(params || {})) if (v != null && v !== '') u.searchParams.set(k, String(v));
+        const R = await import('./rax.js'); const r = await R.onRequestGet({ request: new Request(u.toString(), { headers: hdr }), env, waitUntil, params: {} }); try { return await r.json(); } catch (e) { return { error: 'bad reply' }; } } };
+    try { const { accountCheckup } = await import('../../lib/checkup.js'); return json(await accountCheckup(cctx, { fresh })); }
+    catch (e) { return json({ error: 'The check-up hit an error - try again in a bit.' }, 500); }
+  }
   if (AI_OPS.has(op)) {
     /* Who can use it (Dennis, 2026-12-18): Dennis, and the members on his list (ai_access_v1), which he edits from the
        page's Feedback panel. Feedback goes to ai_feedback; he reads it there. */

@@ -174,6 +174,14 @@
   .pc .open{display:block;text-align:center;margin-top:8px;font-size:13px;font-weight:700;color:#fff;opacity:.9}
   @media (max-width:620px){.filters{grid-template-columns:1fr 1fr}}
   .stats{grid-template-columns:1fr 1fr}
+  /* Account check-up (2026-12-21: survey request) */
+  .ckh{display:flex;align-items:center;justify-content:space-between;gap:8px}.ckh h2{margin:0}
+  .ck h3{font-size:12px;font-weight:800;color:var(--mute);text-transform:uppercase;letter-spacing:.04em;margin:14px 0 2px}
+  .ck .sw{color:inherit;text-decoration:none}.ck a.sw:hover .t{color:var(--accent)}
+  .ck .sw .t small{display:block;color:var(--mute);font-weight:500;font-size:12.5px}
+  .ck .v{text-align:right;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}.ck .v small{display:block;color:var(--mute);font-weight:500;font-size:12px}
+  .ckscore{display:flex;align-items:baseline;gap:10px;margin:10px 0 2px}.ckscore b{font-size:24px;font-weight:900}
+  .ck .warn{color:var(--accent)}
 </style>
 <script src="/theme.js?v=6"></script>
 <script src="/nav.js?v=46"></script>
@@ -185,6 +193,7 @@
   <div class="seg" role="tablist" id="tabs"></div>
 
   <div id="t-passes">
+    <div class="card ck" id="ckup" hidden></div>
     <div class="card">
       <div class="lkbar"><input id="lk-q" placeholder="Look up another Real username" autocomplete="off" autocapitalize="off"><button type="button" id="lk-go">Look up</button></div>
       <p class="note" id="lk-msg" style="margin:6px 2px 0"></p>
@@ -274,6 +283,7 @@ function fillSeasons(keep){
 }
 function drawPasses(){
   if (!D) return;
+  { const ck = $('#ckup'); if (ck && CKJ) ck.hidden = !!VIEW; }
   const sp = $('#f-sp').value, se = $('#f-se').value, ra = $('#f-ra').value, so = $('#f-so').value, q = $('#f-q').value.trim().toLowerCase();
   ls.set('rb_my_f', { sp, se, ra, so });
   let P = PV().filter(p => (!sp || p.s === sp) && (!se || (se === 'cur' ? Number(CURSE_MY[p.s]) === Number(p.se) : p.s + ':' + p.se === se)) && (!q || String(p.n || '').toLowerCase().includes(q)));
@@ -510,7 +520,7 @@ function loadSwaps(force){
   swr('ms', '/api/swaps?op=myswaps', drawSwapList);
 }
 
-window.rbAfterScan = async () => { ls.set(CK('acc'), null); loadAcc(); swapsLoaded = false; if (CUR === 'swaps') loadSwaps(true);
+window.rbAfterScan = async () => { ls.set(CK('acc'), null); window.CKL = 1; loadCheckup(false, true); loadAcc(); swapsLoaded = false; if (CUR === 'swaps') loadSwaps(true);
   document.querySelectorAll('#t-frames .fr').forEach(w => NATIVE[w.dataset.h] && NATIVE[w.dataset.h](w)); };
 
 /* Your account tabs (Dennis, 2026-12-14): Passes and Swaps, plus any part of the site the member adds. An added tab shows
@@ -1150,6 +1160,65 @@ window.rbEdit = (only, picking) => {
   };
 };
 
+/* Account check-up (Dennis, 2026-12-21: survey request - 5 members asked for "personal account advice: what to buy,
+   weakest sport, rank my account"). The server works it out from this member's own last scan (op=checkup) with the Ask
+   bot's lookups; each line links to the page or tab where the detail is. Hidden while looking at someone else's passes. */
+let CKJ = null;
+const ckN = v => v == null ? '-' : Math.round(v).toLocaleString('en-US');
+function ckToPass(name){ $('#f-sp').value = ''; $('#f-ra').value = ''; fillSeasons(''); $('#f-so').value = 'nx'; $('#f-q').value = name; drawPasses(); $('#plist').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+function drawCheckup(j){
+  const el = $('#ckup'); if (!el) return; CKJ = j || CKJ;
+  if (VIEW || !CKJ) { el.hidden = true; return; } el.hidden = false; j = CKJ;
+  const head = sub => `<div class="ckh"><h2>Account check-up</h2>${j.scan === 'ok' && !j.loading ? '<button type="button" class="chip" id="ckre">Refresh</button>' : ''}</div><p class="note" style="margin:2px 0 0">${sub}</p>`;
+  if (j.error) { el.innerHTML = head(esc(j.error)); return; }
+  if (j.loading) { el.innerHTML = head('Working out your check-up from your last scan - this takes a few seconds…'); return; }
+  if (j.scan === 'missing' || j.scan === 'stale') {
+    el.innerHTML = head(j.scan === 'missing' ? 'Your check-up uses your scanned passes, and there is no scan yet.' : `Your last scan is from ${esc(readAt(j.scannedAt))} - scan again for a check-up that matches your account now.`)
+      + `<div style="margin-top:10px"><button type="button" class="scan" id="ckscan">Scan my account</button></div>`;
+    el.querySelector('#ckscan').onclick = () => { if (typeof window.rbScan === 'function') window.rbScan(); };
+    return; }
+  const rows = [], sec = (t, body) => rows.push(`<h3>${t}</h3>` + body);
+  const sw = (href, t, sm, v, vs, attr) => `<a class="sw" href="${esc(href)}"${attr || ''}><div class="t">${t}${sm ? `<small>${sm}</small>` : ''}</div><div class="v">${v}${vs ? `<small>${vs}</small>` : ''}</div></a>`;
+  const err = x => `<p class="empty">${esc(x.error)}</p>`;
+  // 5. Score, only with enough members to compare against (counts only, never who).
+  const sc = j.score;
+  const scoreHtml = sc && sc.pct != null ? `<div class="ckscore"><b>Ahead of ${sc.pct}%</b></div><p class="note" style="margin:0 2px">Your OTD earns more a year than ${sc.ahead} of the ${sc.others} other members who ran a check-up in the last ${sc.days} days.</p>` : '';
+  // 1. Weakest and strongest OTD sport.
+  const o = j.otd || {};
+  if (o.error) sec('OTD by sport', err(o));
+  else if (o.strongest) sec('OTD by sport', (o.weakest ? sw('/otd?tab=b', `Weakest: ${esc(o.weakest.sport)}`, `${esc(o.weakest.share)} of your OTD · ${ckN(o.weakest.daysNoneUsed)} days a year with no ${esc(o.weakest.sport)} claim`, ckN(o.weakest.raxAYear), 'rax a year') : '')
+    + sw('/otd?tab=b', `Strongest: ${esc(o.strongest.sport)}`, `${esc(o.strongest.share)} of your OTD`, ckN(o.strongest.raxAYear), 'rax a year')
+    + `<p class="note" style="margin:4px 2px 0">All sports together: ${ckN(o.raxAYear)} rax a year after the claim limits${o.weakestMonths && o.weakestMonths.length ? ` · quietest months ${esc(o.weakestMonths.slice(0, 2).map(m => m.replace(/ \(.*/, '')).join(', '))}` : ''}.</p>`);
+  // 2. Closest to the next rarity.
+  const nx = j.next;
+  if (nx && nx.error) sec('Closest to the next rarity', err(nx));
+  else if (nx && nx.length) sec('Closest to the next rarity', nx.map(x => sw('#', esc(x.name), `${esc(x.sport)} ${esc(x.seasonName)} · ${esc(x.now)} ${n1(x.rating)} → ${esc(x.next)} (${n1(x.need)} to go)`,
+    x.packs != null ? `${ckN(x.packs)} pack${x.packs === 1 ? '' : 's'}` : 'no pack data', x.rax != null ? `${ckN(x.rax)} rax` : '', ` data-ckp="${esc(x.name)}"`)).join(''));
+  // 3. Consider selling.
+  const sl = j.sell;
+  if (sl && sl.error) sec('Consider selling', err(sl));
+  else if (sl && sl.rows) sec('Consider selling', sl.rows.length ? sl.rows.map(x => sw('/bulk#view=mine', esc(x.name), `${esc(x.sport)} ${esc(x.seasonName)} · ${esc(x.level || '')} · ${x.why === 'cap' ? 'at its OTD cap - no more OTD until leveled up' : x.why === 'never' ? 'never wins an OTD claim' : `${ckN(x.claimed)} rax a year from OTD`}${x.thin ? ' · few sales, rough price' : ''}`,
+      `~${ckN(x.worth)}`, `quick sale ~${ckN(x.quickSale)}`)).join('')
+      + `<p class="note" style="margin:4px 2px 0">Past-season passes whose OTD claims would take 10+ years to match a quick sale. Something to think about, not a must - Bulk prices are before Real's 10% cut${j.pro === false ? ', and selling on Bulk needs Real Pro' : ''}.</p>`
+    : `<p class="empty">None of your passes valued on Bulk (${ckN(sl.valued)} of ${ckN(sl.checked)} Rare and up) earns too little for its price. Nice.</p>`);
+  // 4. Next adds to pack for OTD.
+  const ad = j.adds;
+  if (ad && ad.error) sec('Next OTD adds to pack', err(ad));
+  else if (ad && ad.rows) sec('Next OTD adds to pack', ad.rows.length ? ad.rows.map(x => sw('/otd-breakdown#add', esc(x.name), `${esc(x.sport)} ${esc(x.seasonName)}${x.team ? ' · ' + esc(x.team) : ''} · to Legendary: ${x.packs != null ? ckN(x.packs) + ' packs' : 'no pack data'}${x.rax != null ? ' · ' + ckN(x.rax) + ' rax' : ''}`,
+      `+${ckN(x.addsPerYear)}`, 'rax a year')).join('')
+      + `<p class="note" style="margin:4px 2px 0">Picked together, on top of your passes, at Legendary. FC and UFC are left out - they have no player packs. Packs at 200 rax.</p>` : '<p class="empty">No player would add OTD rax to your calendar right now.</p>');
+  const scoreNote = sc && sc.pct == null ? `<p class="note" style="margin:12px 2px 0">An account score shows once ${sc.need}+ members have run a check-up in the last ${sc.days} days (${sc.others} so far) - it ranks your OTD rax a year against theirs, counts only.</p>` : '';
+  el.innerHTML = head(`From your scan of ${esc(readAt(j.scannedAt))}. Tap a line for the details.`) + scoreHtml + rows.join('') + scoreNote;
+  el.querySelectorAll('[data-ckp]').forEach(a => a.onclick = e => { e.preventDefault(); ckToPass(a.dataset.ckp); });
+  const re = el.querySelector('#ckre'); if (re) re.onclick = () => loadCheckup(true);
+}
+// fresh: work it out again now (Refresh); reset: forget this device's copy (after a scan - the server sees the new scan itself).
+function loadCheckup(fresh, reset){
+  if (VIEW) { drawCheckup(); return; }
+  if (fresh || reset) ls.set(CK('ckup'), null);
+  if (!ls.get(CK('ckup'), null)) drawCheckup({ loading: true, scan: 'ok' });
+  swr('ckup', '/api/swaps?op=checkup' + (fresh ? '&fresh=1' : ''), j => drawCheckup(j));
+}
 function loadAcc(){
   swr('acc', '/api/swaps?op=myaccount&part=passes', (j, cached) => {
     if (j.error) { if (!D) { $('#sub').textContent = j.error; $('#plist').innerHTML = `<p class="empty">${esc(j.error)}</p>`; } return; }
@@ -1159,6 +1228,7 @@ function loadAcc(){
     if (!window.LKO) { window.LKO = 1; lookupOff(); }
     if (VIEW) { viewBanner(); drawPasses(); } else if (D.passes.length) { fillFilters(); drawPasses(); } else $('#plist').innerHTML = '<p class="empty">No passes read yet - tap Scan at the top.</p>';
     if (CUR === 'swaps') loadSwaps();
+    if (!window.CKL) { window.CKL = 1; loadCheckup(false); }
   });
 }
 
