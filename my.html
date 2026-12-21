@@ -192,8 +192,9 @@
   <p class="note" id="sub">Loading…</p>
   <div class="seg" role="tablist" id="tabs"></div>
 
+  <!-- Check-up: its own pill next to Passes (Dennis, 2026-12-21: "passes - checkup are 2 different pills"). -->
+  <div id="t-checkup" hidden><div class="card ck" id="ckup"></div></div>
   <div id="t-passes">
-    <div class="card ck" id="ckup" hidden></div>
     <div class="card">
       <div class="lkbar"><input id="lk-q" placeholder="Look up another Real username" autocomplete="off" autocapitalize="off"><button type="button" id="lk-go">Look up</button></div>
       <p class="note" id="lk-msg" style="margin:6px 2px 0"></p>
@@ -283,7 +284,6 @@ function fillSeasons(keep){
 }
 function drawPasses(){
   if (!D) return;
-  { const ck = $('#ckup'); if (ck && CKJ) ck.hidden = !!VIEW; }
   const sp = $('#f-sp').value, se = $('#f-se').value, ra = $('#f-ra').value, so = $('#f-so').value, q = $('#f-q').value.trim().toLowerCase();
   ls.set('rb_my_f', { sp, se, ra, so });
   let P = PV().filter(p => (!sp || p.s === sp) && (!se || (se === 'cur' ? Number(CURSE_MY[p.s]) === Number(p.se) : p.s + ':' + p.se === se)) && (!q || String(p.n || '').toLowerCase().includes(q)));
@@ -539,8 +539,8 @@ const PARTS = {
   '/rating': { list: [['ways', 'Cost each way', 1], ['date', 'Finish date at a pack a day', 1]] },
   '/notifications': { list: [['msgs', 'Messages to you', 1], ['strikes', 'Swap strikes', 1], ['reports', 'Your reports', 0], ['features', 'Your feature requests', 0]] }
 };
-const ALL_TABS = [['passes', 'Passes'], ['swaps', 'Swaps'], ...FEATS];
-let TABS = ls.get('rb_my_tabs', null) || ['passes', 'swaps', '/boosts'];
+const ALL_TABS = [['passes', 'Passes'], ['checkup', 'Check-up'], ['swaps', 'Swaps'], ...FEATS];
+let TABS = ls.get('rb_my_tabs', null) || ['passes', 'checkup', 'swaps', '/boosts'];
 let PON = ls.get('rb_my_parts', null) || {};   // href -> [part keys on]; missing = defaults; generic pages: hidden section keys under '-'
 const kv = async body => { try { const r = await fetch('/api/kv', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-rb-token': tok() }, body: JSON.stringify(body) }); return await r.json(); } catch (e) { return {}; } };
 // Saved as 'key' (on) / '-key' (off); a part not mentioned (added since) uses its default.
@@ -556,6 +556,9 @@ function loadPrefs(m){
 }
 let CUR = ls.get('rb_my_tab', 'passes');
 function drawTabs(){
+  // Check-up arrives once as its own pill right after Passes for everyone who had their own tab list (2026-12-21); removing it after that sticks.
+  // Shown (not saved) for anyone whose saved list predates it, unless they took it off in Edit on this device.
+  if (!TABS.includes('checkup') && !ls.get('rb_my_ck_off', null)) { const i = TABS.indexOf('passes'); TABS.splice(i < 0 ? 0 : i + 1, 0, 'checkup'); }
   if (!TABS.includes(CUR)) CUR = 'passes';
   $('#tabs').innerHTML = TABS.map(t => { const f = ALL_TABS.find(x => x[0] === t); return f ? `<button type="button" data-t="${esc(t)}" aria-pressed="${String(t === CUR)}">${esc(f[1])}</button>` : ''; }).join('');
   $('#tabs').querySelectorAll('button').forEach(b => b.onclick = () => tab(b.dataset.t));
@@ -563,7 +566,8 @@ function drawTabs(){
 function tab(t){
   CUR = t; ls.set('rb_my_tab', t);
   $('#tabs').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.t === t)));
-  $('#t-passes').hidden = t !== 'passes'; $('#t-swaps').hidden = t !== 'swaps';
+  $('#t-passes').hidden = t !== 'passes'; $('#t-swaps').hidden = t !== 'swaps'; $('#t-checkup').hidden = t !== 'checkup';
+  if (t === 'checkup' && !CKJ && !window.CKL && D) { window.CKL = 1; loadCheckup(false); }
   document.querySelectorAll('#t-frames .fr').forEach(f => f.hidden = f.dataset.h !== t);
   if (t === 'swaps') loadSwaps();
   if (t.startsWith('/')) frame(t);
@@ -1154,7 +1158,7 @@ window.rbEdit = (only, picking) => {
     const pl = ov.querySelector('#plist2');
     if (pl) PON[cur] = [...pl.querySelectorAll('input')].map(i => i.checked ? i.value : '-' + i.value);
     const added = on.filter(t => !prevTabs.includes(t));
-    save(); ov.remove(); drawTabs(); tab(TABS.includes(cur) ? cur : 'passes');
+    ls.set('rb_my_ck_off', TABS.includes('checkup') ? null : 1); save(); ov.remove(); drawTabs(); tab(TABS.includes(cur) ? cur : 'passes');
     const pk = added.find(t => PARTS[t] && PARTS[t].pick); if (pk) { tab(pk); setTimeout(() => window.rbEdit(pk, true), 50); }
     document.querySelectorAll('#t-frames .fr').forEach(w => { if (!TABS.includes(w.dataset.h)) w.remove(); else NATIVE[w.dataset.h](w); });
   };
@@ -1165,10 +1169,11 @@ window.rbEdit = (only, picking) => {
    bot's lookups; each line links to the page or tab where the detail is. Hidden while looking at someone else's passes. */
 let CKJ = null;
 const ckN = v => v == null ? '-' : Math.round(v).toLocaleString('en-US');
-function ckToPass(name){ $('#f-sp').value = ''; $('#f-ra').value = ''; fillSeasons(''); $('#f-so').value = 'nx'; $('#f-q').value = name; drawPasses(); $('#plist').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+function ckToPass(name){ if (CUR !== 'passes') { if (!TABS.includes('passes')) { TABS.unshift('passes'); save(); drawTabs(); } tab('passes'); } $('#f-sp').value = ''; $('#f-ra').value = ''; fillSeasons(''); $('#f-so').value = 'nx'; $('#f-q').value = name; drawPasses(); $('#plist').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
 function drawCheckup(j){
   const el = $('#ckup'); if (!el) return; CKJ = j || CKJ;
-  if (VIEW || !CKJ) { el.hidden = true; return; } el.hidden = false; j = CKJ;
+  if (VIEW) { el.innerHTML = '<div class="ckh"><h2>Account check-up</h2></div><p class="note" style="margin:2px 0 0">The check-up is for your own account - tap Back to mine on the Passes tab to see yours.</p>'; return; }
+  if (!CKJ) { el.innerHTML = '<div class="ckh"><h2>Account check-up</h2></div><p class="note" style="margin:2px 0 0">Loading…</p>'; return; } j = CKJ;
   const head = sub => `<div class="ckh"><h2>Account check-up</h2>${j.scan === 'ok' && !j.loading ? '<button type="button" class="chip" id="ckre">Refresh</button>' : ''}</div><p class="note" style="margin:2px 0 0">${sub}</p>`;
   if (j.error) { el.innerHTML = head(esc(j.error)); return; }
   if (j.loading) { el.innerHTML = head('Working out your check-up from your last scan - this takes a few seconds…'); return; }
