@@ -382,6 +382,32 @@
     .savebar{margin:14px -14px 6px;padding-left:14px;padding-right:14px}
   }
 .pkpl{display:flex;flex-direction:column;gap:6px;margin-top:6px}.pkpl label.pkrow{display:flex;align-items:center;gap:10px;font-weight:400;color:var(--ink);margin:0}.pkrow>span:first-child{width:44px;font-weight:700}.pkrow select{min-height:36px}
+  /* Survey requests (Dennis, 2026-12-21): "How swaps work" walkthrough, glossary, "Am I set up right?", Skip today. */
+  .toplinks .tl.hi{color:var(--accent);border-color:var(--accent)}
+  .tour{position:fixed;inset:0;z-index:9620;display:grid;place-items:center;padding:16px;background:rgba(8,10,16,.8);backdrop-filter:blur(3px)}
+  .tour[hidden]{display:none}
+  .tour .tcard{width:100%;max-width:440px;max-height:calc(100vh - 32px);overflow:auto;border-radius:18px;background:var(--panel);border:2px solid var(--accent);box-shadow:0 20px 60px rgba(0,0,0,.5);padding:18px 18px 14px;animation:pop .22s ease-out}
+  .tour .tstep{font-size:12px;font-weight:800;letter-spacing:.06em;color:var(--accent);text-transform:uppercase}
+  .tour h2{font-size:20px;margin:4px 0 10px}
+  .tour .tbody{font-size:15px;line-height:1.5} .tour .tbody p{margin:0 0 10px} .tour .tbody ol,.tour .tbody ul{margin:0 0 10px;padding-left:20px} .tour .tbody li{margin:0 0 6px}
+  .tour .ttl{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;margin:0 0 10px;padding:10px 12px;border-radius:12px;background:var(--panel2);border:1px solid var(--line);font-size:14px}
+  .tour .ttl b{color:var(--accent);white-space:nowrap}
+  .tour .tdots{display:flex;gap:6px;justify-content:center;margin:6px 0 12px} .tour .tdots i{width:8px;height:8px;border-radius:50%;background:var(--line)} .tour .tdots i.on{background:var(--accent)}
+  .tour .tbtns{display:flex;gap:8px;align-items:center} .tour .tbtns .sp{flex:1}
+  .tour .tskip{background:none;border:0;color:var(--mute);font-weight:700;padding:9px 4px}
+  .gloss{margin:12px 0 0;display:grid;grid-template-columns:6.8em 1fr;gap:8px 12px;font-size:14px}
+  .gloss dt{font-weight:800;color:var(--accent)} .gloss dd{margin:0}
+  .setchk{background:var(--panel);border:1px solid var(--accent);border-radius:12px;padding:14px;margin:0 0 14px}
+  .setchk[hidden]{display:none}
+  .setchk h3{margin:0 0 8px;font-size:16px}
+  .setchk ul{list-style:none;margin:0;padding:0} .setchk li{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-top:1px solid var(--line);font-size:14px} .setchk li:first-child{border-top:0}
+  .setchk .ic{flex:none;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:13px;font-weight:900}
+  .setchk .ok .ic{background:var(--ok);color:#0f1a12} .setchk .no .ic{background:var(--bad);color:#fff} .setchk .info .ic{background:var(--panel2);color:var(--accent);border:1px solid var(--accent)}
+  .setchk .fix{display:block;margin-top:3px}
+  .want1 .skipt{margin-top:6px;padding:5px 10px;min-height:0;font-size:12.5px;font-weight:700;border-radius:999px;background:none;border:1px solid var(--line);color:var(--mute)}
+  .want1 .skipt.on{border-color:var(--accent);color:var(--accent)}
+  .want1.skipped{opacity:.72;border-style:dashed}
+  .want1 .skipnote{display:block;font-size:12.5px;font-weight:700;color:var(--accent);margin-top:4px}
 </style>
 <script src="/theme.js?v=6"></script>
 <script src="/nav.js?v=47"></script>
@@ -414,7 +440,10 @@
   <!-- 2026-11-29 redesign (Dennis: "make it look beautiful"): one header, quiet links, cards with clear steps. -->
   <header class="swhd"><div class="hdl"><h1>Swaps</h1><div class="hrow"><span data-acct></span><p class="hsub">Real <b id="rstop"></b> · <a href="/username">change</a></p></div></div>
     <a class="hourgo" id="hourgo" href="#" hidden><span class="hg1">Your swap page</span><span class="hg2">Buy list, offers &amp; hours</span><b>→</b></a></header>
-  <div class="toplinks"><button type="button" class="tl" id="whatopen">What are swaps?</button><button type="button" class="tl" id="repopen">Report</button><a class="tl" href="/reports">My reports</a></div>
+  <div class="toplinks"><button type="button" class="tl hi" id="touropen">How swaps work</button><button type="button" class="tl hi" id="chkopen">Am I set up right?</button><button type="button" class="tl" id="whatopen">Glossary</button><button type="button" class="tl" id="repopen">Report</button><a class="tl" href="/reports">My reports</a></div>
+  <!-- "Am I set up right?" (Dennis, 2026-12-21: survey request): reads this member's own saved swap settings. -->
+  <div class="setchk" id="setchk" hidden aria-live="polite"><h3>Am I set up right?</h3><ul id="setchkl"></ul>
+    <p class="note" style="margin:8px 0 0">Everything ticked and still no swaps? Use <button type="button" class="linkbtn" id="chkwhy" style="min-height:0;padding:0;border:0;background:none">Why haven't I matched?</button> under your swaps - it checks your players against everyone else's.</p></div>
   <div class="confbox" id="confbox" hidden><button type="button" class="confbtn" id="confbtn">Confirm today's swap times</button><p class="note" id="confmsg" style="margin:6px 2px 0"></p></div>
   <!-- Confirm reminder (Dennis, 2026-11-29): each member picks when it comes, so it doesn't go off while they sleep. -->
   <div class="remcard" id="remcard" hidden>
@@ -443,6 +472,25 @@
   <div class="explain" id="what" hidden>
     <p>You want JSN cards, someone else wants Gibbs cards. You buy a Gibbs pack, they buy a JSN pack, then you each offer on the 3 cards the other one pulled. The fastest way on the app to grind a player.</p>
     <p class="note">A swap usually costs about <b>241 rax</b>. A legendary pass costs <b>9,200 at most</b> - top players make that back, or you resell.</p>
+    <!-- Glossary (Dennis, 2026-12-21: survey request - "don't know what 160/210 mean"). Wording from the page's own rules. -->
+    <h3 style="margin-top:14px">Glossary</h3>
+    <dl class="gloss">
+      <dt>Swap</dt><dd>You and a partner each buy a pack of the player the other one wants, then offer on the cards the other one pulled. Pack for pack.</dd>
+      <dt>Pick</dt><dd>A player you want swaps for (step 4, up to 10). Your top pick goes first. You can only pick players you hold a pass of.</dd>
+      <dt>Your times</dt><dd>The hours you said you can swap (step 5). You're only matched at your times.</dd>
+      <dt>Heads-up (:30)</dt><dd>Notification 30 minutes before a swap time: buy your packs now.</dd>
+      <dt>Swap time (:00)</dt><dd>Notification at the swap time: send your offers on your partners' cards.</dd>
+      <dt>Confirm</dt><dd>Tap "Confirm today's swap times" once each swap day. Until you do, you aren't matched.</dd>
+      <dt>Swap day</dt><dd>7am to 7am ET (3am to 3am Alaska). Each pass goes out once a swap day; limits and Skip today reset when it ends.</dd>
+      <dt>160</dt><dd>For packs that couldn't go in a swap - both sides opt in (step 6). The seller opens a pack of a player the buyer wants; the buyer takes all the cards for minimum, and the seller sends 160 back on a random unowned card.</dd>
+      <dt>210</dt><dd>Nothing on this page is called a 210 - the matcher only makes swaps and 160s.</dd>
+      <dt>Niche</dt><dd>A player fewer than 30 other active swappers own. You can ask members to buy one for you (you pay full price), or opt in to be asked (step 6).</dd>
+      <dt>Keep / untouchable</dt><dd>Passes you never give in a swap (step 3). Real's untouchable passes are kept for you.</dd>
+      <dt>Called off</dt><dd>A swap that won't happen - someone paused, removed a player or hour, skipped, or didn't confirm. Don't buy that pack.</dd>
+      <dt>Skip today</dt><dd>On one of your picks (step 4): no swaps for that player for the rest of this swap day. It turns back on by itself when the next swap day starts.</dd>
+      <dt>Pause</dt><dd>Stops all new matches until you tap Save my swap again.</dd>
+      <dt>Blacklist</dt><dd>Members you're never matched with (step 8).</dd>
+    </dl>
   </div>
   <!-- What they're here for (Dennis, 2026-11-17): swaps, or only selling 160s - the 160 path hides the swap-only steps. -->
   <div class="seg herefor" id="herefor" role="radiogroup" aria-label="What you're here for"><button type="button" data-hf="swaps">Swap packs</button><button type="button" data-hf="160">Just sell 160s</button></div>
@@ -571,6 +619,12 @@
   <p class="note sub pausenote">Pausing stops new matches and calls off anything not yet sent (except swaps under 35 minutes away). Save again to restart.</p>
   <!-- Outside "Show your swaps & more" so the Saved popup shows even when that part is folded (member report 2026-11-20). -->
   <div class="saved" id="saved" hidden role="dialog" aria-modal="true" aria-labelledby="savedh"><div class="card"><div class="tick">✓</div><div class="big1" id="savedh">SAVED</div><div class="big2">YOU'LL GET A NOTIFICATION 30 MIN BEFORE EACH SWAP</div><p class="note extra" id="savedx" hidden></p><button class="primary" id="savedok">Got it</button></div></div>
+  <!-- "How swaps work" walkthrough (Dennis, 2026-12-21: survey request). Shown once per member, then from the button up top. -->
+  <div class="tour" id="tour" hidden role="dialog" aria-modal="true" aria-labelledby="tourh"><div class="tcard">
+    <div class="tstep" id="tourn"></div><h2 id="tourh"></h2><div class="tbody" id="tourb"></div>
+    <div class="tdots" id="tourd"></div>
+    <div class="tbtns"><button type="button" class="tskip" id="tourskip">Skip</button><span class="sp"></span><button type="button" id="tourback">Back</button><button type="button" class="primary" id="tournext">Next</button></div>
+  </div></div>
   <button type="button" class="belowtg" id="belowtg" aria-expanded="true"><span>Your swaps &amp; history</span><span class="car">Hide ▴</span></button>
   <div id="below">
   <div class="bar"><button id="whynot" class="ghost">Why haven't I matched?</button><input id="whyuser" placeholder="Member (Dennis)" hidden style="max-width:170px"></div>
@@ -790,6 +844,7 @@ $('#confbtn').addEventListener('click', async () => {
   b.disabled = false;
   if(!r || r.error){ b.textContent = 'Confirm today\'s swap times'; $('#confmsg').textContent = (r && r.error) || 'Could not reach the board - try again.'; return; }
   paintConfirm({ confirmShow: true, confirmedToday: true, swapToday: r.day }, r.times);
+  if(ME) ME.confirmedToday = true; if(!$('#setchk').hidden) drawSetChk();
 });
 async function loadRecBuys(){
   const j = await api('/api/swaps?op=recbuys').catch(() => null);
@@ -1196,10 +1251,15 @@ function drawWants(){
   try{ drawSell(); }catch(e){}   // "same times as my swaps" shows only with players picked
   $('#wants').innerHTML = prof.wants.map((k, i) => { const n = othersOn(k);
     const lo = (prof.lowPlays || []).includes(k);
-    return `<div class="want1"${lo ? ' style="border-color:var(--bad)"' : ''}><span>${lo ? '<b style="color:var(--bad);font-size:12px">Under 30 plays - won\'t match</b><br>' : ''}${!lo && (prof.thinPlays || []).includes(k) ? '<b style="color:var(--accent);font-size:12px">10-29 plays - each member gives it once per 168h</b><br>' : ''}<span class="note">${RANK[i]} pick · </span><b>${esc(wantNames[k] || 'Player ' + k.split(':')[2])}</b>${isNiche(k) ? NICHE_TAG : ''} <span class="note">· ${esc(keyLbl(k))}</span>`
+    const sk = (prof.skipToday || []).includes(k);
+    return `<div class="want1${sk ? ' skipped' : ''}"${lo ? ' style="border-color:var(--bad)"' : ''}><span>${lo ? '<b style="color:var(--bad);font-size:12px">Under 30 plays - won\'t match</b><br>' : ''}${!lo && (prof.thinPlays || []).includes(k) ? '<b style="color:var(--accent);font-size:12px">10-29 plays - each member gives it once per 168h</b><br>' : ''}<span class="note">${RANK[i]} pick · </span><b>${esc(wantNames[k] || 'Player ' + k.split(':')[2])}</b>${isNiche(k) ? NICHE_TAG : ''} <span class="note">· ${esc(keyLbl(k))}</span>`
       + `<br><span style="font-size:13px;font-weight:700;color:${crowdCol(n)}">${crowdTxt(n)}</span>${ownTxt(k) ? `<span class="note"> · ${ownTxt(k)}</span>` : ''}`
       + (isNiche(k) || nicheReq[k] ? `<br><label class="wg">Request <input data-niche="${k}" type="number" inputmode="numeric" min="0" max="40" step="1" placeholder="0" value="${esc(nicheReq[k] || '')}" style="width:64px"> people to buy <span class="note">(you pay full price)</span></label>` : '')
-      + goalHTML(k) + `</span>`
+      + goalHTML(k)
+      // Skip today (Dennis, 2026-12-21: survey request): this player only, for the rest of this swap day.
+      + (sk ? `<span class="skipnote">Skipped today - back on by itself ${esc(nextDayLbl())}</span>` : '')
+      + `<br><button type="button" class="skipt${sk ? ' on' : ''}" data-skip="${k}" aria-pressed="${sk}">${sk ? 'Undo skip' : 'Skip today'}</button>`
+      + `</span>`
       + `<span class="acts"><span class="mv"><button data-up="${i}" aria-label="Move up"${i === 0 ? ' disabled' : ''}>▲</button><button data-dn="${i}" aria-label="Move down"${i === prof.wants.length - 1 ? ' disabled' : ''}>▼</button></span>`
       + `<button data-x="${k}" aria-label="Remove">✕</button></span></div>`; }).join('')
     || '<p class="note" style="margin:8px 0 0">Nobody picked yet.</p>';
@@ -1218,6 +1278,16 @@ $('#wants').addEventListener('change', e => { const k = e.target.dataset.goalsel
   if(c.n || c.d || c.g) caps[k] = c; else delete caps[k];
   drawWants(); $('#savemsg').textContent = 'Goal changed - tap Save to keep it.'; });
 $('#wants').addEventListener('click', async e => { const b = e.target.closest('button'); if(!b) return;
+  if(b.dataset.skip){ const k = b.dataset.skip, on = !(prof.skipToday || []).includes(k);
+    b.disabled = true; b.textContent = on ? 'Skipping…' : 'Turning back on…';
+    const j = await api('/api/swaps?op=skiptoday', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key: k, on }) });
+    if(j.error){ b.disabled = false; b.textContent = on ? 'Skip today' : 'Undo skip'; $('#savemsg').textContent = j.error; return; }
+    prof.skipToday = j.skipToday || []; drawWants(); loadSwaps();
+    const nm = wantNames[k] || 'that player';
+    $('#savemsg').textContent = on ? `${nm} skipped for today - no new swaps for him until the next swap day (${nextDayLbl()}), then he's back on by himself.` + (j.calledOff ? ` ${j.calledOff} of today's upcoming swaps for him ${j.calledOff === 1 ? 'was' : 'were'} called off.` : '') + (j.late ? ' Swaps under 35 minutes away still stand - do them at :00.' : '')
+      : `${nm} is back on for today.`;
+    if(!$('#setchk').hidden) drawSetChk();
+    return; }
   const x = b.dataset.x; if(x){
     prof.wants = prof.wants.filter(k => k !== x); drawWants(); saveWants();
     // Saved straight away, and his swaps still to come are called off.
@@ -1783,6 +1853,7 @@ async function showModNote(){
   showModNote().catch(() => {});
   try{ wantNames = JSON.parse(localStorage.getItem('ratebrd_swapnames') || '{}') || {}; }catch(e){}
   if(j.profile) prof = Object.assign(prof, j.profile);
+  ME = j;   // for "Am I set up right?" (2026-12-21)
   if(j.wantNames) for(const [k, n] of Object.entries(j.wantNames)) if(!wantNames[k]) wantNames[k] = n;   // names from the server too
   { let b = document.getElementById('downbar'); if (j.down) { if (!b) { b = document.createElement('div'); b.id = 'downbar'; b.style.cssText = 'margin:10px 0 14px;padding:14px 16px;border-radius:14px;border:1px solid var(--bad);background:rgba(229,72,77,.12);font-weight:700;line-height:1.4'; const hd = document.querySelector('.swhd'); (hd && hd.parentNode ? hd.parentNode.insertBefore(b, hd.nextSibling) : document.body.prepend(b)); } b.textContent = j.down; } else if (b) b.remove(); const vd = document.getElementById('vgdown'); if (vd) { vd.hidden = !j.down; vd.textContent = j.down || ''; } }
   if(!j.tokenFound) $('#scanmsg').innerHTML = '<span style="color:var(--bad)">No swap token found in Cloudflare yet.</span>';
@@ -1814,6 +1885,8 @@ async function showModNote(){
   paintConfirm(j);
   api('/api/swaps?op=myhour').then(h => { if(h && h.url){ $('#hourgo').href = h.url; $('#hourgo').hidden = false; } }).catch(() => {});
   api('/api/swaps?op=buildindex');   // adds one season to the search table, at most every 5 minutes
+  // First visit: the walkthrough once per member (remembered on this phone, per account).
+  try{ if(j.connected && !localStorage.getItem(TOUR_KEY())) openTour(0); }catch(e){}
 })();
 
 /* Blacklist (2026-11-11): names suggested as they type (members on Swaps), picked
@@ -1839,6 +1912,93 @@ $('#bldd').addEventListener('click', e => { const b = e.target.closest('[data-bl
 $('#blchips').addEventListener('click', e => { const b = e.target.closest('[data-blx]'); if(!b || !prof) return;
   prof.blist = (prof.blist || []).filter(k => k !== b.dataset.blx); drawBl(); $('#savemsg').textContent = 'Blacklist changed - tap Save to keep it.'; });
 document.addEventListener('click', e => { if(!e.target.closest('#blq') && !e.target.closest('#bldd')) $('#bldd').hidden = true; });
+
+/* ---- Survey requests (Dennis, 2026-12-21): "make swaps simpler or explain them" ----------------------------------
+   The walkthrough, the setup check and Skip today's labels. Times come from the swap rules in functions/api/swaps.js:
+   matching runs at :20 each hour for the hours up to 3.5 hours ahead; from 35 minutes before (:25) a swap can't be
+   changed; the heads-up goes at :30 and "swap time" at :00; the swap day runs 7am to 7am ET, with no swaps at 7am ET. */
+let ME = null;
+const TOUR_KEY = () => 'swaps_tour_v1_' + String((ME && ME.key) || '').toLowerCase();
+// When the next swap day starts (7am ET), in this phone's time.
+function nextDayStart(){ const f = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', hourCycle: 'h23' });
+  for(let t = Math.floor(Date.now() / 3600000) * 3600000 + 3600000, i = 0; i < 30; i++, t += 3600000) if(Number(f.format(new Date(t))) === 7) return t;
+  return Date.now() + 86400000; }
+const nextDayLbl = () => { const t = new Date(nextDayStart()), same = t.toDateString() === new Date().toDateString();
+  return (same ? 'at ' : t.getTime() - Date.now() < 36 * 3600000 ? 'tomorrow at ' : t.toLocaleDateString([], { weekday: 'short' }) + ' at ') + t.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).replace(':00', ''); };
+const TOUR = [
+  { t: 'What a swap is', b: () => `<p>You want cards of one player, someone else wants cards of another. You buy a pack of <b>their</b> player, they buy a pack of <b>yours</b>, then you each offer on the cards the other one pulled. It's the fastest way to grind a player.</p>
+    <p>Rax Academy finds the partner and tells you when - you just pick players and times. A swap usually costs about <b>241 rax</b>.</p>` },
+  { t: 'What "160" means', b: () => `<p>A <b>160</b> is for a pack that couldn't go in a swap. Both sides opt in (step 6, optional):</p>
+    <ul><li><b>Selling:</b> you open a pack of a player the buyer wants. The buyer takes all the cards for minimum, and you send 160 back on a random unowned card.</li>
+    <li><b>Buying:</b> you offer min on the cards from the seller's pack, and they send you 160 back.</li></ul>
+    <p class="note">Heard "210"? Nothing on this page is called that - the matcher only makes swaps and 160s. The Glossary button up top has the other words.</p>` },
+  { t: 'The hourly times', b: () => `<p>For a swap at <b>2:00</b> (works the same every hour, in your time):</p>
+    <div class="ttl"><b>up to 1:20</b><span>Partners are found. Matching runs at :20 each hour for the next few hours.</span>
+    <b>1:25</b><span>Locked: from 35 minutes before, that swap can't be changed or called off - it goes ahead.</span>
+    <b>1:30</b><span>Notification: <i>buy your packs</i>.</span>
+    <b>2:00</b><span>Notification: <i>swap time - send your offers</i>.</span></div>
+    <p class="note">The swap day runs 7am to 7am ET (3am Alaska); there are no swaps at 7am ET while it turns over. Confirm your times once each swap day - until you do, you aren't matched.</p>` },
+  { t: 'Set yourself up', b: () => `<ol><li><b>Notifications</b> on - swaps are sent only as notifications.</li>
+    <li><b>Comment</b> on the swap post and paste its link (step 2).</li>
+    <li><b>Scan your passes</b> (step 3). Tick any you never want to give.</li>
+    <li><b>Pick players</b> you want swaps for (step 4, top pick first).</li>
+    <li><b>Pick your times</b> (step 5) and tap <b>Save my swap</b>.</li>
+    <li>Each day, tap <b>Confirm today's swap times</b>.</li></ol>
+    <p class="note">Not sure it's right? Tap <b>Am I set up right?</b> at the top.</p>` },
+  { t: 'When you get matched', b: () => `<ol><li>At <b>:30</b>, tap the notification. It opens <b>Your swaps</b> - "Buy these packs". Tap <b>Your card</b>, buy that pack on Real, and tick it.</li>
+    <li>At <b>:00</b>, tap the next notification. Under "Offer on your partners' cards", send your offers, then tick <b>Offered</b> and <b>Done</b>.</li>
+    <li>Partner didn't buy? <b>Their comment</b> reaches them. Something wrong? <b>Report</b>.</li></ol>
+    <p class="note">The "Your swap page" button at the top of Swaps opens the same page any time.</p>` },
+  { t: 'Not swapping today?', b: () => `<ul><li><b>Skip today</b> on a player (step 4): no swaps for him for the rest of this swap day. He's back on by himself when the next one starts (${esc(nextDayLbl())}).</li>
+    <li><b>Pause swaps</b> (under Save): no swaps at all until you save again.</li>
+    <li><b>Blacklist</b> (step 8): never matched with someone.</li></ul>
+    <p class="note">Open this again any time from <b>How swaps work</b> at the top.</p>` }
+];
+let tourAt = 0;
+function openTour(i){ tourAt = Math.max(0, Math.min(TOUR.length - 1, i)); const st = TOUR[tourAt];
+  $('#tourn').textContent = `Step ${tourAt + 1} of ${TOUR.length}`; $('#tourh').textContent = st.t; $('#tourb').innerHTML = st.b();
+  $('#tourd').innerHTML = TOUR.map((_, k) => `<i class="${k === tourAt ? 'on' : ''}"></i>`).join('');
+  $('#tourback').hidden = tourAt === 0; $('#tournext').textContent = tourAt === TOUR.length - 1 ? 'Got it' : 'Next';
+  $('#tourskip').hidden = tourAt === TOUR.length - 1;
+  $('#tour').hidden = false; $('#tournext').focus(); }
+function closeTour(){ $('#tour').hidden = true; try{ localStorage.setItem(TOUR_KEY(), String(Date.now())); }catch(e){} }
+$('#touropen').addEventListener('click', () => openTour(0));
+$('#tournext').addEventListener('click', () => { if(tourAt >= TOUR.length - 1) closeTour(); else openTour(tourAt + 1); });
+$('#tourback').addEventListener('click', () => openTour(tourAt - 1));
+$('#tourskip').addEventListener('click', closeTour);
+$('#tour').addEventListener('click', e => { if(e.target.id === 'tour') closeTour(); });
+document.addEventListener('keydown', e => { if($('#tour').hidden) return;
+  if(e.key === 'Escape') closeTour(); else if(e.key === 'ArrowRight') $('#tournext').click(); else if(e.key === 'ArrowLeft' && tourAt) openTour(tourAt - 1); });
+
+/* "Am I set up right?": the member's own saved settings, as the matcher reads them (only confirmed, unpaused members
+   with notifications on, passes scanned, players picked and times set are matched). */
+function drawSetChk(){
+  const p = prof || {}, j = ME || {}, L = [], only = !!p.only160;
+  const add = (ok, txt, fix) => L.push({ c: ok === true ? 'ok' : ok === 'info' ? 'info' : 'no', txt, fix });
+  add(j.swapsAccess !== false, j.swapsAccess !== false ? 'Swaps access (Real Pro check) is on.' : 'Swaps is for Real Pro members.', 'Tap Pro check on this page.');
+  add(!!j.connected, j.connected ? 'Notifications are on for this account.' : 'Notifications are off - swaps only go to members with them on.', 'Turn them on in step 1.');
+  add(!!p.comment, p.comment ? 'Your comment link is saved.' : 'No comment link saved - partners use it to reach you.', 'Comment on the swap post and paste the link (step 2).');
+  const np = (p.passes || []).length || p.passCount || 0;
+  add(np > 0, np ? `Your passes are scanned (${np.toLocaleString()}).` : 'Your passes have not been scanned - no passes added.', 'Tap Scan my passes (step 3).');
+  if(!only){
+    const w = p.wants || [], low = w.filter(k => (p.lowPlays || []).includes(k)), sk = w.filter(k => (p.skipToday || []).includes(k));
+    add(w.length > 0, w.length ? `${w.length} player${w.length === 1 ? '' : 's'} picked.` : 'No players picked to swap for.', 'Pick at least one in step 4.');
+    if(low.length) add(false, `${low.length} pick${low.length === 1 ? ' has' : 's have'} under 30 plays and won't match.`, 'Swap those for other players in step 4.');
+    if(sk.length) add(sk.length < w.length ? 'info' : false, `Skipped today: ${sk.map(k => wantNames[k] || 'Player ' + k.split(':')[2]).join(', ')}.`, `Back on by themselves ${nextDayLbl()}, or tap Undo skip in step 4.`);
+    const unsaved = w.some(k => !savedWants.has(k));
+    if(unsaved && p.active !== false) add(false, 'Some picks are not saved yet.', 'Tap Save my swap.');
+  } else add('info', 'You\'re only here to sell 160s - no swaps.', '');
+  const sc = p.sched || {}, past = sc.mode === 'date' && sc.date && sc.date < ymd(new Date());
+  const nh = (p.slots || []).length;
+  add(nh > 0 && !past, past ? 'Your times were for one day only, and it has passed.' : nh ? `${nh} swap time${nh === 1 ? '' : 's'} picked.` : 'No swap times picked.', 'Pick your times in step 5.');
+  add(p.active !== false, p.active !== false ? 'Swaps are on (not paused).' : 'Your swaps are paused.', 'Tap Save my swap to turn them back on.');
+  if(j.confirmShow) add(!!j.confirmedToday, j.confirmedToday ? "Today's times are confirmed." : "Today's times are not confirmed - you won't be matched until you do.", "Tap Confirm today's swap times at the top.");
+  const bad = L.filter(x => x.c === 'no').length;
+  $('#setchk').querySelector('h3').textContent = bad ? `Am I set up right? ${bad} thing${bad === 1 ? '' : 's'} to fix` : 'Am I set up right? Yes - all set';
+  $('#setchkl').innerHTML = L.map(x => `<li class="${x.c}"><span class="ic">${x.c === 'ok' ? '✓' : x.c === 'info' ? 'i' : '!'}</span><span>${esc(x.txt)}${x.c !== 'ok' && x.fix ? `<span class="note fix">${esc(x.fix)}</span>` : ''}</span></li>`).join('');
+}
+$('#chkopen').addEventListener('click', () => { const b = $('#setchk'); b.hidden = !b.hidden; if(!b.hidden){ drawSetChk(); b.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } });
+$('#chkwhy').addEventListener('click', () => { const w = $('#whynot'); if(!w) return; const bl = $('#below'); if(bl && bl.hidden) $('#belowtg').click(); w.scrollIntoView({ behavior: 'smooth', block: 'center' }); w.click(); });
 </script>
 <script src="/acct.js" defer></script>
 <script src="/sponsor.js" data-page="swaps" defer></script>
