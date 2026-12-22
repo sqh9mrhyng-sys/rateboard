@@ -221,7 +221,7 @@ function price(p, e) {
 /* ---------- What state a poll is in (2026-12-22) ----------
    Only what Real sends decides it: its answer (winningPollOptionId, isPush), a closed or paused marker if it sends one,
    and the poll's own lock time. A game starting or ending never closes a poll, and neither does a read that failed.
-   Known for sure: locksAt, winningPollOptionId, isPush, options[].isLocked. The other names are guarded guesses; which
+   Known for sure (seen on live polls, 2026-12-22): locksAt, winningPollOptionId(s), isPush, deletedAt (Real took the poll down), options[].isLocked. The other names are guarded guesses; which
    of them Real really sends shows up in polls_stat.shape. */
 const CLOSEISH = /lock|clos|status|state|open|suspend|pause|settl|resolv|win|push|cancel|void|final|ends?at/i, PRIVATE = /user|avatar|email|token|hash/i;
 const msOf = v => { if (v == null || v === '' || typeof v === 'boolean') return null; const n = typeof v === 'number' ? (v < 1e12 ? v * 1000 : v) : Date.parse(v); return Number.isFinite(n) && n > 1.5e12 ? n : null; };
@@ -229,7 +229,7 @@ export function readState(p, now) {
   const yes = l => l.some(k => p[k] === true), word = String([p.status, p.state, p.pollStatus].find(v => typeof v === 'string') || ''), opts = Array.isArray(p.options) ? p.options : [];
   const list = Array.isArray(p.winningPollOptionIds) && p.winningPollOptionIds.length ? p.winningPollOptionIds : null;
   const win = p.winningPollOptionId != null ? [p.winningPollOptionId] : list || opts.filter(o => o && (o.isWinner === true || o.isCorrect === true)).map(o => o.id);
-  const at = /^(open|active|live)$/i.test(word) ? null : [p.closedAt, p.lockedAt].map(msOf).find(t => t && t <= now) || null;
+  const at = /^(open|active|live)$/i.test(word) ? null : [p.closedAt, p.lockedAt, p.deletedAt].map(msOf).find(t => t && t <= now) || null;
   if (p.isPush === true || win.length) return { state: 'settled', win, push: p.isPush === true, at };
   if (at || yes(['isClosed', 'closed', 'isLocked', 'locked']) || /^(closed|locked|final|finished|completed?|ended|expired|resolved|settled|graded|cancell?ed|void(ed)?)$/i.test(word)) return { state: 'closed', win, push: false, at };
   // Every answer locked before the poll's own lock time: can't be picked now, may open again.
