@@ -5655,7 +5655,7 @@ const MEMBER_OPS = new Set(['savewants', 'confirm', 'recbuys', 'myhour', 'me', '
 const AI_OPS = new Set(['ai', 'aistats', 'aiwords', 'aifeedback', 'aiaccess', 'ailog']);
 const OTD_OPS = new Set(['me', 'scan', 'scanstatus', 'games', 'boostplan', 'search', 'otdpool']);
 // Open to every signed-in member: OTD's page, and the Rate Board's Exclude owned list (2026-11-25: members without Swaps got a 403 and "0 passes left out").
-const PUBLIC_OPS = new Set(['pricehist', 'jserr', 'projections', 'boardtop', 'swapwall', 'tagview', 'g16', 'passlb', 'ownerlist', 'supporters', 'movers']);   // tagview, g16: signed-out visitors too (2026-12-10)
+const PUBLIC_OPS = new Set(['pricehist', 'jserr', 'projections', 'boardtop', 'swapwall', 'tagview', 'g16', 'passlb', 'ownerlist', 'supporters', 'movers', 'polls', 'pollsclosed']);   // tagview, g16: signed-out visitors too (2026-12-10)
 const PRED_PUB_MEMO = { at: 0, text: '' };   // the EV page for signed-out visitors   // signed-out visitors (2026-11-27); grows as pages open up
 const TEST_OTD_OPS = new Set(['rplist', 'rpthread', 'rpsend', 'rpseen', 'swapcopy', 'swapremind', 'swapwall', 'swapback', 'swapwallset', 'swapbacksend', 'boardtop', 'me', 'scan', 'scanstatus', 'games', 'search', 'otdpool', 'otdloadouts', 'mypassnames', 'myboardpasses', 'myboardall', 'bulkwatch', 'bulkplayers']);
 
@@ -10211,13 +10211,14 @@ async function handle({ request, env, waitUntil }) {
     try { await env.RATEBOARD_KV.put(MK, JSON.stringify(out), { expirationTtl: 3600 }); } catch (e) {}
     return json(out);
   }
-  /* Polls page (Dennis, 2026-12-17): today's or tomorrow's (ET) polls - 3rd OTD and Karma lists. Members only. */
-  if (op === 'polls') {
-    if (!acc.who) return json({ error: 'Sign in to see the polls.' }, 401);
-    const et = t => new Date(t).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
-    const day = url.searchParams.get('day') === 'tomorrow' ? et(Date.now() + 86400000) : et(Date.now());
-    const { pollsView } = await import('./polls.js');
-    return json(await pollsView(env, day));
+  /* Polls page (Dennis, 2026-12-17): today's or tomorrow's (ET) polls - 3rd OTD, Karma, and since 2026-12-22 the
+     Pregame / In-Game list (view=live) and the closed polls archive (pollsclosed). Open to everyone, the same answer
+     for everyone: nothing about any member is in it. Limited per address here, as these answer before the shared limit. */
+  if (op === 'polls' || op === 'pollsclosed') {
+    if (request.method !== 'GET') return json({ error: 'Read only.' }, 405);
+    if (!acc.who && !(await allow(url.origin, 'pub:' + op + ':' + (request.headers.get('cf-connecting-ip') || ''), 120, 60))) return json({ error: 'Too many loads - wait a minute.' }, 429);
+    try { const { pollsAnswer } = await import('./polls.js'); return await pollsAnswer(env, url.searchParams, op === 'pollsclosed'); }
+    catch (e) { return json({ error: 'Could not read the polls just now - try again in a moment.' }, 503); }
   }
   if (op === 'postblock') {
     if (!acc.who) return json({ blocked: null });

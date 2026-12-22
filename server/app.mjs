@@ -257,7 +257,10 @@ async function route(ctx) {
   let h = null, params = {};
   if (ROUTES[u.pathname]) h = ROUTES[u.pathname];
   else if (/^\/h\/[^/]+$/.test(u.pathname)) { h = HOUR; params = { code: decodeURIComponent(u.pathname.slice(3)) }; }
-  if (!h) return serveStatic(ctx.request);
+  if (!h) { const res = serveStatic(ctx.request);
+    // The Polls page goes out with the current polls already in it (2026-12-22), from the same shared answer the page reads.
+    if (u.pathname === '/polls' && m === 'GET' && res.status === 200) { const html = await res.text(); return new Response(await ROUTES['/api/polls'].pollsPage(env, html, u.searchParams.get('tab')), { status: 200, headers: res.headers }); }
+    return res; }
   const fn = h['onRequest' + m[0] + m.slice(1).toLowerCase()] || h.onRequest;
   if (!fn) return new Response('Method not allowed', { status: 405 });
   return fn({ ...ctx, params });
