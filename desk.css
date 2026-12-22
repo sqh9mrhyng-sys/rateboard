@@ -255,7 +255,7 @@ html[data-pg="swaps"] body .wrap{max-width:900px} html[data-pg="swaps"] body .wr
 
 /* Account, alerts, reports, background, what's new. */
 html[data-pg="my"] body .wrap{max-width:1180px} html[data-pg="my"] body .filters + input{max-width:380px} html[data-pg="my"] body .lkbar{max-width:560px} html[data-pg="my"] body .lkbar button{height:36px;min-height:0;padding:0 16px;font-size:14px} html[data-pg="my"] body .top{margin-bottom:2px} html[data-pg="my"] body #sub{margin-bottom:14px}
-html[data-pg="my"] body #t-frames iframe{border-radius:0}
+html[data-pg="my"] body .pgrid{grid-template-columns:repeat(auto-fill,minmax(204px,1fr));gap:14px} html[data-pg="my"] body #t-frames iframe{border-radius:0}
 html[data-pg="notifications"] body .wrap{max-width:820px} html[data-pg="notifications"] body .nhelp{justify-content:flex-start} html[data-pg="notifications"] body .nhelp .psec{flex:none;width:auto;height:36px;min-height:0;padding:0 14px;font-size:13.5px} html[data-pg="notifications"] body .wrap > h1{margin-bottom:14px!important} html[data-pg="notifications"] body .nhelp{margin:12px 0} html[data-pg="notifications"] body .pgo{min-height:0;height:36px;padding:0 16px}
 html[data-pg="reports"] body .wrap{max-width:1080px} html[data-pg="reports"] body #main .bar{background:none;border:0;padding:10px 0} html[data-pg="reports"] body #fst{justify-self:start} html[data-pg="reports"] body .row2 input{max-width:320px}
 html[data-pg="new"] body .wrap{max-width:900px}
