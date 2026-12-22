@@ -175,7 +175,8 @@ function drawLive(){
   const X = open.filter(r => (!LF.sp || r.sp === LF.sp) && (!LF.cls || r.cls === LF.cls)).sort((a, b) => by(a, b) || 0);   // Infinity - Infinity is no order
   const part = (t, c) => { const R = byDone(X.filter(r => r.cls === c)); return R.length ? `<h2 class="sh">${t} (${R.length})</h2>` + R.map(lcard).join('') : ''; };
   $('#list').innerHTML = part('In-game polls', 'ingame') + part('Pregame polls', 'pregame') + part('Game time not known', null) || `<p class="empty">${open.length ? 'No open polls match these filters.' : 'No open polls right now.'}</p>`;
-  $('#upd').textContent = `${open.length} open polls`;
+  const n = c => open.filter(r => r.cls === c).length, paused = open.filter(r => r.life === 'suspended').length;
+  $('#upd').textContent = `${open.length} open poll${open.length === 1 ? '' : 's'}: ${n('ingame')} in-game, ${n('pregame')} pregame` + (n(null) ? `, ${n(null)} game time not known` : '') + (paused ? ` (${paused} of them paused on Real)` : '') + (X.length !== open.length ? ` · showing ${X.length}` : '');
 }
 /* ---------- Closed polls (2026-12-22) ---------- */
 const CF = { cls: '', sport: '', from: '', to: '', q: '' };
@@ -210,9 +211,11 @@ function draw(){
     const K = KA.filter(r => r.best), N = KA.filter(r => !r.best);
     $('#list').innerHTML = (KA.length ? byDone(K).concat(byDone(N)).map(card).join('') : `<p class="empty">${D.counts.polls ? 'No open game polls right now.' : 'No polls read for this day yet - check back in a few minutes.'}</p>`)
       + (P.length ? '<h2 class="sh">Player polls</h2>' + byDone(P).map(pcard).join('') : ''); }
-  // Counts what's on the list (2026-12-17: a game with no lines is one card for all its polls, so "56 polls" showed 52).
-  { const nl = KA.filter(r => !r.best).length;
-    $('#upd').textContent = `${KA.length + P.length} open polls · ${KA.length - nl} with a pick` + (nl ? ` · ${nl} with no pick` : ''); }
+  /* Every group named, so they add up to the total (2026-12-22: 150 open showed only 75 with a pick and 22 without;
+     the other 53 were player polls). 3rd OTD says how many of them it is choosing from. */
+  { const pk = KA.filter(r => r.best).length, s = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`, sum = `${s(KA.length + P.length, 'open poll')}: ${s(pk, 'game poll')} with a pick, ${s(KA.length - pk, 'game poll')} with no pick, ${s(P.length, 'player poll')}`;
+    const fit = KA.filter(r => r.otd && r.even && r.best).length;
+    $('#upd').textContent = TAB === 'otd' ? `Showing ${O.length} of ${fit} that qualify · ${sum}` : sum; }
 }
 /* Reading (2026-12-22): the open tab asks again every 25 seconds while the page is on screen. It sends the version it
    has, and gets a few bytes back when nothing changed. */

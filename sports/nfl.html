@@ -37,7 +37,7 @@
 <meta name="theme-color" content="#141925">
 </head>
 <body><div class="wrap">
-<div class="top"><a href="/" style="text-decoration:none;color:var(--ink);font-weight:900;font-size:20px">Rax Academy</a><a class="btn" href="/">Sign in / Sign up</a></div>
+<div class="top"><a href="/" style="text-decoration:none;color:var(--ink);font-weight:900;font-size:20px">Rax Academy</a><a class="btn" href="/?login=1&amp;next=%2Fsports%2Fnfl" onclick="this.href='/?login=1&amp;next='+encodeURIComponent(location.pathname+location.search+location.hash)">Sign in / Sign up</a></div>
 <div class="sp"><a href="/sports/nfl" data-k="nfl">NFL</a><a href="/sports/cfb" data-k="cfb">CFB</a><a href="/sports/nba" data-k="nba">NBA</a><a href="/sports/cbb" data-k="cbb">CBB</a><a href="/sports/nhl" data-k="nhl">NHL</a><a href="/sports/soccer" data-k="soccer">FC</a><a href="/sports/mlb" data-k="mlb">MLB</a><a href="/sports/wnba" data-k="wnba">WNBA</a><a href="/sports/golf" data-k="golf">Golf</a></div>
 <h1>NFL on Real Sports</h1>
 <p>The NFL plays one game a week across a 17-game regular season, so every NFL pass gets about one payday a week - and each of those games matters. A healthy starter rarely misses a week except for his bye.</p>
@@ -47,7 +47,7 @@
 <div class="grid">
 <div class="box"><h3>Most rax</h3><ol id="tot"><li class="note">Loading…</li></ol></div>
 <div class="box"><h3>Best rax per game <span class="note">(5+ games)</span></h3><ol id="pg"><li class="note">Loading…</li></ol></div>
-<div class="box"><h3>Projected season leaders</h3><ol id="pj"><li class="note">Loading…</li></ol><p class="note" style="margin:8px 0 0"><a href="/projections">All projections</a></p></div>
+<div class="box"><h3>Projected final totals <span class="note">(regular season)</span></h3><ol id="pj"><li class="note">Loading…</li></ol><p class="note" style="margin:8px 0 0"><a href="/projections">All projections</a></p></div>
 </div>
 <p class="note">Live from every logged game. See the full <a href="/leaders">leaders</a> table, <a href="/packs">pack data</a> for pack odds, and the <a href="/guide">guide</a> for how rarities and boosters work.</p>
 <footer><a href="/about">About</a><a href="/guide">Guide</a><a href="/learn">Learn</a><a href="/leaders">Leaders</a><a href="/privacy">Privacy policy</a><a href="/terms">Terms</a><a href="/contact">Contact</a><br>Rax Academy is an independent fan-made site. It is not made by, endorsed by or affiliated with Real Sports.</footer>
@@ -62,7 +62,7 @@ const li = (n, t, v) => `<li><b>${esc(n)}</b> <span>${esc(t || '')}</span> - ${v
     document.getElementById('pg').innerHTML = r.filter(x => x.games >= 5).sort((a, b) => b.raxPerGame - a.raxPerGame).slice(0, 10).map(x => li(x.player, x.team, x.raxPerGame.toFixed(1) + ' a game')).join('') || '<li class="note">Not enough games yet.</li>';
   } catch (e) { document.getElementById('tot').innerHTML = '<li class="note">Could not load.</li>'; }
   const pj = document.getElementById('pj'); if (pj) try { const j = await (await fetch('/api/swaps?op=projections&page=boosts&sport=nfl')).json();
-    pj.innerHTML = (j.rows || []).slice().sort((a, b) => b.pr - a.pr).slice(0, 10).map(x => li(x.n, [x.t, x.p].filter(Boolean).join(' '), Math.round(x.pr).toLocaleString() + ' projected')).join('') || '<li class="note">Not available yet.</li>';
+    pj.innerHTML = (j.rows || []).slice().sort((a, b) => b.pr - a.pr).slice(0, 10).map(x => li(x.n, [x.t, x.p].filter(Boolean).join(' '), Math.round(x.pr).toLocaleString() + ' projected final')).join('') || '<li class="note">Not available yet.</li>';
   } catch (e) { pj.innerHTML = '<li class="note">Could not load.</li>'; }
 })();
 </script>

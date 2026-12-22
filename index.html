@@ -265,7 +265,7 @@ const PAGES = [
   ['/predictions', 'Predictions', 'Real\'s game markets against the sportsbooks - EV, unit sizes and your bets', 'pred'],
   ['/polls', 'Polls', 'Best even-money 3rd OTD polls and the most-EV side of every karma poll'],
   ['/graphics', 'Graphics', 'Card graphics from creators - browse designs, or sell your own'],   // everyone (2026-11-21)
-  ['/projections', 'Projections', 'Projected rax for every player in upcoming games'],   // its own box and menu entry again (2026-12-21 survey request); still on /misc
+  ['/projections', 'Projections', 'Rax so far, projected final regular-season totals and current pace'],   // its own box and menu entry again (2026-12-21 survey request); still on /misc
   ['/misc', 'Miscellaneous features', 'Top 500 passes, 1,000+ owners, projections, game data and the tag finder'],   // Dennis, 2026-12-17
   ['/notifications', 'Notifications', 'Replies to you, your reports and requests, strikes, and what\'s new'],   // 2026-11-12
   ['/admin', 'Admin', 'Users, reports, traffic and sponsors', 'admin'],
@@ -397,8 +397,12 @@ $('#hsign').addEventListener('submit', async e => {
 /* Where to go after signing in: back to the page that sent them here
    (?next=/swaps etc., this site only), else Home. */
 function goNext(){
-  let n = ''; try{ n = new URLSearchParams(location.search).get('next') || ''; }catch(e){}
-  if(/^\/(?!\/)/.test(n) && !/^\/\\/.test(n)) location.href = n; else location.href = '/';
+  let to = '/';
+  // Checked as the browser will read it (2026-12-22: a tab or newline after the first slash is dropped from an
+  // address, so "/<tab>/evil.com" passed the old text check and left the site). Query and #part are kept.
+  try{ const n = new URLSearchParams(location.search).get('next') || '';
+    if(n.charAt(0) === '/'){ const u = new URL(n, location.origin); if(u.origin === location.origin) to = u.href; } }catch(e){}
+  location.replace(to);   // replace: Back from that page doesn't land on the sign-in step again
 }
 // Saved accounts on this browser: one tap to continue as one.
 function drawSaved(){
@@ -544,6 +548,9 @@ try { if (/[?&]ui=1/.test(location.search)) setTimeout(openUI, 400); } catch (e)
   // Sent here to sign in but already signed in: straight back. If that page sent
   // them back again within seconds (its own check failed), one fresh sign-in fixes it.
   if(new URLSearchParams(location.search).get('next')){
+    // A Sign in button (login=1) tapped by someone already signed in just goes back (2026-12-22: tapping one twice
+    // in 15 seconds signed them out, through the check below meant for pages that bounce on their own).
+    if(new URLSearchParams(location.search).get('login')){ goNext(); return; }
     let last = 0; try{ last = Number(sessionStorage.getItem('rb_nexthop')) || 0; }catch(e){}
     if(Date.now() - last > 15000){ try{ sessionStorage.setItem('rb_nexthop', String(Date.now())); }catch(e){} goNext(); return; }
     ls.set(TOKEN, null); ls.set(DEVICE, null); ls.set(SESSION, null);
@@ -583,7 +590,7 @@ async function supNudge(){
     if(st.day !== today){ if(st.shown && now - st.shown < 7 * 86400000) { el.hidden = true; return; } st.shown = now; st.day = today; ls.set(KS, JSON.stringify(st)); supEv('shown'); }
   }
   const adm = '';   // Dennis, 2026-12-18: no preview line on his own bar
-  el.innerHTML = `<div class="t">You've used the app <b>${j.days}/${j.of} days</b>. If the site helps you or makes anything more convenient, a dollar or two is beyond appreciated to help with upkeep costs. Donations are the site's only form of revenue.${adm}</div>
+  el.innerHTML = `<div class="t">You've used the app <b>${j.days}/${j.of} days</b>. If the site helps you or makes anything more convenient, a dollar or two is beyond appreciated to help with upkeep costs.${adm}</div>
     <a class="go" href="/support" id="supnudge-go">&#9829; Support</a><button type="button" class="x" id="supnudge-x" aria-label="Close">&times;</button>`;
   // One Support button at a time (Dennis, 2026-12-18): the bar's, and the account row's comes back when it's closed.
   el.hidden = false; const sb = $('#supbtn'); if(sb) sb.hidden = true;
