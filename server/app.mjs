@@ -153,6 +153,10 @@ async function preRefresh() {
   PRE.at = Date.now();
 }
 if (ROLE === 'web' || ROLE === 'all') { setTimeout(() => preRefresh().catch(() => {}), 20000 + Math.random() * 20000); setInterval(() => preRefresh().catch(() => {}), 30 * 60000); }
+/* /otd's prebuilt loadouts (2026-12-22): read from the saved copies (KV), never worked out here. */
+const OTDB = await import(pathToFileURL(path.join(ROOT, 'lib', 'otdbest.js')).href);
+async function preOtd() { try { PRE.otd = OTDB.otdPreHtml(JSON.parse((await OTDB.otdPrebuiltRead(env)) || 'null'), JSON.parse((await OTDB.otdPrebuiltRead(env, 'all_i1')) || 'null')) || PRE.otd; } catch (e) {} }
+if (ROLE === 'web' || ROLE === 'all') { await preOtd(); setInterval(preOtd, 5 * 60000).unref(); }
 const PRE_NAME = { nfl: 'NFL', cfb: 'college football', nba: 'NBA', cbb: 'college basketball', nhl: 'NHL', soccer: 'soccer', mlb: 'MLB', wnba: 'WNBA', golf: 'golf' };
 const preN = v => Math.round(v).toLocaleString('en-US'), pre1 = v => (Math.round(v * 10) / 10).toFixed(1);
 function preStory(k, r) {
@@ -177,6 +181,7 @@ function preStory(k, r) {
 const preLi = (n, t, v) => `<li><b>${preEsc(n)}</b> <span>${preEsc(t || '')}</span> - ${v}</li>`;
 function prerender(pathname, html) {
   try {
+    if (pathname === '/otd') return PRE.otd ? html.replace('<!--PRE_OTD-->', () => PRE.otd) : html;
     let m = /^\/sports\/([a-z]+)$/.exec(pathname);
     if (m && PRE.rows[m[1]]) {
       const r = PRE.rows[m[1]];
@@ -246,7 +251,8 @@ function serveStatic(req) {
     if (!/(?:^|;\s*)rb_peek=1/.test(ck)) return new Response(req.method === 'HEAD' ? null : TAKEDOWN_HTML, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
   }
   let body = fs.readFileSync(f);
-  if (ext === '.html' && !notFound && PRE.at && (/^\/sports\/[a-z]+$/.test(u.pathname) || u.pathname === '/leaders' || u.pathname === '/boosts' || u.pathname === '/packs' || u.pathname === '/projections' || u.pathname === '/golf2016')) body = prerender(u.pathname, body.toString('utf8'));
+  if (ext === '.html' && !notFound && u.pathname === '/otd') body = prerender('/otd', body.toString('utf8'));
+  else if (ext === '.html' && !notFound && PRE.at && (/^\/sports\/[a-z]+$/.test(u.pathname) || u.pathname === '/leaders' || u.pathname === '/boosts' || u.pathname === '/packs' || u.pathname === '/projections' || u.pathname === '/golf2016')) body = prerender(u.pathname, body.toString('utf8'));
   return new Response(req.method === 'HEAD' ? null : body, { status: notFound ? 404 : 200, headers: {
     'content-type': TYPES[ext] || 'application/octet-stream',
     'cache-control': ext === '.html' || u.pathname === '/sw.js' || (ext === '.js' && /^\/[^/]+$/.test(u.pathname)) ? 'no-cache' : /^\/(img|data)\//.test(u.pathname) ? 'public, max-age=3600' : 'public, max-age=300' } });

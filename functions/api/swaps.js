@@ -5655,7 +5655,9 @@ const MEMBER_OPS = new Set(['savewants', 'confirm', 'recbuys', 'myhour', 'me', '
 const AI_OPS = new Set(['ai', 'aistats', 'aiwords', 'aifeedback', 'aiaccess', 'ailog']);
 const OTD_OPS = new Set(['me', 'scan', 'scanstatus', 'games', 'boostplan', 'search', 'otdpool']);
 // Open to every signed-in member: OTD's page, and the Rate Board's Exclude owned list (2026-11-25: members without Swaps got a 403 and "0 passes left out").
-const PUBLIC_OPS = new Set(['pricehist', 'jserr', 'projections', 'boardtop', 'swapwall', 'tagview', 'g16', 'passlb', 'ownerlist', 'supporters', 'movers']);   // tagview, g16: signed-out visitors too (2026-12-10)
+const PUBLIC_OPS = new Set(['pricehist', 'jserr', 'projections', 'boardtop', 'swapwall', 'tagview', 'g16', 'passlb', 'ownerlist', 'supporters', 'movers', 'otdpool', 'search', 'otdprebuilt']);   // otdpool, search, otdprebuilt (2026-12-22): OTD's builder for signed-out visitors - game results and names only, nobody's passes or loadouts. tagview, g16: signed-out visitors too (2026-12-10)
+const OTD_POOL_HDR = { 'content-type': 'application/json', 'cache-control': 'private, max-age=300' };
+const OTD_POOL_MEMO = new Map();   // op=otdpool, a season's top players
 const PRED_PUB_MEMO = { at: 0, text: '' };   // the EV page for signed-out visitors   // signed-out visitors (2026-11-27); grows as pages open up
 const TEST_OTD_OPS = new Set(['rplist', 'rpthread', 'rpsend', 'rpseen', 'swapcopy', 'swapremind', 'swapwall', 'swapback', 'swapwallset', 'swapbacksend', 'boardtop', 'me', 'scan', 'scanstatus', 'games', 'search', 'otdpool', 'otdloadouts', 'mypassnames', 'myboardpasses', 'myboardall', 'bulkwatch', 'bulkplayers']);
 
@@ -10810,7 +10812,7 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
   /* Open to signed-out visitors too (Dennis, 2026-11-27: "add whatever you want to pages without signing in" - for
      AdSense, which only sees what a visitor sees). Read-only, the same for everyone, limited per address. */
   const publicCall = !acc.who && PUBLIC_OPS.has(op);
-  if (publicCall && !(await allow(url.origin, 'pub:' + op + ':' + (request.headers.get('cf-connecting-ip') || ''), 120, 60))) return json({ error: 'Too many loads - wait a minute.' }, 429);
+  if (publicCall && !(await allow(url.origin, 'pub:' + op + ':' + (request.headers.get('cf-connecting-ip') || ''), op === 'otdpool' ? 240 : 120, 60))) return json({ error: 'Too many loads - wait a minute.' }, 429);
   /* What signed-out visitors can open, signed-in members can too (2026-12-17, @sofakingsunited: Projections added to
      Your account said "Your account does not have this" - only the Projections page itself passed page=boosts). */
   const memberPub = !!acc.who && (PUBLIC_OPS.has(op) || op === 'supnudge' || op === 'supporterme' || AI_OPS.has(op));   // + any signed-in member's own support bar and badge; the AI ops check their own access list
@@ -11621,9 +11623,18 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
     return json({ rows });
   }
 
+  // Prebuilt OTD loadouts (2026-12-22): the saved answer, never worked out here (lib/otdbest.js builds them once a day).
+  if (op === 'otdprebuilt') {
+    const id = String(url.searchParams.get('id') || '').slice(0, 12), M = await import('../../lib/otdbest.js');
+    if (id && !M.LOADOUT_IDS.includes(id)) return json({ error: 'No such loadout.' }, 404);
+    const text = await M.otdPrebuiltRead(env, id);
+    if (!text) return json(id ? { ready: false } : { ready: false, list: [] });
+    return new Response(text, { headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=120' } });
+  }
   if (op === 'search') {
-    const q = String(url.searchParams.get('q') || '').trim().toLowerCase().replace(/[%_]/g, '');
-    try { waitUntil(indexOne(db).catch(() => {})); } catch (e) {}
+    const q = String(url.searchParams.get('q') || '').trim().toLowerCase().replace(/[%_]/g, '').slice(0, 60);
+    // Signed-out visitors (2026-12-22) only read: no index building, and no closest-name guess (it reads 20,000 rows).
+    if (!me) url.searchParams.delete('fuzzy'); else try { waitUntil(indexOne(db).catch(() => {})); } catch (e) {}
     if (q.length < 2) return json({ rows: [] });
     let rows = [];
     try {
@@ -11661,10 +11672,17 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
      rax (up to 300) - the pool "best players to add" picks from. Names from
      the search index. Reads the shared saved season (otdSeason), not the log. */
   if (op === 'otdpool') {
-    if (!me) return forbidden('Sign in first.');
+    // Signed-out visitors too (2026-12-22): game results are public. Counted per address, and they get the plain pool or up
+    // to 80 named players - not the bigger lists the Ask bot uses.
+    const who = me || 'ip:' + clientIp(request);
+    if (!me) for (const k of ['n', 'date', 'team']) url.searchParams.delete(k);
     const sp = String(url.searchParams.get('sport') || ''), se = Number(url.searchParams.get('season'));
     if (!/^[a-z]+$/.test(sp) || !(se > 2000)) return json({ error: 'Pick a sport and season.' }, 400);
-    if (!acc.admin && !(await allow(url.origin, 'otdpool:' + me, 150, 600))) return json({ error: 'Too many loads - wait a few minutes.' }, 429);   // 150 (was 30): suggestions read ~35 seasons
+    // A season's plain pool is the same for everyone: kept 10 minutes (2026-12-22), so a visitor's builder doesn't re-read
+    // ~45 seasons, and in the browser for 5. A kept copy costs nothing, so it isn't counted against the limits below.
+    const plain = !['ids', 'n', 'date', 'team'].some(k => url.searchParams.get(k)), pk = `${sp}:${se}`;
+    if (plain) { const c = OTD_POOL_MEMO.get(pk); if (c && Date.now() - c.at < 600000) return new Response(c.text, { headers: OTD_POOL_HDR }); }
+    if (!acc.admin && !(await allow(url.origin, 'otdpool:' + who, 150, 600))) return json({ error: 'Too many loads - wait a few minutes.' }, 429);   // 150 (was 30): suggestions read ~35 seasons
     if (sp === 'ufc') {   // UFC fighters: per-fight rax from swap_teamrax, names from the fighter list (2026-12-15)
       let ids = String(url.searchParams.get('ids') || '').split(',').map(Number).filter(n => n > 0).slice(0, 80);
       let F = null; try { F = JSON.parse((await env.RATEBOARD_KV.get('ufc_fighters_v1')) || 'null'); } catch (e) {}
@@ -11678,6 +11696,7 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
       if (!ids.length) { const tot = id => out[id].reduce((a, g) => a + g[1], 0); const keep = Object.keys(out).sort((a, b) => tot(b) - tot(a)).slice(0, 400); for (const k of Object.keys(out)) if (!keep.includes(k)) { delete out[k]; delete names[k]; } }
       return json({ sport: sp, season: se, games: out, names, fighters: nm.size });
     }
+    if (!me && !(await allow(url.origin, 'otdpool-guests', 1200, 600))) return json({ error: 'Lots of visitors right now - try again in a few minutes.' }, 429);
     const games = await otdSeason(env, db, sp, se);
     const ids = String(url.searchParams.get('ids') || '').split(',').map(Number).filter(n => n > 0).slice(0, 80);
     const tot = id => (games[id] || []).reduce((a, g) => a + g[1], 0);
@@ -11708,6 +11727,8 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
         for (const x of (r.results || [])) names[x.playerId] = [x.player, x.team];
       }
     } catch (e) {}
+    if (plain && all.length) { const text = JSON.stringify({ sport: sp, season: se, games: out, names, players: all.length, floor }); OTD_POOL_MEMO.set(pk, { at: Date.now(), text }); if (OTD_POOL_MEMO.size > 80) OTD_POOL_MEMO.delete(OTD_POOL_MEMO.keys().next().value);
+      return new Response(text, { headers: OTD_POOL_HDR }); }
     return json({ sport: sp, season: se, games: out, names, ...(ids.length ? {} : { players: all.length, floor }) });
   }
   /* OTD optimiser: every game of every pass the member holds, as

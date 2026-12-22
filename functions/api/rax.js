@@ -10535,6 +10535,7 @@ export async function onRequestGet(ctx) {
     __wu('fcLineupPushTick', fcLineupPushTick(env).catch(() => {}));
     __wu('cfbFaceCheck', cfbFaceCheck(env).catch(() => {}));
     __wu('pollsTick', pollsTick(env).catch(() => {}));   // Real's game polls for /polls   // FC lineup notifications (opt-in)
+    __wu('otdPrebuilt', import('../../lib/otdbest.js').then(m => m.otdPrebuiltTick(env)).catch(() => {}));   // prebuilt OTD loadouts, checked once a day (2026-12-22)
     __wu('passLbBuild', passLbBuild(env).then(() => passLbBuild(env, false, 'team')).catch(() => {}));   // top 500 player and team passes, once a day
     __wu('job@10501', (async () => { if (await env.RATEBOARD_KV.get('projforce_nba_1209')) return; await env.RATEBOARD_KV.put('proj_force_v1_nba', String(Date.now())); await env.RATEBOARD_KV.put('projforce_nba_1209', '1', { expirationTtl: 7 * 86400 }); })().catch(() => {}));
     __wu('job@10502', (async () => { if (await env.RATEBOARD_KV.get('projforce_nfl_1209')) return; await env.RATEBOARD_KV.delete('projsched_v2_nfl'); await env.RATEBOARD_KV.put('proj_force_v1_nfl', String(Date.now())); await env.RATEBOARD_KV.put('projforce_nfl_1209', '1', { expirationTtl: 7 * 86400 }); })().catch(() => {}));

@@ -640,6 +640,7 @@
   #page-cbb[data-view="otd"] .seg-tabs, .ogtop{border-radius:999px;padding:3px;gap:3px}
   #page-cbb[data-view="otd"] .seg-tabs button, .ogtop a{flex:1;padding:10px 6px;border-radius:999px;font-weight:700;font-size:14.5px}
   .ogtop a{color:var(--mute);text-align:center;text-decoration:none}
+  .ogtop a{padding:10px 4px;font-size:clamp(12.5px,3.6vw,14.5px)}   /* four of them (2026-12-22) */
   .ogtop a:active{opacity:.75}
   .panel-hd .hdbtn{align-self:center;border:1px solid var(--accent);color:var(--ink);background:color-mix(in srgb,var(--accent) 12%,transparent);border-radius:10px;padding:7px 12px;font-weight:700;font-size:14px;text-decoration:none;white-space:nowrap}
   .vmrow{display:flex;gap:8px;align-items:stretch}
@@ -1087,7 +1088,7 @@ const grantHas = list => !!me && (market[list] || []).map(x => String(x).toLower
 const DATA_TABS = ['players', 'games', 'pack', 'golf', 'shift', 'hist'];
 function canTab(t){
   if(isAdmin()) return true;
-  if(t === 'players' || t === 'games') return !!me;   // OTD's By player and Every game: every signed-in member (Dennis, 2026-11-12)
+  if(t === 'players' || t === 'games') return true;   // OTD's By player and Every game: everyone, signed out too (2026-12-22)
   if(t === 'pack') return grantHas('packdata') || packGrantNow();
   // Golf, Rax shift and Historical: every signed-in member (Dennis, 2026-12-17), reached from Miscellaneous features.
   if(t === 'golf' || t === 'shift' || t === 'hist') return !!me;
@@ -1206,7 +1207,7 @@ function applyGameDataVisibility(){
   if(sel){
     // Options are added and taken away rather than hidden: a hidden option
     // still shows in Safari's picker.
-    const want = [['home', 'Home'], ['board', 'Board'], ...(me ? [['otd', 'OTD']] : []), ...(isAdmin() ? [['cbb', 'Game data']] : []),
+    const want = [['home', 'Home'], ['board', 'Board'], ['otd', 'OTD'], ...(isAdmin() ? [['cbb', 'Game data']] : []),
                      // market data retired 2026-11-16
                   ...(boostsOn ? [['boosts', 'Boosts/Buys (beta)']] : []), ['projections', 'Projections'], ['tags', 'Tag finder'],   // projections everyone (2026-11-08); tag finder everyone (2026-11-09)
                   ...(swapsOn ? [['swaps', 'Swaps (beta)']] : []), ...(otdOn ? [['admin', 'Admin']] : [])];
@@ -1230,7 +1231,7 @@ function applyGameDataVisibility(){
   /* A link to /board#otd (2026-12-10: "OTD brings you to board"): the board could draw and clear the hash before this
      account's access had loaded, so the link was lost. The hash the page opened with is honored once access arrives. */
   const wantHash = /^#(gamedata|otd)$/.test(location.hash) ? location.hash : (!window.RB_HASH_DONE && performance.now() < 15000 && /^#(gamedata|otd)$/.test(window.RB_START_HASH || '') ? window.RB_START_HASH : '');
-  if(wantHash && curPage !== 'cbb' && canSeePackData()){ window.RB_HASH_DONE = true; cbView = wantHash === '#otd' ? 'otd' : 'gd'; goPage('cbb'); }
+  if(wantHash && curPage !== 'cbb' && (wantHash === '#otd' || me) && canSeePackData()){ window.RB_HASH_DONE = true; cbView = wantHash === '#otd' ? 'otd' : 'gd'; goPage('cbb'); }
   // Home's buttons (2026-11-09): /#report and /#feature open those forms once signed in.
   if(location.hash === '#report' || location.hash === '#feature'){ const h = location.hash; history.replaceState(null, '', location.pathname + location.search);
     setTimeout(() => { if(h === '#report') reportUser(''); else featureForm(); }, 0); }
@@ -1282,7 +1283,7 @@ function pageGo(){
 /* Market data lives on /market and is only for accounts Dennis has given it
    to. The server decides, from the sign-in token; this only asks once per
    sign-in so the picker knows whether to offer it. */
-let marketAccess = false, marketAsked = '', swapsAccess = false, otdAccess = false, otdBreak = false, otdOpt = false;
+let marketAccess = false, marketAsked = '', swapsAccess = false, otdAccess = false;
 function checkMarketAccess(){
   let t = ''; try{ t = localStorage.getItem('ratebrd_token_v1') || ''; }catch(e){}
   if(!t){ marketAccess = false; swapsAccess = false; otdAccess = false; marketAsked = ''; return; }
@@ -1293,8 +1294,6 @@ function checkMarketAccess(){
     marketAccess = !!(j && j.access);
     swapsAccess = !!(j && j.swaps);
     otdAccess = !!(j && j.otd);
-    // OTD breakdown: Dennis and his testers get a button to it on the OTD screen (2026-11-25).
-    otdBreak = !!(j && j.signedIn); otdOpt = !!(j && (j.owner || (j.tests || []).includes('/otd-opt'))); const ob = document.getElementById('og-top'); if(ob) ob.classList.toggle('hide', !otdBreak); const oo = document.getElementById('og-opt'); if(oo) oo.classList.toggle('hide', !otdOpt);
     if(was !== [marketAccess, swapsAccess, otdAccess].join('|')) applyGameDataVisibility();
   }).catch(() => { marketAsked = ''; });
 }
@@ -2879,7 +2878,7 @@ function pageShell(title, bodyHTML){
 function goPage(want){
   // Pack data only: its own page (2026-11-09).
   if(want === 'cbb' && packOnly()){ location.href = '/packs'; return; }
-  const to = (want === 'cbb' && canSeePackData()) ? 'cbb' : 'board';
+  const to = (want === 'cbb' && canSeePackData() && (me || cbView === 'otd')) ? 'cbb' : 'board';   // signed out: OTD only, not Game data
   if(to === curPage && (to !== 'cbb' || $('#page-cbb').dataset.view === cbView)) return;
   curPage = to;
   const bd = $('#page-board'), gd = $('#page-cbb');
@@ -5801,9 +5800,11 @@ const toSignIn = () => location.replace('/?next=' + encodeURIComponent('/board' 
     clearTimeout(ask.t); ask.t = setTimeout(() => t.remove(), 3500); };
   // Looking is fine (tabs, filters, sport and view pickers, search, links); doing anything else asks for a sign-in.
   const LOOK = '.tabs, .seg, .subtabs, .chips, nav, [data-page], [data-view], [data-tab], [data-sport], [data-sp], [data-sort], [data-filter], summary, a, select, label, .rbnav-top, .rbnav-m, .rbsignin, #rbvo';
-  document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('button, [role="button"], input[type="submit"], input[type="checkbox"], input[type="radio"]');
+  // OTD only reads, so everything on it works signed out (2026-12-22).
+  const onOtd = e => curPage === 'cbb' && cbView === 'otd' && !!(e.target.closest && e.target.closest('#page-cbb, .scrim'));
+  document.addEventListener('click', e => { if (onOtd(e)) return; const b = e.target.closest && e.target.closest('button, [role="button"], input[type="submit"], input[type="checkbox"], input[type="radio"]');
     if (!b || e.target.closest(LOOK) || b.closest('.rbnav-top')) return; e.preventDefault(); e.stopPropagation(); ask(); }, true);
-  document.addEventListener('submit', e => { e.preventDefault(); e.stopPropagation(); ask(); }, true);
+  document.addEventListener('submit', e => { if (onOtd(e)) return; e.preventDefault(); e.stopPropagation(); ask(); }, true);
 })();
 </script>
 <script src="/sponsor.js" data-page="board" defer></script>
