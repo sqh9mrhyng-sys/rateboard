@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="description" content="Today's Real Sports game polls priced with sharp betting lines: the best even-money OTD polls, and the side with the most expected value on every poll.">
-<title>Real Sports polls: 3rd OTD and karma picks - Rax Academy</title>
+<meta name="description" content="Real Sports polls priced with sportsbook lines: best even-money OTD polls, karma picks, open pregame and in-game polls, and an archive of closed polls.">
+<title>Real Sports polls: 3rd OTD, karma, live and closed picks - Rax Academy</title>
 <style>
   :root{--bg:#141925;--panel:#1d2433;--panel2:#232b3d;--line:#2c3549;--ink:#e9e7e1;--mute:#9aa3b5;--accent:#E8A33D}
   *{box-sizing:border-box}
@@ -41,11 +41,34 @@
   <h1 style="text-align:center;margin-bottom:4px">Polls</h1>
   <p style="text-align:center;margin:0 0 14px"><a href="https://www.realapp.com/X9vcrFlFl3j" target="_blank" rel="noopener" style="color:#3b9eff;text-decoration:underline;text-underline-offset:3px;font-weight:800;font-size:16px;letter-spacing:.02em">JOIN GROUP “OTD POLL”</a></p>
   <section>
-    <div class="seg2" id="tabs"><button data-t="otd" aria-pressed="true">3rd OTD</button><button data-t="karma" aria-pressed="false">Karma</button></div>
-    <div class="bar2"><select id="day" aria-label="Day"><option value="today">Today</option><option value="tomorrow">Tomorrow</option></select><span class="note" id="upd"></span></div>
+    <div class="seg2" id="tabs"><button data-t="otd" aria-pressed="true">3rd OTD</button><button data-t="karma" aria-pressed="false">Karma</button><button data-t="live" aria-pressed="false">Pregame / In-Game</button><button data-t="closed" aria-pressed="false">Closed Polls</button></div>
+    <div class="bar2" id="fday"><select id="day" aria-label="Day"><option value="today">Today</option><option value="tomorrow">Tomorrow</option></select></div>
+    <div id="flive" hidden>
+      <div class="chips" id="lcls"><button class="chip" data-c="" aria-pressed="true">All</button><button class="chip" data-c="pregame" aria-pressed="false">Pregame</button><button class="chip" data-c="ingame" aria-pressed="false">In-game</button></div>
+      <div class="bar2 two"><select id="lsp" aria-label="Sport"><option value="">All sports</option></select><select id="lsort" aria-label="Sort"><option value="soon">Closing soonest</option><option value="ev">Best EV</option><option value="p">Best chance</option></select></div>
+    </div>
+    <div id="fclosed" hidden>
+      <div class="chips" id="ccls"><button class="chip" data-c="" aria-pressed="true">All</button><button class="chip" data-c="pregame" aria-pressed="false">Pregame</button><button class="chip" data-c="ingame" aria-pressed="false">In-game</button></div>
+      <input id="cq" type="search" placeholder="Search team, player or question" aria-label="Search closed polls" maxlength="60">
+      <div class="bar2 two"><select id="csp" aria-label="Sport"><option value="">All sports</option><option value="nfl">NFL</option><option value="ncaaf">CFB</option><option value="nba">NBA</option><option value="ncaam">CBB</option><option value="nhl">NHL</option><option value="soccer">FC</option></select><button type="button" class="chip" id="cclr">Clear filters</button></div>
+      <div class="bar2 two"><label>From <input id="cfrom" type="date"></label><label>To <input id="cto" type="date"></label></div>
+      <p class="note" id="hits"></p>
+    </div>
+    <p class="note"><span class="note" id="upd"></span></p>
     <p class="note" id="how"></p>
   </section>
-  <section><div id="list"><p class="empty">Loading…</p></div></section>
+  <section><div id="list"><p class="empty">Loading…</p></div><button type="button" class="more" id="more" hidden>Show more</button></section>
+  <section class="ab">
+    <h2>What each tab shows</h2>
+    <p><a href="/polls?tab=otd">3rd OTD</a>: the 10 open polls that count for On This Day, pay even money, and have the best chance to hit.</p>
+    <p><a href="/polls?tab=karma">Karma</a>: every open poll for the day with the side that has the most expected value at the poll's own payout.</p>
+    <p><a href="/polls?tab=live">Pregame / In-Game</a>: every poll you can answer now, split by whether it is for before the game or during it.</p>
+    <p><a href="/polls?tab=closed">Closed Polls</a>: polls that have closed on Real, newest first, with the last pick we had while each one was open and the correct answer once Real settles it.</p>
+    <h2>How picks are priced</h2>
+    <p>We take the moneyline, spread and total for the game from several sportsbooks, remove the books' margin, and count the sharpest books most. If a poll uses a different line than the books, the chance is moved to match it. Player polls use the books' player props.</p>
+    <p>EV is what a pick is worth per 1 staked: the chance to hit times the payout, minus the chance to miss. A pick shows only when a side is not a losing one. Polls the books have no line for get no pick.</p>
+    <p>Picks are estimates, not guarantees. The prediction kept for a closed poll is saved while the poll is open and can't be changed after it closes.</p>
+  </section>
 </div>
 <style>
   .seg2{display:flex;gap:6px;background:var(--panel2,rgba(255,255,255,.04));border:1px solid var(--line);border-radius:999px;padding:4px;margin-bottom:10px}
@@ -64,6 +87,14 @@
   .pc .sub{font-size:13px;color:var(--mute);margin-top:2px} .pc .sub b{color:var(--ink)}
   .pl{font-size:14px;margin-top:6px} .pl div{display:flex;gap:8px;padding:3px 0} .pl .n{font-weight:800;min-width:22px} .pl .pp{margin-left:auto;font-weight:700}
   h2.sh{font-size:16px;margin:18px 4px 2px}
+  .bar2.two{margin-top:8px}.bar2.two>*{flex:1 1 130px;min-width:0}.bar2 label{font-size:13px;color:var(--mute);font-weight:600}.bar2 label input{margin-top:4px;min-height:40px}.bar2 .chip{min-height:40px}
+  #flive .chip,#fclosed .chips .chip{min-height:38px}[hidden]{display:none!important}
+  /* Four tabs (2026-12-22): two by two on a phone, one row from 620px. */
+  @media (max-width:619px){#tabs{flex-wrap:wrap;border-radius:26px}#tabs button{flex:1 1 calc(50% - 3px);font-size:14px;white-space:nowrap}}
+  .an{margin-top:8px;font-size:14px}.an div{display:flex;gap:8px;padding:4px 0;border-top:1px solid var(--line)}.an div:first-child{border-top:0}.an span:first-child{flex:1;min-width:0;overflow-wrap:anywhere}.an .v{font-variant-numeric:tabular-nums;color:var(--mute)}.an .w1{font-weight:800}
+  .tg{display:inline-block;font-size:12px;font-weight:800;padding:3px 9px;border-radius:999px;border:1px solid var(--line);color:var(--mute);margin:6px 6px 0 0}.tg.y{color:#4fc26f;border-color:#4fc26f}.tg.n{color:#f07b7b;border-color:#f07b7b}.tg.l{color:var(--accent);border-color:var(--accent)}
+  .cd{font-variant-numeric:tabular-nums;color:var(--ink);font-weight:700}
+  .ab h2{font-size:17px;margin:12px 0 4px}.ab h2:first-child{margin-top:0}.ab p{margin:6px 0;font-size:14px;color:var(--mute)}.ab a{color:var(--ink);font-weight:700}
 </style>
 <script>
 const $ = s => document.querySelector(s);
@@ -74,9 +105,16 @@ const pct = p => (p * 100).toFixed(1) + '%';
 const evTxt = v => (v >= 0 ? '+' : '−') + Math.abs(v * 100).toFixed(1) + '%';
 const tm = t => t ? new Date(t).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : '';
 const ln = v => (v > 0 ? '+' : '') + v;
-let TAB = ls.get('polls_tab') === 'karma' ? 'karma' : 'otd', D = null;
+/* Four tabs, each with its own address (2026-12-22): /polls?tab=otd|karma|live|closed, so a refresh or a shared link
+   opens the same one. With no tab in the address, the one last used on this phone. */
+const TABS = ['otd', 'karma', 'live', 'closed'];
+let TAB = [new URLSearchParams(location.search).get('tab'), ls.get('polls_tab')].find(t => TABS.includes(t)) || 'otd', D = null, L = null, C = null;
+let OFF = 0; const now = () => Date.now() + OFF;   // the server's clock, so a phone set wrong doesn't hide polls early
+const gone = r => !!(r.lockAt && Date.parse(r.lockAt) <= now());   // its own closing time has passed
 const HOW = { otd: 'Top 10 polls to put 3rd OTD on by EV, open polls only.',
-  karma: 'Every poll for the day, with the side that has the most EV per karma staked at the poll\'s own payout. Player polls list everyone with a 50%+ chance to hit.' };
+  karma: 'Every open poll for the day, with the side that has the most EV per karma staked at the poll\'s own payout. Player polls list everyone with a 50%+ chance to hit.',
+  live: 'Every poll you can answer right now. A poll leaves this list when it closes on Real.',
+  closed: 'Closed polls, most recently closed first, with the last prediction made while each was open.' };
 // The side to pick, written the way it's bet: "PHI -7.5", "Over 224.5", "CBJ".
 function sideTxt(r, s){
   if (r.kind === 'gamewinner' && r.spread != null && r.spread !== 0 && r.home) return `${s.label} ${ln(s.label === r.home ? r.spread : -r.spread)}`;
@@ -91,7 +129,7 @@ const isDone = r => !!DONE[r.id];
 const byDone = L => L.filter(r => !isDone(r)).concat(L.filter(isDone));
 const wrap = (r, inner) => `<div class="pc${isDone(r) ? ' done' : ''}"${r.url ? ` data-url="${esc(r.url)}"` : ''}>${inner}<button type="button" class="ck${isDone(r) ? ' on' : ''}" data-done="${esc(r.id)}" aria-label="${isDone(r) ? 'Marked done - tap to undo' : 'Mark done'}" aria-pressed="${isDone(r)}">✓</button></div>`;
 function card(r, i){
-  const b = r.best, head = `<div class="g">${esc(SP[r.sp] || r.sp)} · ${esc(r.teams || '')}</div><div class="w">${esc(r.what)}${r.mid ? ' · in-game' : ''} · ${r.locked ? 'locked' : 'locks ' + esc(tm(r.lockAt))}</div>`;
+  const b = r.best, head = `<div class="g">${esc(SP[r.sp] || r.sp)} · ${esc(r.teams || '')}</div><div class="w">${esc(r.what)}${r.mid ? ' · in-game' : ''} · ${r.lockAt ? 'locks ' + esc(tm(r.lockAt)) : 'no closing time given'}</div>`;
   // Karma (Dennis, 2026-12-17): 100 karma on a side with EV at or above zero, 0 on a minus-EV side, 0 on either result with no line.
   if (TAB === 'karma') { const kp = b ? `<div class="side">${b.ev >= 0 ? 100 : 0} karma on ${esc(sideTxt(r, b))}</div><div class="sub"><b>${pct(b.p)}</b> chance to hit, EV <b>${evTxt(b.ev)}</b>${b.mult !== 1 ? ` · pays ${b.mult}×` : ''}</div>`
       : r.noEdge ? `<div class="side">0 karma · no side is +EV at this price</div>`
@@ -112,36 +150,123 @@ function pcard(r){
 function ncard(g){
   return wrap(g, `<div class="bd"><div class="g">${esc(SP[g.sp] || g.sp)} · ${esc(g.teams || '')}</div><div class="w">${esc(g.what.join(' · '))} · locks ${esc(tm(g.lockAt))}</div><div class="side none">No lines for this game from sportsbooks</div></div>`);
 }
+/* ---------- Pregame / In-Game (2026-12-22) ---------- */
+const NONE = { live: 'No price: this game has started, and our lines are the ones made for before the game', noedge: 'No side is +EV at this price', partial: 'Part-of-game market - no full-game line to price it from', nomatch: 'No sportsbook line for this game yet', market: 'Not a market the sportsbooks carry', noprice: 'No price from the sportsbooks right now', props: 'No player props from the sportsbooks yet' };
+const clock = t => new Date(t).toLocaleString([], { hour: 'numeric', minute: '2-digit' });
+const left = ms => { const s = Math.max(0, Math.ceil(ms / 1000)), d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60); return d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : m ? `${m}m ${String(s % 60).padStart(2, '0')}s` : `${s}s`; };
+const GAME = g => g.k === 'final' ? 'Game is final' : g.k === 'before' ? 'Starts ' + tm(g.at) : g.k === 'started' ? 'Started ' + clock(g.at) + ' (scheduled time)' : 'Start time not known';
+function answers(r){ return `<div class="an">${r.sides.map(s => `<div><span${r.best && s.id === r.best.id ? ' class="w1"' : ''}>${esc(sideTxt(r, s))}${s.mult != null && s.mult !== 1 ? ` · pays ${s.mult}×` : ''}</span>${s.p == null ? '' : `<span class="v">${pct(s.p)} · EV ${evTxt(s.ev)}</span>`}</div>`).join('')}${r.nSides > r.sides.length ? `<div><span>${r.nSides - r.sides.length} more answers on Real</span></div>` : ''}</div>`; }
+function lcard(r){
+  const P = r.props || [], b = r.best, old = r.readAt && r.game.k !== 'before' && now() - r.readAt > 10 * 60000;
+  const h = r.header && r.header !== r.what ? `<div class="w">${esc(r.header)}</div>` : '';
+  return wrap(r, `<div class="bd"><div class="g">${esc(SP[r.sp] || r.sp)} · ${esc(r.teams || '')}</div><div class="w">${esc(r.what)}</div>${h}
+    <div class="w">${esc(GAME(r.game))} · ${r.lockAt ? `closes in <span class="cd" data-at="${Date.parse(r.lockAt)}">${left(Date.parse(r.lockAt) - now())}</span>` : 'no closing time given'}</div>${r.life === 'suspended' ? '<span class="tg l">Paused on Real</span>' : ''}
+    ${P.length ? `<div class="pl">${P.map(([n, p], k) => `<div><span class="n">${k + 1}.</span><span>${esc(n)}</span><span class="pp">${Math.round(p * 100)}%</span></div>`).join('')}</div>${r.nProps > P.length ? `<div class="sub">${r.nProps - P.length} more with a 50%+ chance on Karma</div>` : ''}` : answers(r)}
+    ${b ? `<div class="side">${esc(sideTxt(r, b))}</div><div class="sub"><b>${pct(b.p)}</b> chance to hit, EV <b>${evTxt(b.ev)}</b></div>` : P.length || r.life === 'suspended' ? '' : `<div class="side none">${esc(NONE[r.none] || NONE.market)}</div>`}
+    ${old ? `<div class="sub">Last checked on Real ${left(now() - r.readAt)} ago</div>` : ''}</div>`);
+}
+const LF = { cls: '', sp: '', sort: 'soon' };
+function drawLive(){
+  const open = L.live.filter(r => !gone(r)), sps = [...new Set(open.map(r => r.sp))]; if (LF.sp && !sps.includes(LF.sp)) sps.push(LF.sp);
+  $('#lsp').innerHTML = '<option value="">All sports</option>' + sps.map(s => `<option value="${esc(s)}"${s === LF.sp ? ' selected' : ''}>${esc(SP[s] || s)}</option>`).join('');
+  document.querySelectorAll('#lcls .chip').forEach(b => { const n = open.filter(r => (!LF.sp || r.sp === LF.sp) && (!b.dataset.c || r.cls === b.dataset.c)).length; b.setAttribute('aria-pressed', b.dataset.c === LF.cls); b.textContent = `${{ '': 'All', pregame: 'Pregame', ingame: 'In-game' }[b.dataset.c]} ${n}`; });
+  const ends = r => r.lockAt ? Date.parse(r.lockAt) : Infinity, top = r => r.best ? r.best.p : (r.props || []).length ? r.props[0][1] : -1;
+  const by = { soon: (a, b) => ends(a) - ends(b) || a.id - b.id, ev: (a, b) => (b.best ? b.best.ev : -9) - (a.best ? a.best.ev : -9) || ends(a) - ends(b), p: (a, b) => top(b) - top(a) || ends(a) - ends(b) }[LF.sort];
+  const X = open.filter(r => (!LF.sp || r.sp === LF.sp) && (!LF.cls || r.cls === LF.cls)).sort((a, b) => by(a, b) || 0);   // Infinity - Infinity is no order
+  const part = (t, c) => { const R = byDone(X.filter(r => r.cls === c)); return R.length ? `<h2 class="sh">${t} (${R.length})</h2>` + R.map(lcard).join('') : ''; };
+  $('#list').innerHTML = part('In-game polls', 'ingame') + part('Pregame polls', 'pregame') + part('Game time not known', null) || `<p class="empty">${open.length ? 'No open polls match these filters.' : 'No open polls right now.'}</p>`;
+  $('#upd').textContent = `${open.length} open polls`;
+}
+/* ---------- Closed polls (2026-12-22) ---------- */
+const CF = { cls: '', sport: '', from: '', to: '', q: '' };
+const day1 = t => new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+const CLOSED = r => r.closedSrc === 'unknown' ? 'Closing time not available' : r.closedSrc === 'seen' ? `Closed early, by ${day1(r.closedAt)}` : `Closed ${day1(r.closedAt)}`;
+function ccard(r){
+  const p = r.pred, P = (p && p.props) || [], res = r.result === 'push' ? '<span class="tg">Push</span>' : r.result === 'settled' ? (r.correct == null ? '<span class="tg">Settled</span>' : r.correct ? '<span class="tg y">Our pick was right</span>' : '<span class="tg n">Our pick was wrong</span>') : `<span class="tg l">${r.waiting ? 'Result pending' : 'No result from Real'}</span>`;
+  const pk = !p ? 'No prediction was recorded for this poll' : p.pick ? `Our pick: <b>${esc(p.pick)}</b>, ${pct(p.p)} chance, EV ${evTxt(p.ev)}` : P.length ? 'Our list, best chance first' : `No pick: ${esc((NONE[p.none] || NONE.market).replace(/^No price: /, ''))}`;
+  return `<div class="pc"${r.url ? ` data-url="${esc(r.url)}"` : ''}><div class="bd"><div class="g">${esc(SP[r.sp] || r.sp)} · ${esc(r.teams || '')}</div><div class="w">${esc(r.q)}${r.header && r.header !== r.q ? ' · ' + esc(r.header) : ''}</div><div class="w">${r.cls ? (r.cls === 'ingame' ? 'In-game' : 'Pregame') + ' · ' : ''}${esc(CLOSED(r))}</div>${res}
+    <div class="an">${r.opts.map(o => `<div><span${o.win ? ' class="w1"' : ''}>${esc(o.label)}${o.win ? ' ✓' : ''}</span>${o.p == null ? '' : `<span class="v">${pct(o.p)} · EV ${evTxt(o.ev)}</span>`}</div>`).join('')}</div>
+    <div class="sub">${pk}</div>${P.length ? `<div class="pl">${P.slice(0, 5).map(([n, q], k) => `<div><span class="n">${k + 1}.</span><span>${esc(n)}</span><span class="pp">${Math.round(q * 100)}%</span></div>`).join('')}</div>` : ''}
+    ${r.result === 'settled' ? `<div class="sub">Correct answer: <b>${esc(r.winner || 'not readable')}</b></div>` : ''}${p ? `<div class="sub">Prediction saved ${esc(day1(p.at))}${p.how && p.books ? ` from ${p.books} sportsbook${p.books === 1 ? '' : 's'}` : ''}${r.cls === 'ingame' && p.pick && r.gameAt && p.at > r.gameAt ? ', using full-game lines on a game already under way' : ''}${p.imported ? ' (from what we had saved before this archive began)' : ''}${p.late ? '. Saved after the poll had closed, so it is not scored' : ''}</div>` : ''}</div></div>`;
+}
+function drawClosed(){
+  $('#list').innerHTML = C.items.length ? C.items.map(ccard).join('') : `<p class="empty">${Object.values(CF).some(Boolean) ? 'No closed polls match these filters.' : 'No closed polls recorded yet. They show up here as polls close.'}</p>`;
+  $('#more').hidden = !C.next;
+  const H = (C.hits || []).filter(h => (!CF.sport || h.sp === CF.sport) && (!CF.cls || h.cls === CF.cls)), n = H.reduce((a, h) => a + h.n, 0), w = H.reduce((a, h) => a + h.w, 0);
+  $('#hits').textContent = n ? `Our picks were right on ${w} of ${n} settled polls (${(w / n * 100).toFixed(0)}%)${CF.sport ? ' in ' + SP[CF.sport] : ''}${CF.cls ? CF.cls === 'ingame' ? ', in-game' : ', pregame' : ''}. Pushes and polls with no pick are left out.` : 'No settled picks to count yet.';
+  $('#upd').textContent = C.since ? `Recording started ${new Date(C.since).toLocaleDateString([], { month: 'long', day: 'numeric', year: 'numeric' })}.` : '';
+}
 function draw(){
   $('#how').textContent = HOW[TAB];
   document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-pressed', b.dataset.t === TAB));
+  $('#fday').hidden = TAB === 'live' || TAB === 'closed'; $('#flive').hidden = TAB !== 'live'; $('#fclosed').hidden = TAB !== 'closed'; $('#more').hidden = true;
+  if (TAB === 'live') { if (L) drawLive(); return; }
+  if (TAB === 'closed') { if (C) drawClosed(); return; }
   if (!D) return;
-  if (TAB === 'otd') { $('#list').innerHTML = D.otd.length ? byDone(D.otd).map(card).join('') : `<p class="empty">${D.counts.polls ? 'No open even-money OTD polls with a line yet for this day.' : 'Polls for this day are still being read from Real - check back in a few minutes.'}</p>`; }
-  else { const P = D.players || [];
+  const O = D.otd.filter(r => !gone(r)), KA = D.karma.filter(r => !gone(r)), P = (D.players || []).filter(r => !gone(r));
+  if (TAB === 'otd') { $('#list').innerHTML = O.length ? byDone(O).map(card).join('') : `<p class="empty">${D.counts.polls ? 'No open even-money OTD polls with a line right now.' : 'Polls for this day are still being read from Real - check back in a few minutes.'}</p>`; }
+  else {
     // Polls with no pick stay last, below ticked ones (2026-12-17).
-    const K = D.karma.filter(r => r.best), N = D.karma.filter(r => !r.best);
-    $('#list').innerHTML = (D.karma.length ? byDone(K).concat(byDone(N)).map(card).join('') : '<p class="empty">No polls read for this day yet - check back in a few minutes.</p>')
+    const K = KA.filter(r => r.best), N = KA.filter(r => !r.best);
+    $('#list').innerHTML = (KA.length ? byDone(K).concat(byDone(N)).map(card).join('') : `<p class="empty">${D.counts.polls ? 'No open game polls right now.' : 'No polls read for this day yet - check back in a few minutes.'}</p>`)
       + (P.length ? '<h2 class="sh">Player polls</h2>' + byDone(P).map(pcard).join('') : ''); }
   // Counts what's on the list (2026-12-17: a game with no lines is one card for all its polls, so "56 polls" showed 52).
-  { const shown = (D.karma || []).length + (D.players || []).length, nl = (D.karma || []).filter(r => !r.best).length;
-    $('#upd').textContent = `${shown} polls · ${D.counts.priced} with a pick` + (nl ? ` · ${nl} with no line` : ''); }
+  { const nl = KA.filter(r => !r.best).length;
+    $('#upd').textContent = `${KA.length + P.length} open polls · ${KA.length - nl} with a pick` + (nl ? ` · ${nl} with no pick` : ''); }
 }
-async function load(){
-  $('#list').innerHTML = '<p class="empty">Loading…</p>';
-  const t = ls.get('ratebrd_token_v1') || '';
-  if (!t) { $('#list').innerHTML = '<p class="empty">Sign in to see the polls. <a href="/?next=/polls">Sign in or sign up</a> - it\'s free.</p>'; return; }
-  let j = null; try { j = await (await fetch('/api/swaps?op=polls&day=' + $('#day').value, { headers: { 'x-rb-token': t } })).json(); } catch (e) {}
-  if (!j || j.error) { $('#list').innerHTML = `<p class="empty">${esc((j && j.error) || 'Could not reach the site - try again.')}</p>`; return; }
-  D = j; draw();
+/* Reading (2026-12-22): the open tab asks again every 25 seconds while the page is on screen. It sends the version it
+   has, and gets a few bytes back when nothing changed. */
+let RUN = 0, busy = false;
+const has = () => TAB === 'live' ? L : TAB === 'closed' ? C : D;
+const addr = cur => TAB === 'live' ? 'op=polls&view=live' : TAB === 'closed' ? 'op=pollsclosed&' + new URLSearchParams(Object.entries(CF).filter(e => e[1]).concat(cur ? [['cur', cur]] : [])) : 'op=polls&day=' + $('#day').value;
+const get = async u => { const j = await (await fetch('/api/swaps?' + u, { cache: 'no-store' })).json(); if (j && j.now) OFF = Math.abs(j.now - Date.now()) > 3000 ? j.now - Date.now() : 0; return j; };
+async function load(quiet){
+  if (quiet && busy) return; const run = ++RUN, have = has(), t0 = TAB; busy = true;
+  // The list the server wrote into the page stays up until the live one is here.
+  if (!quiet && !have && $('#list').dataset.tab !== TAB) $('#list').innerHTML = '<p class="empty">Loading…</p>';
+  let j = null; try { j = await get(addr() + (quiet && have ? '&v=' + encodeURIComponent(have.v) : '')); } catch (e) {}
+  if (run !== RUN || t0 !== TAB) return; busy = false;
+  // A failed read keeps what's showing; it never empties the list.
+  if (!j || j.error) { if (!have && !$('#list').querySelector('.pc')) $('#list').innerHTML = `<p class="empty">${esc((j && j.error) || 'Could not reach the site - try again.')}</p>`; return; }
+  if (j.same) return;
+  if (TAB === 'live') L = j; else if (TAB === 'closed') C = quiet && C ? merge(C, j) : j; else D = j;
+  $('#list').removeAttribute('data-tab'); draw();
 }
-$('#tabs').onclick = e => { const b = e.target.closest('[data-t]'); if (!b) return; TAB = b.dataset.t; ls.set('polls_tab', TAB); draw(); };
-$('#day').onchange = load;
+// New closings go on top without losing the pages already opened; one that opened again on Real leaves.
+function merge(o, j){
+  const last = j.items[j.items.length - 1], older = x => x.closedAt < last.closedAt || (x.closedAt === last.closedAt && x.k < last.k), fresh = new Set(j.items.map(x => x.k));
+  if (!last || !j.next) return j;
+  const rest = o.items.filter(x => !fresh.has(x.k) && older(x));
+  return { ...j, items: j.items.concat(rest), next: rest.length ? o.next : j.next };
+}
+function go(t){ TAB = t; ls.set('polls_tab', t); const u = new URL(location.href); u.searchParams.set('tab', t); history.replaceState(null, '', u.pathname + u.search + u.hash);
+  if (!has()) $('#list').innerHTML = '<p class="empty">Loading…</p>'; $('#upd').textContent = ''; draw(); load(false); }
+$('#tabs').onclick = e => { const b = e.target.closest('[data-t]'); if (b) go(b.dataset.t); };
+$('#day').onchange = () => { D = null; $('#list').innerHTML = '<p class="empty">Loading…</p>'; load(false); };
+$('#lcls').onclick = e => { const b = e.target.closest('[data-c]'); if (b) { LF.cls = b.dataset.c; draw(); } };
+$('#lsp').onchange = e => { LF.sp = e.target.value; draw(); }; $('#lsort').onchange = e => { LF.sort = e.target.value; draw(); };
+const refilter = () => { document.querySelectorAll('#ccls .chip').forEach(b => b.setAttribute('aria-pressed', b.dataset.c === CF.cls)); C = null; $('#more').hidden = true; load(false); };
+$('#ccls').onclick = e => { const b = e.target.closest('[data-c]'); if (b) { CF.cls = b.dataset.c; refilter(); } };
+$('#csp').onchange = e => { CF.sport = e.target.value; refilter(); }; $('#cfrom').onchange = e => { CF.from = e.target.value; refilter(); }; $('#cto').onchange = e => { CF.to = e.target.value; refilter(); };
+let qT = 0; $('#cq').oninput = e => { clearTimeout(qT); qT = setTimeout(() => { CF.q = e.target.value.trim(); refilter(); }, 350); };
+$('#cclr').onclick = () => { for (const k in CF) CF[k] = ''; $('#cq').value = $('#csp').value = $('#cfrom').value = $('#cto').value = ''; refilter(); };
+$('#more').onclick = async () => { const o = C; if (!o || !o.next) return; $('#more').disabled = true; let j = null; try { j = await get(addr(o.next)); } catch (e) {} $('#more').disabled = false;
+  if (!j || j.error || C !== o) return; const had = new Set(o.items.map(x => x.k)); C = { ...o, items: o.items.concat(j.items.filter(x => !had.has(x.k))), next: j.next }; draw(); };
 $('#list').addEventListener('click', e => {
   const ck = e.target.closest('[data-done]');
   if (ck) { const id = ck.dataset.done; if (DONE[id]) delete DONE[id]; else DONE[id] = Date.now(); ls.set(DK, JSON.stringify(DONE)); draw(); return; }
   const c = e.target.closest('.pc[data-url]'); if (c && !e.target.closest('a')) window.open(c.dataset.url, '_blank', 'noopener');
 });
-draw(); load();
+/* Every second: countdowns, and a poll whose own closing time has just passed leaves the list; the server is asked
+   right after, so one Real moved to a later time comes back. */
+let seenGone = 0;
+setInterval(() => { if (document.hidden) return;
+  document.querySelectorAll('.cd').forEach(c => { if (c.firstChild) c.firstChild.nodeValue = left(Number(c.dataset.at) - now()); });
+  const R = TAB === 'live' ? (L && L.live) : TAB === 'closed' ? null : D && [...D.karma, ...(D.players || [])]; if (!R) return;
+  const n = R.filter(gone).length; if (n > seenGone) { draw(); setTimeout(() => load(true), 1500); } seenGone = n; }, 1000);
+setInterval(() => { if (!document.hidden) load(true); }, 25000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) load(true); });
+draw(); load(false);
 </script>
 </body>
 </html>
