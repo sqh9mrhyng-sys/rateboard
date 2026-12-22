@@ -2,7 +2,7 @@
 and that nothing leaks into the current site. BASE=… TOKENS=folder with tok_dennis and tok_tess (optional) python3 …"""
 import os,json,sys
 from playwright.sync_api import sync_playwright
-B=os.environ.get('BASE','http://127.0.0.1:8821'); T=os.environ.get('TOKENS'); LIVE='127.0.0.1' not in B; ok=0; bad=[]
+B=os.environ.get('BASE','http://127.0.0.1:8871'); T=os.environ.get('TOKENS'); LIVE='127.0.0.1' not in B; ok=0; bad=[]
 def ck(n,c,x=''):
     global ok
     if c: ok+=1
