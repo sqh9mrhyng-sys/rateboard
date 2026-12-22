@@ -351,37 +351,12 @@ async function cbbPanel(){
                pairs:[], extra:[] };
   let available = [];
 
-  const only = packOnly();
+  const only = packOnly(), OT = cbView === 'otd';   // OT (2026-12-22): OTD's By player / Every game, with their own bar and table; Game data is as it was
   // Pack data has its own page, so Game data never opens on its hidden tab (2026-12-17: it opened on By player for
   // accounts with pack data - Golf comes first now).
   const tabsOk = dataTabs().filter(t => cbView === 'otd' ? CB_OTD_TABS.includes(t) : !CB_OTD_TABS.includes(t)).filter(t => t !== 'pack' || only);
   if(!tabsOk.includes(st.mode)) st.mode = tabsOk[0] || 'pack';
-  const box = pageShell(only ? 'Pack data' : cbView === 'otd' ? 'OTD' : 'Game data', `
-    ${cbView === 'otd' ? `<div class="seg ogtop" id="og-top"><a href="/otd?tab=b">Breakdown</a><a href="/otd?tab=l">Loadouts</a><a href="/otd?tab=o">Optimized</a><a href="/otd?tab=p">Prebuilt</a></div>` : ''}
-    <div class="seg seg-tabs" role="group" aria-label="View">
-      <button data-cm="players" aria-pressed="${st.mode === 'players' ? 'true' : 'false'}">By player</button>
-      <button data-cm="games" aria-pressed="${st.mode === 'games' ? 'true' : 'false'}">Every game</button>
-      <!-- OTD breakdown tab removed (Dennis, 2026-11-25): it's its own page now, under OTD in the menu (/otd). -->
-      <button data-cm="pack" class="hide" aria-pressed="${st.mode === 'pack' ? 'true' : 'false'}">Pack data &#8599;</button>
-      <button data-cm="golf" aria-pressed="${st.mode === 'golf' ? 'true' : 'false'}">Golf</button>
-      <button data-cm="shift" aria-pressed="${st.mode === 'shift' ? 'true' : 'false'}">Rax shift</button>
-      <button data-cm="hist" aria-pressed="false">Historical</button>
-    </div>
-    ${cbView === 'otd' ? `<div class="vmrow"><select class="field vmsel" id="cb-vm" aria-label="Simple or custom"><option value="simple">Simple</option><option value="custom">Custom</option></select>
-      <button class="btn-ghost" id="cb-rar" aria-expanded="false">Rarities</button></div>
-    <div class="dtbar hide" id="cb-rarbar"></div>` : ''}
-    <div id="cb-seasons"><span class="note">Loading seasons&hellip;</span></div>
-    <div class="note" id="cb-scope" style="margin:6px 0"></div>
-    <!-- Cleaner layout (2026-11-10): search and the buttons on one line, every
-         other filter folded away under "Filters" with a count of those on. -->
-    <div class="dtbar cb-filt">
-      <input class="field grow" id="cb-q" placeholder="Player name" autocomplete="off">
-      <button class="btn-ghost" id="cb-cols">Columns</button>
-      <button class="btn-ghost" id="cb-clear">Clear</button>
-      <button class="btn" id="cb-refresh" disabled>Up to date</button>
-    </div>
-    <details class="cb-filt cb-more" id="cb-more">
-      <summary>Filters <span id="cb-fn"></span></summary>
+  const cbFilters = `
     <div class="dtbar">
       <select class="field" id="cb-conf"><option value="">Any conference</option></select>
       <select class="field" id="cb-team"><option value="">Any team</option></select>
@@ -409,8 +384,43 @@ async function cbbPanel(){
       <input class="field" id="cb-minr" placeholder="Min rax" inputmode="numeric" style="flex:0 1 110px">
       <input class="field" id="cb-maxr" placeholder="Max rax" inputmode="numeric" style="flex:0 1 110px">
     </div>
-    </details>
-    <div class="dtbar hide cb-filt" id="cb-colbar"></div>
+`;
+  const box = pageShell(only ? 'Pack data' : cbView === 'otd' ? 'OTD' : 'Game data', `
+    ${OT ? `<div class="ot-bar" id="ot-bar">
+      <button class="ot-b" id="ot-se" aria-expanded="false" aria-controls="cb-seasons"><span>Seasons</span><b id="ot-sel">Loading</b></button>
+      <input class="ot-f" id="cb-q" type="search" placeholder="Search a player" aria-label="Search a player" autocomplete="off">
+      <select class="ot-f" id="cb-vm" aria-label="Simple or custom"><option value="simple">Simple</option><option value="custom">Custom</option></select>
+      <button class="ot-b" id="cb-rar" aria-expanded="false">Rarities</button>
+      <button class="ot-b" id="ot-fl" aria-expanded="false">Filters <span id="cb-fn"></span></button>
+      <button class="ot-b" id="cb-cols" aria-expanded="false">Columns</button>
+      <button class="ot-b" id="cb-clear">Clear</button>
+      <button class="ot-b pri hide" id="cb-refresh">Show results</button>
+      <div class="ot-pop hide" id="cb-seasons"></div>
+      <div class="ot-pop hide" id="cb-rarbar"></div>
+      <div class="ot-pop hide cb-filt" id="cb-colbar"></div>
+      <div class="ot-pop hide" id="cb-more">${cbFilters}</div>
+    </div>
+    <div class="ot-line"><span id="cb-count" role="status">Loading&hellip;</span><span class="note" id="cb-scope"></span></div>` : `<div class="seg seg-tabs" role="group" aria-label="View">
+      <button data-cm="players" aria-pressed="${st.mode === 'players' ? 'true' : 'false'}">By player</button>
+      <button data-cm="games" aria-pressed="${st.mode === 'games' ? 'true' : 'false'}">Every game</button>
+      <!-- OTD breakdown tab removed (Dennis, 2026-11-25): it's its own page now, under OTD in the menu (/otd). -->
+      <button data-cm="pack" class="hide" aria-pressed="${st.mode === 'pack' ? 'true' : 'false'}">Pack data &#8599;</button>
+      <button data-cm="golf" aria-pressed="${st.mode === 'golf' ? 'true' : 'false'}">Golf</button>
+      <button data-cm="shift" aria-pressed="${st.mode === 'shift' ? 'true' : 'false'}">Rax shift</button>
+      <button data-cm="hist" aria-pressed="false">Historical</button>
+    </div>
+    <div id="cb-seasons"><span class="note">Loading seasons&hellip;</span></div>
+    <div class="note" id="cb-scope" style="margin:6px 0"></div>
+    <!-- Cleaner layout (2026-11-10): search and the buttons on one line, every
+         other filter folded away under "Filters" with a count of those on. -->
+    <div class="dtbar cb-filt">
+      <input class="field grow" id="cb-q" placeholder="Player name" autocomplete="off">
+      <button class="btn-ghost" id="cb-cols">Columns</button>
+      <button class="btn-ghost" id="cb-clear">Clear</button>
+      <button class="btn" id="cb-refresh" disabled>Up to date</button>
+    </div>
+    <details class="cb-filt cb-more" id="cb-more"><summary>Filters <span id="cb-fn"></span></summary>${cbFilters}</details>
+    <div class="dtbar hide cb-filt" id="cb-colbar"></div>`}
     <div id="cb-golf" class="hide">
       <div class="dtbar">
         <select class="field" id="gf-season"></select>
@@ -509,14 +519,14 @@ async function cbbPanel(){
         <div class="note" id="hs-key" style="margin-top:8px"></div>
       </details>
     </div>
-    <p class="note" id="cb-count">Loading&hellip;</p>
-    <div class="dtwrap" id="cb-table"><table class="dt"><thead id="cb-head"></thead><tbody id="cb-body"></tbody></table></div>
+    ${OT ? '' : '<p class="note" id="cb-count">Loading&hellip;</p>'}
+    ${OT ? '<div class="ot-g">' : ''}<div class="dtwrap" id="cb-table"><table class="dt"><thead id="cb-head"></thead><tbody id="cb-body"></tbody></table></div>${OT ? '<aside id="ot-side" aria-label="The player picked" aria-live="polite"></aside></div>' : ''}
     <div class="dtfoot" id="cb-foot">
       <span class="note" id="cb-page"></span>
       <span class="hitacts" style="gap:8px">
-        <button class="btn-ghost" id="cb-prev">Previous</button>
-        <button class="btn-ghost" id="cb-next">Next</button>
-        <button class="btn" id="cb-dl">Download this view</button>
+        ${OT ? '<button class="ot-b" id="ot-more">Show 100 more</button>' : ''}<button class="btn-ghost${OT ? ' hide' : ''}" id="cb-prev">Previous</button>
+        <button class="btn-ghost${OT ? ' hide' : ''}" id="cb-next">Next</button>
+        <button class="${OT ? 'ot-b' : 'btn'}" id="cb-dl">Download this view</button>
       </span>
     </div>
     <details id="cb-key" style="margin-top:6px">
@@ -524,6 +534,9 @@ async function cbbPanel(){
       <div class="note" id="cb-key-body" style="margin-top:8px"></div>
     </details>`);
   box.querySelector('.modal').classList.add('wide');
+  // The same six tabs in the same place as on /otd (2026-12-22).
+  if(OT) box.querySelector('.panel-hd').insertAdjacentHTML('beforeend', `<div class="otabs" id="og-top" role="group" aria-label="OTD views"><a href="/otd?tab=b">Breakdown</a><a href="/otd?tab=l">Loadouts</a><a href="/otd?tab=o">Optimized</a><a href="/otd?tab=p">Prebuilt</a><i aria-hidden="true"></i>`
+    + `<button data-cm="players" aria-pressed="${st.mode === 'players'}">By player</button><button data-cm="games" aria-pressed="${st.mode === 'games'}">Every game</button></div>`);
   // How many of the folded-away filters are on, shown on the "Filters" line.
   const cbFiltCount = () => {
     let n = 0;
@@ -616,12 +629,12 @@ async function cbbPanel(){
   function withRar(c){ if(cbView !== 'otd' || !RAR.size) return c; const i = c.findIndex(x => x[0] === 'rax'); if(i < 0) return c;
     return c.slice(0, i + 1).concat(CB_RAR.filter(x => RAR.has(x[0])).map(x => ['rar:' + x[0], x[0]]), c.slice(i + 1)); }
   function cols(){ if(simpleOn()) return withRar((st.mode === 'games' ? CB_SIMPLE_GAME_COLS : CB_SIMPLE_COLS).slice()); const h = hiddenNow(); return withRar(baseCols().filter(c => c[0] === 'player' || !h.has(c[0]))); }
-  function applyVM(){ const sv = simpleOn(); for(const id of ['#cb-cols', '#cb-more', '#cb-colbar']){ const el = $b(id); if(el) el.classList.toggle('vmhide', sv); }
+  function applyVM(){ const sv = simpleOn(); for(const id of OT ? ['#cb-cols', '#ot-fl'] : ['#cb-cols', '#cb-more', '#cb-colbar']){ const el = $b(id); if(el) el.classList.toggle('vmhide', sv); }
     const v = $b('#cb-vm'); if(v) v.value = VM; }
   function drawRar(){ const b = $b('#cb-rarbar'); if(!b) return;
-    b.innerHTML = '<div class="colgrp"><span class="colh">Earnings at <span class="note">- tap to add a column</span></span>' + CB_RAR.map(([n]) => `<button class="colt" data-rar="${n}" aria-pressed="${RAR.has(n)}">${n}</button>`).join('')
+    b.innerHTML = '<div class="colgrp"><span class="colh">Add a column for a pass at <span class="note">the rax at that level, held to its all-time cap, before any claim limits</span></span>' + CB_RAR.map(([n]) => `<button class="colt" data-rar="${n}" aria-pressed="${RAR.has(n)}">${n}</button>`).join('')
       + (RAR.size ? '<button class="colt colreset" data-rarclear="1">None</button>' : '') + '</div>';
-    $b('#cb-rar').textContent = RAR.size ? `Rarities · ${RAR.size}` : 'Rarities'; }
+    $b('#cb-rar').textContent = RAR.size ? `Rarities (${RAR.size})` : 'Rarities'; }
   function baseCols(){
     if(st.mode === 'games') return CB_GAME_COLS.concat(gameStatCols);
     const on = consensusStats().concat(st.extra.filter(k => !consensusStats().includes(k)));
@@ -658,6 +671,7 @@ async function cbbPanel(){
   // doesn't arrive as one wall of chips. Whatever is on stays highlighted and
   // is spelled out underneath, so it's never a guess which data is in view.
   function drawSeasons(){
+    if(OT) return otSeasons();
     const bySport = new Map();
     for(const r of available){
       if(!bySport.has(r.sport)) bySport.set(r.sport, []);
@@ -695,6 +709,22 @@ async function cbbPanel(){
       : st.pairs.length <= 3 ? esc(`Showing ${names.join(', ')}.` + tail)
       : `<details class="cb-scl"><summary>Showing <b>${st.pairs.length} seasons</b> across ${sps.length} sport${sps.length === 1 ? '' : 's'}.${esc(tail)}</summary><div style="margin-top:4px">${esc(names.join(' · '))}</div></details>`;
   }
+
+  /* Sports and seasons in one small panel (2026-12-22): it used to be a list that filled the first screen. A line for each
+     sport, every season beside it. */
+  function otSeasons(){
+    const by = new Map(); for(const r of available){ if(!by.has(r.sport)) by.set(r.sport, []); by.get(r.sport).push(r.season); }
+    const n = st.pairs.length, names = st.pairs.map(k => sportSeason(...k.split('|'))), sps = sportsOn();
+    $b('#ot-sel').textContent = !n ? 'Pick one' : n === 1 ? names[0] : sps.length === 1 ? `${CB_SPORT_LABEL[sps[0]] || sps[0]}, ${n} seasons` : `${n} seasons, ${sps.length} sports`;
+    const f = document.activeElement && document.activeElement.closest && document.activeElement.closest('#cb-seasons button'), key = f && (f.dataset.pair || f.dataset.sall);
+    $b('#cb-seasons').innerHTML = `<div class="ot-ph"><b>Sports and seasons</b><span class="note">${n ? `${n} picked` : 'Pick at least one'}</span><button class="ot-b" data-snone="1"${n ? '' : ' disabled'}>Clear</button><button class="ot-b pri" data-sdone="1"${n ? '' : ' disabled'}>Show results</button></div>`
+      + ([...by].map(([sp, L]) => { const on = L.filter(se => st.pairs.includes(`${sp}|${se}`)).length; return `<div class="ot-sp"><b>${esc(CB_SPORT_LABEL[sp] || sp)}</b><div><button class="ot-c all" data-sall="${esc(sp)}" aria-pressed="${on === L.length}">All</button>${L.map(se => { const k = `${sp}|${se}`; return `<button class="ot-c" data-pair="${esc(k)}" aria-pressed="${st.pairs.includes(k)}">${esc(seasonLabel(sp, se))}</button>`; }).join('')}</div></div>`; }).join('') || '<p class="note">Nothing collected yet.</p>');
+    if(key){ const b = $b(`#cb-seasons [data-pair="${key}"], #cb-seasons [data-sall="${key}"]`); if(b) b.focus({ preventScroll: true }); }
+    otScope();
+  }
+  // What these numbers are, said once above the table.
+  function otScope(){ const names = st.pairs.map(k => sportSeason(...k.split('|'))), el = $b('#cb-scope'); if(!el) return;
+    el.textContent = !st.pairs.length ? '' : (st.mode === 'games' ? 'Base rax each game really earned, before any pass level.' : 'Base rax earned in real games, before any pass level. Open a player for what his pass could claim.') + (RAR.size ? ' Rarity columns are before the claim limits.' : '') + (names.length > 1 && names.length <= 4 ? ` ${names.join(', ')}.` : '') + (names.length > 1 && st.mode === 'players' ? ' One row for each season.' : ''); el.title = names.join(', '); }
 
   // Golf has no opponent or result; conferences are a college thing. Anything
   // irrelevant to every selected sport is taken off the bar rather than left
@@ -745,7 +775,7 @@ async function cbbPanel(){
     const all = rows.concat(extra).filter(kv => shown.includes(kv[0]));
     const missing = sps.filter(sp => !CB_KEY_SPORT[sp]);
     $b('#cb-key-body').innerHTML =
-      all.map(([k, v]) => `<div><b>${esc(k)}</b> — ${esc(v)}</div>`).join('')
+      all.map(([k, v]) => `<div><b>${esc(k)}</b>: ${esc(v)}</div>`).join('')
       + (missing.length
           ? `<div style="margin-top:8px;opacity:.75">No column guide yet for ${
               esc(missing.map(s => CB_SPORT_LABEL[s] || s).join(', '))
@@ -754,6 +784,9 @@ async function cbbPanel(){
   }
 
   function drawHead(){
+    if(OT){ const mk = '<th class="l c-x"><span class="sr">Open</span></th>';
+      $b('#cb-head').innerHTML = `<tr>${mk}<th class="l c-n">#</th>` + cols().map(([k, label, align]) => { const so = !/^(stat|rar):/.test(k), on = st.sort === k, tt = k === 'rax' ? ' title="Base rax from real games"' : k.startsWith('rar:') ? ` title="What a ${esc(label)} pass of this ${st.mode === 'games' ? 'game' : 'season'} would pay, cap included, before claim limits"` : '';
+        return `<th class="${align === 'l' ? 'l ' : ''}c-${String(k).replace(/[^a-z0-9]/gi, '')}${on ? ' on' : ''}" scope="col"${on ? ` aria-sort="${st.dir === 'desc' ? 'descending' : 'ascending'}"` : ''}${tt}>${so ? `<button data-sc="${k}">${esc(label)}</button>` : `<span>${esc(label)}</span>`}</th>`; }).join('') + '</tr>'; return; }
     $b('#cb-head').innerHTML = '<tr><th class="l" style="width:1%">#</th>' + cols().map(([k,label,align]) => {
       // The stat columns come out of the rows themselves, so the database
       // cannot sort on them and they are left unclickable rather than
@@ -769,8 +802,9 @@ async function cbbPanel(){
   // in, because building it per row meant rebuilding the whole stat set a
   // hundred times for a single page.
   function rowHtml(r, i, cs){
-    return `<tr class="${st.mode === 'players' ? 'clickable' : ''}" data-pn="${esc(r.player || '')}">`
-      + `<td class="l dim">${(st.offset + i + 1).toLocaleString()}</td>`
+    return `<tr class="${OT || st.mode === 'players' ? 'clickable' : ''}" data-pn="${esc(r.player || '')}"${OT ? ` data-i="${i}"` : ''}>`
+      + (OT ? `<td class="l c-x"><button class="ot-x" aria-expanded="false" aria-label="Open ${esc(r.player || '')}">&#9656;</button></td>` : '')
+      + `<td class="l dim c-n">${((OT ? 0 : st.offset) + i + 1).toLocaleString()}</td>`
       + cs.map(([k,,align]) => {
           let v = r[k];
           if(String(k).startsWith('stat:')){
@@ -811,8 +845,11 @@ async function cbbPanel(){
           if(k === 'owners' && v != null && v !== '') v = Number(v).toLocaleString();
           if(k === 'ownersChange' && v != null && v !== '')
             v = (Number(v) > 0 ? '+' : '') + Number(v).toLocaleString();
-          if(v == null || v === '') v = '<span class="dim">—</span>';
-          return `<td class="${align === 'l' ? 'l' : ''}">${typeof v === 'string' && v.startsWith('<') ? v : esc(String(v))}</td>`;
+          if(OT && k === 'rax' && v != null && v !== '') v = Number(v).toLocaleString();
+          // On a phone the sport and season go under the name, so the table fits without sliding.
+          if(OT && k === 'player' && v && simpleOn()) v += `<small class="ot-sub">${esc(CB_SPORT_LABEL[r.sport] || r.sport)}${r.season && st.mode === 'players' ? ' ' + esc(seasonLabel(r.sport, r.season)) : ''}</small>`;
+          if(v == null || v === '') v = OT ? '<span class="dim">-</span>' : '<span class="dim">—</span>';
+          return `<td class="${align === 'l' ? 'l' : ''}${OT ? ` c-${String(k).replace(/[^a-z0-9]/gi, '')}` : ''}">${typeof v === 'string' && v.startsWith('<') ? v : esc(String(v))}</td>`;
         }).join('') + '</tr>';
   }
 
@@ -825,11 +862,16 @@ async function cbbPanel(){
   function paintRefresh(){
     const b = $b('#cb-refresh');
     if(!b) return;
+    if(OT){ b.classList.toggle('hide', !dirty); return; }
     b.disabled = !dirty;
     b.textContent = dirty ? 'Refresh' : 'Up to date';
     b.classList.toggle('btn-ghost', !dirty);
   }
-  function queue(){ dirty = true; paintRefresh(); }
+  function queue(){ dirty = true; paintRefresh(); if(OT) settle(); }
+  /* OTD (2026-12-22): seasons saved as plain files cost the database nothing, so those answers come by themselves; the rest
+     wait for Show results, Enter, or closing the panel they were picked in. */
+  let setT = 0; function settle(){ clearTimeout(setT); setT = setTimeout(async () => { if(dirty && st.pairs.length && staticOk() && (await glStaticSet()) && st.pairs.every(p => glStatic.has(p)) && dirty) load(); }, 280); }
+  const staticOk = () => st.mode === 'players' && (simpleOn() || !(st.seasonType || st.homeAway || st.result || st.playedOnly || st.from || st.to || st.position));
 
   // Changing a setting used to fire a query and then sit on the old one until
   // it came back, so flicking through seasons stacked up several heavy
@@ -862,16 +904,17 @@ async function cbbPanel(){
   async function staticQuery(){
     if(st.mode !== 'players') return null;
     // Position is game by game (SP only on the days he starts), so the saved per-season totals can't answer it.
-    if(st.seasonType || st.homeAway || st.result || st.playedOnly || st.from || st.to || st.position) return null;
+    if(!staticOk()) return null;
     const set = await glStaticSet();
     if(!st.pairs.length || !st.pairs.every(p => set.has(p))) return null;
     let all = [];
     for(const p of st.pairs) all = all.concat(await glFile(p));
     const q = String(st.q || '').toLowerCase();
     const n = v => /^\d+$/.test(String(v || '')) ? Number(v) : null;
-    const mg = n(st.minGames) || 0, minO = n(st.minOwners), maxO = n(st.maxOwners), minR = n(st.minRax), maxR = n(st.maxRax);
+    const F = OT && simpleOn() ? {} : st;   // Simple has no filters: any set in Custom wait there, the same as in qs()
+    const mg = n(F.minGames) || 0, minO = n(F.minOwners), maxO = n(F.maxOwners), minR = n(F.minRax), maxR = n(F.maxRax);
     const rows = all.filter(r => (!q || String(r.player || '').toLowerCase().includes(q))
-      && (!st.team || r.team === st.team) && (!st.conference || r.conference === st.conference)
+      && (!F.team || r.team === F.team) && (!F.conference || r.conference === F.conference)
       && (Number(r.games) || 0) >= mg
       && (minO == null || (r.owners != null && r.owners >= minO)) && (maxO == null || (r.owners != null && r.owners <= maxO))
       && (minR == null || (r.rax != null && r.rax >= minR)) && (maxR == null || (r.rax != null && r.rax <= maxR)));
@@ -886,7 +929,8 @@ async function cbbPanel(){
     return { rows: rows.slice(st.offset, st.offset + st.limit), total: rows.length, saved: true };
   }
 
-  async function load(){
+  async function load(more){
+    if(OT) return otLoad(more === true);
     if(!st.pairs.length){
       $b('#cb-count').textContent = 'Pick at least one season.';
       $b('#cb-body').innerHTML = ''; $b('#cb-head').innerHTML = '';
@@ -945,6 +989,82 @@ async function cbbPanel(){
     $b('#cb-prev').disabled = st.offset <= 0;
     $b('#cb-next').disabled = st.offset + st.limit >= total;
   }
+
+  /* OTD's table (2026-12-22). Rows add up under each other with Show more instead of pages; what's on screen stays, dimmed, until
+     the new answer is in; answers already read are kept, so going back to a tab asks the server nothing. */
+  let ROWS = [], TOTAL = 0, MORE = false; const RES = new Map();
+  const ask = async (url, sig) => { if(RES.has(url)) return RES.get(url); const d = await staticQuery().catch(() => null) || await (await fetch(url, { signal: sig })).json(); if(!d.error){ RES.set(url, d); if(RES.size > 24) RES.delete(RES.keys().next().value); } return d; };
+  async function otLoad(more, want){
+    const seq = ++loadSeq, body = $b('#cb-body'), wrap = $b('#cb-table'), foot = $b('#cb-foot'); if(loadAbort) loadAbort.abort(); loadAbort = new AbortController(); if(paintTimer){ cancelAnimationFrame(paintTimer); paintTimer = 0; }
+    clearTimeout(setT); dirty = false; paintRefresh(); otScope();
+    const say = (t, sub, btn) => { ROWS = []; TOTAL = 0; $b('#cb-head').innerHTML = ''; wrap.classList.remove('busy'); wrap.classList.add('fit'); box.querySelector('.ot-g').classList.remove('side'); foot.classList.add('hide'); body.innerHTML = `<tr class="ot-say"><td><b>${esc(t)}</b><span class="note">${esc(sub)}</span>${btn}</td></tr>`; $b('#cb-count').textContent = ''; };
+    if(!st.pairs.length) return say('Pick a season to start', 'Every sport and season collected is under Seasons.', '<button class="ot-b pri" data-spick="1">Pick seasons</button>');
+    const keep = { offset: st.offset, limit: st.limit }; if(more) st.offset = ROWS.length; else { st.offset = 0; if(want) st.limit = Math.min(500, Math.max(100, want)); }
+    if(!ROWS.length && !more){ drawHead(); const n = cols().length + 2; body.innerHTML = Array(14).fill(`<tr class="ot-sk">${Array(n).fill('<td><i></i></td>').join('')}</tr>`).join(''); fit(); } else if(!more) wrap.classList.add('busy');
+    if(more) $b('#ot-more').textContent = 'Loading…'; else if(!ROWS.length) $b('#cb-count').textContent = 'Loading…';
+    let d = null, err = ''; const url = qs(); try { d = await ask(url, loadAbort.signal); } catch(e){ if(e && e.name === 'AbortError') return; err = 'Could not reach the site.'; }
+    if(seq !== loadSeq) return; st.offset = keep.offset; st.limit = 100; wrap.classList.remove('busy');
+    if(!d || d.error || !Array.isArray(d.rows)){ if(more){ $b('#ot-more').textContent = "Didn't load, try again"; return; } return say("The results didn't load", err || (d && d.error) || 'Something went wrong on the way.', '<button class="ot-b pri" data-sretry="1">Try again</button>'); }
+    const from = more ? ROWS.length : 0; ROWS = more ? ROWS.concat(d.rows) : d.rows.slice(); TOTAL = d.total == null ? null : d.total; MORE = TOTAL == null ? d.rows.length >= 100 : ROWS.length < TOTAL;   // several seasons of games come without a count
+    if(!ROWS.length) return say('Nothing matches', st.q ? `No ${st.mode === 'games' ? 'games' : 'players'} for "${st.q}" in the seasons picked.` : 'No results in the seasons and filters picked.', '<button class="ot-b" data-sclear="1">Clear search and filters</button>');
+    if(st.mode === 'games' && !more) buildGameStatCols(ROWS); else if(st.mode !== 'games') gameStatCols = [];
+    paintRows(from, seq);
+  }
+  function paintRows(from, seq = ++loadSeq){ const body = $b('#cb-body'); if(!from){ drawHead(); drawKey(); drawCols(); body.innerHTML = ''; } const cs = cols(); let i = from; if(paintTimer){ cancelAnimationFrame(paintTimer); paintTimer = 0; }
+    const step = () => { if(seq !== loadSeq) return; const a = [], first = i === from; for(const end = Math.min(i + (first ? 60 : 40), ROWS.length); i < end; i++) a.push(rowHtml(ROWS[i], i, cs)); body.insertAdjacentHTML('beforeend', a.join('')); if(first) fit(); if(i < ROWS.length) paintTimer = requestAnimationFrame(step); else { paintTimer = 0; landed(); } if(first && sideOn()){ const t = [...body.querySelectorAll('tr.clickable')].find(x => gKey(ROWS[Number(x.dataset.i)]) === PICK) || body.querySelector('tr.clickable'); if(t && !from) otOpen(t); } };
+    step(); const w = st.mode === 'players' ? 'player' : 'game', left = TOTAL - ROWS.length;
+const T = TOTAL == null ? ROWS.length : TOTAL, over = TOTAL == null && MORE;
+    $b('#cb-count').textContent = `${over ? 'More than ' : ''}${T.toLocaleString()} ${w}${T === 1 ? '' : 's'}`; $b('#cb-foot').classList.remove('hide'); $b('#cb-page').textContent = `Showing ${ROWS.length.toLocaleString()}${TOTAL == null ? '' : ` of ${T.toLocaleString()}`}`; const m = $b('#ot-more'); m.classList.toggle('hide', !MORE); m.textContent = `Show ${TOTAL == null ? 100 : Math.min(100, left)} more`; }
+  // A table that fits scrolls with the page and its heading sticks under the bar; a wider one slides inside its own box.
+  const sideOn = () => simpleOn() && innerWidth >= 1200;
+  function fit(){ const w = $b('#cb-table'); if(!w || !w.clientWidth) return; box.querySelector('.ot-g').classList.toggle('side', sideOn()); w.classList.add('fit'); const t = w.querySelector('table'); w.classList.toggle('fit', t.scrollWidth <= w.clientWidth + 1); const n = document.querySelector('.rbnav-top'), b = $b('#ot-bar'); box.style.setProperty('--navh', (n ? n.offsetHeight : 0) + 'px'); if(b) box.style.setProperty('--barh', (getComputedStyle(b).position === 'sticky' ? b.offsetHeight : 0) + 'px'); }
+  /* One player opened: when his rax came, his best days, and what a pass of his could claim on its own over the next 12 months
+     (otdcalc.js, the same rules as everywhere). */
+  let PICK = '';
+  const gKey = r => `${r.sport}:${Number(r.season)}:${Number(r.playerId)}`;
+  // On a wide screen Simple has room to spare, so the player opens at the side and the list stays put; anywhere else, under his row.
+  async function otOpen(tr, quiet){ const r = ROWS[Number(tr.dataset.i)], b = tr.querySelector('.ot-x'), nx = tr.nextElementSibling; if(!r) return;
+    if(sideOn()){ box.querySelectorAll('.ot-x[aria-expanded="true"]').forEach(x => x.setAttribute('aria-expanded', 'false')); b.setAttribute('aria-expanded', 'true'); PICK = gKey(r); const el = $b('#ot-side'), t = setTimeout(() => { if(PICK === gKey(r)) el.innerHTML = otHead(r) + '<div class="ot-d"><span class="note" role="status">Loading his games…</span></div>'; }, el.children.length ? 160 : 0); const h = await otDetail(r); clearTimeout(t); if(PICK === gKey(r)){ el.innerHTML = otHead(r) + `<div class="ot-d">${h}</div>`; el._r = r; } return; }
+    if(nx && nx.classList.contains('ot-xr')){ nx.remove(); b.setAttribute('aria-expanded', 'false'); return; }
+    b.setAttribute('aria-expanded', 'true'); const x = document.createElement('tr'); x.className = 'ot-xr'; x.innerHTML = `<td colspan="${tr.children.length}"><div class="ot-d" style="width:${Math.min($b('#cb-table').clientWidth, tr.offsetWidth)}px"><span class="note" role="status">Loading his games…</span></div></td>`; tr.after(x);
+    const h = await otDetail(r); if(x.isConnected) x.querySelector('.ot-d').innerHTML = h; }
+  const otHead = r => { const u = realPlayerUrl(r.sport, r.playerId, r.season), n = esc(r.player || 'Player ' + r.playerId); return `<div class="ot-sh"><b>${u ? `<a class="plink" href="${esc(u)}" target="_blank" rel="noopener">${n} <span aria-hidden="true">↗</span></a>` : n}</b><span class="note">${esc(sportSeason(r.sport, r.season))}${r.team ? `, ${esc(r.team)}` : ''}</span></div>`; };
+  async function otDetail(r){ const key = gKey(r); await OTDCalc.load([key], { tries: 3 }); const s = OTDCalc.status(key), G = OTDCalc.games(key);
+    const go = `<button class="ot-b" data-allg="${esc(r.player || '')}">See all his games</button>`;
+    if(s === 'failed' || s === 'loading') return `<p><b>His games didn't load.</b></p><button class="ot-b pri" data-xretry="1">Try again</button>`;
+    if(!G.length) return `<p class="note">${s === 'zero' ? 'He played, but no game earned rax, so a pass has nothing to claim.' : "No dated games on file for this season, so what a pass could claim can't be worked out."}</p>${go}`;
+    const M = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' '), mo = Array(12).fill(0); for(const g of G) mo[Number(g[0].slice(0, 2)) - 1] += g[1]; const mx = Math.max(1, ...mo), dt = d => `${M[Number(d.slice(0, 2)) - 1]} ${Number(d.slice(3))}`, best = G.slice().sort((a, c) => c[1] - a[1]).slice(0, 5), live = CB_LIVE.has(`${r.sport}:${r.season}`), ufc = r.sport === 'ufc';
+    const pays = CB_RAR.slice().reverse().map(L => { const m = ufc ? L[3] : L[1], cap = live ? Infinity : ufc ? L[4] : L[2], y = OTDCalc.year([{ sport: r.sport, mult: m, capLeft: cap, games: G }], { claims: 3 }); return { n: L[0], m, t: y.total, capped: cap !== Infinity && y.total >= cap - 0.5 }; });
+    return `<div class="ot-dg"><div><h4>Real games <span class="note">base rax by month</span></h4><div class="ot-mo">${mo.map((v, k) => `<span title="${M[k]}: ${v.toLocaleString()} base rax"><i style="height:${v ? Math.max(4, Math.round(v / mx * 100)) : 0}%"></i><em>${M[k][0]}</em></span>`).join('')}</div></div>
+      <div><h4>Best days <span class="note">base rax</span></h4><dl>${best.map(g => `<dt>${dt(g[0])}</dt><dd>${g[1].toLocaleString()}</dd>`).join('')}</dl></div>
+      <div><h4>Claimable by one pass <span class="note">next 12 months, on its own</span></h4><dl class="two">${pays.map(p => `<dt>${p.n}${/^(Leg|Mys|Ico)/.test(p.n) ? ' 1' : ''}, ${p.m}x</dt><dd>${Math.round(p.t).toLocaleString()}${p.capped ? '<span class="note"> cap</span>' : ''}</dd>`).join('')}</dl></div></div>
+      <div class="ot-da">${go}<span class="note">${G.length} day${G.length === 1 ? '' : 's'} with rax. Beside other passes, some of these can be lost to the claim limits.${live ? ' This season is still being played.' : ''}</span></div>`; }
+
+  /* Where each tab was left (2026-12-22): its seasons, search, filters, order, how many rows and how far down. Kept for this
+     browser tab only, and used when you come back from the other OTD views, refresh, or press Back. */
+  const OKEY = 'otd_gl_v1', MEM = {}, SHARED = ['q','team','conference','position','seasonType','homeAway','result','from','to','minGames','playedOnly','exact','minOwners','maxOwners','minRax','maxRax','pairs','extra']; let WANT = 0;
+  const toY = y => scrollTo({ top: y || 0, behavior: 'instant' }), remember = () => { MEM[st.mode] = { sort: st.sort, dir: st.dir, n: ROWS.length, y: scrollY }; };
+  const landed = () => { if(WANT){ const y = WANT; WANT = 0; requestAnimationFrame(() => toY(y)); } };
+  function otSave(){ if(!OT || !box.isConnected || curPage !== 'cbb' || cbView !== 'otd') return; remember(); try { sessionStorage.setItem(OKEY, JSON.stringify({ st: Object.fromEntries(SHARED.map(k => [k, st[k]])), mem: MEM })); } catch(e){} }
+  function otRestore(){ let u = null; try { u = JSON.parse(sessionStorage.getItem(OKEY) || 'null'); } catch(e){} const nt = (performance.getEntriesByType('navigation')[0] || {}).type; let same = false; try { const r = new URL(document.referrer); same = r.origin === location.origin && /^\/(otd|board)$/.test(r.pathname.replace(/\.html$/, '')); } catch(e){}
+    if(!u || !u.st || !(nt === 'reload' || nt === 'back_forward' || same)) return 0;
+    for(const k of SHARED) if(u.st[k] !== undefined) st[k] = u.st[k]; st.pairs = (st.pairs || []).filter(p => available.some(r => `${r.sport}|${r.season}` === p)); if(!st.pairs.length && available.length) st.pairs = [`${available[0].sport}|${available[0].season}`];
+    Object.assign(MEM, u.mem); const m = MEM[st.mode]; if(m){ st.sort = m.sort || 'rax'; st.dir = m.dir || 'desc'; WANT = m.y || 0; }
+    for(const [id, k] of [['q','q'],['from','from'],['to','to'],['mg','minGames'],['mino','minOwners'],['maxo','maxOwners'],['minr','minRax'],['maxr','maxRax'],['type','seasonType'],['ha','homeAway'],['res','result']]){ const el = $b('#cb-' + id); if(el) el.value = st[k] || ''; }
+    $b('#cb-played').setAttribute('aria-pressed', String(!!st.playedOnly)); $b('#cb-exact').setAttribute('aria-pressed', String(!!st.exact)); return m ? m.n : 0; }
+  function otMode(m, pop){ if(st.mode === m) return; remember(); st.mode = m; const k = MEM[m] || {}; st.sort = k.sort || 'rax'; st.dir = k.dir || 'desc'; WANT = k.y || 0; ROWS = []; pops();
+    box.querySelectorAll('[data-cm]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.cm === m))); if(!pop) try { history.pushState(null, '', `/board?m=${m}#otd`); } catch(e){} tabSeen(); drawCols(); applyFilterVisibility(); if(!WANT) toY(0); otLoad(false, k.n); }
+  if(OT){ window.RB_OTD_POP = () => { if(!box.isConnected || curPage !== 'cbb' || cbView !== 'otd') return; otMode(new URLSearchParams(location.search).get('m') === 'games' ? 'games' : 'players', true); };
+    if(!window.RB_OTD_POPS){ window.RB_OTD_POPS = true; addEventListener('popstate', () => { if(location.hash === '#otd' && window.RB_OTD_POP) window.RB_OTD_POP(); }); }
+    window.RB_OTD_SAVE = otSave; if(!window.RB_OTD_SAVES){ window.RB_OTD_SAVES = true; addEventListener('pagehide', () => window.RB_OTD_SAVE && window.RB_OTD_SAVE()); }
+    if('scrollRestoration' in history) history.scrollRestoration = 'manual';
+    for(const ev of ['wheel', 'touchmove']) addEventListener(ev, () => { WANT = 0; }, { passive: true }); let rz = 0; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if(box.isConnected && ROWS.length) fit(); }, 120); }); }
+  const tabSeen = () => { const w = $b('#og-top'), b = w && w.querySelector('[aria-pressed="true"]'), end = () => w.classList.toggle('end', w.scrollLeft + w.clientWidth >= w.scrollWidth - 4); if(!b) return; if(!w._e){ w._e = 1; w.addEventListener('scroll', end, { passive: true }); } w.scrollLeft = b.offsetLeft - w.offsetLeft - (w.clientWidth - b.offsetWidth) / 2; end(); };
+  // The four panels under the bar: one open at a time, closed by Escape or a click anywhere else.
+  const POPS = [['#ot-se', '#cb-seasons'], ['#cb-rar', '#cb-rarbar'], ['#ot-fl', '#cb-more'], ['#cb-cols', '#cb-colbar']];
+  function pops(open){ let was = false; for(const [b, p] of POPS){ const el = $b(p), bt = $b(b); if(!el || !bt) continue; const on = b === open && el.classList.contains('hide'); if(!el.classList.contains('hide')) was = true; el.classList.toggle('hide', !on); bt.setAttribute('aria-expanded', String(on)); if(on && innerWidth > 700){ el.style.left = Math.max(0, Math.min(bt.offsetLeft, $b('#ot-bar').clientWidth - el.offsetWidth)) + 'px'; } } if(was && !open && dirty && st.pairs.length) otLoad(); }
+  if(OT){ document.addEventListener('pointerdown', e => { if(box.isConnected && $b('#ot-bar') && !e.target.closest('#ot-bar') && $b('.ot-pop:not(.hide)')) pops(); });
+    box.addEventListener('keydown', e => { if(e.key !== 'Escape') return; const o = POPS.find(([, p]) => $b(p) && !$b(p).classList.contains('hide')); if(o){ e.stopPropagation(); pops(); $b(o[0]).focus(); } }); }
 
   async function loadTeams(){
     const sel = $b('#cb-team'), cf = $b('#cb-conf'), ps = $b('#cb-pos');
@@ -2775,12 +2895,12 @@ async function cbbPanel(){
     $b('#cb-foot').classList.toggle('hide', !table);
     box.querySelectorAll('.cb-filt').forEach(x => {
       if(!table) x.classList.add('hide');
-      else if(x.id !== 'cb-colbar') x.classList.remove('hide');
+      else if(x.id !== 'cb-colbar' && !OT) x.classList.remove('hide');
     });
     /* Pack data and golf each carry their own picker - pack data a list of
        what has actually been collected, golf a tournament list - so the
        shared sport-and-season blocks are put away for both. */
-    $b('#cb-seasons').classList.toggle('hide', pk || gf || sh || hs);
+    if(!OT) $b('#cb-seasons').classList.toggle('hide', pk || gf || sh || hs);
     $b('#cb-scope').classList.toggle('hide', pk || gf || sh || hs);
     if(table) drawSeasons();
     box.querySelectorAll('[data-cm]').forEach(x => x.classList.toggle('hide', !tabsOk.includes(x.dataset.cm) || (x.dataset.cm === 'pack' && !packOnly())));   // pack data has its own page
@@ -2796,12 +2916,16 @@ async function cbbPanel(){
       const d = await (await fetch('/api/rax?sport=ncaam&season=2026&gamelog=seasons')).json();
       available = (d && d.seasons) || [];
       if(available.length) st.pairs = [`${available[0].sport}|${available[0].season}`];
+      if(OT && !available.length) throw new Error('none');
+      const back = OT ? otRestore() : 0;
       drawSeasons(); drawCols(); applyFilterVisibility();
+      if(OT){ applyMode(); tabSeen(); if(back) otLoad(false, back); else load(); loadTeams().then(() => { for(const [id, k] of [['team','team'],['conf','conference']]) $b('#cb-' + id).value = st[k] || ''; cbFiltCount(); }); return; }   // the rows don't wait for the filter lists
       await loadTeams();
       if(!['players', 'games'].includes(st.mode)){ applyMode(); return; }
       applyMode();
       load();
-    } catch(e){ $b('#cb-seasons').innerHTML = '<span class="note">Could not load seasons.</span>'; }
+    } catch(e){ if(OT){ $b('#ot-sel').textContent = 'None'; $b('#cb-count').textContent = ''; $b('#cb-foot').classList.add('hide'); $b('#cb-body').innerHTML = `<tr class="ot-say"><td><b>The list of seasons didn't load</b><span class="note">Check your connection and try again.</span><button class="ot-b pri" data-sall0="1">Try again</button></td></tr>`; return; }
+      $b('#cb-seasons').innerHTML = '<span class="note">Could not load seasons.</span>'; }
   })();
 
   let typing;
@@ -2836,13 +2960,13 @@ async function cbbPanel(){
     if(e.key !== 'Enter') return;
     if(!/^cb-(q|from|to|mg|mino|maxo|minr|maxr)$/.test(e.target.id || '')) return;
     e.preventDefault();
-    if(dirty) load();
+    if(dirty || OT) load();
   });
 
   applyVM(); drawRar();
   box.addEventListener('change', e => {
     if(e.target.id === 'cb-vm'){ VM = e.target.value === 'custom' ? 'custom' : 'simple'; try { localStorage.setItem(VM_KEY, VM); } catch (x) {}
-      applyVM(); if(!cols().some(c => c[0] === st.sort)){ st.sort = 'rax'; st.dir = 'desc'; } return load(); }
+      applyVM(); if(!cols().some(c => c[0] === st.sort)){ st.sort = 'rax'; st.dir = 'desc'; } drawCols(); return load(); }
     if(e.target.id === 'lk-lvl'){ lkLevel = +e.target.value; return lkDetail(); }
     if(e.target.id === 'lk-month'){ lkMonth = e.target.value; lkDay = ''; return lkBag(); }
     if(e.target.id === 'gf-season'){ gfSeason = e.target.value; return gfLoad(); }
@@ -3131,11 +3255,12 @@ async function cbbPanel(){
       return queue();
     }
     const rb = e.target.closest('#cb-rar');
+    if(rb && OT){ drawRar(); pops('#cb-rar'); return; }
     if(rb){ const bar = $b('#cb-rarbar'); bar.classList.toggle('hide'); rb.setAttribute('aria-expanded', String(!bar.classList.contains('hide'))); drawRar(); return; }
     const rk = e.target.closest('[data-rar]'), rc = e.target.closest('[data-rarclear]');
     if(rk || rc){ if(rc) RAR.clear(); else { const n = rk.dataset.rar; RAR.has(n) ? RAR.delete(n) : RAR.add(n); }
       try { localStorage.setItem(RAR_KEY, JSON.stringify([...RAR])); } catch (x) {}
-      drawRar(); return load(); }
+      drawRar(); if(OT){ otScope(); if(ROWS.length) paintRows(0); return; } return load(); }
     const pair = e.target.closest('[data-pair]');
     if(pair){
       const key = pair.dataset.pair;
@@ -3154,6 +3279,7 @@ async function cbbPanel(){
       hideCols[v] = [...set]; try { localStorage.setItem(CB_HIDE_KEY, JSON.stringify(hideCols)); } catch (x) {}
       if(!cols().some(c => c[0] === st.sort)){ st.sort = 'rax'; st.dir = 'desc'; }
       drawCols();
+      if(OT && !dirty && ROWS.length) return paintRows(0);   // the rows are here already: only what's shown changes
       return queue();
     }
     const col = e.target.closest('[data-col]');
@@ -3165,6 +3291,17 @@ async function cbbPanel(){
       return queue();
     }
 
+    if(OT && e.target.closest('#cb-cols')) return pops('#cb-cols');
+    if(OT){
+      if(e.target.closest('#ot-se')) return pops('#ot-se'); if(e.target.closest('#ot-fl')) return pops('#ot-fl');
+      if(e.target.closest('[data-sdone]')){ pops(); $b('#ot-se').focus({ preventScroll: true }); return; }
+      if(e.target.closest('[data-snone]')){ st.pairs = []; drawSeasons(); drawCols(); return; }
+      if(e.target.closest('[data-spick]')) return pops('#ot-se'); if(e.target.closest('[data-sretry]')) return otLoad(); if(e.target.closest('[data-sall0]')) return cbbPanel(); if(e.target.closest('[data-sclear]')) return $b('#cb-clear').click();
+      if(e.target.closest('#ot-more')) return otLoad(true);
+      const ag = e.target.closest('[data-allg]'); if(ag){ st.q = ag.dataset.allg; $b('#cb-q').value = st.q; MEM.games = { sort: 'day', dir: 'desc' }; if(st.mode === 'games'){ st.sort = 'day'; st.dir = 'desc'; toY(0); return otLoad(); } return otMode('games'); }
+      if(e.target.closest('[data-xretry]')){ const x = e.target.closest('.ot-xr'), t = x ? x.previousElementSibling : $b('.ot-x[aria-expanded="true"]').closest('tr'); if(x) x.remove(); return otOpen(t); }
+      if(e.target.closest('.ot-xr')) return;
+    }
     if(e.target.closest('#cb-cols')){ $b('#cb-colbar').classList.toggle('hide'); return; }
 
     if(e.target.closest('#cb-exact')){
@@ -3253,6 +3390,7 @@ async function cbbPanel(){
       if(st.mode === m.dataset.cm){ m.setAttribute('aria-pressed', 'true'); return; } }
     // Pack data has its own page now (2026-11-09).
     if(m && m.dataset.cm === 'pack'){ location.href = '/packs'; return; }   // its own page, open to everyone (2026-11-09)
+    if(m && OT) return st.mode === m.dataset.cm ? toY(0) : otMode(m.dataset.cm);
     if(m){
       if(st.mode === m.dataset.cm) return;
       st.mode = m.dataset.cm;
@@ -3275,6 +3413,7 @@ async function cbbPanel(){
     // The name is a link now; clicking it should leave rather than drill in.
     if(e.target.closest('a')) return;
     const tr = e.target.closest('tr.clickable');
+    if(tr && OT) return otOpen(tr);
     if(tr && tr.dataset.pn){
       st.mode = 'games'; st.q = tr.dataset.pn; st.sort = 'day'; st.dir = 'desc'; st.offset = 0;
       $b('#cb-q').value = tr.dataset.pn;
@@ -3292,17 +3431,17 @@ async function cbbPanel(){
 
     if(e.target.closest('#cb-clear')){
       Object.assign(st, { q:'', team:'', conference:'', seasonType:'', homeAway:'', result:'',
-                          from:'', to:'', minGames:'', playedOnly:'', offset:0,
+                          from:'', to:'', minGames:'', playedOnly:'', offset:0, position:'',
                           minOwners:'', maxOwners:'', minRax:'', maxRax:'' });
       for(const id of ['#cb-q','#cb-from','#cb-to','#cb-mg','#cb-mino','#cb-maxo','#cb-minr','#cb-maxr'])
         $b(id).value = '';
       $b('#cb-team').value = ''; $b('#cb-conf').value = ''; $b('#cb-type').value = '';
-      $b('#cb-ha').value = ''; $b('#cb-res').value = '';
+      $b('#cb-ha').value = ''; $b('#cb-res').value = ''; $b('#cb-pos').value = '';
       $b('#cb-played').setAttribute('aria-pressed', 'false');
       return load();
     }
 
-    if(e.target.closest('#cb-refresh')){ return load(); }
+    if(e.target.closest('#cb-refresh')){ if(OT) pops(); return load(); }
     if(e.target.closest('#cb-prev')){ st.offset = Math.max(0, st.offset - st.limit); return load(); }
     if(e.target.closest('#cb-next')){ st.offset = st.offset + st.limit; return load(); }
     if(e.target.closest('#cb-dl')){ window.open(qs({ format:'csv' }), '_blank'); }
