@@ -152,3 +152,4 @@ html[data-pg="golf2016"] #kpis:empty{min-height:73px} html[data-pg="golf2016"] #
 html.js[data-pg="golf2016"] #g16pre{display:none}
 /* The smallest phones: Sign up and Menu both fit in the bar (Menu ran off the side at 320, 2026-12-22). */
 @media (max-width:374px){html body .rbnav-top.rbnav-top{padding-left:10px!important;padding-right:10px!important;gap:6px} html body .rbnav-top .rbbar-r{gap:5px} html body .rbnav-top .rbnav-b{padding:7px 8px!important;font-size:12.5px!important} html body .rbnav-top .rbbrand{font-size:14px}}
+@media (max-width:374px){html[data-pg="packs"] #tabs button{padding-left:4px!important;padding-right:4px!important;font-size:13px}}
