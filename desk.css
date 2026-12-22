@@ -47,7 +47,7 @@ html body .rblinks a:focus-visible{box-shadow:inset 0 0 0 2px var(--accent,#E8A3
 html body .rbnav-top .rbnav-b.rbnav-b{height:32px;min-height:0;box-sizing:border-box;padding:0 11px!important;border-radius:8px!important;font-size:13px!important;box-shadow:none!important;width:auto}
 html body .rbnav-top .rbsup .t{display:none} html body .rbnav-top .rbsup{display:inline-flex!important}
 html body .rbnav-top.rbnav-top .rbscan-m{left:auto;right:var(--edge);top:calc(100% + 8px);width:auto;max-width:440px;text-align:left;border:1px solid var(--line);border-radius:10px;padding:8px 12px;background:var(--panel)}
-html body .rbnav-m{columns:auto;min-width:230px;border-radius:12px!important;animation:none}
+html body .rbnav-m.rbnav-m{background:var(--panel,#1d2433)!important;box-shadow:0 16px 40px rgba(0,0,0,.45)!important;min-width:230px;border-radius:12px!important;animation:none}
 html body .rbnav-m a{padding:7px 10px!important;font-size:13.5px!important;border-radius:7px!important}
 html body .rbnav-m a.sub{padding-left:28px!important}
 /* "Sign in for the best experience": one quiet line, not a banner. */
@@ -81,7 +81,7 @@ html.rb-d:not(.rb-framed) body :is(.seg,.seg2) button{flex:none;height:32px;padd
 html.rb-d body :is(.seg,.seg2,.chips) button:not([aria-pressed="true"]):not(:disabled):hover{color:var(--ink)}
 html.rb-d.glass-on body .seg button:not([aria-pressed="true"]):not(:disabled):hover,html.rb-d body .seg2 button:not([aria-pressed="true"]):hover{background:var(--hov)!important}
 html.glass-on body .seg .gknob{display:none}
-html.glass-on body .seg button[aria-pressed="true"],html.rb-d body .seg2 button[aria-pressed="true"]{background:var(--accent)!important;color:#141925!important;font-weight:700}
+html.glass-on body .seg button[aria-pressed="true"],html.rb-d:not(.rb-framed) body .seg button[aria-pressed="true"],html.rb-d body .seg2 button[aria-pressed="true"]{background:var(--accent)!important;color:#141925!important;font-weight:700}
 html.rb-d body :is(.chip,.chips button):not([aria-pressed="true"]):hover{border-color:color-mix(in srgb,var(--accent) 55%,var(--line))}
 html body :is(button,a,input,select,textarea,summary,[tabindex]):focus-visible{box-shadow:0 0 0 2px var(--bg,#141925),0 0 0 4px var(--accent,#E8A33D)!important}
 html.rb-d body :is(.more,#more){display:block;width:auto;min-width:180px;margin:14px auto 4px;height:36px;padding:0 18px;border-radius:8px;font-size:13.5px}
@@ -121,8 +121,8 @@ html:not(.rb-framed) body thead.stick th,html:is([data-pg="projections"],[data-p
 .dl .t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 html:is([data-pg="movers"],[data-pg="owners"],[data-pg="top500"]) body section:has(.dl){padding-top:0!important}
 
-@media (max-width:1279px){.dl .row{grid-template-columns:var(--cols2)}.dl .x{display:none}}
-.dl .y{display:none;color:var(--mute);font-size:12px} @media (max-width:1279px){.dl .y{display:block}}
+@media (max-width:1399px){.dl .row{grid-template-columns:var(--cols2)}.dl .x{display:none}}
+.dl .y{display:none;color:var(--mute);font-size:12px} @media (max-width:1399px){.dl .y{display:block}}
 
 html:is([data-pg="movers"],[data-pg="owners"],[data-pg="top500"]) body #sp:empty{min-height:138px}
 /* ---------- 6. Page by page ---------- */
@@ -166,6 +166,9 @@ html[data-pg="packs"] body #body tr.row td{padding:9px 10px} html[data-pg="packs
 html[data-pg="packs"] body #best:not([hidden]){display:grid;grid-template-columns:340px minmax(0,1fr);gap:24px;align-items:start} html[data-pg="packs"] body #best > section{margin:0;min-width:0} html[data-pg="packs"] body #bpsort{display:grid!important}
 html[data-pg="packs"] body #bpsort button{text-align:left} html[data-pg="packs"] body .bpctl input{width:140px} html[data-pg="packs"] body #best > section:first-child{position:sticky;top:var(--top)}
 html[data-pg="packs"] body #calc:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;align-items:start} html[data-pg="packs"] body #calc > section{margin:0} html[data-pg="packs"] body #calc :is(.ctl select,.ctl input){height:36px}
+html[data-pg="packs"] body .lad :is(th,td){text-align:right} html[data-pg="packs"] body .lad :is(th,td):first-child{text-align:left}
+html[data-pg="packs"] body #packabout{max-width:var(--w-data);box-sizing:border-box;margin:0 auto 40px!important;padding:20px 24px!important;columns:2;column-gap:40px} html[data-pg="packs"] body #packabout :is(h2,h3,div){column-span:all} html[data-pg="packs"] body #packabout p{break-inside:avoid;margin:0 0 12px;font-size:14px} html[data-pg="packs"] body #packabout h2{margin-top:0}
+@media (max-width:1440px){html[data-pg="packs"] body #packabout{margin:0 var(--gut) 40px!important}}
 html[data-pg="packs"] body #calc .cways{grid-template-columns:1fr 1fr}
 
 /* 2016 golf: the pack tables sit side by side instead of one under another. */
@@ -209,7 +212,7 @@ html[data-pg="graphics"] body .cards .grid{grid-template-columns:repeat(auto-fil
 html[data-pg="graphics"] body .cards .card{animation:none;content-visibility:auto;contain-intrinsic-size:auto 700px}
 
 /* Price history: names in columns until you pick one, then the list moves aside for the chart. */
-html[data-pg="pricehist"] body .wrap > section:first-of-type input{max-width:380px;margin:0} html[data-pg="pricehist"] body #plist{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 24px} html[data-pg="pricehist"] body #plist > :not(.pl){grid-column:1 / -1} html[data-pg="pricehist"] body .pl{min-height:40px} html[data-pg="pricehist"] body .pl:hover{background:var(--hov)}
+html[data-pg="pricehist"] body .wrap > section:first-of-type input{max-width:380px;margin:0} html[data-pg="pricehist"] body #plist{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 24px} html[data-pg="pricehist"] body #plist > :not(.pl){grid-column:1 / -1} html[data-pg="pricehist"] body .pl{min-height:40px} html[data-pg="pricehist"] body .pl > small{flex:none;white-space:nowrap} html[data-pg="pricehist"] body .pl > span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} html[data-pg="pricehist"] body .pl:hover{background:var(--hov)}
 html[data-pg="pricehist"] body .wrap:has(#detail:not([hidden])){display:grid;grid-template-columns:340px minmax(0,1fr);column-gap:24px;align-items:start} html[data-pg="pricehist"] body .wrap:has(#detail:not([hidden])) > *{grid-column:1 / -1}
 html[data-pg="pricehist"] body .wrap:has(#detail:not([hidden])) > section{grid-column:1;margin:0;position:sticky;top:var(--top);max-height:calc(100vh - var(--top) - 16px);overflow-y:auto} html[data-pg="pricehist"] body .wrap > #detail:not([hidden]){grid-column:2!important;position:static!important;max-height:none!important}
 html[data-pg="pricehist"] body .wrap:has(#detail:not([hidden])) #plist{grid-template-columns:1fr} html[data-pg="pricehist"] body .pl.on{background:var(--sel);box-shadow:inset 2px 0 0 var(--accent)}

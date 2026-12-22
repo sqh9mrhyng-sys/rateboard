@@ -89,7 +89,7 @@ html body .pubhd .brand,html body .site-hd .brand{display:inline-flex;align-item
   html body > :is(.wrap,main,.page,.container,#main,#app){animation:rbin .28s ease-out backwards}
   @keyframes rbin{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
 }
-@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{animation:none!important;transition:none!important}}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{animation:none!important;transition:none!important}}
 
 /* Public pages' bar: the same bar, with Sign in as the call to action. They sit inside the page's .wrap, so the bar
    runs edge to edge from there. */
@@ -143,10 +143,12 @@ html:has(.rbnav-top) #rbsat{display:none}
 html.rb-scrolled #rbsat{opacity:1}
 
 /* Room kept for lists before their data lands (2026-12-22), so nothing below them jumps when it does. */
-html:is([data-pg="movers"],[data-pg="owners"],[data-pg="top500"],[data-pg="polls"]) #list{min-height:70vh}
+html:is([data-pg="movers"],[data-pg="owners"],[data-pg="top500"]) #list{min-height:70vh} html[data-pg="polls"] #list{min-height:50vh}
 html:is([data-pg="leaders"],[data-pg="projections"]) #rows:empty{display:block;height:70vh}
 html[data-pg="packs"] #tablesec{min-height:80vh} html[data-pg="packs"] #sports:empty{min-height:72px} html[data-pg="packs"] #seasons:has(> .note:only-child){min-height:110px}
 html[data-pg="board"] #board:empty{min-height:90vh}
 html:is([data-pg="movers"],[data-pg="owners"],[data-pg="top500"]) #sp:empty{min-height:102px}
 html[data-pg="golf2016"] #kpis:empty{min-height:73px} html[data-pg="golf2016"] #lane:empty{min-height:20px} html[data-pg="golf2016"] #pane-packs .tw:empty{min-height:300px} html[data-pg="golf2016"] #toplist:empty{min-height:80vh}
 html.js[data-pg="golf2016"] #g16pre{display:none}
+/* The smallest phones: Sign up and Menu both fit in the bar (Menu ran off the side at 320, 2026-12-22). */
+@media (max-width:374px){html body .rbnav-top.rbnav-top{padding-left:10px!important;padding-right:10px!important;gap:6px} html body .rbnav-top .rbbar-r{gap:5px} html body .rbnav-top .rbnav-b{padding:7px 8px!important;font-size:12.5px!important} html body .rbnav-top .rbbrand{font-size:14px}}
