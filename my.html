@@ -1211,7 +1211,7 @@ function drawCheckup(j){
   if (ad && ad.error) sec('Next OTD adds to pack', err(ad));
   else if (ad && ad.rows) sec('Next OTD adds to pack', ad.rows.length ? ad.rows.map(x => sw('/otd-breakdown#add', esc(x.name), `${esc(x.sport)} ${esc(x.seasonName)}${x.team ? ' · ' + esc(x.team) : ''} · ${x.upgrade ? 'your pass ' : ''}to Legendary: ${x.packs != null ? ckN(x.packs) + ' packs' : 'no pack data'}${x.rax != null ? ' · ' + ckN(x.rax) + ' rax' : ''}`,
       `+${ckN(x.addsPerYear)}`, 'rax a year')).join('')
-      + `<p class="note" style="margin:4px 2px 0">Picked together, on top of your passes, at Legendary. FC and UFC are left out - they have no player packs. Packs at 200 rax.</p>` : '<p class="empty">No player would add OTD rax to your calendar right now.</p>');
+      + `<p class="note" style="margin:4px 2px 0">Picked together, on top of your passes, at Legendary. FC and UFC are left out - they have no player packs. Packs at 200 rax, 1 a day.</p>` : '<p class="empty">No player would add OTD rax to your calendar right now.</p>');
   const scoreNote = sc && sc.pct == null ? `<p class="note" style="margin:12px 2px 0">An account score shows once ${sc.need}+ members have run a check-up in the last ${sc.days} days (${sc.others} so far) - it ranks your OTD rax a year against theirs, counts only.</p>` : '';
   el.innerHTML = head(`From your scan of ${esc(readAt(j.scannedAt))}. Tap a line for the details.`) + scoreHtml + rows.join('') + scoreNote;
   el.querySelectorAll('[data-ckp]').forEach(a => a.onclick = e => { e.preventDefault(); ckToPass(a.dataset.ckp); });

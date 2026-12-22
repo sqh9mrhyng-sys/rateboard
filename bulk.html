@@ -339,7 +339,7 @@ function rarThresholds(){
   return [['Rare', lo('Rare') || 50], ['Epic', lo('Epic') || 150], ['Legendary', 380], ['Mystic', 1380], ['Iconic', 3380]].map(([name, at]) => ({ name, at: Math.round(at) }));
 }
 // How he gets the packs: buy them himself, through swaps, or 160 back - and what a pack costs that way (editable).
-const GRIND_WAYS = { self: ['Pack yourself', 200], swap: ['Swaps', 241], b160: ['160 back', 271], full: ['Full price', 420] };   // Dennis, 2026-11-15
+const GRIND_WAYS = { self: ['Pack yourself, 1 a day', 200], swap: ['Swaps', 241], b160: ['160 back', 271], full: ['Full price', 420] };   // Dennis, 2026-11-15
 function grindSetup(){
   const way = GRIND_WAYS[ls.get('bulk_gway')] ? ls.get('bulk_gway') : 'self', cost = GRIND_WAYS[way][1];
   $('#bar2').hidden = false;

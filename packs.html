@@ -800,12 +800,19 @@ window.rbAfterScan = async () => {
    level_cost tools on the server, saved a few minutes per sport and sort).
    Days are worked out here from the packs and the member's packs a day. */
 const BP_SP = ['nfl', 'ncaaf', 'nba', 'ncaam', 'nhl', 'mlb', 'wnba', 'golf'];
-const BP_PACK = 200, BP_MAX = 5;   // a player pack 200 rax; Real allows 5 packs of a player a day
+const BP_PACK = 200, BP_MAX = 5, BP_SPORT_MAX = 30;   // Real allows 5 packs of a player a day, 30 a sport
+/* The same player's packs double through the day (Dennis, 2026-12-21): 200, 400, 800, 1,600, 3,200 - all five 6,200 - and
+   start over the next day; each player on his own. lib/aitools.js packDayCost / packCost - keep in step. */
+const BP_TIERS = [200, 400, 800, 1600, 3200];
+const bpDayCost = n => BP_TIERS.slice(0, n).reduce((a, v) => a + v, 0);
+const bpCost = (packs, n) => packs == null ? null : Math.floor(packs / n) * bpDayCost(n) + bpDayCost(packs % n);
+// The server's cost and profit are at 1 pack a day; at another pace only the pack cost moves.
+const bpProfitAt = (r, n) => r.profit == null || r.packs == null ? r.profit : r.profit + bpCost(r.packs, 1) - bpCost(r.packs, n);
 const BP_SORT = {
   keep: { lbl: 'Season profit', profit: 'Profit', none: 'None of these pay back this season - even with a Legendary booster, the packs cost more than the rax he is projected to earn in the games left.',
-    intro: 'Ranked by rest-of-season profit with a Legendary booster (projected rax over his games left x25, minus the packs at 200 rax).' },
+    intro: 'Ranked by rest-of-season profit with a Legendary booster (projected rax over his games left x25, minus the packs).' },
   bulk: { lbl: 'Pack to Rare, sell on Bulk', profit: 'Profit', none: 'None of these pay back right now - building a Rare from packs costs more than it sells for on Bulk after Real\'s 10% cut.',
-    intro: 'Ranked by profit per Rare built from packs at 200 rax and sold on Bulk after Real\'s 10% cut. Players with 75+ sales in the last 7 days only.' },
+    intro: 'Ranked by profit per Rare built from packs and sold on Bulk after Real\'s 10% cut. Players with 75+ sales in the last 7 days only.' },
   otd: { lbl: 'OTD rax a year', profit: '1st year', none: 'None of these pay back in a year - the packs to Legendary cost more than the OTD rax he would add to your calendar in a year.',
     intro: 'Ranked by the OTD rax a year a new Legendary pass would add on top of your scanned passes (claim limits and overlaps counted). 1st year = that minus the packs.' } };
 let bp = Object.assign({ sp: 'nfl', sort: 'keep', ppd: 1, bud: '' }, ls.get('packs_best_v1', {}) || {});
@@ -833,25 +840,33 @@ async function bpLoad(){
   if(mine !== bpTok) return;
   bpData = j; bpPaint();
 }
-function bpPlan(list){
+function bpPlan(rows){
   const bud = Math.max(0, Number(bp.bud) || 0); if(!bud) return '';
-  const P = Math.floor(bud / BP_PACK), cap = bpPPD();
-  if(P < 1) return `<div class="bpplan">A ${num(bud)} rax budget is under one pack (${BP_PACK} rax) a day.</div>`;
-  const good = list.filter(r => r.profit > 0 && r.packs > 0);
-  if(!good.length) return `<div class="bpplan">${num(bud)} rax a day = ${P} pack${P > 1 ? 's' : ''} a day, but nobody in this list pays back, so there's nothing to suggest.</div>`;
-  let left = P; const plan = [];
-  for(const r of good){ if(left <= 0) break; const n = Math.min(cap, left); left -= n; plan.push({ r, n, days: Math.ceil(r.packs / n) }); }
-  const used = P - left;
-  return `<div class="bpplan"><b>Plan:</b> ${num(bud)} rax a day / ${BP_PACK} = <b>${P} pack${P > 1 ? 's' : ''} a day</b>${cap > 1 ? ` (up to ${cap} of each player)` : ' (1 of each player)'}. Open:<ul>`
-    + plan.map(({ r, n, days }) => `<li>${n} of <b>${esc(r.player)}</b> a day (${n * BP_PACK} rax) - ${esc(r.target)} in ${days} day${days > 1 ? 's' : ''} (${r.packs} packs), ${bpMoney(r.profit)} at the end</li>`).join('')
-    + `</ul><span class="note">${num(used * BP_PACK)} of ${num(bud)} rax a day used${left ? ` - only ${plan.length} player${plan.length > 1 ? 's' : ''} in this list pay back, so ${left} pack${left > 1 ? 's' : ''} a day ${left > 1 ? 'are' : 'is'} left over (raise packs a day to put more on each)` : ''}. Pack results are random, so these use each player's average.</span></div>`;
+  const cap = bpPPD();
+  if(bud < BP_PACK) return `<div class="bpplan">A ${num(bud)} rax budget is under one pack (${BP_PACK} rax) a day.</div>`;
+  /* Cheapest first: everyone's 1st pack of the day is 200, a 2nd of the same player 400, and so on - so the budget goes to
+     one pack each of the best players, then 2nd packs, up to the packs a day picked, and only while he still pays back at
+     that pace. Real allows 30 packs a sport a day. */
+  const good = rows.map(r => ({ r, n: 0, p1: bpProfitAt(r, 1) })).filter(x => x.r.packs > 0 && x.p1 > 0).sort((a, b) => b.p1 - a.p1);
+  if(!good.length) return `<div class="bpplan">Nobody in this list pays back, even at 1 pack a day, so there's nothing to suggest for ${num(bud)} rax a day.</div>`;
+  let left = bud, total = 0;
+  for(let n = 1; n <= cap; n++) for(const x of good){ const c = BP_TIERS[n - 1]; if(c > left || total >= BP_SPORT_MAX) break;
+    if(x.n !== n - 1 || x.r.packs < n || !(bpProfitAt(x.r, n) > 0)) continue; x.n = n; left -= c; total++; }
+  const plan = good.filter(x => x.n);
+  const next = good.filter(x => x.n < cap && x.r.packs > x.n && bpProfitAt(x.r, x.n + 1) > 0).map(x => BP_TIERS[x.n]).sort((p, q) => p - q)[0] || 0;   // didn't fit the budget
+  return `<div class="bpplan"><b>Plan:</b> <b>${total} pack${total > 1 ? 's' : ''} a day</b> for ${num(bud - left)} of your ${num(bud)} rax${cap > 1 ? ` (up to ${cap} of each player)` : ' (1 of each player)'}. Open:<ul>`
+    + plan.map(({ r, n }) => { const days = Math.ceil(r.packs / n); return `<li>${n} of <b>${esc(r.player)}</b> a day (${num(bpDayCost(n))} rax) - ${esc(r.target)} in ${days} day${days > 1 ? 's' : ''} (${r.packs} packs), ${bpMoney(bpProfitAt(r, n))} at the end</li>`; }).join('')
+    + `</ul><span class="note">One pack each of different players comes first - it's the cheapest, since a player's price doubles with every extra pack that day.${left >= BP_PACK ? ` ${num(left)} rax a day is left over: ${total >= BP_SPORT_MAX ? `Real allows ${BP_SPORT_MAX} packs a sport a day` : next ? `the next pack that still pays back is ${num(next)} rax` : cap < BP_MAX ? 'raise packs a day to put more on each player who still pays back' : 'more packs would cost more than they pay back'}.` : ''} Pack results are random, so these use each player's average.</span></div>`;
 }
 function bpPaint(){
   const j = bpData; if(!j) return;
   const S = BP_SORT[bp.sort], spL = SP_LBL[bp.sp] || bp.sp, ppd = bpPPD();
   $('#bpplan').innerHTML = ''; $('#bpnone').innerHTML = ''; $('#bpfoot').textContent = '';
   if(j.error){ $('#bpstatus').textContent = 'Could not load: ' + j.error; $('#bphead').innerHTML = ''; $('#bpbody').innerHTML = ''; return; }
-  const list = j.rows || [];
+  // Priced at the packs a day picked, then ranked again (OTD keeps its order: most rax a year first).
+  const all = (j.rows || []).map(r => ({ ...r, cost: r.packs == null ? r.cost : bpCost(r.packs, ppd), profit: bpProfitAt(r, ppd) }));
+  if(bp.sort !== 'otd') all.sort((a, b) => (b.profit ?? -1e15) - (a.profit ?? -1e15));
+  const list = all.slice(0, 60);
   if(!list.length){
     $('#bpstatus').textContent = bp.sort === 'keep' ? `The site has no projections for ${spL} right now${j.noData ? ' (season profit covers NFL, CFB, NBA, CBB and NHL)' : ''}.`
       : bp.sort === 'bulk' ? `The site has no Bulk numbers for ${spL} right now - no player has 75+ sales this week with a pack pool to build from.`
@@ -860,8 +875,11 @@ function bpPaint(){
   }
   const allLose = list.every(r => !(r.profit > 0));
   $('#bpstatus').innerHTML = esc(S.intro) + ` <span class="note">${list.length} ${spL} players${j.at ? ' · as of ' + new Date(j.at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : ''}. Tap a player for Rare and Legendary costs.</span>`;
-  if(allLose) $('#bpnone').innerHTML = `<div class="bpnone">${esc(S.none)}</div><p class="note" style="margin:0 0 8px">The list below is for reference only - every one loses rax.</p>`;
-  else $('#bpplan').innerHTML = bpPlan(list);
+  // At several packs a day nobody may pay back while some do at 1 a day: say so, and still plan the budget.
+  const at1 = ppd > 1 ? (j.rows || []).filter(r => r.profit > 0).length : 0;
+  if(allLose) $('#bpnone').innerHTML = at1 ? `<div class="bpnone">Nobody pays back at ${ppd} packs a day - ${bpDayCost(ppd).toLocaleString()} rax a day on one player. At 1 pack a day, ${at1} do${at1 === 1 ? 'es' : ''}.</div>`
+    : `<div class="bpnone">${esc(S.none)}</div><p class="note" style="margin:0 0 8px">The list below is for reference only - every one loses rax.</p>`;
+  if(!allLose || at1) $('#bpplan').innerHTML = bpPlan(j.rows || []);
   const tgt = list[0].target;
   $('#bphead').innerHTML = `<tr><th class="l hm">#</th><th class="l">Player</th><th>Packs<span class="sub2">to ${tgt === 'Legendary' ? 'Leg.' : esc(tgt)}</span></th><th>Rax</th><th>${esc(S.profit)}</th><th>Days<span class="sub2">at ${ppd}/day</span></th></tr>`;
   const val = r => bp.sort === 'keep' ? (r.value != null ? `Leg. booster ${num(r.value)} rax · ${r.gamesLeft} games left` : '')
@@ -873,7 +891,7 @@ function bpPaint(){
       + (open ? `<tr class="det"><td colspan="6">${bpDetail(r)}</td></tr>` : ''); }).join('');
   $('#bpfoot').textContent = (bp.sort === 'keep' ? 'Season profit assumes the Legendary booster is on for all his games left - a slower pace misses some games. ' : '')
     + (bp.sort === 'otd' && !j.passesCounted ? 'No scanned passes on file, so these count only the new player - tap Scan at the top for numbers that fit your passes. ' : '')
-    + `Packs at ${BP_PACK} rax each, at each player's average pack. Days = packs / ${ppd} a day (Real allows ${BP_MAX} packs of a player a day).`;
+    + `${ppd > 1 ? `${ppd} packs of one player a day cost ${num(bpDayCost(ppd))} rax (${BP_TIERS.slice(0, ppd).map(num).join(' + ')})` : `1 pack of a player a day costs ${BP_PACK} rax`}: the price doubles with each extra pack of him that day and resets the next. Packs at each player's average. Days = packs / ${ppd} a day (Real allows ${BP_MAX} packs of a player a day).`;
 }
 function bpDetail(r){
   const c = bpDet.get(`${bp.sp}:${r.season}:${r.playerId}`);
@@ -887,12 +905,12 @@ function bpDetail(r){
     : bp.sort === 'bulk' ? (t === 'Rare' && r.afterTax != null ? Math.round(r.afterTax - x.rax) : null)
     : (t === 'Legendary' && r.addsPerYear != null ? Math.round(r.addsPerYear - x.rax) : null);
   const pl = bp.sort === 'keep' ? 'rest-of-season booster rax minus packs' : bp.sort === 'bulk' ? 'Bulk sale after the 10% cut minus packs' : 'OTD rax a year minus packs';
-  const line = (t, x) => { if(x.error || x.packs == null) return `<tr><td class="l"><span class="${rarCls(t)}">${t}</span></td><td colspan="4" class="l note">${esc(x.error || 'No pack history for him yet.')}</td></tr>`;
+  const line = (t, x0) => { const x = x0.packs == null ? x0 : { ...x0, rax: bpCost(x0.packs, ppd) }; if(x.error || x.packs == null) return `<tr><td class="l"><span class="${rarCls(t)}">${t}</span></td><td colspan="4" class="l note">${esc(x.error || 'No pack history for him yet.')}</td></tr>`;
     const d = Math.ceil(x.packs / ppd);
     return `<tr><td class="l"><span class="${rarCls(t)}">${t}</span></td><td>${num(x.packs)}</td><td>${num(x.rax)}</td><td>${num(d)}</td><td>${bpMoney(endProfit(t, x))}</td></tr>`; };
   return `<div class="dtabs"><b>${esc(r.player)}</b><span class="note">${esc(c.seasonName || r.seasonName || '')} · from ${r.upgrade ? 'your pass' : 'a new pass'}${c.legendary && c.legendary.avgPlayRating ? ` · his plays average ${fmtR(c.legendary.avgPlayRating)}` : ''}</span></div>`
     + `<div class="scroll"><table class="lad"><thead><tr><th class="l">To</th><th>Packs</th><th>Rax</th><th>Days<span class="sub2">at ${ppd}/day</span></th><th>Profit<span class="sub2">at the end</span></th></tr></thead><tbody>${r.upgrade ? '' : line('Rare', c.rare || {})}${line('Legendary', r.upgrade ? { packs: r.packs, rax: r.cost } : c.legendary || {})}</tbody></table></div>`
-    + `<p class="note" style="margin:6px 0 0">Days at ${ppd} pack${ppd > 1 ? 's' : ''} a day. Profit at the end = ${pl}${bp.sort === 'bulk' ? ' (Legendary sale prices aren\'t in this list)' : bp.sort === 'otd' ? ' (OTD numbers are for a Legendary pass)' : ''}. Packs are random - this is his average.</p>`;
+    + `<p class="note" style="margin:6px 0 0">At ${ppd} pack${ppd > 1 ? 's' : ''} a day${ppd > 1 ? ` (${num(bpDayCost(ppd))} rax a full day)` : ''}. Profit at the end = ${pl}${bp.sort === 'bulk' ? ' (Legendary sale prices aren\'t in this list)' : bp.sort === 'otd' ? ' (OTD numbers are for a Legendary pass)' : ''}. Packs are random - this is his average.</p>`;
 }
 async function bpToggle(k){
   bpOpen = bpOpen === k ? null : k; bpPaint();
