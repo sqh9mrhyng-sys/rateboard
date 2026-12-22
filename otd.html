@@ -11,10 +11,10 @@
      days, and every pass ranked. -->
 <style>
   :root{--bg:#141925;--panel:#1d2433;--panel2:#232b3d;--line:#2c3549;--ink:#e9e7e1;--mute:#9aa3b5;--accent:#E8A33D;--ok:#5fbf7a;--bad:#e5484d;
-    --srf:color-mix(in srgb,var(--panel) 90%,transparent);--srf2:color-mix(in srgb,var(--panel2) 80%,transparent);--hair:color-mix(in srgb,var(--line) 85%,transparent);--on:#141925;--loss:color-mix(in srgb,var(--bad) 80%,var(--ink));--navh:56px}
+    --srf:color-mix(in srgb,var(--panel) 90%,transparent);--srf2:color-mix(in srgb,var(--panel2) 80%,transparent);--hair:color-mix(in srgb,var(--line) 85%,transparent);--on:#141925;--loss:color-mix(in srgb,var(--bad) 80%,var(--ink));--navh:56px;--tabh:0px;--top:calc(var(--navh) + var(--tabh))}
   @media(prefers-reduced-motion:no-preference){@view-transition{navigation:auto} ::view-transition-group(root){animation-duration:.12s}}
   *{box-sizing:border-box}
-  html{-webkit-text-size-adjust:100%;scroll-padding:calc(var(--navh) + 72px) 0 90px}   /* what the keyboard lands on isn't hidden under the bars that stick */
+  html{-webkit-text-size-adjust:100%;scroll-padding:calc(var(--top) + 72px) 0 90px}   /* what the keyboard lands on isn't hidden under the bars that stick */
   body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
   [hidden]{display:none!important}
   button,input,select{font:inherit;color:inherit}
@@ -36,8 +36,10 @@
   .hd small{color:var(--mute);font-size:12.5px;text-align:right}
   /* One tab bar for all six views, the same block here and on the Board's OTD screen (2026-12-22). The line after Prebuilt splits
      your loadouts from the real results. */
-  .otabs{display:flex;overflow-x:auto;scrollbar-width:none;align-self:end;min-width:0}
+  .otabs{display:flex;letter-spacing:-.006em;overflow-x:auto;scrollbar-width:none;align-self:end;min-width:0}
   .otabs::-webkit-scrollbar{display:none}
+  /* On a computer the tabs stay in reach, so switching views (and coming back to the same spot) never needs a trip to the top. */
+  @media(min-width:1100px){:root{--tabh:45px} .hd{position:sticky;top:var(--navh);z-index:30;margin-left:-10px;margin-right:-10px;padding:0 10px} .hd.stuck{background:color-mix(in srgb,var(--bg) 88%,transparent);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}}
   .otabs>*{flex:none;display:flex;align-items:center;height:44px;padding:0 13px;border:0;border-bottom:2px solid transparent!important;border-radius:0!important;background:none!important;color:var(--mute);font-weight:600;font-size:14px;text-decoration:none;white-space:nowrap}
   .otabs>*:hover{color:var(--ink);opacity:1}
   .otabs>[aria-pressed="true"]{color:var(--ink);border-bottom-color:var(--accent)!important}
@@ -204,7 +206,7 @@
   .gnote{padding:10px 14px;font-size:13px;color:var(--mute)} .gnote a,.gnote button,.lk{color:var(--accent);font-weight:600;background:none;border:0;padding:0;text-decoration:underline;text-underline-offset:3px}
   .edtop{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
   #app .nm{flex:1 1 200px;font-size:17px;font-weight:700;letter-spacing:-.01em}
-  .edsum{position:sticky;top:calc(var(--navh) + 6px);z-index:20;display:flex;align-items:center;gap:0;background:var(--panel);box-shadow:0 10px 24px -14px rgba(0,0,0,.7)}
+  .edsum{position:sticky;top:calc(var(--top) + 6px);z-index:20;display:flex;align-items:center;gap:0;background:var(--panel);box-shadow:0 10px 24px -14px rgba(0,0,0,.7)}
   #ed-cmp{flex:1;min-width:0}
   #ed-cmp .stats{grid-template-columns:1.5fr repeat(3,1fr)}
   #ed-cmp .stats>div:first-child .v{font-size:24px}
@@ -292,20 +294,21 @@
   }
   @media(min-width:1100px){
     .b2{grid-template-columns:minmax(0,1fr) minmax(320px,30%)}
-    #ctx.stick{position:sticky;top:calc(var(--navh) + 6px);z-index:20;background:var(--panel);box-shadow:0 10px 24px -14px rgba(0,0,0,.7)}
+    #ctx.stick{top:calc(var(--top) + 6px);z-index:20;background:var(--panel);box-shadow:0 10px 24px -14px rgba(0,0,0,.7)}
     #t-l{display:grid;grid-template-columns:250px minmax(0,1fr);gap:12px;align-items:start}
-    #lo-list{position:sticky;top:calc(var(--navh) + 6px);max-height:calc(100vh - var(--navh) - 20px);overflow:auto}
+    #lo-list{position:sticky;top:calc(var(--top) + 6px);max-height:calc(100vh - var(--top) - 20px);overflow:auto}
     #ed-back{display:none}
-    .o2{grid-template-columns:300px minmax(0,1fr);align-items:start} .o2>.opt{position:sticky;top:calc(var(--navh) + 6px)}
+    .o2{grid-template-columns:300px minmax(0,1fr);align-items:start} .o2>.opt{position:sticky;top:calc(var(--top) + 6px)}
     .p2{grid-template-columns:minmax(0,1fr) minmax(540px,40%);align-items:stretch}
     .cmpg{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}
     #pb-chips{display:none!important}
     .only-s{display:none!important}
   }
-  @media(min-width:1280px){#lo-ed{grid-template-columns:minmax(0,1fr) 370px;align-items:start} .ed-l{display:grid;gap:12px;min-width:0} .ed-r{position:sticky;top:calc(var(--navh) + 6px);max-height:calc(100vh - var(--navh) - 20px);overflow:auto}}
+  :root{--ctxh:0px} @media(min-width:1100px) and (min-height:760px){:root{--ctxh:59px} #ctx.stick{position:sticky}}
+  @media(min-width:1280px){#lo-ed{grid-template-columns:minmax(0,1fr) 370px;align-items:start} .ed-l{display:grid;gap:12px;min-width:0} .ed-r{position:sticky;top:calc(var(--top) + 6px);max-height:calc(100vh - var(--top) - 20px);overflow:auto}}
   .ed-l{display:grid;gap:12px;min-width:0;grid-template-columns:minmax(0,1fr)}
   @media(min-width:1280px) and (max-width:1439px){#ed-adds .w14{display:none} #lo-ed{grid-template-columns:minmax(0,1fr) 336px!important} #t-l{grid-template-columns:226px minmax(0,1fr)!important} #ed-adds .tb :is(th,td){padding-left:7px!important;padding-right:7px!important} .edsum .btn{margin:0 10px 0 4px}}
-  @media(min-width:1100px){.tw.stk{overflow:visible} .tw.stk thead tr:last-child th{top:calc(var(--navh) + 60px)} .tw.stk thead tr.gh th{position:static}}
+  @media(min-width:1100px){.tw.stk{overflow:visible} .tw.stk thead tr:last-child th{top:calc(var(--top) + var(--ctxh))} .tw.stk thead tr.gh th{position:static}}
   #ed-adds .tb th,#ed-adds .tb td{padding-left:9px;padding-right:9px}
   @media(max-width:1099px){#ctx .cx:last-child{margin-left:0} .stats{grid-template-columns:repeat(3,1fr)} .stats>div:nth-child(4){border-left:0} .stats>div:nth-child(n+4){border-top:1px solid var(--hair)}}
   @media(max-width:699px),(pointer:coarse){
@@ -329,7 +332,7 @@
     /* Rows on a phone: name and claimed on top, the rest under it. */
     .tb.rs thead{display:none} .tb.rs,.tb.rs tbody{display:block} .tb.rs tr{display:flex;flex-wrap:wrap;gap:1px 10px;align-items:baseline;padding:9px 12px;border-top:1px solid var(--hair)} .tb.rs tr:first-child{border-top:0}
     .tb.rs .flag.hs0{display:none} .tb.rs td{order:2;border:0;padding:0;white-space:normal;color:var(--mute);font-size:12.5px;text-align:left} .tb.rs td.rk{order:0} .tb.rs td.nm0{order:0;flex:1 1 calc(100% - 130px);color:var(--ink);font-size:14px} .tb.rs td.big{order:1;margin-left:auto;min-width:78px;color:var(--ink);font-size:14.5px;text-align:right} .tb.rs td.brk{flex-basis:100%;height:0} .tb.rs .ph0{display:inline} .tb.rs td.hs0,.tb.rs .shb{display:none} .tb.rs td:empty{display:none} .tb.rs td.rk{min-width:18px}
-    .edsum{top:var(--navh);margin:0 -12px;border-radius:0;border-width:1px 0} #ed-cmp .stats{grid-template-columns:auto auto 1fr} #ed-cmp .stats>div{padding:7px 10px;border-top:0;border-left:1px solid var(--hair)} #ed-cmp .stats>div:first-child{grid-column:auto;border-left:0} #ed-cmp .stats>div:first-child .v{font-size:18px} #ed-cmp .stats .v{font-size:14.5px} #ed-cmp .stats .s{display:none} #ed-cmp .stats .k{font-size:11.5px} #ed-cmp .stats>div:nth-child(4){display:none} .edsum .btn{margin:0 10px 0 4px}
+    .edsum{top:var(--top);margin:0 -12px;border-radius:0;border-width:1px 0} #ed-cmp .stats{grid-template-columns:auto auto 1fr} #ed-cmp .stats>div{padding:7px 10px;border-top:0;border-left:1px solid var(--hair)} #ed-cmp .stats>div:first-child{grid-column:auto;border-left:0} #ed-cmp .stats>div:first-child .v{font-size:18px} #ed-cmp .stats .v{font-size:14.5px} #ed-cmp .stats .s{display:none} #ed-cmp .stats .k{font-size:11.5px} #ed-cmp .stats>div:nth-child(4){display:none} .edsum .btn{margin:0 10px 0 4px}
     #ed-adds .ar{display:grid;grid-template-columns:98px minmax(0,1fr) auto 36px;gap:1px 8px;align-items:center;padding:8px 6px 9px 12px} #ed-adds .ar td{order:0;white-space:nowrap;padding:0!important} #ed-adds .ar td.nm0{grid-area:1/1/2/3} #ed-adds .ar td.big{grid-area:1/3/2/4} #ed-adds .ar td.rmc{grid-area:1/4/2/5} #ed-adds .ar td.lvc{grid-area:2/1/4/2} #ed-adds .ar td.lvc select{width:100%} #ed-adds .ar td:nth-child(4){grid-area:3/2} #ed-adds .ar td:nth-child(5){grid-area:2/2} #ed-adds .ar td:nth-child(6){grid-area:2/3;text-align:right} #ed-adds .ar td:nth-child(7){grid-area:3/3;text-align:right}
     .tb:not(.rs){font-size:13px} .tb:not(.rs) :is(th,td),#app #pb-ix :is(th,td){padding-left:7px;padding-right:7px} .tb:not(.rs) :is(th,td):first-child{padding-left:12px;white-space:normal} #pb-ix .m{white-space:normal} .pt :is(th,td){padding-left:8px;padding-right:8px} .pt{font-size:12.5px}
     .opt-t .ar .m{display:inline} .opt-t .ar td:nth-child(5) .m{margin-left:6px} .opt-t .ar td:last-child{margin-left:auto} .opt-t .ar td{order:3} .opt-t .ar td.rk,.opt-t .ar td.nm0{order:0} .opt-t .ar td.big{order:1} .opt-t .ar td.why{order:2;margin:2px 0 4px} .opt-t .ar{align-items:center} .opt-t .ar td.nm0 .m{display:block}
@@ -812,7 +815,7 @@ const toY = y => scrollTo({ top: y || 0, behavior: 'instant' }), SC = {}, UI_KEY
 addEventListener('pagehide', () => { SC[TAB()] = scrollY; try { sessionStorage.setItem(UI_KEY, JSON.stringify({ sc: SC, S: { sport: S.sport, mon: S.mon, view: S.view, q: S.q, psort: S.psort, pdir: S.pdir } })); } catch (e) {} });
 ['wheel', 'touchmove', 'keydown'].forEach(k => addEventListener(k, () => { WANT = 0; }, { passive: true }));
 // Called when a view's content is in: goes back to where this tab was left.
-const landed = t => { if (WANT && t === TAB()) { const y = WANT; WANT = 0; requestAnimationFrame(() => toY(y)); } };
+const landed = t => { if (WANT && t === TAB()) { const y = WANT; WANT = 0; toY(y); } };
 function goTab(t, boot, pop) { const b = document.querySelector(`#tabs button[data-tab="${t}"]`); if (!b) return; const was = TAB(); if (!boot) SC[was] = scrollY; untip();
   document.querySelectorAll('#tabs button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
   for (const k of ['b', 'l', 'o', 'p']) $('#t-' + k).hidden = k !== t; ls.set(GUEST ? 'otd_gtab_v1' : 'otd_tab_v1', t); tabSeen();
@@ -833,7 +836,8 @@ $('#tabs').addEventListener('click', e => { const b = e.target.closest('button[d
   if (t !== 'l' && TAB() === 'l') return askLeave(() => goTab(t));
   goTab(t); });
 // The site's bar at the top is drawn by nav.js: things that stick sit right under it.
-{ const f = () => { const n = document.querySelector('.rbnav-top'); if (n) document.documentElement.style.setProperty('--navh', n.offsetHeight + 'px'); }; f(); addEventListener('load', f); addEventListener('resize', f); setTimeout(f, 600); }
+{ const f = () => { const n = document.querySelector('.rbnav-top'); if (n) document.documentElement.style.setProperty('--navh', n.offsetHeight + 'px'); }; f(); addEventListener('load', f); addEventListener('resize', f); setTimeout(f, 600);
+  const h = document.querySelector('.hd'), g = () => h.classList.toggle('stuck', h.getBoundingClientRect().top <= document.documentElement.style.getPropertyValue('--navh').replace('px', '') * 1 + 1 && scrollY > 4); addEventListener('scroll', g, { passive: true }); }
 
 function state(html) { $('#b-main').hidden = true; $('#b-state').innerHTML = html; }
 const skBox = (h, x) => `<div class="pnl" style="height:${h}px;padding:14px">${x || ''}</div>`, skLn = (w, h, m) => `<span class="sk" style="width:${w};height:${h}px;margin-top:${m || 0}px"></span>`;
