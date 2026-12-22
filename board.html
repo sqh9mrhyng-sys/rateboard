@@ -3596,7 +3596,7 @@ function setMode(m){
 }
 /* A visitor comes to browse (2026-12-22): on the Buyer side the offers sit right under the sport chips, above the post form. */
 function guestPlace(){ if(!window.RB_VIEWONLY) return; const o = $('#bd-open'), p = $('#board-panel'), sub = $('#buysub'), side = document.querySelector('#page-board .cols > aside');
-  if(mode === 'buy'){ side.insertBefore(o, sub); side.insertBefore(p, sub); } else { side.after(o); o.after(p); } }
+  if(mode === 'buy' && !(window.rbWide && rbWide())){ side.insertBefore(o, sub); side.insertBefore(p, sub); } else { side.after(o); o.after(p); } }
 $('#buysub').addEventListener('click', e => { const b = e.target.closest('[data-bsub]'); if(!b) return; bsub = b.dataset.bsub;
   try{ localStorage.setItem('ratebrd_bsub_v1', bsub); }catch(e2){} setMode('buy'); });
 
@@ -3607,7 +3607,7 @@ function boardHidden(){
   try{ return localStorage.getItem(BOARD_HIDDEN) === '1'; }catch(e){ return false; }
 }
 const BOARD_OPEN = 'ratebrd_board_open_v1';
-function boardOpen(){ try{ const v = localStorage.getItem(BOARD_OPEN); return v == null && window.RB_VIEWONLY ? true : v === '1'; }   // a visitor sees the offers right away
+function boardOpen(){ try{ const v = localStorage.getItem(BOARD_OPEN); return v == null && (window.RB_VIEWONLY || (window.rbWide && rbWide())) ? true : v === '1'; }   // a visitor sees the offers right away; so does anyone on a wide screen, where they have their own column (2026-12-22)
 catch(e){ return false; } }
 function applyBoardVisibility(){
   const on = boardOpen();
@@ -3616,6 +3616,7 @@ function applyBoardVisibility(){
   const tt = $('#bd-open-t'); if(tt) tt.textContent = G16 ? `${on ? 'Hide' : 'Show'} who's buying` : `${on ? 'Hide' : 'See'} all offers${spSel.size ? ' · ' + [...spSel].join(', ') : ''}`;
 }
 $('#bd-open').addEventListener('click', () => { try{ localStorage.setItem(BOARD_OPEN, boardOpen() ? '0' : '1'); }catch(e){} applyBoardVisibility(); });
+if(window.rbOnWide) rbOnWide(() => { guestPlace(); applyBoardVisibility(); });
 setMode(G16 && new URLSearchParams(location.search).get('g16') === 'sell' ? 'sell' : 'buy');   // draws the Buyer sides (Create a buy offer | Your buys)
 // 2016 golf view: its page has the Buyer / Seller / Packs tabs, so the board's own mode switch and sport chips go.
 if(G16){ const st = document.createElement('style'); st.textContent = '#spf{display:none!important}.seg[aria-label="Mode"]{display:none!important}header.topbar,.bdbar,#packcall{display:none!important}'
@@ -5657,7 +5658,7 @@ function updateFreshnessNote(){
   const at = lastPullAt, t = d => new Date(d).toLocaleTimeString([], { hour:'numeric', minute:'2-digit' });
   el.textContent = at ? `Cards read from Real at ${t(at)}. Up to 3 seasons per pull, one new pull every 15 minutes; a season is re-read after 90 minutes (older seasons, except FC, after 4 hours).` : 'Up to 3 seasons per pull, one new pull every 15 minutes. A season you pulled is kept 90 minutes (older seasons, except FC, 4 hours).';
 }
-setInterval(updateFreshnessNote, 30000);
+setInterval(() => { if(!document.hidden) updateFreshnessNote(); }, 30000);
 
 function rsMsg(text, isError){
   const el = $('#rs-msg');

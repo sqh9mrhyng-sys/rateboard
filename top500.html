@@ -63,14 +63,20 @@ function draw(){
   // Rank stays the all-sports rank; a sport filter shows that sport's place too.
   const L = ALL.filter(x => (!SPF || x.s === SPF) && (!q || String(x.n).toLowerCase().includes(q) || String(x.o || '').toLowerCase().includes(q)));
   const shown = L.slice(0, SHOW);
-  $('#list').innerHTML = shown.length ? shown.map((x, i) => { const ini = esc(String(x.n || '?').split(' ').map(w => w[0]).join('').slice(0, 2));
-      const tag = x.u ? 'a' : 'div', c = RC[x.ra] || '#8a909b';
+  const wide = window.rbWide && rbWide(), more = L.length > shown.length ? `<button class="more" id="more">Show more (${L.length - shown.length} left)</button>` : '';
+  const face = x => { const ini = esc(String(x.n || '?').split(' ').map(w => w[0]).join('').slice(0, 2)), off = `onerror="this.outerHTML='<span>${ini}</span>'"`;
+    const src = KIND === 'team' ? logo(x) : x.av ? `https://media.realapp.com/assets/players/default/small/${esc(x.av)}.webp` : x.s === 'ncaam' ? `https://a.espncdn.com/i/headshots/mens-college-basketball/players/full/${esc(x.id)}.png` : '';
+    return `<span class="hs"${x.tc ? ` style="background:${esc(x.tc)}"` : ''}>${src ? `<img${KIND === 'team' ? ' class="lg"' : ''} data-src="${src}" alt="" ${off}>` : `<span>${ini}</span>`}</span>`; };
+  if (!shown.length) $('#list').innerHTML = '<p class="empty">No passes match.</p>';
+  else if (wide) $('#list').innerHTML = `<div class="dl" style="--cols:40px 32px minmax(170px,1fr) 104px 60px 80px 84px minmax(110px,.6fr) 104px 104px;--cols2:32px 32px minmax(130px,1fr) 88px 48px 66px 80px 72px"><div class="row hd"><span class="r">#</span><span></span><span>${KIND === 'team' ? 'Team' : 'Player'}</span><span>Rarity</span><span>Sport</span><span>Season</span><span class="r x">Mint</span><span class="x">Owner</span><span class="r on">Rating</span><span class="r">Rax</span></div>`
+      + shown.map(x => { const tag = x.u ? 'a' : 'div', c = RC[x.ra] || '#8a909b';   // a column for each number (2026-12-22)
+        return `<${tag} class="row"${x.u ? ` href="${esc(x.u)}"` : ''}><span class="rk${x.rank <= 3 ? ' t' + x.rank : ''}">${x.rank}</span>${face(x)}<span class="nm"><b>${esc(x.n)}</b><small class="y">${x.o ? '@' + esc(x.o) : ''}${x.sn != null ? ' #' + x.sn : ''}</small></span><span><span class="lv" style="background:${c}">${esc(x.lv || '')}</span></span><span class="m">${esc(SP[x.s] || x.s)}</span><span class="m">${esc(x.sd || x.se)}</span><span class="r m x">${x.sn != null ? '#' + x.sn : ''}</span><span class="t m x">${x.o ? '@' + esc(x.o) : ''}</span><span class="r big">${n1(x.r)}</span><span class="r">${x.e != null ? Math.round(x.e).toLocaleString('en-US') : '-'}</span></${tag}>`; }).join('') + '</div>' + more;
+  else $('#list').innerHTML = shown.map(x => { const tag = x.u ? 'a' : 'div', c = RC[x.ra] || '#8a909b';
       return `<${tag} class="row"${x.u ? ` href="${esc(x.u)}"` : ''}><span class="rk${x.rank <= 3 ? ' t' + x.rank : ''}">${x.rank}</span>
-        <span class="hs"${x.tc ? ` style="background:${esc(x.tc)}"` : ''}>${KIND === 'team' && logo(x) ? `<img class="lg" loading="lazy" src="${logo(x)}" alt="" onerror="this.outerHTML='<span>${ini}</span>'">` : KIND !== 'team' && !x.av && x.s === 'ncaam' ? `<img loading="lazy" src="https://a.espncdn.com/i/headshots/mens-college-basketball/players/full/${esc(x.id)}.png" alt="" onerror="this.outerHTML='<span>${ini}</span>'">` : x.av && KIND !== 'team' ? `<img loading="lazy" src="https://media.realapp.com/assets/players/default/small/${esc(x.av)}.webp" alt="" onerror="this.outerHTML='<span>${ini}</span>'">` : `<span>${ini}</span>`}</span>
+        ${face(x)}
         <span class="nm"><b>${esc(x.n)}</b><small><span class="lv" style="background:${c}">${esc(x.lv || '')}</span>${KIND === 'team' && x.tn && x.tn !== x.n ? esc(x.tn) + ' · ' : ''}${esc(SP[x.s] || x.s)} ${esc(x.sd || x.se)}${x.sn != null ? ' · #' + x.sn : ''}</small>${x.o ? `<small>@${esc(x.o)}</small>` : ''}</span>
-        <span class="rt">${n1(x.r)}<small>${x.e != null ? Math.round(x.e).toLocaleString('en-US') + ' rax' : 'rating'}</small></span></${tag}>`; }).join('')
-    + (L.length > shown.length ? `<button class="more" id="more">Show more (${L.length - shown.length} left)</button>` : '')
-    : '<p class="empty">No passes match.</p>';
+        <span class="rt">${n1(x.r)}<small>${x.e != null ? Math.round(x.e).toLocaleString('en-US') + ' rax' : 'rating'}</small></span></${tag}>`; }).join('') + more;
+  if (window.rbFaces) rbFaces($('#list'));
   const m = $('#more'); if (m) m.onclick = () => { SHOW += 100; draw(); };
 }
 async function load(){
@@ -86,6 +92,7 @@ async function load(){
   $('#sp').onclick = e => { const b = e.target.closest('[data-s]'); if (!b) return; SPF = b.dataset.s; SHOW = 100; $('#sp').querySelectorAll('[data-s]').forEach(x => x.setAttribute('aria-pressed', x === b)); draw(); };
   draw();
 }
+if (window.rbOnWide) rbOnWide(() => ALL.length && draw());
 $('#q').addEventListener('input', () => { SHOW = 100; draw(); });
 $('#kind').onclick = e => { const b = e.target.closest('[data-k]'); if (!b || b.dataset.k === KIND) return; KIND = b.dataset.k; history.replaceState(null, '', KIND === 'team' ? '#teams' : location.pathname); load(); };
 load();

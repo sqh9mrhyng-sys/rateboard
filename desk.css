@@ -1,0 +1,272 @@
+/* Rax Academy on a wide screen (2026-12-22, Dennis: "most pages are a phone column in the middle of an empty screen").
+   Loaded by theme.js only when the window is 1024px or wider, after ui.css and glass.css. Phones never download it.
+   Order: 1 sizes and finish, 2 top bar, 3 page shell and widths, 4 controls, 5 tables and lists, 6 page by page.
+   <html data-pg="..."> is the page's address, set by theme.js, so a rule for one page can't touch another. Colours are
+   always the member's own theme variables. */
+
+@media (min-width:1024px){
+
+/* ---------- 1. Sizes and finish ---------- */
+:root{--w-data:1376px;--w-form:620px;--w-read:740px;--gut:clamp(20px,2.2vw,32px);--barh:52px;--top:calc(var(--barh) + 14px);
+  --edge:max(var(--gut),calc((100vw - var(--w-data)) / 2));--hair:color-mix(in srgb,var(--line,#2c3549) 80%,transparent);
+  --hov:color-mix(in srgb,var(--ink,#e9e7e1) 5%,transparent);--sel:color-mix(in srgb,var(--accent,#E8A33D) 14%,transparent);
+  --ui-shadow:none;scroll-padding-top:calc(var(--barh) + 12px)}
+/* The glass look, calmer: flat gold, small corners, and boxes solid enough to read. The boxes no longer blur what is
+   behind them - re-blurring big panels over moving clouds on every frame was the most expensive thing on the site. */
+html.glass-on{--g-pill:8px;--g-sec:12px;--g-pad:16px;--g-area:8px;--g-gold:var(--accent,#E9C46A);--g-blur:none;
+  --g-bg:color-mix(in srgb,var(--panel,#1e2432) 86%,transparent);--g-hi:transparent}
+html.glass-on :is(section,.seg,.card,.tile,.wsheet,.betabar,.rbnav-m){box-shadow:none}
+html.glass-on body::before,html.glass-on body::after{animation-duration:60s}
+html.rb-away body::before,html.rb-away body::after{animation-play-state:paused!important}
+html body > :is(.wrap,main,.page,.container,#main,#app){animation:none}
+
+/* Going from page to page: a short cross-fade with the bar holding still. Nothing waits for it. */
+@media (prefers-reduced-motion:no-preference){
+  @view-transition{navigation:auto}
+  ::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation-duration:.12s}
+}
+
+/* ---------- 2. Top bar ---------- */
+html body .rbnav-top.rbnav-top:not(.rbpub){display:flex!important;box-sizing:border-box;height:var(--barh);margin:0;padding:0 var(--edge)!important;gap:20px;flex-wrap:nowrap;justify-content:flex-start;
+  border-radius:0;border:0!important;border-bottom:1px solid var(--hair)!important;box-shadow:none!important;view-transition-name:rbbar;
+  background:color-mix(in srgb,var(--bg,#141925) 90%,transparent)!important;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+.rbnav-top .rbbrand{font-size:15px}
+.rbnav-top .rbwho{display:none}
+html.rb-nav body .rbnav-top.rbpub,html.rb-nav[data-kind="sport"] body .wrap > .top{display:none}
+.rblinks{display:flex;flex-wrap:wrap;flex:1 1 0;min-width:0;height:var(--barh);overflow:hidden;gap:0 2px}
+.rblinks a{display:flex;align-items:center;height:var(--barh);padding:0 10px;color:var(--mute,#9aa3b5);text-decoration:none;font:600 13.5px var(--ui-font);letter-spacing:-.005em;white-space:nowrap;
+  box-shadow:inset 0 -2px 0 transparent;transition:color .12s,box-shadow .12s}
+.rblinks a:hover{color:var(--ink,#e9e7e1);opacity:1}
+.rblinks a.cur{color:var(--ink,#e9e7e1);box-shadow:inset 0 -2px 0 var(--accent,#E8A33D)}
+html body .rblinks a:focus-visible{box-shadow:inset 0 0 0 2px var(--accent,#E8A33D)!important;border-radius:6px}
+.rbnav-top .rbbar-r{flex:none;gap:6px}
+.rbme{display:inline-flex;align-items:center;height:32px;padding:0 8px;color:var(--mute,#9aa3b5);text-decoration:none;font:600 13px var(--ui-font);max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rbme:hover{color:var(--ink,#e9e7e1);opacity:1}
+html body .rbnav-top .rbnav-b.rbnav-b{height:32px;min-height:0;box-sizing:border-box;padding:0 11px!important;border-radius:8px!important;font-size:13px!important;box-shadow:none!important;width:auto}
+html body .rbnav-top .rbsup .t{display:none} html body .rbnav-top .rbsup{display:inline-flex!important}
+html body .rbnav-top.rbnav-top .rbscan-m{left:auto;right:var(--edge);top:calc(100% + 8px);width:auto;max-width:440px;text-align:left;border:1px solid var(--line);border-radius:10px;padding:8px 12px;background:var(--panel)}
+html body .rbnav-m{columns:auto;min-width:230px;border-radius:12px!important;animation:none}
+html body .rbnav-m a{padding:7px 10px!important;font-size:13.5px!important;border-radius:7px!important}
+html body .rbnav-m a.sub{padding-left:28px!important}
+/* "Sign in for the best experience": one quiet line, not a banner. */
+html body .rbsignin{margin:0;padding:7px var(--edge);justify-content:flex-start;gap:8px;border:0;border-radius:0;border-bottom:1px solid var(--hair);background:color-mix(in srgb,var(--panel,#1d2433) 55%,transparent);
+  color:var(--mute);font:500 12.5px/18px var(--ui-font);text-align:left}
+html body .rbsignin a{background:none;padding:0;border-radius:3px;color:var(--accent);font-weight:700;text-decoration:underline;text-underline-offset:3px}
+html body .rbsignin.only{color:var(--ink);background:color-mix(in srgb,var(--accent) 10%,var(--panel))}
+
+/* ---------- 3. Page shell ---------- */
+html.rb-d body .wrap{max-width:var(--w-data);padding:24px var(--gut) 56px;box-sizing:content-box;width:auto}
+@media (max-width:1440px){html.rb-d body .wrap{box-sizing:border-box;max-width:none}}
+html.rb-d:not(.rb-framed) body .wrap > :is(h1,header h1),html.rb-d:not(.rb-framed) body .wrap > header h1{font-size:24px;line-height:30px;margin:0;font-weight:800;letter-spacing:-.02em;text-align:left}
+.wrap > h1 + .note,.wrap > header + .note{margin:4px 0 18px;max-width:86ch}
+html.rb-framed body .wrap{padding:12px 4px 24px}
+/* A page shown inside another one sits on that page's background; it doesn't draw a second set of moving clouds. */
+html.rb-framed,html.rb-framed body{background:transparent!important} html.rb-framed body::before,html.rb-framed body::after,html.rb-framed::before{display:none!important}
+/* Reading and forms keep a comfortable line. */
+html[data-kind="read"] body .wrap,html:is([data-pg="about"],[data-pg="privacy"],[data-pg="terms"],[data-pg="contact"],[data-pg="guide"]) body .wrap{max-width:var(--w-read);box-sizing:content-box}
+html:is([data-kind],[data-pg="about"],[data-pg="guide"],[data-pg="leaders"]) body .wrap > h1{font-size:30px;line-height:36px;margin:6px 0 8px}
+html:is([data-pg="feature"],[data-pg="report"],[data-pg="username"],[data-pg="send"]) body .wrap{max-width:var(--w-form);box-sizing:content-box}
+
+/* ---------- 4. Controls ---------- */
+@media (hover:hover) and (pointer:fine){
+  html.rb-d body :is(select,input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file])){min-height:0;height:36px;padding-top:0;padding-bottom:0;font-size:14px;box-sizing:border-box}
+  html.rb-d body :is(.chip,.chips button){min-height:0;height:30px;padding:0 11px;border-radius:8px;font-size:13px;font-weight:600;line-height:1;display:inline-flex;align-items:center;gap:5px}
+  html.rb-d body :is(.seg,.seg2) button{min-height:0}
+}
+/* Tabs hug their words instead of stretching across the page. */
+html.rb-d:not(.rb-framed) body :is(.seg,.seg2){display:inline-flex;flex-wrap:wrap;width:auto;max-width:100%;gap:2px;padding:3px!important;border-radius:10px!important;box-sizing:border-box;background:color-mix(in srgb,var(--panel2,#232b3d) 60%,transparent)!important}
+html.rb-d:not(.rb-framed) body :is(.seg,.seg2) button{flex:none;height:32px;padding:0 14px!important;border-radius:7px!important;font-size:13.5px!important;font-weight:600;color:var(--mute)}
+html.rb-d body :is(.seg,.seg2,.chips) button:not([aria-pressed="true"]):not(:disabled):hover{color:var(--ink)}
+html.rb-d.glass-on body .seg button:not([aria-pressed="true"]):not(:disabled):hover,html.rb-d body .seg2 button:not([aria-pressed="true"]):hover{background:var(--hov)!important}
+html.rb-d.glass-on body .seg .gknob{display:none}
+html.rb-d.glass-on body .seg button[aria-pressed="true"],html.rb-d body .seg2 button[aria-pressed="true"]{background:var(--accent)!important;color:#141925!important;font-weight:700}
+html.rb-d body :is(.chip,.chips button):not([aria-pressed="true"]):hover{border-color:color-mix(in srgb,var(--accent) 55%,var(--line))}
+html body :is(button,a,input,select,textarea,summary,[tabindex]):focus-visible{box-shadow:0 0 0 2px var(--bg,#141925),0 0 0 4px var(--accent,#E8A33D)!important}
+html.rb-d body :is(.more,#more){display:block;width:auto;min-width:180px;margin:14px auto 4px;height:36px;padding:0 18px;border-radius:8px;font-size:13.5px}
+html.rb-d body :is(.more,#more)[hidden]{display:none}
+
+/* The filter rail: on data pages the first box becomes a column on the left that stays put while the list scrolls. */
+html:not(.rb-framed):is([data-pg="movers"],[data-pg="owners"],[data-pg="top500"],[data-pg="tags"],[data-pg="projections"],[data-pg="polls"]) body .wrap{display:grid;grid-template-columns:264px minmax(0,1fr);column-gap:24px;align-items:start;align-content:start}
+html:not(.rb-framed):is([data-pg="movers"],[data-pg="owners"],[data-pg="top500"],[data-pg="tags"],[data-pg="projections"],[data-pg="polls"]) body .wrap > *{grid-column:1 / -1}
+html:not(.rb-framed):is([data-pg="movers"],[data-pg="owners"],[data-pg="top500"],[data-pg="tags"],[data-pg="projections"],[data-pg="polls"]) body .wrap > section:first-of-type{grid-column:1;position:sticky;top:var(--top);margin:0;max-height:calc(100vh - var(--top) - 16px);overflow-y:auto}
+html:not(.rb-framed):is([data-pg="movers"],[data-pg="owners"],[data-pg="top500"],[data-pg="tags"],[data-pg="projections"],[data-pg="polls"]) body .wrap > section:first-of-type ~ :is(section,div){grid-column:2;margin:0 0 16px;min-width:0}
+html:not(.rb-framed):is([data-pg="movers"],[data-pg="owners"],[data-pg="top500"],[data-pg="tags"],[data-pg="projections"],[data-pg="polls"]) body .wrap > :is(section:first-of-type + section,section:first-of-type + div){grid-row-end:span 1}
+html:is([data-pg="movers"],[data-pg="owners"],[data-pg="top500"]) body .wrap > section:first-of-type{display:flex;flex-direction:column}
+html:is([data-pg="movers"],[data-pg="owners"],[data-pg="top500"]) body .wrap > section:first-of-type input{order:-1;margin:0 0 14px;border-radius:8px}
+html:is([data-pg="movers"],[data-pg="owners"],[data-pg="top500"]) body section:first-of-type .chips + .chips{margin-top:14px;padding-top:14px;border-top:1px solid var(--hair)}
+/* In the rail a group of choices is an even grid, so nothing wraps raggedly. */
+html:is([data-pg="movers"],[data-pg="owners"],[data-pg="top500"],[data-pg="tags"],[data-pg="projections"],[data-pg="polls"]) body .wrap > section:first-of-type :is(#sp,#sportseg){display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+html:is([data-pg="movers"],[data-pg="owners"],[data-pg="top500"],[data-pg="tags"],[data-pg="projections"],[data-pg="polls"]) body .wrap > section:first-of-type :is(#sp,#sportseg) button{padding:0 4px!important;justify-content:center;white-space:nowrap}
+html:is([data-pg="movers"],[data-pg="owners"],[data-pg="top500"],[data-pg="tags"],[data-pg="projections"],[data-pg="polls"]) body .wrap > section:first-of-type :is(#dir,#so,#se){display:grid;grid-template-columns:1fr;gap:2px}
+html:is([data-pg="movers"],[data-pg="owners"],[data-pg="top500"],[data-pg="tags"],[data-pg="projections"],[data-pg="polls"]) body .wrap > section:first-of-type :is(#dir,#so,#se) .chip{justify-content:flex-start;border-color:transparent;background:none;color:var(--mute);height:32px}
+html:is([data-pg="movers"],[data-pg="owners"],[data-pg="top500"],[data-pg="tags"],[data-pg="projections"],[data-pg="polls"]) body .wrap > section:first-of-type :is(#dir,#so,#se) .chip:hover{background:var(--hov);color:var(--ink)}
+html:is([data-pg="movers"],[data-pg="owners"],[data-pg="top500"],[data-pg="tags"],[data-pg="projections"],[data-pg="polls"]) body .wrap > section:first-of-type :is(#dir,#so,#se) .chip[aria-pressed="true"]{background:var(--sel);color:var(--ink);box-shadow:inset 2px 0 0 var(--accent);font-weight:700}
+
+/* ---------- 5. Tables and lists ---------- */
+html body :is(table) th{letter-spacing:0;text-transform:none;font-size:12px;font-weight:600;color:var(--mute)}
+html:not(.rb-framed) body thead.stick th,html:is([data-pg="projections"],[data-pg="leaders"],[data-pg="packs"]):not(.rb-framed) body .wrap table > thead th{position:sticky;top:var(--barh);z-index:3;background:var(--panel,#1d2433);box-shadow:0 1px 0 var(--line)}
+/* Wide lists (movers, owners, top 500): the same rows as the phone, with a column for each number. */
+.dl{display:grid;font-size:13.5px;font-variant-numeric:tabular-nums}
+.dl .row{display:grid;grid-template-columns:var(--cols);gap:0 14px;align-items:center;min-height:44px;padding:4px 10px;border-top:1px solid var(--hair);border-radius:0}
+.dl a.row:hover{background:var(--hov);opacity:1}
+.dl .row.hd{position:sticky;top:var(--barh);z-index:3;min-height:36px;margin:0 -16px;padding:0 26px;border:0;border-bottom:1px solid var(--line);background:var(--panel,#1d2433);color:var(--mute);font-size:12px;font-weight:600}
+.dl .hd button{all:unset;box-sizing:border-box;cursor:pointer;width:100%;text-align:inherit;line-height:34px}
+.dl .hd button:hover{color:var(--ink)} .dl .hd .on{color:var(--accent)}
+.dl .r{text-align:right;white-space:nowrap}.dl .m{color:var(--mute)}.dl .big{font-weight:700;font-size:14px}
+.dl .hs{width:32px;height:32px;font-size:11px}
+.dl .nm b{font-weight:600}
+.dl .rk{font-weight:600}
+.dl .t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html:is([data-pg="movers"],[data-pg="owners"],[data-pg="top500"]) body section:has(.dl){padding-top:0!important}
+
+@media (max-width:1279px){.dl .row{grid-template-columns:var(--cols2)}.dl .x{display:none}}
+.dl .y{display:none;color:var(--mute);font-size:12px} @media (max-width:1279px){.dl .y{display:block}}
+
+/* ---------- 6. Page by page ---------- */
+/* Projections: one control under another in the rail; the table spreads its numbers evenly. */
+html[data-pg="projections"] body .ctl{grid-template-columns:1fr;gap:8px;margin-top:12px} html[data-pg="projections"] body .ctl input{order:-1}
+html[data-pg="projections"] body .fresh{margin:0 0 16px!important} html[data-pg="projections"] body #pubnote{margin:4px 0 4px!important} html[data-pg="projections"] body .rso{font-size:12px;letter-spacing:0;line-height:1.4}
+html[data-pg="projections"] body table{font-size:13.5px} html[data-pg="projections"] body #rows td{padding:9px 10px} html[data-pg="projections"] body table > thead th{padding:9px 10px}
+html[data-pg="projections"] body table > thead th:nth-child(1){width:44px} html[data-pg="projections"] body table > thead th:nth-child(2){width:30%} html[data-pg="projections"] body table > thead th:nth-child(3){width:17%} html[data-pg="projections"] body table > thead th:nth-child(4){width:27%}
+html[data-pg="projections"] body .wrap > section ~ section{padding-top:10px!important}
+
+/* Polls: the four lists sit in the rail, the polls beside them as cards. */
+html[data-pg="polls"] body .wrap > h1{text-align:left!important;margin:0!important;grid-column:1!important} html[data-pg="polls"] body .wrap > h1 + p{text-align:right!important;margin:0!important;grid-column:2!important;align-self:center} html[data-pg="polls"] body .wrap > h1 + p a{font-size:13px!important}
+html[data-pg="polls"] body .wrap > section{margin-top:16px!important}
+html[data-pg="polls"] body #tabs{display:grid!important;grid-template-columns:1fr;border:0!important;background:none!important;padding:0!important;margin:0 0 12px}
+html[data-pg="polls"] body #tabs button{text-align:left;padding:0 12px!important;border-radius:8px!important}
+html[data-pg="polls"] body #tabs button[aria-pressed="true"]{background:var(--sel)!important;color:var(--ink)!important;box-shadow:inset 2px 0 0 var(--accent)}
+html[data-pg="polls"] body .bar2 :is(select,label,input){width:100%} html[data-pg="polls"] body .bar2 input{margin-top:4px} html[data-pg="polls"] body .bar2 button{width:100%;justify-content:center}
+html[data-pg="polls"] body #list{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+html[data-pg="polls"] body #list > :not(.pc){grid-column:1 / -1}
+html[data-pg="polls"] body .pc{border:1px solid var(--hair);border-radius:10px;padding:12px;background:color-mix(in srgb,var(--panel2) 45%,transparent)}
+html[data-pg="polls"] body .pc:hover{border-color:color-mix(in srgb,var(--accent) 50%,var(--line));opacity:1}
+html[data-pg="polls"] body .pc .ck{width:34px;height:34px;border-width:1px;border-radius:8px;font-size:15px}
+html[data-pg="polls"] body section.ab{columns:2;column-gap:32px} html[data-pg="polls"] body section.ab h2{margin-top:0;break-after:avoid} html[data-pg="polls"] body section.ab p{break-inside:avoid}
+
+/* Tag finder: two columns of tags; an open one takes the full width. */
+html[data-pg="tags"] body #list{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:start} html[data-pg="tags"] body #list > *{margin:0} html[data-pg="tags"] body #list > :is([open],:not(.tag)){grid-column:1 / -1}
+html[data-pg="tags"] body .tag summary:hover{background:var(--hov)} html[data-pg="tags"] body #rarseg{display:grid!important;grid-template-columns:repeat(3,1fr)} html[data-pg="tags"] body #rarseg button{padding:0 2px!important}
+html[data-pg="tags"] body #sportseg{grid-template-columns:repeat(4,1fr)!important} html[data-pg="tags"] body .row2{gap:10px;margin-top:10px}
+
+/* Pack data: the same rail. The other tabs (calculator, best to pack) use the full width. */
+html[data-pg="packs"] body #main:has(#filters:not([hidden])){display:grid;grid-template-columns:288px minmax(0,1fr);column-gap:24px;align-items:start}
+html[data-pg="packs"] body #main:has(#filters:not([hidden])) > *{grid-column:1 / -1}
+html[data-pg="packs"] body #main > #filters{grid-column:1!important;position:sticky;top:var(--top);margin:0;max-height:calc(100vh - var(--top) - 16px);overflow-y:auto}
+html[data-pg="packs"] body #main > #tablesec{grid-column:2!important;min-width:0;margin:0}
+html[data-pg="packs"] body #main > header{display:flex;justify-content:space-between} html[data-pg="packs"] body #tabs{justify-self:start}
+html[data-pg="packs"] body #sports{display:grid;grid-template-columns:repeat(4,1fr)} html[data-pg="packs"] body #sports button{padding:0 2px;justify-content:center}
+html[data-pg="packs"] body .sgrp .chips{display:grid;grid-template-columns:1fr 1fr} html[data-pg="packs"] body .sgrp .chips button{justify-content:center;padding:0 4px}
+html[data-pg="packs"] body .tgls{display:grid;grid-template-columns:1fr;width:100%;gap:6px} html[data-pg="packs"] body .tgls button{height:32px;border-radius:8px;text-align:left}
+html[data-pg="packs"] body #tablesec .scroll{overflow:visible} html[data-pg="packs"] body td.pl .sub{display:inline;margin-left:8px}
+html[data-pg="packs"] body #body tr.row td{padding:9px 10px} html[data-pg="packs"] body #tablesec thead th{padding:9px 10px}
+html[data-pg="packs"] body #best:not([hidden]){display:grid;grid-template-columns:340px minmax(0,1fr);gap:24px;align-items:start} html[data-pg="packs"] body #best > section{margin:0;min-width:0} html[data-pg="packs"] body #bpsort{display:grid!important}
+html[data-pg="packs"] body #bpsort button{text-align:left} html[data-pg="packs"] body .bpctl input{width:140px} html[data-pg="packs"] body #best > section:first-child{position:sticky;top:var(--top)}
+html[data-pg="packs"] body #calc:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;align-items:start} html[data-pg="packs"] body #calc > section{margin:0} html[data-pg="packs"] body #calc :is(.ctl select,.ctl input){height:36px}
+html[data-pg="packs"] body #calc .cways{grid-template-columns:1fr 1fr}
+
+/* 2016 golf: the pack tables sit side by side instead of one under another. */
+html[data-pg="golf2016"] body #pane-packs:not([hidden]){columns:2;column-gap:20px} html[data-pg="golf2016"] body #pane-packs > section{break-inside:avoid;margin:0 0 20px}
+html[data-pg="golf2016"] body td.l a{color:var(--ink);text-decoration-color:var(--mute)} html[data-pg="golf2016"] body #tabs{margin-bottom:16px} html[data-pg="golf2016"] body iframe{background:none;border-radius:0;min-height:calc(100vh - 210px)}
+html[data-pg="golf2016"] body .wrap > h1 + .note{margin:4px 0 14px!important}
+html[data-pg="golf2016"] body #top td.l:nth-child(2){white-space:nowrap} html[data-pg="golf2016"] body tr:hover td{background:var(--hov)} html[data-pg="golf2016"] body #pane-top > section{max-width:980px} html[data-pg="golf2016"] body .tfind{grid-template-columns:minmax(0,340px) auto;justify-content:start} html[data-pg="golf2016"] body .tfind :is(input,select){min-height:0}
+
+/* Buy Board: your offer on the left, everyone's offers beside it. */
+html[data-pg="board"] body #page-board.wrap,html[data-pg="board"] body:has(#page-board:not(.hide)) .topbar{max-width:var(--w-data)!important;padding-left:var(--gut);padding-right:var(--gut);box-sizing:content-box}
+html[data-pg="board"] body .topbar{padding-top:22px} html[data-pg="board"] body .bdtitle{font-size:24px;line-height:30px;font-weight:800;margin:0}
+html[data-pg="board"] body #page-board .cols{grid-template-columns:384px minmax(0,1fr);grid-template-rows:auto 1fr;column-gap:24px;row-gap:12px}
+html[data-pg="board"] body #page-board .cols > aside{grid-column:1;grid-row:1 / span 2;min-width:0} html[data-pg="board"] body #page-board .cols > :is(#bd-open,#board-panel){grid-column:2;min-width:0}
+html[data-pg="board"] body #page-board .opener{padding:0 14px;height:38px;border-radius:10px;font-size:13.5px} html[data-pg="board"] body #page-board .panel{border-radius:12px}
+html[data-pg="board"] body #page-board .bdbar{margin:0 0 16px;justify-content:flex-end;position:relative}
+html[data-pg="board"]:not(.rb-framed) body #page-board .bdbar{margin-top:-54px} html[data-pg="board"] body #page-board .bchip{min-height:0;height:32px;padding:0 12px;font-size:13px}
+html[data-pg="board"] body #page-board .seg{display:inline-flex;width:auto;border-radius:10px!important;padding:3px!important} html[data-pg="board"] body #page-board .seg button{flex:none;min-height:0;height:32px;padding:0 14px!important;border-radius:7px!important;font-size:13.5px} html[data-pg="board"] body #page-board .seg .gknob{display:none}
+html[data-pg="board"] body #page-board .seg button[aria-pressed="true"]{background:var(--accent)!important;color:#141925!important}
+html[data-pg="board"] body #page-board .spf button{min-height:0;height:30px;padding:0 10px}
+html[data-pg="board"] body #page-board .field{min-height:0;height:36px;font-size:14px;padding-top:0;padding-bottom:0} html[data-pg="board"] body #page-board textarea.field{height:auto;padding:8px 10px}
+html[data-pg="board"] body #board-panel .panel-hd{padding:14px 18px 6px} html[data-pg="board"] body #board-panel .bfind{position:sticky;top:var(--barh);z-index:4;background:var(--panel);margin:0;padding:8px 18px}
+html[data-pg="board"] body #board-panel{overflow:clip} html[data-pg="board"] body #board-panel #board{display:grid;grid-template-columns:repeat(auto-fill,minmax(400px,1fr));column-gap:1px;background:linear-gradient(var(--hair) 0 0) center/1px 100% no-repeat}
+html[data-pg="board"] body #board-panel #board > .row{min-height:58px;padding:8px 18px;border-top:1px solid var(--hair);border-bottom:0} html[data-pg="board"] body #board-panel #board > .row:hover{background:var(--hov)}
+html[data-pg="board"] body #board-panel #board > :not(.row){grid-column:1 / -1}
+html[data-pg="board"] body #page-board .rate{min-width:66px;font-size:20px} html[data-pg="board"] body #bd-more{width:auto!important;margin:14px auto!important;height:36px;min-height:0;padding:0 18px} html[data-pg="board"] body #bd-more:not(.hide){display:block}
+html.rb-framed[data-pg="board"] body #page-board{max-width:none!important;padding:0 2px 24px!important}
+@media (max-width:1180px){html[data-pg="board"] body #board-panel #board{grid-template-columns:1fr;background:none} html[data-pg="board"] body #page-board .cols{grid-template-columns:340px minmax(0,1fr)}}
+@media (min-width:1181px) and (max-width:1340px){html[data-pg="board"] body #board-panel #board{grid-template-columns:1fr 1fr}}
+
+/* Bulk: controls in one row that stays in reach, deals two across. */
+html[data-pg="bulk"] body .wrap{padding-top:18px} html[data-pg="bulk"] body #seg{margin:0 0 2px} html[data-pg="bulk"] body #bar{position:sticky;top:var(--barh);z-index:5;margin:10px 0;padding:8px;background:var(--panel);border:1px solid var(--line);border-radius:10px} html[data-pg="bulk"] body #bar input[type=search]{flex:0 1 340px}
+html[data-pg="bulk"] body #bar :is(#rf,#galerts){height:36px;box-sizing:border-box;padding:0 12px;display:inline-flex;align-items:center} html[data-pg="bulk"] body #bar2{margin:0 0 12px}
+html[data-pg="bulk"] body #list{display:grid;grid-template-columns:1fr 1fr;overflow:visible;gap:0 1px;background-image:linear-gradient(var(--hair) 0 0)!important;background-position:center!important;background-size:1px 100%!important;background-repeat:no-repeat!important}
+html[data-pg="bulk"] body #list[hidden]{display:none} html[data-pg="bulk"] body #list > :not(.row):not(.grp){grid-column:1 / -1} html[data-pg="bulk"] body #list > .grp.open{grid-column:1 / -1;background:var(--panel)} html[data-pg="bulk"] body #list .row{align-content:start} html[data-pg="bulk"] body #list > .row:hover,html[data-pg="bulk"] body .grp > .row:hover{background:var(--hov)}
+
+/* Graphics: a gallery, not three cards the size of a phone. */
+html[data-pg="graphics"] body .wrap{padding-bottom:80px!important} html[data-pg="graphics"] body .hero{display:flex;align-items:center;gap:18px;padding:0;text-align:left} html[data-pg="graphics"] body .hero h1{font-size:32px} html[data-pg="graphics"] body .hero .stats{margin:0}
+html[data-pg="graphics"] body .tabbar{position:static;justify-content:flex-start;margin:14px 0} html[data-pg="graphics"] body .tabs,html[data-pg="graphics"] body .tabs .ind,html[data-pg="graphics"] body .tabs button{border-radius:8px} html[data-pg="graphics"] body .tabs button{padding:6px 14px;font-size:13.5px}
+html[data-pg="graphics"] body .tools{position:sticky;top:var(--barh);z-index:12;background:var(--panel);padding:8px 0} html[data-pg="graphics"] body .tools .search{max-width:420px}
+html[data-pg="graphics"] body .cards .grid{grid-template-columns:repeat(auto-fill,minmax(204px,1fr));gap:16px}
+html[data-pg="graphics"] body .cards .card{animation:none;content-visibility:auto;contain-intrinsic-size:auto 700px}
+
+/* Price history: names in columns until you pick one, then the list moves aside for the chart. */
+html[data-pg="pricehist"] body .wrap > section:first-of-type input{max-width:380px;margin:0} html[data-pg="pricehist"] body #plist{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 24px} html[data-pg="pricehist"] body #plist > :not(.pl){grid-column:1 / -1} html[data-pg="pricehist"] body .pl{min-height:40px} html[data-pg="pricehist"] body .pl:hover{background:var(--hov)}
+html[data-pg="pricehist"] body .wrap:has(#detail:not([hidden])){display:grid;grid-template-columns:340px minmax(0,1fr);column-gap:24px;align-items:start} html[data-pg="pricehist"] body .wrap:has(#detail:not([hidden])) > *{grid-column:1 / -1}
+html[data-pg="pricehist"] body .wrap:has(#detail:not([hidden])) > section{grid-column:1;margin:0;position:sticky;top:var(--top);max-height:calc(100vh - var(--top) - 16px);overflow-y:auto} html[data-pg="pricehist"] body .wrap > #detail:not([hidden]){grid-column:2!important;position:static!important;max-height:none!important}
+html[data-pg="pricehist"] body .wrap:has(#detail:not([hidden])) #plist{grid-template-columns:1fr} html[data-pg="pricehist"] body .pl.on{background:var(--sel);box-shadow:inset 2px 0 0 var(--accent)}
+html[data-pg="pricehist"] body .pl{padding-left:10px;padding-right:10px}
+
+/* More tools, Learn: three across. */
+html[data-pg="misc"] body .grid{grid-template-columns:repeat(3,1fr);gap:14px} html[data-pg="misc"] body a.card:hover{opacity:1;background:var(--panel2)!important}
+html[data-kind="index"] body .wrap{max-width:1080px;box-sizing:content-box} html[data-kind="index"] body .wrap{display:grid;grid-template-columns:1fr 1fr;gap:12px 14px;align-content:start} html[data-kind="index"] body .wrap > :not(.card){grid-column:1 / -1;margin:0} html[data-kind="index"] body .wrap > p{max-width:76ch} html[data-kind="index"] body .card{margin:0} html[data-kind="index"] body footer{margin-top:24px!important}
+
+/* Predictions: markets two across, settings in one line. */
+html[data-pg="predictions"] body .tabs{display:flex!important;width:fit-content} html[data-pg="predictions"] body .tabs button{flex:none;height:34px;min-height:0;padding:0 16px}
+html[data-pg="predictions"] body #setbox[open]{display:block} html[data-pg="predictions"] body #setbox .bank{display:inline-flex;align-items:center;gap:10px;width:auto;border:0} html[data-pg="predictions"] body #setbox .bank input{width:150px} html[data-pg="predictions"] body #setbox .upick{display:inline-flex;border:0;vertical-align:middle}
+html[data-pg="predictions"] body .mrow{grid-template-columns:auto minmax(0,1fr);gap:12px} html[data-pg="predictions"] body .mrow .mbtn{flex-direction:row;justify-content:flex-start;align-items:center} html[data-pg="predictions"] body .mrow .mbtn .vbtn{flex:0 0 auto;width:auto;min-width:150px;height:34px}
+html[data-pg="predictions"] body #list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px;align-items:start} html[data-pg="predictions"] body #list > :not(.g){grid-column:1 / -1} html[data-pg="predictions"] body #list > .g{margin:0;box-shadow:none;content-visibility:auto;contain-intrinsic-size:auto 210px}
+html[data-pg="predictions"] body #pubintro{padding:8px 12px!important;font-size:12.5px}
+html[data-pg="predictions"] body .go{padding:7px 12px}
+
+/* Fantasy optimizer. */
+html[data-pg="fantasy"] body .tabs{display:inline-flex;width:auto} html[data-pg="fantasy"] body .tabs button{flex:none;padding:0 16px;height:34px} html[data-pg="fantasy"] body :is(#vh,#vs){max-width:980px}
+
+/* Leaders: the table beside its notes. */
+html[data-pg="leaders"] body .wrap{display:grid;grid-template-columns:minmax(0,1fr) 300px;column-gap:40px;grid-auto-rows:auto;align-items:start} html[data-pg="leaders"] body .wrap > *{grid-column:1} html[data-pg="leaders"] body .wrap > :is(.rbnav-top,h1,h1 + p,footer){grid-column:1 / -1}
+html[data-pg="leaders"] body .wrap > h1 + p{max-width:86ch;margin:0 0 6px;color:var(--mute);font-size:14.5px} html[data-pg="leaders"] body .wrap > :is(.seg,#more){justify-self:start} html[data-pg="leaders"] body .wrap > .ctl{margin:8px 0} html[data-pg="leaders"] body .wrap > #head{margin:0 0 6px}
+html[data-pg="leaders"] body .wrap > h2{grid-column:2;grid-row:3;margin:14px 0 0;font-size:16px} html[data-pg="leaders"] body .wrap > table{grid-row:6 / span 4;grid-column:1} html[data-pg="leaders"] body .wrap > h2 ~ p{grid-column:2;margin:0 0 10px;font-size:13.5px;line-height:1.55;color:var(--mute)}
+html[data-pg="leaders"] body .wrap > h2 + p{grid-row:4 / span 3} html[data-pg="leaders"] body .wrap > h2 + p + p{grid-row:7} html[data-pg="leaders"] body .wrap > h2 ~ p.note{grid-row:8}
+html[data-pg="leaders"] body table{background:var(--panel);border:1px solid var(--line);border-radius:12px;border-collapse:separate;border-spacing:0} html[data-pg="leaders"] body :is(th,td){padding:8px 14px} html[data-pg="leaders"] body tbody tr:last-child td{border-bottom:0} html[data-pg="leaders"] body .tm{display:inline;margin-left:8px} html[data-pg="leaders"] body thead th:first-child{border-radius:12px 0 0 0} html[data-pg="leaders"] body thead th:last-child{border-radius:0 12px 0 0}
+
+/* Sport pages: words at a readable width, the three lists side by side. */
+html[data-kind="sport"] body .wrap > :is(p,ul){max-width:82ch} html[data-kind="sport"] body .grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:16px} html[data-kind="sport"] body .sp{margin:0 0 14px} html[data-kind="sport"] body .sp a{border-radius:8px;padding:4px 11px;font-size:13px}
+html[data-kind="sport"] body .box ol{padding-left:26px} html[data-kind="sport"] body .box li::marker{color:var(--mute);font-size:12.5px} html[data-kind="sport"] body .wrap > h2{margin:24px 0 8px}
+
+/* Boosts: a visitor's page is an introduction beside today's players; a member's controls stop stretching. */
+html[data-pg="boosts"] body .lock:not([hidden]):has(#pubtop,#preboost){display:grid;grid-template-columns:minmax(0,1fr) 420px;column-gap:40px;max-width:1120px;margin:28px auto;padding:0 var(--gut);align-items:start;align-content:start;text-align:left}
+html[data-pg="boosts"] body .lock:has(#pubtop,#preboost) > *{grid-column:1} html[data-pg="boosts"] body .lock > h1{font-size:24px;text-align:left} html[data-pg="boosts"] body .lock > :is(#pubtop,#preboost){grid-column:2!important;grid-row:1 / span 12;margin:0!important}
+html[data-pg="boosts"] body .ctl{grid-template-columns:repeat(3,minmax(0,1fr))} html[data-pg="boosts"] body .go.big{width:auto;min-width:240px;height:40px;min-height:0;padding:0 24px;margin-top:12px} html[data-pg="boosts"] body #tab{margin-top:4px}
+html[data-pg="boosts"] body #pubtop > h2{margin-top:0} html[data-pg="boosts"] body #t-boosts:not([hidden]):has(> .reads){display:grid;grid-template-columns:320px minmax(0,1fr);gap:16px;align-items:start} html[data-pg="boosts"] body #t-boosts > *{grid-column:1 / -1;margin:0;min-width:0} html[data-pg="boosts"] body #t-boosts > .reads{grid-column:1} html[data-pg="boosts"] body #t-boosts > .reads + section{grid-column:2}
+
+/* Swaps: the steps keep a comfortable column; main buttons are as wide as their words. */
+html[data-pg="swaps"] body .wrap{max-width:900px} html[data-pg="swaps"] body .wrap .primary.wide{width:auto;min-width:240px;min-height:0;height:40px;padding:0 24px} html[data-pg="swaps"] body .savebar .primary{min-height:0;height:42px}
+
+/* Account, alerts, reports, background, what's new. */
+html[data-pg="my"] body .wrap{max-width:1180px} html[data-pg="my"] body .filters + input{max-width:380px} html[data-pg="my"] body .lkbar{max-width:560px} html[data-pg="my"] body .lkbar button{height:36px;min-height:0;padding:0 16px;font-size:14px} html[data-pg="my"] body .top{margin-bottom:2px} html[data-pg="my"] body #sub{margin-bottom:14px}
+html[data-pg="my"] body #t-frames iframe{border-radius:0}
+html[data-pg="notifications"] body .wrap{max-width:820px} html[data-pg="notifications"] body .nhelp{justify-content:flex-start} html[data-pg="notifications"] body .nhelp .psec{flex:none;width:auto;height:36px;min-height:0;padding:0 14px;font-size:13.5px} html[data-pg="notifications"] body .wrap > h1{margin-bottom:14px!important} html[data-pg="notifications"] body .nhelp{margin:12px 0} html[data-pg="notifications"] body .pgo{min-height:0;height:36px;padding:0 16px}
+html[data-pg="reports"] body .wrap{max-width:1080px} html[data-pg="reports"] body #main .bar{background:none;border:0;padding:10px 0} html[data-pg="reports"] body #fst{justify-self:start} html[data-pg="reports"] body .row2 input{max-width:320px}
+html[data-pg="new"] body .wrap{max-width:900px}
+html[data-pg="background"] body .wrap{max-width:1080px}
+html:is([data-pg="feature"],[data-pg="report"]) body .wrap > h1{margin:8px 0 10px} html:is([data-pg="feature"],[data-pg="report"]) body .wrap :is(.go,.send,button[type=submit],.primary){min-height:0}
+html[data-pg="support"] body .hero{min-height:min(720px,calc(100vh - 140px))} html[data-pg="support"] body .pane{border-radius:0!important;border-left:0!important;border-right:0!important} html[data-pg="support"] body .amts button{padding:11px 8px;font-size:17px} html[data-pg="support"] body .give{padding:13px;font-size:16px}
+
+/* Smaller laptops: a slimmer rail, and wide tables may slide in their own box. */
+@media (max-width:1279px){
+  html:not(.rb-framed):is([data-pg="movers"],[data-pg="owners"],[data-pg="top500"],[data-pg="tags"],[data-pg="projections"],[data-pg="polls"]) body .wrap{grid-template-columns:224px minmax(0,1fr);column-gap:18px}
+  html[data-pg="packs"] body #main:has(#filters:not([hidden])){grid-template-columns:236px minmax(0,1fr);column-gap:18px}
+  html[data-pg="packs"] body #tablesec .scroll{overflow-x:auto} html[data-pg="packs"]:not(.rb-framed) body #tablesec table > thead th{position:static;box-shadow:none}
+  html[data-pg="packs"] body :is(#body tr.row td,#tablesec thead th){padding:8px 7px}
+  html[data-pg="golf2016"] body #pane-packs:not([hidden]){columns:1}
+  html[data-pg="packs"] body .sgrp .chips{grid-template-columns:1fr} html[data-pg="packs"] body .sgrp .chips button{justify-content:space-between;padding:0 10px}
+  html:is([data-pg="owners"],[data-pg="top500"]) body .wrap > section:first-of-type #sp{grid-template-columns:1fr 1fr}
+  html[data-pg="leaders"] body .wrap{grid-template-columns:minmax(0,1fr) 260px;column-gap:28px}
+}
+}
+@media (min-width:1700px){:root{--w-data:1440px}}

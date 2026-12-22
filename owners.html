@@ -63,16 +63,24 @@ function draw(){
   const L = ALL.filter(x => (!SPF || x.s === SPF) && (!CURF || CUR[x.s] === Number(x.se)) && (!q || String(x.n).toLowerCase().includes(q) || String(x.t || '').toLowerCase().includes(q)))
     .sort(SORT === 'r' ? (a, b) => (b.r || 0) - (a.r || 0) : SORT === 'pg' ? (a, b) => pg(b) - pg(a) : (a, b) => b.o - a.o);
   const shown = L.slice(0, SHOW);
-  $('#list').innerHTML = shown.length ? `<p class="note" style="margin:0 0 6px">${L.length.toLocaleString('en-US')} passes</p>` + shown.map((x, i) => { const rank = i + 1, ini = esc(String(x.n || '?').split(' ').map(w => w[0]).join('').slice(0, 2));
-      const img = x.av ? `https://media.realapp.com/assets/players/default/small/${esc(x.av)}.webp` : x.s === 'ncaam' ? `https://a.espncdn.com/i/headshots/mens-college-basketball/players/full/${esc(x.id)}.png` : '';
-      const tag = x.u ? 'a' : 'div';
+  const wide = window.rbWide && rbWide(), more = L.length > shown.length ? `<button class="more" id="more">Show more (${(L.length - shown.length).toLocaleString('en-US')} left)</button>` : '';
+  const count = `<p class="note" style="margin:0 0 6px">${L.length.toLocaleString('en-US')} passes</p>`;
+  const face = x => { const ini = esc(String(x.n || '?').split(' ').map(w => w[0]).join('').slice(0, 2));
+    const img = x.av ? `https://media.realapp.com/assets/players/default/small/${esc(x.av)}.webp` : x.s === 'ncaam' ? `https://a.espncdn.com/i/headshots/mens-college-basketball/players/full/${esc(x.id)}.png` : '';
+    return `<span class="hs">${img ? `<img data-src="${img}" alt="" onerror="this.outerHTML='<span>${ini}</span>'">` : `<span>${ini}</span>`}</span>`; };
+  if (!shown.length) $('#list').innerHTML = '<p class="empty">No passes match.</p>';
+  else if (wide) {   // a column for each number (2026-12-22)
+    const hd = (o, t) => `<span class="r${SORT === o ? ' on' : ''}"><button type="button" data-o="${o}" title="Sort by ${t.toLowerCase()}">${t}</button></span>`;
+    $('#list').innerHTML = `<div class="dl" style="--cols:40px 32px minmax(170px,1fr) 60px 60px 80px 96px 96px 76px 96px;--cols2:30px 32px minmax(130px,1fr) 46px 64px 72px 64px 88px"><div class="row hd"><span class="r">#</span><span></span><span>Player</span><span class="x">Team</span><span>Sport</span><span>Season</span>${hd('o', 'Owners')}${hd('r', 'Rax')}<span class="r x">Games</span>${hd('pg', 'Rax a game')}</div>`
+      + shown.map((x, i) => { const tag = x.u ? 'a' : 'div', rank = i + 1, b = o => SORT === o ? ' big' : '';
+        return `<${tag} class="row"${x.u ? ` href="${esc(x.u)}"` : ''}><span class="rk${rank <= 3 ? ' t' + rank : ''}">${rank}</span>${face(x)}<span class="nm"><b>${esc(x.n)}</b></span><span class="m x">${esc(x.t || '')}</span><span class="m">${esc(SP[x.s] || x.s)}</span><span class="m">${esc(lbl(x.s, x.se))}</span><span class="r${b('o')}">${n0(x.o)}</span><span class="r${b('r')}">${x.r != null ? n0(x.r) : '-'}</span><span class="r m x">${x.g ? x.g : '-'}</span><span class="r${b('pg')}">${x.g ? pg(x).toFixed(1) : '-'}</span></${tag}>`; }).join('') + '</div>' + more;
+  } else $('#list').innerHTML = count + shown.map((x, i) => { const rank = i + 1, tag = x.u ? 'a' : 'div';
       const right = SORT === 'r' ? `${n0(x.r)}<small>rax · ${n0(x.o)} owners</small>` : SORT === 'pg' ? `${(pg(x)).toFixed(1)}<small>rax/game · ${n0(x.o)} owners</small>` : `${n0(x.o)}<small>owners</small>`;
       return `<${tag} class="row"${x.u ? ` href="${esc(x.u)}"` : ''}><span class="rk${rank <= 3 ? ' t' + rank : ''}">${rank}</span>
-        <span class="hs">${img ? `<img loading="lazy" src="${img}" alt="" onerror="this.outerHTML='<span>${ini}</span>'">` : `<span>${ini}</span>`}</span>
+        ${face(x)}
         <span class="nm"><b>${esc(x.n)}</b><small>${esc(SP[x.s] || x.s)} ${esc(lbl(x.s, x.se))}${x.t ? ' · ' + esc(x.t) : ''}</small><small>${x.r != null ? `${n0(x.r)} rax · ${x.g} games` : 'No games logged'}</small></span>
-        <span class="rt">${right}</span></${tag}>`; }).join('')
-    + (L.length > shown.length ? `<button class="more" id="more">Show more (${(L.length - shown.length).toLocaleString('en-US')} left)</button>` : '')
-    : '<p class="empty">No passes match.</p>';
+        <span class="rt">${right}</span></${tag}>`; }).join('') + more;
+  if (window.rbFaces) rbFaces($('#list'));
   const m = $('#more'); if (m) m.onclick = () => { SHOW += 100; draw(); };
 }
 async function load(){
@@ -86,6 +94,8 @@ async function load(){
 }
 const pick = (box, attr, set) => box.onclick = e => { const b = e.target.closest(`[data-${attr}]`); if (!b) return; set(b.dataset[attr]); SHOW = 100; box.querySelectorAll(`[data-${attr}]`).forEach(x => x.setAttribute('aria-pressed', x === b)); draw(); };
 pick($('#sp'), 's', v => SPF = v); pick($('#se'), 'c', v => CURF = v); pick($('#so'), 'o', v => SORT = v);
+$('#list').addEventListener('click', e => { const b = e.target.closest('.hd [data-o]'); if (b) $(`#so [data-o="${b.dataset.o}"]`).click(); });
+if (window.rbOnWide) rbOnWide(() => ALL.length && draw());
 $('#q').addEventListener('input', () => { SHOW = 100; draw(); });
 load();
 </script>

@@ -1,8 +1,8 @@
 /* Glass look (2026-12-10: on for everyone). ?glass=0 turns it off on this device, ?glass=1 back on. */
 (function(){ try{ var q = new URLSearchParams(location.search).get('glass'); if(q === '1') localStorage.removeItem('rb_glass_off'); if(q === '0') localStorage.setItem('rb_glass_off', '1');
   if(localStorage.getItem('rb_glass_off') !== '1' && !document.querySelector('link[href^="/glass.css"]')){ document.documentElement.classList.add('glass-on');
-    var l = document.createElement('link'); l.rel = 'stylesheet'; l.href = '/glass.css?v=12'; document.head.appendChild(l);
-    var sc = document.createElement('script'); sc.src = '/glass.js?v=8'; sc.defer = true; document.head.appendChild(sc); } }catch(e){} })();
+    var l = document.createElement('link'); l.rel = 'stylesheet'; l.href = '/glass.css?v=13'; document.head.appendChild(l);
+    var sc = document.createElement('script'); sc.src = '/glass.js?v=9'; sc.defer = true; document.head.appendChild(sc); } }catch(e){} })();
 /* Page menu (Dennis, 2026-11-17): the dropdown at the top of every page, in place of the old Home links.
    Shows the pages this account can open, in the same order as the Home boxes, minus any the member
    hid under "Show in menu" on Home's UI panel. Drawn into each <span data-nav></span>. */
@@ -68,11 +68,11 @@
     + '.rbnav-m{position:fixed;z-index:9999;min-width:210px;max-width:calc(100vw - 24px);max-height:calc(100vh - 80px);overflow:auto;background:var(--panel,#161c28);border:1px solid var(--line,#2a3346);border-radius:12px;padding:6px;box-shadow:0 12px 32px rgba(0,0,0,.5)}'
     + '.rbnav-m a{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:8px;color:var(--ink,#e8ecf3);text-decoration:none;font:600 15px system-ui,-apple-system,sans-serif}'
     + '.rbnav-m a:hover{background:var(--panel2,#1d2433)}.rbnav-m a .d{width:7px;height:7px;border-radius:50%;background:var(--line,#2a3346);flex:none}'
-    + '.rbnav-top{display:flex;justify-content:center;padding:10px 12px 0;position:relative;z-index:50}'
+    + '@media (max-width:1023.9px){.rblinks,.rbme{display:none!important}}.rbnav-top{display:flex;justify-content:center;padding:10px 12px 0;position:relative;z-index:50}'
     + '.rbbrand-t{display:inline-flex;flex-direction:column;line-height:1.1}.rbwho{display:block;font:600 11px system-ui,-apple-system,sans-serif;color:var(--mute,#9aa3b5);letter-spacing:0;margin-top:1px}'
     + '.rbcta{background:var(--accent,#E8A33D)!important;color:#141925!important;border-color:transparent!important;text-decoration:none;font-weight:800}'
     + '.rbsignin{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;margin:10px 12px 0;padding:10px 14px;border-radius:14px;border:1px solid var(--line,#2a3346);background:var(--panel2,#1d2433);font:600 14px system-ui,-apple-system,sans-serif;color:var(--ink,#e8ecf3);text-align:center}'
-    + '.rbsignin a{background:var(--accent,#E8A33D);color:#141925;border-radius:999px;padding:6px 14px;text-decoration:none;font-weight:800}.rbsignin.only{border-color:var(--accent,#E8A33D)}'
+    + '.rbsignin a{background:var(--accent,#E8A33D);color:#141925;border-radius:999px;padding:6px 14px;text-decoration:none;font-weight:800}.rbsignin.only{border-color:var(--accent,#E8A33D)}@media (max-width:600px){.rbsignin{flex-wrap:nowrap;justify-content:space-between;text-align:left;font-size:12.5px;line-height:1.35;padding:8px 10px 8px 14px}.rbsignin a{flex:none;padding:9px 14px}}'
     + '.rbnav-top{gap:8px;flex-wrap:wrap;align-items:center}.rbsup.ic .t{display:none}@media (max-width:430px){.rbsup.ic{display:none!important}.rbsup.ic2 .t{display:none}.rbsup.ic2{padding-left:12px!important;padding-right:12px!important}}.rbsup{color:var(--accent,#E8A33D)!important;border-color:color-mix(in srgb,var(--accent,#E8A33D) 50%,transparent)!important;text-decoration:none;display:inline-flex;align-items:center;gap:4px}.rbscan b{font-size:15px;line-height:1}.rbscan.on b{display:inline-block;animation:rbspin 1s linear infinite}.rbscan:disabled{opacity:.8;cursor:default}@keyframes rbspin{to{transform:rotate(360deg)}}'
     + '.rbnav-top.even{display:grid!important;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px}.rbnav-top.even .rbbar-r,.rbnav-top.even .rbnav{display:contents}.rbnav-top.even{grid-template-rows:auto}.rbnav-top.even .rbscan-m{position:absolute;left:12px;right:12px;top:calc(100% + 6px);background:var(--panel,#1d2433);border:1px solid var(--line,#2c3549);border-radius:12px;padding:8px 12px;z-index:5}'
     + '.rbnav-top.even .rbnav-b{width:100%;min-width:0;justify-content:center;white-space:nowrap;padding-left:4px!important;padding-right:4px!important;display:inline-flex;align-items:center;gap:5px}.rbnav-top.even .rbnav-b i{flex:none}'
@@ -129,6 +129,26 @@
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
   addEventListener('resize', close); addEventListener('scroll', function (e) { if (open && !open.m.contains(e.target)) close(); }, true);
 
+  /* Wide screens (2026-12-22): the member's own menu, in their order and without what they hid, laid out along the bar,
+     so the main tools are one click away. As many as fit; the Menu button still has everything. */
+  var SHORT = { 'Bulk ratings': 'Bulk', 'Miscellaneous features': 'More tools', 'Fantasy optimizer': 'Fantasy', 'Ask Rax Academy': 'Ask', 'Send a notification': 'Send' };
+  function linksHtml() {
+    if (path0 === '/my' && tok && innerWidth < 1024) return '';
+    // Tools first; the pages about your own account come last, unless you've set your own order.
+    var L = list().filter(function (p) { return p[0] !== '/' && p[0] !== '/my' && !p[3]; }), late = /^\/(notifications|reports|send|testers|supportbar|survey|new)$/;
+    if (!(ui().navOrder || []).length) L = L.filter(function (p) { return !late.test(p[0]); }).concat(L.filter(function (p) { return late.test(p[0]); }));
+    return '<nav class="rblinks" aria-label="Tools">' + L
+      .map(function (p) { var c = here(p[0]); return '<a href="' + esc(p[0]) + '"' + (c ? ' class="cur" aria-current="page"' : '') + '>' + esc(SHORT[p[1]] || p[1]) + '</a>'; }).join('') + '</nav>';
+  }
+  function redoLinks() { var o = document.querySelector('.rblinks'); if (!o) return; var t = document.createElement('div'); t.innerHTML = linksHtml(); var nw = t.firstChild; if (!nw || nw.innerHTML === o.innerHTML) return; o.replaceWith(nw); fitLinks(); }
+  function markLinks() { document.querySelectorAll('.rblinks a').forEach(function (a) { var c = here(a.getAttribute('href')); a.classList.toggle('cur', c); if (c) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); }); }
+  // Links that don't fit wrap out of sight (desk.css); take those out of the Tab order too.
+  function fitLinks() {
+    var n = document.querySelector('.rblinks'); if (!n) return;
+    var fit = function () { var as = n.children, top = as[0] ? as[0].offsetTop : 0; for (var i = 0; i < as.length; i++) as[i].style.visibility = as[i].offsetTop > top + 4 ? 'hidden' : ''; };
+    if (window.ResizeObserver) new ResizeObserver(fit).observe(n); else fit();
+  }
+
   // One centred bar at the very top of every page (not inside the OTD frame on the board).
   /* Scan button beside the menu (Dennis, 2026-11-17) on Boosts, Pack data, Board (OTD), Projections and Bulk:
      the site's one scan of your passes. Swaps keeps its own. When it finishes the page refreshes what it shows
@@ -137,7 +157,7 @@
   var path0 = location.pathname.replace(/\.html$/, '').replace(/\/$/, '') || '/';
   var scanPage = SCAN_PAGES[path0] || null;
   function draw() {
-    if (window.top !== window || document.querySelector('.rbnav-top')) return;
+    if (window.top !== window || !document.body || document.querySelector('.rbnav-top:not(.rbpub)')) return;
     var d = document.createElement('div'); d.className = 'rbnav-top' + (path0 === '/my' && tok ? ' even' : '');
     // App bar (2026-11-30): the brand on the left goes Home; Menu (and Scan where it applies) on the right.
     /* Who's signed in (Dennis, 2026-12-10): signed out shows "Not signed in" on the left and Sign up / Log in on
@@ -146,16 +166,18 @@
     var who = tok && dev ? (dev.name || dev.key || '') : '';
     var nextQ = '/?login=1&next=' + encodeURIComponent(location.pathname + location.search + location.hash);
     d.innerHTML = (path0 === '/my' && tok ? '<button type="button" class="rbnav-b rbedit" id="rbedit">&#9998; Edit</button>'   // Your account: Edit in place of the brand (2026-12-14)
-      : '<a class="rbbrand" href="/"><span class="rbbrand-t">Rax Academy<small class="rbwho">' + (tok ? (who ? '@' + esc(who) : 'Signed in') : 'Not signed in') + '</small></span></a>') + '<span class="rbbar-r">'
+      : '<a class="rbbrand" href="/"><span class="rbbrand-t">Rax Academy<small class="rbwho">' + (tok ? (who ? '@' + esc(who) : 'Signed in') : 'Not signed in') + '</small></span></a>') + linksHtml() + '<span class="rbbar-r">'
       + (scanPage && tok ? '<button type="button" class="rbnav-b rbscan" id="rbscan"><b>&#10227;</b>Scan</button>' : '')
+      + (tok && who && path0 !== '/my' ? '<a class="rbme" href="/my" title="Your account">@' + esc(who) + '</a>' : '')   // wide screens only (2026-12-22)
       + (!tok ? '<a class="rbnav-b rbcta" href="' + esc(nextQ) + '">Sign up / Log in</a>' : '')
       + '<span class="rbnav"><button type="button" class="rbnav-b" aria-haspopup="menu" aria-expanded="false"><i></i>Menu &#9662;</button></span>'
       + (path0 !== '/support' ? '<a class="rbnav-b rbsup' + (tok ? (scanPage && path0 !== '/my' ? ' ic2' : '') : ' ic') + '" href="/support" aria-label="Support Rax Academy">&#9829;<span class="t"> Support</span></a>' : '') + '</span>'   // Support (Dennis, 2026-12-14)
       + (scanPage && tok ? '<div class="rbscan-m" id="rbscanmsg" role="status" aria-live="polite"></div>' : '');
     document.body.insertBefore(d, document.body.firstChild);
+    fitLinks();
     /* Signed out: every page opens; a strip under the bar says what an account adds (Dennis, 2026-12-10). Swaps
        can be looked at but not used. */
-    if (!tok && path0 !== '/') {
+    if (!tok && path0 !== '/' && !document.documentElement.classList.contains('rb-nav')) {
       var only = /^\/(swaps|hour)$/.test(path0);   // the Board and 2016 golf open to visitors (2026-12-22): only their own actions ask for a sign-in
       var bn = document.createElement('div'); bn.className = 'rbsignin' + (only ? ' only' : '');
       bn.innerHTML = '<span>' + (only ? 'Sign in to use this feature - you can look around, but nothing here works until you sign in.' : 'Sign in for the best experience - your own passes, saved settings and notifications.') + '</span><a href="' + esc(nextQ) + '">Sign in</a>';
@@ -216,16 +238,22 @@
     // Let the tap itself open it (aimed at the whole window): only a real link tap makes an iPhone open the Real app.
     a.setAttribute('target', '_top');
   }, true);
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', draw); else draw();
+  /* Drawn as soon as the page has a body (2026-12-22), not after the whole page is read: the bar used to land late and
+     push a long page down. */
+  if (document.body) draw(); else {
+    document.addEventListener('DOMContentLoaded', draw);
+    if (window.MutationObserver) { var bo = new MutationObserver(function () { if (document.body) { bo.disconnect(); draw(); } }); bo.observe(document.documentElement, { childList: true }); }
+  }
+  addEventListener('hashchange', markLinks);
   window.rbNavDraw = draw; window.rbNavList = list;
 
   // Access (for Predictions / Admin) and the latest menu settings, once every 10 minutes per tab.
   if (tok && !fresh) {
     fetch('/api/rax?market=me', { headers: { 'x-rb-token': tok } }).then(function (r) { return r.json(); }).then(function (j) {
-      if (!j || !j.signedIn) return; ACC = { admin: !!j.admin, pred: !!j.pred, owner: !!j.owner, ai: !!j.ai, tests: j.tests || [] }; ss.set('rb_nav_acc_v2', JSON.stringify({ at: Date.now(), t: tkey, acc: ACC }));
+      if (!j || !j.signedIn) return; ACC = { admin: !!j.admin, pred: !!j.pred, owner: !!j.owner, ai: !!j.ai, tests: j.tests || [] }; ss.set('rb_nav_acc_v2', JSON.stringify({ at: Date.now(), t: tkey, acc: ACC })); redoLinks();
     }).catch(function () {});
     fetch('/api/kv', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-rb-token': tok }, body: JSON.stringify({ op: 'uiPrefs' }) }).then(function (r) { return r.json(); }).then(function (j) {
-      if (j && j.prefs) { var u = ui(); u.navHidden = j.prefs.navHidden || []; u.navOrder = j.prefs.navOrder || []; u.hideReps = j.prefs.hideReps || []; ls.set('rb_ui_v1', JSON.stringify(u)); }
+      if (j && j.prefs) { var u = ui(); u.navHidden = j.prefs.navHidden || []; u.navOrder = j.prefs.navOrder || []; u.hideReps = j.prefs.hideReps || []; ls.set('rb_ui_v1', JSON.stringify(u)); redoLinks(); }
     }).catch(function () {});
   }
 })();

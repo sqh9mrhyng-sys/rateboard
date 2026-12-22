@@ -113,16 +113,53 @@
   var on = false; function sc() { var y = (window.scrollY || 0) > 4; if (y !== on) { on = y; document.documentElement.classList.toggle('rb-scrolled', y); } }
   addEventListener('scroll', sc, { passive: true }); addEventListener('pageshow', sc); })();
 /* The site-wide finish (2026-11-30): Inter and ui.css on every page, written in while the page is still being read
-   so nothing flashes unstyled. */
+   so nothing flashes unstyled.
+   2026-12-22: the glass look comes in here too (nav.js used to add it after the page had started drawing, which moved
+   things about as it landed), Inter no longer holds up the first paint (a same-size stand-in shows until it's in), and
+   wide screens get desk.css, the desktop layer. data-pg on <html> names the page, so desk.css can lay each one out. */
 (function () {
-  var V = '14';
+  var V = '15', DV = '1', root = document.documentElement, wide = false, glass = true;
+  var path = location.pathname.replace(/\.html$/, '').replace(/\/$/, '') || '/';
+  root.setAttribute('data-pg', path === '/' ? 'home' : path.slice(1).replace(/\//g, '-'));
+  if (/^\/learn(\/|$)/.test(path)) root.setAttribute('data-kind', path === '/learn' ? 'index' : 'read');
+  if (/^\/sports\//.test(path)) root.setAttribute('data-kind', 'sport');
+  // Pages whose width and controls desk.css sets. OTD, Admin and Home keep their own.
+  if (/^\/(packs|golf2016|polls|projections|movers|owners|top500|pricehist|tags|misc|graphics|bulk|boosts|swaps|predictions|fantasy|leaders|background|my|notifications|support|new|feature|reports?|username|send|learn|sports|guide|about|contact|privacy|terms)(\/|$)/.test(path)) root.classList.add('rb-d');
+  try { if (window.top !== window) root.classList.add('rb-framed'); } catch (e) { root.classList.add('rb-framed'); }
+  try { glass = localStorage.getItem('rb_glass_off') !== '1'; var gq = new URLSearchParams(location.search).get('glass');
+    if (gq === '1') { localStorage.removeItem('rb_glass_off'); glass = true; } if (gq === '0') { localStorage.setItem('rb_glass_off', '1'); glass = false; } } catch (e) {}
+  var mq = window.matchMedia ? matchMedia('(min-width:1024px)') : null; wide = !!(mq && mq.matches);
+  if (glass) root.classList.add('glass-on');
+  var font = 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap';
+  var desk = '<link id="rbdesk" rel="stylesheet" href="/desk.css?v=' + DV + '">';
   var tags = '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>'
-    + '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap">'
-    + '<link rel="stylesheet" href="/ui.css?v=' + V + '">';
-  try { if (document.readyState === 'loading' && !document.getElementById('rbui')) { document.write(tags.replace('<link rel="stylesheet" href="/ui.css', '<link id="rbui" rel="stylesheet" href="/ui.css')); return; } } catch (e) {}
+    + '<link rel="stylesheet" href="' + font + '" media="print" onload="this.media=\'all\'">'
+    + '<link id="rbui" rel="stylesheet" href="/ui.css?v=' + V + '">'
+    + (glass ? '<link rel="stylesheet" href="/glass.css?v=13"><script src="/glass.js?v=9" defer><\/script>' : '')
+    + (wide ? desk : '');
+  // A window made wide later gets the desktop layer then.
+  if (mq && !wide) { var on = function () { if (mq.matches && !document.getElementById('rbdesk')) document.head.insertAdjacentHTML('beforeend', desk); }; if (mq.addEventListener) mq.addEventListener('change', on); else if (mq.addListener) mq.addListener(on); }
+  /* The reading pages (Learn, sports, Guide, Leaders, About...) had only a Sign in button at the top. On a wide screen
+     they get the same bar as every tool. */
+  var bare = wide && window.top === window && /^\/(about|guide|contact|privacy|terms|leaders|learn|sports)(\/|$)/.test(path);
+  if (bare) root.classList.add('rb-nav');
+  if (bare) tags += '<script src="/nav.js?v=47"><\/script>';
   if (document.getElementById('rbui')) return;
-  var d = document.createElement('div'); d.innerHTML = tags.replace('<link rel="stylesheet" href="/ui.css', '<link id="rbui" rel="stylesheet" href="/ui.css');
-  while (d.firstChild) document.head.appendChild(d.firstChild);
+  try { if (document.readyState === 'loading') { document.write(tags); return; } } catch (e) {}
+  var f = document.createRange().createContextualFragment(tags); document.head.appendChild(f);
+})();
+/* Faces load just before they scroll into view (2026-12-22): the browser's own lazy loading starts more than a
+   thousand pixels early, so Market movers asked for 30 pictures nobody had scrolled to. */
+(function () {
+  var io = window.IntersectionObserver ? new IntersectionObserver(function (es) { es.forEach(function (e) { if (!e.isIntersecting) return; io.unobserve(e.target); e.target.src = e.target.dataset.src; e.target.removeAttribute('data-src'); }); }, { rootMargin: '120px 0px' }) : null;
+  window.rbFaces = function (box) { (box || document).querySelectorAll('img[data-src]').forEach(function (i) { if (io) io.observe(i); else { i.src = i.dataset.src; i.removeAttribute('data-src'); } }); };
+  // Wide screens get the column layout of the lists; onWide runs again if the window crosses the line.
+  var mq = window.matchMedia ? matchMedia('(min-width:1024px)') : { matches: false };
+  window.rbWide = function () { return !!mq.matches; };
+  window.rbOnWide = function (fn) { if (mq.addEventListener) mq.addEventListener('change', fn); else if (mq.addListener) mq.addListener(fn); };
+  // The moving background stops while the page isn't being looked at.
+  var away = function () { document.documentElement.classList.toggle('rb-away', document.hidden || !document.hasFocus()); };
+  document.addEventListener('visibilitychange', away); addEventListener('blur', away); addEventListener('focus', away);
 })();
 // A tapped notification asks an open window to go to its page (see sw.js, 2026-11-17). On every page, Home too.
 /* Same page, other spot (or the same game again): no reload happens, so the page is told the hash changed. */
