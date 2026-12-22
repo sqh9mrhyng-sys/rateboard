@@ -169,6 +169,7 @@
   </section>
   </div>
 </div>
+<script src="/otdcalc.js?v=1"></script>
 <script>
 (() => {
   const real = window.fetch.bind(window);
@@ -322,15 +323,7 @@ const MLB_TARGETS = [['Yoshinobu Yamamoto', 2025, 808967], ['Jacob Misiorowski',
 const normName = n => String(n || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z]/g, '');
 let P = [], G = {}, PACK = {}, PLAYS = {}, byDay = new Map(), upSort = 'rank', upDir = -1, selDay = null;
 
-// One day's claims: two per sport, then (with 3 claims) the best one left over across sports.
-function scoreDay(list, claims){
-  const by = new Map(); let total = 0;
-  for(const r of list){ total += r.rax; if(!by.has(r.sport)) by.set(r.sport, []); by.get(r.sport).push(r); }
-  let earned = 0; const spare = [], won = [];
-  for(const arr of by.values()){ arr.sort((a, b) => b.rax - a.rax); arr.forEach((r, n) => { if(n < 2){ earned += r.rax; won.push(r); } else spare.push(r); }); }
-  if(claims >= 3 && spare.length){ spare.sort((a, b) => b.rax - a.rax); earned += spare[0].rax; won.push(spare[0]); }
-  return { earned, total, won };
-}
+const scoreDay = OTDCalc.scoreDay;   // the site's one OTD calculator (otdcalc.js)
 
 function build(){
   byDay = new Map();
@@ -386,22 +379,10 @@ function scanAll(claims){
    all-time cap is used up as it claims, so one that reaches its cap partway
    through stops claiming from that day on. Days keyed MM-DD for the calendar. */
 function scanYear(claims){
-  let total = 0, lost = 0, days = 0;
-  const rem = P.map(p => p.capLeft == null || p.capLeft === Infinity ? Infinity : Math.max(0, p.capLeft));
-  const per = new Map(P.map((p, i) => [i, { won: 0, lost: 0, capHit: null }])), dayRes = new Map();
-  const t = new Date(); t.setHours(12, 0, 0, 0);
-  for(let n = 0; n < 365; n++, t.setDate(t.getDate() + 1)){
-    const d = String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0');
-    const lst = (byDay.get(d) || []).map(r => ({ i: r.i, sport: r.sport, rax: Math.min(r.base * P[r.i].mult, rem[r.i]) })).filter(r => r.rax > 0);
-    if(!lst.length) continue;
-    const s = scoreDay(lst, claims), won = new Set(s.won);
-    s.lst = lst; s.date = new Date(t);
-    dayRes.set(d, s); total += s.earned; lost += s.total - s.earned; if(s.earned) days++;
-    for(const r of lst){ const pp = per.get(r.i);
-      if(won.has(r)){ pp.won += r.rax; if(rem[r.i] !== Infinity){ rem[r.i] -= r.rax; if(rem[r.i] <= 0.0001 && !pp.capHit) pp.capHit = new Date(t); } }
-      else pp.lost += r.rax; }
-  }
-  return { total, lost, days, per, dayRes };
+  const y = OTDCalc.year(P, { claims }), dt = d => new Date(Number(d.slice(0, 4)), Number(d.slice(5, 7)) - 1, Number(d.slice(8)), 12);
+  const per = new Map(y.per.map((p, i) => [i, { won: p.won, lost: p.lost, capHit: p.capHit ? dt(p.capHit) : null }])), dayRes = new Map();
+  for(const D of y.days) if(D.won.length || D.lost.length) dayRes.set(D.date.slice(5), { earned: D.earned, total: D.earned + D.lostRax, won: D.won, lst: D.won.concat(D.lost), date: dt(D.date) });
+  return { total: y.total, lost: y.lost, days: y.claimDays, per, dayRes };
 }
 /* Every upgrade worth considering for one pass: the next eight levels, each
    with what it adds a year (after the claim limit, what it pushes off other
@@ -873,14 +854,9 @@ $('#bsport').addEventListener('change', drawSeas); drawSeas();
 
 // Games for players not loaded yet, a sport-season at a time.
 async function vLoad(list){
-  const need = {};
-  for(const v of list) if(!VG[v.key]){ const g = v.sport + ':' + v.season; (need[g] = need[g] || []).push(v.id); }
-  for(const [g, ids] of Object.entries(need)){
-    const [sp, se] = g.split(':');
-    const j = await api(`/api/swaps?op=otdpool&sport=${sp}&season=${se}&ids=${ids.join(',')}`);
-    if(j.error) continue;
-    for(const id of ids) VG[`${sp}:${se}:${id}`] = (j.games || {})[id] || [];
-  }
+  const keys = list.map(v => v.key).filter(k => !VG[k]); if(!keys.length) return;
+  const r = await OTDCalc.load(keys); for(const k of keys) if(!r.failed.includes(k)) VG[k] = OTDCalc.games(k);
+  if(r.failed.length) alert(`Games didn't load for ${r.failed.length} player${r.failed.length === 1 ? '' : 's'} - the numbers leave them out. Reload to try again.`);
 }
 // What goes on the calendar: the picked players, plus your own passes if ticked (a pick wins over the same pass).
 function vEntries(){

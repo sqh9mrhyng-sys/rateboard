@@ -302,7 +302,7 @@ async function dhFixTick(env) {
     // Season done: its saved copies are rebuilt with the new figures.
     try { await db.prepare(PACKSNAP_DDL).run(); await db.prepare('UPDATE pack_snap SET at = 0 WHERE sport = ? AND season = ?').bind(sp, se).run(); } catch (e) {}
     try { await env.RATEBOARD_KV.delete(`glsnap_v1_${sp}:${se}`); } catch (e) {}
-    try { await env.RATEBOARD_KV.delete(`otdseason_v1_${sp}:${se}`); } catch (e) {}
+    try { await env.RATEBOARD_KV.delete(`otdseason_v2_${sp}:${se}`); } catch (e) {}
     st.log.push(`${sp}:${se} ${st.ids.length} players`); st.i++; st.ids = null; st.pos = 0;
   }
   st.at = Date.now();
@@ -361,7 +361,7 @@ async function dhFix2Tick(env) {
     for (const k of st.seasons) { const [sp, se] = k.split(':');
       try { await db.prepare(PACKSNAP_DDL).run(); await db.prepare('UPDATE pack_snap SET at = 0 WHERE sport = ? AND season = ?').bind(sp, Number(se)).run(); } catch (e) {}
       try { await env.RATEBOARD_KV.delete(`glsnap_v1_${sp}:${se}`); } catch (e) {}
-      try { await env.RATEBOARD_KV.delete(`otdseason_v1_${sp}:${se}`); } catch (e) {} }
+      try { await env.RATEBOARD_KV.delete(`otdseason_v2_${sp}:${se}`); } catch (e) {} }
     st.done = Date.now(); st.q = null;
   }
   st.at = Date.now(); st.lock = 0;

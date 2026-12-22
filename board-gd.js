@@ -229,25 +229,7 @@ function loadoutCur(d){
 // and three FC on the same day is two NFL, two FC, and the best one left over
 // from either - five claims, not six. The year is not part of a day, so cards
 // from different seasons that played on the same day of the year compete.
-function scoreDay(list, claims){
-  const bySport = new Map();
-  let total = 0;
-  for(const r of list){
-    total += r.rax;
-    if(!bySport.has(r.sport)) bySport.set(r.sport, []);
-    bySport.get(r.sport).push(r.rax);
-  }
-  let earned = 0;
-  const spare = [];
-  for(const arr of bySport.values()){
-    arr.sort((a, b) => b - a);
-    for(let i = 0; i < arr.length; i++){
-      if(i < 2) earned += arr[i]; else spare.push(arr[i]);
-    }
-  }
-  if(claims >= 3 && spare.length) earned += Math.max(...spare);
-  return { earned, missed: total - earned };
-}
+function scoreDay(list, claims){ const r = OTDCalc.scoreDay(list, claims); return { earned: r.earned, missed: r.total - r.earned }; }   // otdcalc.js
 
 function claimDays(cards, claims){
   const byDay = new Map();

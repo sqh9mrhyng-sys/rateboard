@@ -5655,11 +5655,11 @@ const MEMBER_OPS = new Set(['savewants', 'confirm', 'recbuys', 'myhour', 'me', '
 const AI_OPS = new Set(['ai', 'aistats', 'aiwords', 'aifeedback', 'aiaccess', 'ailog']);
 const OTD_OPS = new Set(['me', 'scan', 'scanstatus', 'games', 'boostplan', 'search', 'otdpool']);
 // Open to every signed-in member: OTD's page, and the Rate Board's Exclude owned list (2026-11-25: members without Swaps got a 403 and "0 passes left out").
-const PUBLIC_OPS = new Set(['pricehist', 'jserr', 'projections', 'boardtop', 'swapwall', 'tagview', 'g16', 'passlb', 'ownerlist', 'supporters', 'movers', 'otdpool', 'search', 'otdprebuilt', 'polls', 'pollsclosed']);   // otdpool, search, otdprebuilt (2026-12-22): OTD's builder for signed-out visitors - game results and names only, nobody's passes or loadouts. tagview, g16: signed-out visitors too (2026-12-10)
+const PUBLIC_OPS = new Set(['pricehist', 'jserr', 'projections', 'boardtop', 'swapwall', 'tagview', 'g16', 'passlb', 'ownerlist', 'supporters', 'movers', 'otdpool', 'otdgames', 'search', 'otdprebuilt', 'polls', 'pollsclosed']);   // otdpool, search, otdprebuilt (2026-12-22): OTD's builder for signed-out visitors - game results and names only, nobody's passes or loadouts. tagview, g16: signed-out visitors too (2026-12-10)
 const OTD_POOL_HDR = { 'content-type': 'application/json', 'cache-control': 'private, max-age=300' };
 const OTD_POOL_MEMO = new Map();   // op=otdpool, a season's top players
 const PRED_PUB_MEMO = { at: 0, text: '' };   // the EV page for signed-out visitors   // signed-out visitors (2026-11-27); grows as pages open up
-const TEST_OTD_OPS = new Set(['rplist', 'rpthread', 'rpsend', 'rpseen', 'swapcopy', 'swapremind', 'swapwall', 'swapback', 'swapwallset', 'swapbacksend', 'boardtop', 'me', 'scan', 'scanstatus', 'games', 'search', 'otdpool', 'otdloadouts', 'mypassnames', 'myboardpasses', 'myboardall', 'bulkwatch', 'bulkplayers']);
+const TEST_OTD_OPS = new Set(['rplist', 'rpthread', 'rpsend', 'rpseen', 'swapcopy', 'swapremind', 'swapwall', 'swapback', 'swapwallset', 'swapbacksend', 'boardtop', 'me', 'scan', 'scanstatus', 'games', 'search', 'otdpool', 'otdgames', 'otdloadouts', 'mypassnames', 'myboardpasses', 'myboardall', 'bulkwatch', 'bulkplayers']);
 
 /* ---------- Moderation (Dennis, 2026-11-11) ----------
    Reports on swap / 160 partners are counted automatically:
@@ -6046,7 +6046,7 @@ export async function otdBackground(env) {
     try { await env.RATEBOARD_KV.put('otd_team_queue_v1', JSON.stringify(Q.slice(0, 3000))); } catch (e) {}
     st.queued = Q.length;
     // 2. Live seasons due a rebuild.
-    for (const job of OTD_LIVE) { if (!soon(45000)) break; try { const c = JSON.parse((await env.RATEBOARD_KV.get('otdseason_v1_' + job)) || 'null'); if (c && Date.now() - c.at < 24 * 3600000) continue; const [sp, se] = job.split(':'); await otdSeason(env, db, sp, Number(se), true); st.seasons++; } catch (e) {} }
+    for (const job of OTD_LIVE) { if (!soon(45000)) break; try { const c = JSON.parse((await env.RATEBOARD_KV.get('otdseason_v2_' + job)) || 'null'); if (c && Date.now() - c.at < 3600000) continue; const [sp, se] = job.split(':'); await otdSeason(env, db, sp, Number(se), true); st.seasons++; } catch (e) {} }
     // 3. Members who opened OTD in the last two weeks: copy missing or due.
     let L = {}; try { L = JSON.parse((await env.RATEBOARD_KV.get('otd_users_v1')) || '{}') || {}; } catch (e) {}
     if (!L.dennis || Date.now() - L.dennis > 86400000) L.dennis = Date.now();   // the page is his for now: always kept built
@@ -11673,6 +11673,26 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
      those players of one sport-season. Without: the season's top players by
      rax (up to 300) - the pool "best players to add" picks from. Names from
      the search index. Reads the shared saved season (otdSeason), not the log. */
+  /* Every game of the passes asked for, in one request (2026-12-22). The page used to send one otdpool request per
+     sport-season, all at once; the busy-guard refused most of them and the page read each refusal as "no games", so the same
+     loadout gave a different total on every load. This reads each player straight from the game log by its index (a few ms
+     each), says for every pass what was found (see otdcalc.js), and answers from the process that takes the call.
+     keys=nba.2025.1-2-3,golf.2026.9 - up to 150 passes. Game results only: nobody's passes or loadouts. */
+  if (op === 'otdgames') {
+    const want = []; for (const part of String(url.searchParams.get('keys') || '').split(',')) { const m = /^([a-z]{2,8})\.(20\d\d)\.(\d{1,12}(?:-\d{1,12})*)$/.exec(part); if (m) for (const id of m[3].split('-')) want.push([m[1], Number(m[2]), Number(id)]); }
+    if (!want.length || want.length > 150) return json({ error: 'Pick 1 to 150 passes.' }, 400);
+    if (me && !acc.admin && !(await allow(url.origin, 'otdgames:' + me, 240, 600))) return json({ error: 'Too many loads - wait a few minutes.' }, 429);
+    const games = {}, status = {}, has = new Map();
+    for (const [sp, se, id] of want) { const k = `${sp}:${se}:${id}`; if (status[k]) continue;
+      if (sp === 'ufc') { const r = await db.prepare('SELECT days FROM swap_teamrax WHERE sport=? AND season=? AND teamId=?').bind(sp, se, id).first(), d = r ? parse(r.days, []) : null;
+        status[k] = !r ? 'none' : d && d.length ? 'ok' : 'zero'; if (d && d.length) games[k] = d; continue; }
+      // One claim a day per player: a doubleheader's best game (the same as otdSeason).
+      const rows = ((await db.prepare('SELECT substr(day, 6, 5) AS d, MAX(rax) AS rax FROM gamelog WHERE sport=? AND season=? AND playerId=? GROUP BY day').bind(sp, se, id).all()).results) || [];
+      const g = rows.filter(x => x.d && x.rax > 0).map(x => [x.d, x.rax]);
+      if (g.length) { games[k] = g; status[k] = 'ok'; } else if (rows.length) status[k] = 'zero';
+      else { const g2 = `${sp}:${se}`; if (!has.has(g2)) has.set(g2, !!(await db.prepare('SELECT 1 AS x FROM gamelog WHERE sport=? AND season=? LIMIT 1').bind(sp, se).first())); status[k] = has.get(g2) ? 'none' : 'nodata'; } }
+    return new Response(JSON.stringify({ at: Date.now(), games, status }), { headers: OTD_POOL_HDR });
+  }
   if (op === 'otdpool') {
     // Signed-out visitors too (2026-12-22): game results are public. Counted per address, and they get the plain pool or up
     // to 80 named players - not the bigger lists the Ask bot uses.
