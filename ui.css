@@ -141,3 +141,12 @@ html:has(.rbnav-top) #rbsat{display:none}
    the page the clouds run clean to the edge; it fades in when text could reach the clock. */
 #rbsat{opacity:0;transition:opacity .2s}
 html.rb-scrolled #rbsat{opacity:1}
+
+/* Room kept for lists before their data lands (2026-12-22), so nothing below them jumps when it does. */
+html:is([data-pg="movers"],[data-pg="owners"],[data-pg="top500"],[data-pg="polls"]) #list{min-height:70vh}
+html:is([data-pg="leaders"],[data-pg="projections"]) #rows:empty{display:block;height:70vh}
+html[data-pg="packs"] #tablesec{min-height:80vh} html[data-pg="packs"] #sports:empty{min-height:72px} html[data-pg="packs"] #seasons:has(> .note:only-child){min-height:110px}
+html[data-pg="board"] #board:empty{min-height:90vh}
+html:is([data-pg="movers"],[data-pg="owners"],[data-pg="top500"]) #sp:empty{min-height:102px}
+html[data-pg="golf2016"] #kpis:empty{min-height:73px} html[data-pg="golf2016"] #lane:empty{min-height:20px} html[data-pg="golf2016"] #pane-packs .tw:empty{min-height:300px} html[data-pg="golf2016"] #toplist:empty{min-height:80vh}
+html.js[data-pg="golf2016"] #g16pre{display:none}

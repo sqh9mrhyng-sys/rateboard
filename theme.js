@@ -120,6 +120,7 @@
 (function () {
   var V = '15', DV = '1', root = document.documentElement, wide = false, glass = true;
   var path = location.pathname.replace(/\.html$/, '').replace(/\/$/, '') || '/';
+  root.classList.add('js');
   root.setAttribute('data-pg', path === '/' ? 'home' : path.slice(1).replace(/\//g, '-'));
   if (/^\/learn(\/|$)/.test(path)) root.setAttribute('data-kind', path === '/learn' ? 'index' : 'read');
   if (/^\/sports\//.test(path)) root.setAttribute('data-kind', 'sport');
@@ -147,6 +148,19 @@
   if (document.getElementById('rbui')) return;
   try { if (document.readyState === 'loading') { document.write(tags); return; } } catch (e) {}
   var f = document.createRange().createContextualFragment(tags); document.head.appendChild(f);
+})();
+/* Who's signed in, asked once per page (2026-12-22): the menu, the Board and Pack data each asked the server the same
+   question while opening. They share one answer now, also with a page shown in a frame inside this one. */
+(function () {
+  var P = null, T = null;
+  window.rbMe = function () {
+    var t = ''; try { t = localStorage.getItem('ratebrd_token_v1') || ''; } catch (e) {}
+    if (!t) return Promise.resolve({ signedIn: false });
+    try { if (window.top !== window && window.top.rbMe) return window.top.rbMe(); } catch (e) {}
+    if (P && T === t && Date.now() - P.at < 60000) return P.p;
+    T = t; P = { at: Date.now(), p: fetch('/api/rax?market=me', { headers: { 'x-rb-token': t } }).then(function (r) { if (!r.ok) P = null; return r.json(); }).catch(function (e) { P = null; throw e; }) };
+    return P.p;
+  };
 })();
 /* Faces load just before they scroll into view (2026-12-22): the browser's own lazy loading starts more than a
    thousand pixels early, so Market movers asked for 30 pictures nobody had scrolled to. */

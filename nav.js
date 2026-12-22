@@ -249,7 +249,7 @@
 
   // Access (for Predictions / Admin) and the latest menu settings, once every 10 minutes per tab.
   if (tok && !fresh) {
-    fetch('/api/rax?market=me', { headers: { 'x-rb-token': tok } }).then(function (r) { return r.json(); }).then(function (j) {
+    (window.rbMe ? window.rbMe() : fetch('/api/rax?market=me', { headers: { 'x-rb-token': tok } }).then(function (r) { return r.json(); })).then(function (j) {
       if (!j || !j.signedIn) return; ACC = { admin: !!j.admin, pred: !!j.pred, owner: !!j.owner, ai: !!j.ai, tests: j.tests || [] }; ss.set('rb_nav_acc_v2', JSON.stringify({ at: Date.now(), t: tkey, acc: ACC })); redoLinks();
     }).catch(function () {});
     fetch('/api/kv', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-rb-token': tok }, body: JSON.stringify({ op: 'uiPrefs' }) }).then(function (r) { return r.json(); }).then(function (j) {
@@ -259,4 +259,4 @@
 })();
 
 /* Bottom tabs and supporter badges live in /tabs.js (2026-12-17), loaded here and on pages without this menu. */
-(function(){ if (document.querySelector('script[src^="/tabs.js"]')) return; var t = document.createElement('script'); t.src = '/tabs.js?v=10'; t.defer = true; document.head.appendChild(t); })();
+(function(){ if (window.__rbTabsOn || document.querySelector('script[src^="/tabs.js"]')) return; var t = document.createElement('script'); t.src = '/tabs.js?v=10'; t.defer = true; document.head.appendChild(t); })();

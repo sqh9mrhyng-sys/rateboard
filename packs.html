@@ -932,10 +932,13 @@ $('#tabs').addEventListener('click', e => { const b = e.target.closest('[data-t]
   let tk = ''; try{ tk = localStorage.getItem('ratebrd_token_v1') || ''; }catch(e){}
   /* Pack data is open to everyone (Dennis, 2026-11-12); only the rating
      calculator needs an account (it reads your passes). */
-  const me = tk ? await api('/api/rax?market=me') : { signedIn: false };
-  guest = !me.signedIn;
+  /* The page shows at once and the sign-in check runs beside the season list (2026-12-22); it used to hold back a
+     blank page. An answer that says "signed out" is applied when it comes. */
+  const meP = tk ? (window.rbMe ? rbMe().catch(() => ({ error: 'x' })) : api('/api/rax?market=me')) : Promise.resolve({ signedIn: false });
+  guest = !tk;
   $('#main').hidden = false; paintFavN();
-  $('#teamtab').hidden = !me.admin;   // Team packs: Dennis only for now (2026-11-09)
+  meP.then(me => { guest = !me.signedIn; $('#teamtab').hidden = !me.admin;   // Team packs: Dennis only for now (2026-11-09)
+    if(guest && tk){ const on = document.querySelector('#tabs [aria-pressed="true"]'); if(on && (on.dataset.t === 'calc' || on.dataset.t === 'best')) showTab(on.dataset.t); } });
   try{ const m = ls.get('packs_min_v1', null); if(m != null) $('#min').value = m; }catch(e){}
   const s = await api('/api/rax?plays=seasons');
   seasons = (s.seasons || []).filter(x => Number(x.plays) > 0);

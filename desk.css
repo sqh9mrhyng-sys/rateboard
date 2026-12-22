@@ -16,7 +16,9 @@
 html.glass-on{--g-pill:8px;--g-sec:12px;--g-pad:16px;--g-area:8px;--g-gold:var(--accent,#E9C46A);--g-blur:none;
   --g-bg:color-mix(in srgb,var(--panel,#1e2432) 86%,transparent);--g-hi:transparent}
 html.glass-on :is(section,.seg,.card,.tile,.wsheet,.betabar,.rbnav-m){box-shadow:none}
-html.glass-on body::before,html.glass-on body::after{animation-duration:60s}
+/* The clouds drift in small steps, under a pixel each: it looks the same and the screen is redrawn about 10 times a
+   second instead of 60 or more. */
+html.glass-on body::before{animation-duration:60s;animation-timing-function:steps(200)} html.glass-on body::after{animation-duration:80s;animation-timing-function:steps(400)}
 html.rb-away body::before,html.rb-away body::after{animation-play-state:paused!important}
 html body > :is(.wrap,main,.page,.container,#main,#app){animation:none}
 
@@ -78,8 +80,8 @@ html.rb-d:not(.rb-framed) body :is(.seg,.seg2){display:inline-flex;flex-wrap:wra
 html.rb-d:not(.rb-framed) body :is(.seg,.seg2) button{flex:none;height:32px;padding:0 14px!important;border-radius:7px!important;font-size:13.5px!important;font-weight:600;color:var(--mute)}
 html.rb-d body :is(.seg,.seg2,.chips) button:not([aria-pressed="true"]):not(:disabled):hover{color:var(--ink)}
 html.rb-d.glass-on body .seg button:not([aria-pressed="true"]):not(:disabled):hover,html.rb-d body .seg2 button:not([aria-pressed="true"]):hover{background:var(--hov)!important}
-html.rb-d.glass-on body .seg .gknob{display:none}
-html.rb-d.glass-on body .seg button[aria-pressed="true"],html.rb-d body .seg2 button[aria-pressed="true"]{background:var(--accent)!important;color:#141925!important;font-weight:700}
+html.glass-on body .seg .gknob{display:none}
+html.glass-on body .seg button[aria-pressed="true"],html.rb-d body .seg2 button[aria-pressed="true"]{background:var(--accent)!important;color:#141925!important;font-weight:700}
 html.rb-d body :is(.chip,.chips button):not([aria-pressed="true"]):hover{border-color:color-mix(in srgb,var(--accent) 55%,var(--line))}
 html body :is(button,a,input,select,textarea,summary,[tabindex]):focus-visible{box-shadow:0 0 0 2px var(--bg,#141925),0 0 0 4px var(--accent,#E8A33D)!important}
 html.rb-d body :is(.more,#more){display:block;width:auto;min-width:180px;margin:14px auto 4px;height:36px;padding:0 18px;border-radius:8px;font-size:13.5px}
@@ -122,6 +124,7 @@ html:is([data-pg="movers"],[data-pg="owners"],[data-pg="top500"]) body section:h
 @media (max-width:1279px){.dl .row{grid-template-columns:var(--cols2)}.dl .x{display:none}}
 .dl .y{display:none;color:var(--mute);font-size:12px} @media (max-width:1279px){.dl .y{display:block}}
 
+html:is([data-pg="movers"],[data-pg="owners"],[data-pg="top500"]) body #sp:empty{min-height:138px}
 /* ---------- 6. Page by page ---------- */
 /* Projections: one control under another in the rail; the table spreads its numbers evenly. */
 html[data-pg="projections"] body .ctl{grid-template-columns:1fr;gap:8px;margin-top:12px} html[data-pg="projections"] body .ctl input{order:-1}

@@ -1,7 +1,9 @@
 /* Glass look (preview, 2026-12-09): sliding gold pill on every segmented control, Real headshots on player rows,
    and a "turn off" chip. Only loaded where the glass look is on. */
 (function () {
+  var wide = window.matchMedia ? matchMedia('(min-width:1024px)') : { matches: false };   // desk.css draws the picked button itself: nothing to place
   function placeKnob(seg, anim) {
+    if (wide.matches && document.getElementById('rbdesk')) return;
     var on = seg.querySelector('button[aria-pressed="true"]'), k = seg.querySelector('.gknob');
     if (!k) { k = document.createElement('span'); k.className = 'gknob'; seg.insertBefore(k, seg.firstChild); }
     if (!on || !on.offsetWidth) { k.style.opacity = '0'; return; }
@@ -21,14 +23,17 @@
     var segs = new Set();
     ms.forEach(function (m) { var s = m.target.closest && m.target.closest('.seg'); if (s) segs.add(s); if (m.type === 'childList') m.addedNodes.forEach(function (n) { if (n.querySelectorAll) n.querySelectorAll('.seg').forEach(function (x) { segs.add(x); }); }); });
     segs.forEach(function (s) { placeKnob(s, true); });
-    heads();
+    if (ms.some(function (m) { return m.type === 'childList'; })) soon();
   }).observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['aria-pressed', 'hidden'] });
   addEventListener('resize', function () { allSegs(false); });
   // A control drawn while hidden has no size yet: watch each one's size and place the pill when it appears.
   var RO = window.ResizeObserver ? new ResizeObserver(function (es) { es.forEach(function (e) { var sg = e.target.classList && e.target.classList.contains('seg') ? e.target : e.target.closest && e.target.closest('.seg'); if (sg) placeKnob(sg, false); }); }) : null;
-  var seen = new WeakSet(); setInterval(function () { document.querySelectorAll('.seg').forEach(function (s) { if (!seen.has(s)) { seen.add(s); if (RO) RO.observe(s); placeKnob(s, false); }
+  var seen = new WeakSet(); function watch() { document.querySelectorAll('.seg').forEach(function (s) { if (!seen.has(s)) { seen.add(s); if (RO) RO.observe(s); placeKnob(s, false); }
     // Each button too (2026-12-14: OTD's By player pill was sized before its button had its final width).
-    if (RO) s.querySelectorAll('button').forEach(function (b) { if (!seen.has(b)) { seen.add(b); RO.observe(b); } }); }); }, 500);
+    if (RO) s.querySelectorAll('button').forEach(function (b) { if (!seen.has(b)) { seen.add(b); RO.observe(b); } }); }); }
+  // Looks again only after the page has changed (2026-12-22), not twice a second for as long as it's open.
+  var due = 0; function soon() { if (due) return; due = setTimeout(function () { due = 0; watch(); heads(); }, 120); }
+  watch();
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { allSegs(false); });
   addEventListener('transitionend', function (e) { var sg = e.target && e.target.closest && e.target.closest('.seg'); if (sg && !(e.target.classList && e.target.classList.contains('gknob'))) placeKnob(sg, false); }, true);
   addEventListener('hashchange', function () { setTimeout(function () { allSegs(false); }, 60); });

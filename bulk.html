@@ -181,6 +181,8 @@ function hashidsEncode(salt, minLength, numbers){
 }
 const REAL_SPORT = { nba: [2, 1], nfl: [2, 2], ncaam: [2, 3], mlb: [2, 4], nhl: [2, 7], ufc: [3, 10], ncaaf: [2, 11], wnba: [2, 12], soccer: [2, 14], golf: [2, 15] };
 const pUrl = r => { const k = REAL_SPORT[r.sport]; return k && r.playerId ? 'https://www.realapp.com/' + hashidsEncode('routing', 11, [k[0], k[1], 0, Number(r.playerId)]) + '/' + r.season : null; };
+// A row's links are worked out when the row is drawn (2026-12-22): doing every row up front held the page up for half a second.
+const lazyUrl = (r, k, f) => Object.defineProperty(r, k, { configurable: true, enumerable: true, get(){ const v = f(r); Object.defineProperty(r, k, { value: v, writable: true, configurable: true, enumerable: true }); return v; }, set(v){ Object.defineProperty(r, k, { value: v, writable: true, configurable: true, enumerable: true }); } });
 const aUrl = r => r.id ? 'https://www.realapp.com/' + hashidsEncode('routing', 11, [30, 0, 0, Number(r.id)]) : null;
 const SPN = { nba: 'NBA', ncaam: 'CBB', nfl: 'NFL', ncaaf: 'CFB', nhl: 'NHL', mlb: 'MLB', wnba: 'WNBA', golf: 'Golf', soccer: 'FC', ufc: 'UFC' };
 let D = null, view = ls.get('bulk_view') || 'deals', shown = 150;
@@ -262,7 +264,7 @@ async function load(){
   D = j; $('#msg').hidden = true;
   // Grind was Dennis's only (2026-11-15); open to everyone since 2026-12-17 - the server says grind:true for all.
   if(!D.grind){ const gb = document.querySelector('#seg [data-v="grind"]'); if(gb) gb.remove(); $('#seg').style.gridTemplateColumns = 'repeat(4,1fr)'; if(view === 'grind') view = 'deals'; }
-  for (const r of D.rows.concat(D.ended)) { r.sp = SPN[r.sport] || r.sport; r.url = pUrl(r); r.link = aUrl(r); }
+  for (const r of D.rows.concat(D.ended)) { r.sp = SPN[r.sport] || r.sport; lazyUrl(r, 'url', pUrl); lazyUrl(r, 'link', aUrl); }
   const sps = [...new Set(j.rows.concat(j.ended, j.mine).map(r => r.sp).filter(Boolean))].sort();
   $('#sp').innerHTML = '<option value="">All sports</option>' + sps.map(x => `<option>${esc(x)}</option>`).join(''); $('#sp').value = ls.get('bulk_sp') || '';
   $('#per').value = ls.get('bulk_per') || '7'; $('#from').value = ls.get('bulk_from') || ''; $('#to').value = ls.get('bulk_to') || '';

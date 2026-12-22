@@ -11,6 +11,7 @@
 /* Bottom tab bar on phones (Dennis, 2026-12-17): Home always first, then up to 4 pages each member picks with the
    + button. Kept on this phone. Not inside frames (Your account's tabs). */
 (function () {
+  if (window.__rbTabsOn) return; window.__rbTabsOn = 1;   // some pages list this file and get it from nav.js too (2026-12-22)
   if (window.top !== window || /^\/(support)$/.test(location.pathname.replace(/\.html$/, ''))) return;
   var KEY = 'rb_tabs_v1', MAX = 4;
   var get = function () { try { var a = JSON.parse(localStorage.getItem(KEY) || 'null'); return Array.isArray(a) ? a.slice(0, MAX) : null; } catch (e) { return null; } };
@@ -93,6 +94,7 @@
 
 /* Supporter badge (Dennis, 2026-12-17): "supporter 🐐" after the @username of donors who switched it on. */
 (function () {
+  if (window.__rbSupOn) return; window.__rbSupOn = 1;
   var names = null;
   var load = function () { try { var c = JSON.parse(sessionStorage.getItem('rb_sup_v1') || 'null'); if (c && Date.now() - c.at < 600000) return Promise.resolve(c.n); } catch (e) {}
     return fetch('/api/swaps?op=supporters').then(function (r) { return r.json(); }).then(function (j) { var n = (j && j.names) || []; try { sessionStorage.setItem('rb_sup_v1', JSON.stringify({ at: Date.now(), n: n })); } catch (e) {} return n; }).catch(function () { return []; }); };

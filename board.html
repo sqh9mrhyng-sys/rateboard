@@ -1290,7 +1290,7 @@ function checkMarketAccess(){
   if(!t){ marketAccess = false; swapsAccess = false; otdAccess = false; marketAsked = ''; return; }
   if(marketAsked === t) return;
   marketAsked = t;
-  fetch('/api/rax?market=me').then(r => r.json()).then(j => {
+  (window.rbMe ? rbMe() : fetch('/api/rax?market=me').then(r => r.json())).then(j => {
     const was = [marketAccess, swapsAccess, otdAccess].join('|');
     marketAccess = !!(j && j.access);
     swapsAccess = !!(j && j.swaps);
@@ -2584,8 +2584,15 @@ const blank = () => ({ users:{}, offers:[], reports:[], minimums:[], keeplist:[]
 let market = blank();
 let me = null, sport = (new URLSearchParams(location.search).has('g16') ? 'GOLF' : 'CFB'), mode = 'buy';
 
-async function pull(){
-  const r = await S.get(KEY);
+/* Opening the page drew the board twice and read it from the server twice (2026-12-22). Until the first copy is in,
+   everyone waiting shares that one read; after that every pull is a fresh one, as before. */
+let pullFirst = null, pulledOnce = false, pulledAt = 0;
+function pull(){
+  if(pulledOnce) return pullNow();
+  return pullFirst ||= pullNow().finally(() => { pulledOnce = true; pullFirst = null; });
+}
+async function pullNow(){
+  const r = await S.get(KEY); pulledAt = Date.now();
   market = r && r.value ? JSON.parse(r.value) : blank();
   market.users ||= {}; market.offers ||= []; market.reports ||= []; market.minimums ||= []; market.keeplist ||= [];
   market.gamedata ||= [];
@@ -3074,7 +3081,7 @@ function enter(){
   updateRsLookupVisibility();
   applyBoardVisibility();
   applyGameDataVisibility();
-  render();
+  render(market && Date.now() - pulledAt < 5000 ? true : undefined);   // signing in or opening as a visitor has only just read it (2026-12-22)
 }
 
 $('#signout').addEventListener('click', async () => {
