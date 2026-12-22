@@ -181,12 +181,14 @@ function preStory(k, r) {
   const teams = {}; for (const x of rows) if (x.team) { const t = teams[x.team] = teams[x.team] || { rax: 0, n: 0, top: x }; t.rax += x.rax; t.n++; }
   const tl = Object.entries(teams).sort((a, b) => b[1].rax - a[1].rax).slice(0, 5);
   const med = reg.length ? [...reg].sort((a, b) => a.raxPerGame - b.raxPerGame)[Math.floor(reg.length / 2)].raxPerGame : 0;
+  // WNBA players are women; a finished season isn't "so far" (2026-12-22).
+  const their = k === 'wnba' ? 'her' : 'his', done = k === 'mlb' || k === 'wnba';
   const p = [];
   p.push(`<p>The ${preN(rows.length)} highest-earning ${L} players this season have been paid about ${preN(tot)} rax over ${preN(games)} games played. ${preEsc(top.player)} (${preEsc(top.team || '')}) leads with ${preN(top.rax)} rax in ${top.games} games${second ? `, ${preN(top.rax - second.rax)} ahead of ${preEsc(second.player)}` : ''}. The top 10 alone earned ${pre1(top10 / tot * 100)}% of that.</p>`);
-  if (best) p.push(`<p>Per game, ${preEsc(best.player)} is the most efficient regular at ${pre1(best.raxPerGame)} rax a game. The typical player with 5 or more games earns ${pre1(med)} a game (the average is ${pre1(avgPg)}), so his pass earns roughly ${pre1(best.raxPerGame / (med || 1))} times what a typical one does each game. That gap is why boosting and pack decisions in ${L} come down to a short list of names.</p>`);
+  if (best) p.push(`<p>Per game, ${preEsc(best.player)} is the most efficient regular at ${pre1(best.raxPerGame)} rax a game. The typical player with 5 or more games earns ${pre1(med)} a game (the average is ${pre1(avgPg)}), so ${their} pass earns roughly ${pre1(best.raxPerGame / (med || 1))} times what a typical one does each game. That gap is why boosting and pack decisions in ${L} come down to a short list of names.</p>`);
   if (tl.length) p.push(`<p>By team, ${tl.map(([t, v], i) => `${i === tl.length - 1 && tl.length > 1 ? 'and ' : ''}${preEsc(t)} (${preN(v.rax)} rax, led by ${preEsc(v.top.player)})`).join(', ')} have produced the most rax. Players on high-scoring teams get more chances to earn, which shows up in both the totals and the projections.</p>`);
   const t25 = rows.slice(0, 25).map((x, i) => `<tr><td>${i + 1}</td><td>${preEsc(x.player)}</td><td>${preEsc(x.team || '')}</td><td>${x.games}</td><td>${preN(x.rax)}</td><td>${pre1(x.raxPerGame)}</td></tr>`).join('');
-  return `<h2>${preEsc(L.replace(/^./, c => c.toUpperCase()))} season so far, in numbers</h2>${p.join('')}
+  return `<h2>${preEsc(L.replace(/^./, c => c.toUpperCase()))} season ${done ? '' : 'so far, '}in numbers</h2>${p.join('')}
 <h3>Top 25 by total rax</h3><div style="overflow-x:auto"><table class="pre25" style="width:100%;border-collapse:collapse;font-size:14px"><thead><tr><th>#</th><th>Player</th><th>Team</th><th>Games</th><th>Rax</th><th>Per game</th></tr></thead><tbody>${t25}</tbody></table></div>
 <p class="note">Updated every 30 minutes from Real's own results. Rax figures are base values before boosters.</p>`;
 }
@@ -201,8 +203,8 @@ function prerender(pathname, html) {
       const pg = r.filter(x => x.games >= 5).sort((a, b) => b.raxPerGame - a.raxPerGame).slice(0, 10).map(x => preLi(x.player, x.team, x.raxPerGame.toFixed(1) + ' a game')).join('');
       if (tot) html = html.replace('<ol id="tot"><li class="note">Loading…</li></ol>', `<ol id="tot">${tot}</ol>`);
       if (pg) html = html.replace('<ol id="pg"><li class="note">Loading…</li></ol>', `<ol id="pg">${pg}</ol>`);
-      { const SPJ = { nfl: 'nfl', cfb: 'ncaaf', nba: 'nba', cbb: 'ncaam', nhl: 'nhl' }[m[1]], P = SPJ && PRE.proj && PRE.proj[SPJ];
-        const pj = P ? P.rows.slice().sort((a, b) => b.pr - a.pr).slice(0, 10).map(x => preLi(x.n, [x.t, x.p].filter(Boolean).join(' '), preN(x.pr) + ' projected')).join('') : '';
+      { const SPJ = { nfl: 'nfl', cfb: 'ncaaf', nba: 'nba', cbb: 'ncaam', nhl: 'nhl', soccer: 'soccer' }[m[1]], P = SPJ && PRE.proj && PRE.proj[SPJ];
+        const pj = P ? P.rows.slice().sort((a, b) => b.pr - a.pr).slice(0, 10).map(x => preLi(x.n, [x.t, x.p].filter(Boolean).join(' '), preN(x.pr) + ' projected final')).join('') : '';
         html = html.replace('<ol id="pj"><li class="note">Loading…</li></ol>', `<ol id="pj">${pj || '<li class="note">No projections right now - see the season leaders above.</li>'}</ol>`); }
       // A written summary and a top-25 table from the same numbers (2026-12-10, for AdSense's "low value content").
       try { html = html.replace('<p class="note">Live from every logged game', preStory(m[1], r) + '<p class="note">Live from every logged game'); } catch (e) {}
@@ -218,7 +220,7 @@ function prerender(pathname, html) {
     }
     if (pathname === '/projections' && PRE.proj && PRE.proj.nfl) {
       const P = PRE.proj.nfl, rows = P.rows.slice().sort((a, b) => b.pr - a.pr).slice(0, 40);
-      html = html.replace('<!--PRE_PROJ-->', () => `<div id="preproj"><p class="note" style="margin:0 0 4px">NFL ${P.season}-${String(P.season + 1).slice(2)} · ${preN(P.players || P.rows.length)} players projected</p><table class="pre"><thead><tr><th>#</th><th>Player</th><th>Rax so far</th><th>Games left</th><th>Projected</th></tr></thead><tbody>`
+      html = html.replace('<!--PRE_PROJ-->', () => `<div id="preproj"><p class="note" style="margin:0 0 4px">NFL ${P.season}-${String(P.season + 1).slice(2)} · ${preN(P.players || P.rows.length)} players projected</p><table class="pre"><thead><tr><th>#</th><th>Player</th><th>Rax so far</th><th>Games left</th><th>Proj. final</th></tr></thead><tbody>`
         + rows.map((x, i) => `<tr><td>${i + 1}</td><td><b>${preEsc(x.n)}</b> <span class="note">${preEsc([x.t, x.p].filter(Boolean).join(' '))}</span></td><td>${preN(x.r)}</td><td>${x.l}</td><td><b>${preN(x.pr)}</b></td></tr>`).join('') + '</tbody></table></div>');
       // The first 40 of every sport travel with the page, so the list draws before any request is answered.
       const top = {}; for (const [sp, p] of Object.entries(PRE.proj)) top[sp] = { at: p.at, gd: p.gd, sport: sp, season: p.season, players: p.players, total: p.rows.length, rows: p.rows.slice().sort((a, b) => b.pr - a.pr).slice(0, 40) };

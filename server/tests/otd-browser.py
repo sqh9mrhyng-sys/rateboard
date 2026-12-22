@@ -39,8 +39,11 @@ with sync_playwright() as pw:
         p.click('#cb-rar'); p.wait_for_timeout(300); ck(T+'Rarities button works',p.locator('#rbvo').count()==0 and p.locator('#cb-rarbar:not(.hide)').count()==1)
         p.select_option('#cb-vm','custom'); p.click('#cb-cols'); p.wait_for_timeout(300); ck(T+'Columns works',p.locator('#rbvo').count()==0 and p.locator('#cb-colbar:not(.hide)').count()==1)
         p.goto('about:blank'); p.goto(B+'/board'); p.wait_for_timeout(2500); ck(T+'plain /board is the board',not shown()); p.evaluate("location.hash='#otd'"); p.wait_for_timeout(1500); ck(T+'hashchange -> OTD',shown())
-        p.evaluate("location.hash='#gamedata'"); p.wait_for_timeout(1000); ck(T+'#gamedata refused',p.evaluate("document.querySelector('#page-cbb').classList.contains('hide')"))
-        p.goto('about:blank'); p.goto(B+'/board#gamedata'); p.wait_for_timeout(2500); ck(T+'#gamedata direct refused',p.evaluate("document.querySelector('#page-cbb').classList.contains('hide')"))
+        # Old game data links open the open game table for a visitor, never the Game data tools (2026-12-22).
+        games=lambda: shown() and p.url.endswith('/board?m=games#otd') and p.get_attribute('#page-cbb [data-cm=games]','aria-pressed')=='true' and p.locator('#page-cbb [data-cm=golf]:not(.hide),#page-cbb [data-cm=shift]:not(.hide),#page-cbb [data-cm=hist]:not(.hide)').count()==0
+        p.evaluate("location.hash='#gamedata'"); p.wait_for_timeout(1500); ck(T+'#gamedata -> game table',games(),p.url)
+        p.goto('about:blank'); p.goto(B+'/board#gamedata'); p.wait_for_timeout(3500); ck(T+'#gamedata direct -> game table',games(),p.url)
+        p.goto('about:blank'); p.goto(B+'/misc'); ck(T+'misc: no members card',not p.locator('#gd-more').is_visible()); p.click('a[href="/board?m=games#otd"]'); p.wait_for_timeout(3500); ck(T+'misc Game data -> game table',games(),p.url)
         # prebuilt
         calls.clear(); p.goto(B+'/otd'); p.wait_for_selector('#pb-copy'); p.wait_for_timeout(1200)
         for sp in ['nfl','ncaaf','nba','ncaam','nhl','mlb','wnba','golf','all']:
