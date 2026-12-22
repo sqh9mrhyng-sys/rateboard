@@ -39,8 +39,11 @@ with sync_playwright() as pw:
         p.click('#cb-rar'); p.wait_for_timeout(300); ck(T+'Rarities button works',p.locator('#rbvo').count()==0 and p.locator('#cb-rarbar:not(.hide)').count()==1)
         p.select_option('#cb-vm','custom'); p.click('#cb-cols'); p.wait_for_timeout(300); ck(T+'Columns works',p.locator('#rbvo').count()==0 and p.locator('#cb-colbar:not(.hide)').count()==1)
         p.goto('about:blank'); p.goto(B+'/board'); p.wait_for_timeout(2500); ck(T+'plain /board is the board',not shown()); p.evaluate("location.hash='#otd'"); p.wait_for_timeout(1500); ck(T+'hashchange -> OTD',shown())
-        p.evaluate("location.hash='#gamedata'"); p.wait_for_timeout(1000); ck(T+'#gamedata refused',p.evaluate("document.querySelector('#page-cbb').classList.contains('hide')"))
-        p.goto('about:blank'); p.goto(B+'/board#gamedata'); p.wait_for_timeout(2500); ck(T+'#gamedata direct refused',p.evaluate("document.querySelector('#page-cbb').classList.contains('hide')"))
+        # Old game data links open the open game table for a visitor, never the Game data tools (2026-12-22).
+        games=lambda: shown() and p.url.endswith('/board?m=games#otd') and p.get_attribute('#page-cbb [data-cm=games]','aria-pressed')=='true' and p.locator('#page-cbb [data-cm=golf]:not(.hide),#page-cbb [data-cm=shift]:not(.hide),#page-cbb [data-cm=hist]:not(.hide)').count()==0
+        p.evaluate("location.hash='#gamedata'"); p.wait_for_timeout(1500); ck(T+'#gamedata -> game table',games(),p.url)
+        p.goto('about:blank'); p.goto(B+'/board#gamedata'); p.wait_for_timeout(3500); ck(T+'#gamedata direct -> game table',games(),p.url)
+        p.goto('about:blank'); p.goto(B+'/misc'); ck(T+'misc: no members card',not p.locator('#gd-more').is_visible()); p.click('a[href="/board?m=games#otd"]'); p.wait_for_timeout(3500); ck(T+'misc Game data -> game table',games(),p.url)
         # prebuilt
         calls.clear(); p.goto(B+'/otd'); p.wait_for_selector('#pb-copy'); p.wait_for_timeout(1200)
         for sp in ['nfl','ncaaf','nba','ncaam','nhl','mlb','wnba','golf','all']:
@@ -62,7 +65,8 @@ with sync_playwright() as pw:
         p.fill('#ed-name','My test'); p.wait_for_function("document.querySelectorAll('#ed-res [data-add]').length>0",timeout=90000); p.locator('#ed-res [data-add]').first.click(); p.wait_for_timeout(1500); ck(T+'add a suggested player',p.locator('#ed-adds .ar').count()==8)
         p.fill('#ed-q','abbott'); p.wait_for_function("/Results/.test(document.querySelector('#ed-res').textContent)",timeout=60000); ck(T+'player search',p.locator('#ed-res .ar').count()>0)
         p.click('#ed-save'); p.wait_for_timeout(400); p.reload(); p.wait_for_timeout(2000); ck(T+'saved after reload','My test' in p.inner_text('#lo-list') and p.url.endswith('tab=l'),p.url)
-        p.click('#lo-new'); ck(T+'new loadout: no passes choice',p.locator('.nlo').is_hidden() and p.locator('#nlguest').is_visible()); p.fill('#nlname','Two'); p.click('#nlgo'); p.wait_for_function("document.querySelectorAll('#ed-res [data-add]').length>0",timeout=90000); p.locator('#ed-res [data-add]').first.click(); p.wait_for_timeout(1200); p.click('#ed-save'); p.wait_for_timeout(300); p.click('#ed-back'); p.wait_for_timeout(800); ck(T+'second loadout',p.locator('#lo-list .lcw').count()==2)
+        p.click('#lo-new'); ck(T+'new loadout: no passes choice',p.locator('.nlo').is_hidden() and p.locator('#nlguest').is_visible()); p.fill('#nlname','Two'); p.click('#nlgo'); p.wait_for_function("document.querySelectorAll('#ed-res [data-add]').length>0",timeout=90000); p.locator('#ed-res [data-add]').first.click(); p.wait_for_timeout(1200); p.click('#ed-save'); p.wait_for_timeout(300); p.click('#ed-back') if w<1100 else None; p.wait_for_timeout(800);   # from 1100 wide the saved list is always beside the loadout
+        ck(T+'second loadout',p.locator('#lo-list .lcw').count()==2)
         p.locator('[data-lodel]').nth(1).click(); p.click('#cf-yes'); p.wait_for_timeout(300); ck(T+'delete',p.locator('#lo-list .lcw').count()==1)
         p.click('[data-tab=b]'); p.wait_for_function("/[1-9]/.test(document.querySelector('#h-total').textContent)&&document.querySelectorAll('#losel option').length===19",timeout=20000); ck(T+'breakdown of own loadout',num(p.inner_text('#h-total'))>0 and p.locator('#losel option').count()==19,p.locator('#losel option').count())
         # compare with own
