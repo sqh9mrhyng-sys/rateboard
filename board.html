@@ -689,6 +689,7 @@
   #ot-side{display:none} .ot-g.side{display:grid;grid-template-columns:minmax(0,1fr) minmax(380px,32%);gap:12px;align-items:start} .ot-g.side #ot-side{display:block;position:sticky;top:calc(var(--navh,56px) + var(--tabh) + var(--barh,54px) + 8px);background:var(--panel);border:1px solid var(--hair);border-radius:10px;min-height:420px}
   .ot-sh{padding:13px 16px 11px;border-bottom:1px solid var(--hair);display:flex;justify-content:space-between;gap:10px;align-items:baseline;flex-wrap:wrap} .ot-sh b{font-size:16px} #page-cbb .ot-sh .plink{border:0;text-decoration:none;color:inherit} .ot-sh .plink span{color:var(--mute);font-size:12px}
   #ot-side .ot-d{padding:14px 16px} #ot-side .ot-dg{grid-template-columns:minmax(0,1fr);gap:18px} #ot-side .ot-d dl:not(.two){grid-template-columns:repeat(3,auto auto)}
+  .ot-d :is(dt,dd){white-space:nowrap} @media(min-width:1200px) and (max-width:1439px){#ot-side .ot-d dl.two{grid-template-columns:auto auto}}
   .ot-sk i{display:block;height:11px;border-radius:3px;background:var(--panel2)} #page-cbb .ot-say td{text-align:center;padding:44px 16px!important;white-space:normal;height:auto} .ot-say b{display:block;font-size:16px;margin-bottom:4px} .ot-say .note{display:block;margin-bottom:14px}
   .ot-sub{display:none}
   #page-cbb[data-view="otd"] .dtfoot{padding:12px 2px} #page-cbb[data-view="otd"] #cb-key{padding:0 2px}
@@ -701,6 +702,7 @@
     #page-cbb .ot-pop{left:-1px!important;right:-1px;width:auto!important;max-width:none;max-height:62vh}
     /* Simple fits a phone: sport and season sit under the name. */
     #page-cbb .smp .ot-sub{display:inline;color:var(--mute);font-weight:500;font-size:12px;line-height:1.2} #page-cbb .smp td.c-player>:first-child{display:block;line-height:1.25} #page-cbb .smp td.c-player .glink{margin:0 6px 0 0!important;font-size:12px!important} #page-cbb .smp :is(.c-sport,.c-season,.c-n){display:none} #page-cbb[data-view="otd"] .smp :is(th,td){padding:0 8px} #page-cbb[data-view="otd"] .c-x{width:30px} #page-cbb[data-view="otd"] .smp td{height:48px} #page-cbb[data-view="otd"] .smp td.c-player{white-space:normal}
+    #page-cbb .smp.gms .c-x{display:none} #page-cbb[data-view="otd"] .smp.gms :is(th,td){padding:0 6px} #page-cbb[data-view="otd"] .smp.gms :is(th,td):first-child+*{padding-left:12px}
     .ot-d{padding:12px} .ot-dg{grid-template-columns:minmax(0,1fr)} .ot-d dl:not(.two){grid-template-columns:repeat(2,auto auto)} #page-cbb[data-view="otd"] .dtfoot .hitacts{width:100%} #page-cbb[data-view="otd"] .dtfoot .ot-b{flex:1}
   }
   .panel-hd .hdbtn{align-self:center;border:1px solid var(--accent);color:var(--ink);background:color-mix(in srgb,var(--accent) 12%,transparent);border-radius:10px;padding:7px 12px;font-weight:700;font-size:14px;text-decoration:none;white-space:nowrap}
