@@ -279,11 +279,14 @@ function serveStatic(req) {
     'cache-control': ext === '.html' || u.pathname === '/sw.js' || (ext === '.js' && /^\/[^/]+$/.test(u.pathname)) ? 'no-cache' : /^\/(img|data)\//.test(u.pathname) ? 'public, max-age=3600' : 'public, max-age=300' } });
 }
 
+/* The separate preview interface (2026-12-22): /preview only. Reads the site's own answers over loopback. */
+const PREVIEW = await (await import(pathToFileURL(path.join(ROOT, 'lib', 'previewpage.js')).href)).makePreview(ROOT, { web: () => process.env.PREVIEW_SRC || `http://127.0.0.1:${PORT}`, heavy: () => process.env.PREVIEW_SRC || `http://127.0.0.1:${ROLE === 'web' ? HEAVY_PORT : PORT}`, projFor: sp => PRE.proj && PRE.proj[sp] });
 async function route(ctx) {
   const u = new URL(ctx.request.url), m = ctx.request.method.toUpperCase();
   let h = null, params = {};
   if (ROUTES[u.pathname]) h = ROUTES[u.pathname];
   else if (/^\/h\/[^/]+$/.test(u.pathname)) { h = HOUR; params = { code: decodeURIComponent(u.pathname.slice(3)) }; }
+  if (!h && (m === 'GET' || m === 'HEAD') && /^\/preview(\/|$)/.test(u.pathname)) { const res = await PREVIEW(ctx.request); if (res) return res; }
   if (!h) { const res = serveStatic(ctx.request);
     // The Polls page goes out with the current polls already in it (2026-12-22), from the same shared answer the page reads.
     if (u.pathname === '/polls' && m === 'GET' && res.status === 200) { const html = await res.text(); return new Response(await ROUTES['/api/polls'].pollsPage(env, html, u.searchParams.get('tab')), { status: 200, headers: res.headers }); }

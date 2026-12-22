@@ -77,5 +77,23 @@
   const put = (k, games, status) => { G.set(k, games || []); ST.set(k, status || (games && games.length ? 'ok' : 'none')); };
   const STATUS_TEXT = { zero: 'Played, earned no rax', none: 'No games on file', nodata: 'Season not on file yet', loading: 'Loading…', failed: "Didn't load" };
 
-  root.OTDCalc = { today, yearDays, scoreDay, year, load, check, put, games: k => G.get(k) || [], status: k => ST.get(k) || 'loading', STATUS_TEXT, _reset: () => { G.clear(); ST.clear(); flying.clear(); } };
+  /* ---------- Levels, multipliers and all-time caps ----------
+     [name, claim multiplier, rating needed, tier]. The same tables as /otd's own (otd.html) - server/tests/otd-tables.mjs
+     fails if they ever differ. */
+  const L = [['Common', 2, 10, 1], ['Uncommon', 3, 30, 2], ['Rare', 4, 80, 3], ['Epic', 10, 180, 4],
+    ['Legendary 1', 25, 380, 5], ['Legendary 2', 28, 520, 5], ['Legendary 3', 32, 720, 5], ['Legendary 4', 35, 1000, 5], ['Legendary 5', 40, 1180, 5],
+    ['Mystic 1', 75, 1380, 6], ['Mystic 2', 79, 1560, 6], ['Mystic 3', 83, 1760, 6], ['Mystic 4', 87, 1980, 6], ['Mystic 5', 91, 2220, 6], ['Mystic 6', 95, 2480, 6], ['Mystic 7', 98, 2760, 6], ['Mystic 8', 101, 3000, 6], ['Mystic 9', 103, 3180, 6], ['Mystic 10', 105, 3250, 6],
+    ['Iconic 1', 150, 3380, 7], ['Iconic 2', 153, 3820, 7], ['Iconic 3', 156, 4320, 7], ['Iconic 4', 159, 4920, 7], ['Iconic 5', 163, 5620, 7], ['Iconic 6', 167, 6420, 7], ['Iconic 7', 171, 7320, 7], ['Iconic 8', 175, 8320, 7], ['Iconic 9', 180, 9420, 7], ['Iconic 10', 185, 10620, 7],
+    ['Iconic 11', 190, 12000, 7], ['Iconic 12', 196, 13600, 7], ['Iconic 13', 202, 15400, 7], ['Iconic 14', 208, 17500, 7], ['Iconic 15', 214, 19900, 7], ['Iconic 16', 220, 22700, 7], ['Iconic 17', 226, 26000, 7], ['Iconic 18', 233, 29000, 7], ['Iconic 19', 240, 34500, 7], ['Iconic 20', 250, 40000, 7]];
+  const T = [['Common', 1.2, 30, 1], ['Uncommon', 1.4, 90, 2], ['Rare', 1.6, 240, 3], ['Epic', 2, 540, 4], ['Legendary', 2.5, 1140, 5], ['Mystic', 4, 4140, 6], ['Iconic', 6, 10140, 7]];
+  const UM = [1.2, 1.4, 1.6, 2, 5, 5.4, 5.8, 6.2, 6.6, 10, 10.2, 10.4, 10.6, 10.8, 11, 11.2, 11.4, 11.6, 11.8, 20, 20.3, 20.6, 20.9, 21.2, 21.5, 21.8, 22.1, 22.4, 22.7, 23, 23.3, 23.6, 23.9, 24.2, 24.5, 24.8, 26], U = L.slice(0, UM.length).map((l, i) => [l[0], UM[i], l[2], l[3]]);
+  const CAP = [1000, 1500, 2000, 5000, 12500, 14000, 16000, 17500, 20000, 37500, 39500, 41500, 43500, 45500, 47500, 49000, 50500, 51500, 52500], TCAP = { 0: 0, 1: 1500, 2: 2500, 3: 4000, 4: 6000, 5: 12000, 6: 24000, 7: 128000 }, UCAP = { 0: 0, 1: 1500, 2: 3000, 3: 6000, 4: 12000, 5: 24000, 6: 48000 };
+  const LIVE = new Set(['nba:2027', 'ncaam:2027', 'nfl:2026', 'ncaaf:2026', 'nhl:2026']);
+  const isTeam = p => p.kind === 'team' && p.sport !== 'ufc', ladder = p => isTeam(p) ? T : p.sport === 'ufc' ? U : L;
+  const levelOf = p => { let k = -1; ladder(p).forEach((l, i) => { if (Number(p.rating) >= l[2]) k = i; }); return k; };
+  function capOf(p, k) { if (LIVE.has(`${p.sport}:${p.season}`)) return Infinity; const t = k < 0 ? 0 : ladder(p)[k][3]; if (isTeam(p)) return TCAP[t] ?? 0; if (t === 7) return Infinity; if (p.sport === 'ufc') return UCAP[t] ?? 0; return k < 0 ? 0 : CAP[k] ?? 0; }
+  /* A pass as year() wants it. games: [[MM-DD, base rax]]. General passes and passes at their cap claim nothing. */
+  function pass(p, games) { const k = levelOf(p), capLeft = capOf(p, k) - (Number(p.earned) || 0); return { ...p, lv: k, capLeft, mult: capLeft <= 0 || k < 0 ? 0 : (Number(p.mult) || ladder(p)[k][1]), games: games || [] }; }
+
+  root.OTDCalc = { LEVELS: L, TEAM_LEVELS: T, UFC_LEVELS: U, LIVE, ladder, levelOf, capOf, pass, isTeam, today, yearDays, scoreDay, year, load, check, put, games: k => G.get(k) || [], status: k => ST.get(k) || 'loading', STATUS_TEXT, _reset: () => { G.clear(); ST.clear(); flying.clear(); } };
 })(globalThis);
