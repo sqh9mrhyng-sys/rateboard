@@ -4,8 +4,8 @@ Disallow: /admin
 Disallow: /testers
 Disallow: /learn-preview
 Disallow: /preview/
+Disallow: /supportbar
+Disallow: /ai
 Allow: /
 
 Sitemap: https://raxacademy.app/sitemap.xml
-Disallow: /supportbar
-Disallow: /ai

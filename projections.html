@@ -58,7 +58,8 @@
   details.how{margin-top:10px}
   details.how summary{cursor:pointer;color:var(--mute);font-size:13px;font-weight:600}
   details.how p{margin:8px 0 0;line-height:1.5}
-  .lock{max-width:460px;margin:12vh auto;text-align:center}
+  /* The list the server writes into the page, until the live one draws. */
+  #preproj table tr{display:table-row} #preproj table{display:table} #preproj thead{display:table-header-group} #preproj tbody{display:table-row-group} #preproj td,#preproj th{display:table-cell;padding:8px 6px;text-align:right!important;white-space:normal;grid-row:auto;grid-column:auto} #preproj td:nth-child(2),#preproj th:nth-child(2){text-align:left!important}
   [hidden]{display:none !important}
   .up{color:var(--ok)} .dn{color:var(--bad)}
   @media (max-width:680px){
@@ -95,20 +96,19 @@
 <meta name="theme-color" content="#141925">
 </head>
 <body>
-<div class="lock" id="lock" hidden><h1>Projections</h1><p class="note" id="lockmsg"></p><p id="signinbtn" hidden><a href="/?next=/projections" style="display:inline-block;padding:10px 14px;border-radius:9px;background:#E8A33D;color:#141925;font-weight:700;text-decoration:none">Sign in</a></p></div>
-<div class="wrap" id="main" hidden>
+<div class="wrap" id="main">
   <header><h1>Projections</h1></header>
-  <p class="note" id="pubnote" hidden style="margin:4px 0 10px">Every player's projected rax for the rest of the regular season: his average per game this season, times the games his team has left, adjusted for injuries. <a href="/?next=/projections">Sign in</a> to filter to the passes you own.</p>
+  <p class="note" id="pubnote" style="margin:4px 0 10px">Every player's projected rax for the rest of the regular season: his average per game this season, times the games his team has left, adjusted for injuries.<span id="pubsign" hidden> <a href="/?next=/projections">Sign in</a> to filter to the passes you own.</span></p>
   <p class="fresh" id="fresh"></p>
   <section>
-    <div class="seg" id="sportseg"><button data-s="ncaaf" aria-pressed="true">CFB</button><button data-s="nfl" aria-pressed="false">NFL</button><button data-s="ncaam" aria-pressed="false">CBB</button><button data-s="nba" aria-pressed="false">NBA</button><button data-s="nhl" aria-pressed="false">NHL</button><button data-s="soccer" aria-pressed="false">FC</button></div>
+    <div class="seg" id="sportseg"><button data-s="ncaaf" aria-pressed="false">CFB</button><button data-s="nfl" aria-pressed="true">NFL</button><button data-s="ncaam" aria-pressed="false">CBB</button><button data-s="nba" aria-pressed="false">NBA</button><button data-s="nhl" aria-pressed="false">NHL</button><button data-s="soccer" aria-pressed="false">FC</button></div>
     <div class="ctl">
       <select id="who" aria-label="Players"><option value="all">All players</option><option value="mine">My passes</option><option value="notmine">Not my passes</option></select>
       <select id="sort" aria-label="Sort"><option value="pr">Projected</option><option value="own">Owned first</option><option value="unown">Not owned first</option><option value="pc">On pace</option><option value="r">Rax so far</option><option value="pg">Per game</option><option value="l">Games left</option></select>
       <select id="pos" aria-label="Position"><option value="">Every position</option></select>
       <input id="q" placeholder="Find a player or team" autocomplete="off">
     </div>
-    <p class="note" id="head" style="margin:10px 0 0">Loading…</p>
+    <p class="note" id="head" style="margin:10px 0 0">NFL, NBA, NHL, college and FC players, most projected rax first.</p>
     <p class="rso">PROJECTIONS REGULAR SEASON ONLY</p>
     <p class="rso early" id="early" hidden>TOO EARLY IN THE SEASON FOR PROJECTIONS TO HAVE ACCURATE NUMBERS</p>
     <details class="how"><summary>Projected vs on pace</summary>
@@ -129,10 +129,13 @@
       <p class="note">Tap a player for his step-by-step working.</p>
     </details>
     <table><thead><tr><th>#</th><th>Player</th><th>Now</th><th>Left</th><th>Projected</th><th>On pace</th></tr></thead><tbody id="rows"></tbody></table>
+    <!--PRE_PROJ-->
     <button class="more" id="more" hidden>Show more</button>
   </section>
 </div>
+<!--PRE_PROJTOP-->
 <script>
+const pubFetch = window.fetch.bind(window);   // without the sign-in: the public list is the same for everyone
 (() => {
   const real = window.fetch.bind(window);
   window.fetch = (u, o = {}) => {
@@ -243,37 +246,48 @@ function realPlayerUrl(sport, playerId, season){
 
 const SEASON_LBL = { ncaaf: 'CFB 2026', nfl: 'NFL 2026', ncaam: 'CBB 2026-27', nba: 'NBA 2026-27', nhl: 'NHL 2026-27', soccer: 'FC 2026-27' };
 let cardOf = new Map(), openId = null;
-let sp = 'ncaaf', data = null, mine = new Set(), shown = 100;
+let sp = 'nfl', data = null, mine = new Set(), shown = 100;   // NFL first: college football's regular season is over (2026-12-22)
+const TOKEN = () => { try{ return localStorage.getItem('ratebrd_token_v1') || ''; }catch(e){ return ''; } };
+let TOP = {}; try{ TOP = JSON.parse((document.getElementById('projtop') || {}).textContent || '{}') || {}; }catch(e){}
 try{ const v = JSON.parse(localStorage.getItem('proj_pick_v1') || '{}'); if(v.sp && SEASON_LBL[v.sp]) sp = v.sp; if(v.who) $('#who').value = v.who; if(v.sort) $('#sort').value = v.sort; }catch(e){}
 const savePick = () => { try{ localStorage.setItem('proj_pick_v1', JSON.stringify({ sp, who: $('#who').value, sort: $('#sort').value })); }catch(e){} };
 function paintSeg(){ document.querySelectorAll('#sportseg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.s === sp))); }
+/* The page never waits on one request to show something (2026-12-22): the top 40 that came with the page draw at once,
+   the full public list replaces them, and a member's own passes are marked when they arrive. A failed load keeps what is
+   on screen, says how old it is and tries again. */
+const stamp = t => t ? new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
+const memo = new Map();   // sport -> last full list this visit
 async function load(tries = 0){
-  { const pp = document.getElementById('preproj'); if(pp) pp.remove(); }
-  paintSeg(); $('#head').textContent = 'Loading…'; $('#rows').innerHTML = ''; $('#more').hidden = true;
-  const want = sp;
-  const j = await api('/api/swaps?op=projections&page=boosts&sport=' + sp);
+  paintSeg(); const want = sp;
+  if(!tries){ const have = memo.get(sp) || (TOP[sp] ? { ...TOP[sp], part: true } : null);
+    if(have) use(have); else { data = null; $('#head').textContent = 'Loading…'; $('#rows').innerHTML = ''; $('#more').hidden = true; const pp = $('#preproj'); if(pp && sp !== 'nfl') pp.remove(); }
+    if(TOKEN()) loadMine(want); }
+  let j; try{ const r = await pubFetch('/api/swaps?op=projections&list=1&sport=' + want); j = await r.json().catch(() => ({})); if(!r.ok && !j.error) j.error = 'Error ' + r.status; }catch(e){ j = { error: 'Could not reach the site.' }; }
   if(want !== sp) return;
-  if(j.error){
-    if(/sign in/i.test(j.error) && tries < 3){ setTimeout(() => load(tries + 1), 1200 * (tries + 1)); return; }
-    if(/sign in/i.test(j.error)){ $('#main').hidden = true; $('#lock').hidden = false; $('#lockmsg').textContent = 'Sign in first.'; $('#signinbtn').hidden = false; return; }
-    if(/not open yet/i.test(j.error)){ $('#main').hidden = true; $('#lock').hidden = false; $('#lockmsg').textContent = 'This page is not open yet.'; return; }
-    $('#head').textContent = j.error; return;
-  }
-  $('#main').hidden = false; $('#lock').hidden = true;
-  if(j.building){ $('#head').textContent = 'Building the projections for the first time - this takes up to a minute…'; setTimeout(() => load(tries), 15000); return; }
-  data = j; openId = null;
+  if(j.error || j.building){
+    const more = tries < 8; if(!data) $('#head').textContent = j.building ? 'Working out the projections - this can take a minute…' : more ? 'The site is busy - trying again…' : j.error;
+    else $('#head').textContent = `Showing the copy from ${stamp(data.at)}${more ? ' - getting the newest…' : ' - could not get a newer one'}`;
+    if(more) setTimeout(() => { if(want === sp) load(tries + 1); }, j.building ? 15000 : 1500 * (tries + 1)); return; }
+  memo.set(want, j); use(j);
+}
+async function loadMine(want){ const j = await api('/api/swaps?op=projections&page=boosts&mine=1&sport=' + want); if(want !== sp || j.error) return;
+  MINE = { sp: want, l: j.mine || [] }; if(data) use(data); }
+let MINE = { sp: '', l: [] };
+function use(j){
+  { const pp = document.getElementById('preproj'); if(pp) pp.remove(); }
+  const same = data && data.sport === j.sport; data = j; if(!same) openId = null;
   $('#early').hidden = j.sport !== 'ncaam';   // CBB has only just started (Dennis, 2026-11-08)
-  // Dated by the games in it, not by when it was worked out: "through Thu, Nov 5's games".
+  // Dated by the games in it, and by when it was last worked out.
   { const g = j.gd ? new Date(j.gd + 'T12:00:00').toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }) : null;
-    $('#fresh').innerHTML = (g ? `Projections updated through <b>${esc(g)}</b>'s games` : 'Projections') + ' · updated when new games are added'; }
+    $('#fresh').innerHTML = (g ? `Projections updated through <b>${esc(g)}</b>'s games` : 'Projections') + (j.at ? ` · last updated ${esc(stamp(j.at))}` : ''); }
   // On pace = so far + his rate a game played × games left (older saved copies used all the team's games).
   for(const r of (data.rows || [])) if(r.gp > 0) r.pc = Math.round(r.r + r.r / r.gp * (r.l + ((r.x && r.x.wt) || 0)));   // + games played that have no rax yet
-  // Older answers sent bare ids; now [player id, card id].
-  cardOf = new Map((j.mine || []).map(m => Array.isArray(m) ? m : [m, null])); mine = new Set(cardOf.keys());
+  // [player id, card id] of the passes they hold, from their own request.
+  cardOf = new Map((MINE.sp === j.sport ? MINE.l : []).map(m => Array.isArray(m) ? m : [m, null])); mine = new Set(cardOf.keys());
   const pos = [...new Set((j.rows || []).map(r => r.p).filter(Boolean))].sort();
   const cur = $('#pos').value;
   $('#pos').innerHTML = '<option value="">Every position</option>' + pos.map(p => `<option${p === cur ? ' selected' : ''}>${esc(p)}</option>`).join('');
-  shown = 100; draw();
+  if(!same) shown = 100; draw();
 }
 function draw(){
   if(!data) return;
@@ -298,10 +312,11 @@ function draw(){
       + `<td class="pcc" data-l="On pace"><span class="pc">${r.pc != null ? r.pc.toLocaleString() : '–'}</span>${d != null && d !== 0 ? `<span class="sub ${d > 0 ? 'up' : 'dn'}">proj ${d > 0 ? '+' : ''}${d.toLocaleString()}</span>` : ''}</td></tr>`
       + (openId === r.i ? `<tr class="bd"><td colspan="6"><div class="bdx" id="bd-${r.i}">${bdCache.get(data.sport + ':' + r.i) || '<span class="note">Working it out…</span>'}</div></td></tr>` : '');
   }).join('') || `<tr><td colspan="6" class="note" style="text-align:left">${who === 'mine' ? 'None of your passes for this sport - tap Scan at the top to read your passes.' : 'Nobody matches.'}</td></tr>`;
+  if(data.part){ $('#head').textContent = `${SEASON_LBL[data.sport] || ''} · top ${data.rows.length} of ${data.total.toLocaleString()} · loading the rest…`; $('#more').hidden = true; return; }
   $('#more').hidden = list.length <= shown;
   $('#more').textContent = `Show more (${(list.length - shown).toLocaleString()} left)`;
 }
-document.querySelectorAll('#sportseg button').forEach(b => b.addEventListener('click', () => { if(sp === b.dataset.s) return; sp = b.dataset.s; savePick(); data = null; load(); }));
+document.querySelectorAll('#sportseg button').forEach(b => b.addEventListener('click', () => { if(sp === b.dataset.s) return; sp = b.dataset.s; savePick(); load(); }));
 ['#who', '#sort', '#pos'].forEach(id => $(id).addEventListener('change', () => { shown = 100; savePick(); draw(); }));
 let qt = null; $('#q').addEventListener('input', () => { clearTimeout(qt); qt = setTimeout(() => { shown = 100; draw(); }, 150); });
 $('#more').addEventListener('click', () => { shown += 200; draw(); });
@@ -335,12 +350,11 @@ $('#rows').addEventListener('click', async e => {
   openId = openId === id ? null : id; draw();
   if(openId == null || bdCache.has(sp0 + ':' + id)) return;
   const j = await api(`/api/swaps?op=projections&page=boosts&sport=${sp0}&pid=${id}`);
-  bdCache.set(sp0 + ':' + id, j.error ? `<span class="note">${esc(j.error)}</span>` : bdHtml(sp0, j));
-  const el = document.getElementById('bd-' + id); if(el) el.innerHTML = bdCache.get(sp0 + ':' + id);
+  const el = () => document.getElementById('bd-' + id);
+  if(j.error){ if(el()) el().innerHTML = `<span class="note">${esc(j.error)}</span>`; return; }   // not kept, so the next tap asks again
+  bdCache.set(sp0 + ':' + id, bdHtml(sp0, j)); if(el()) el().innerHTML = bdCache.get(sp0 + ':' + id);
 });
-$('#lock').hidden = false;   // "Checking…" until the server says who they are
-{ let t = ''; try{ t = localStorage.getItem('ratebrd_token_v1') || ''; }catch(e){}
-  if(!t){ $('#pubnote').hidden = false; $('#who').value = 'all'; $('#who').disabled = true; } }   // signed out: everyone's list, no "mine"
+{ if(TOKEN()) $('#pubnote').hidden = true; else { $('#pubsign').hidden = false; $('#who').value = 'all'; $('#who').disabled = true; } }   // signed out: everyone's list, no "mine"
 load();
 </script>
 <script src="/sponsor.js" data-page="projections" defer></script>

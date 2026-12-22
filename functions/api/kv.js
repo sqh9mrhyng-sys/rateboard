@@ -90,6 +90,30 @@ async function cachedBoardBody(env, origin) {
   return body;
 }
 
+/* What each viewer gets of the board (2026-12-22, opening it to visitors): the one saved copy held every member's
+   username, all user reports and who has which access, and anyone could download it. Now:
+   - a visitor: the offers (no comment links), the minimum rates, and the names of people with an offer up
+   - a member: the same with links, plus his own account row and his own access
+   - an admin: everything, as before (the admin screens save the whole board back)
+   Kept per saved copy, so a crowd costs one trim, not one each. */
+let trimSrc = null, trimGuest = null, trimBase = null;
+function trimmed(body) {
+  if (trimSrc === body) return;
+  const v = JSON.parse(body), up = new Set((v.offers || []).map(o => o.user)), users = {};
+  for (const k of up) { const u = (v.users || {})[k]; if (u) users[k] = { name: u.name, ...(u.banned ? { banned: true } : {}), ...(u.lv ? { lv: u.lv } : {}) }; }
+  trimBase = { v, users };
+  trimGuest = JSON.stringify({ users, offers: (v.offers || []).filter(o => !(users[o.user] || {}).banned).map(({ link, ...o }) => o), reports: [], minimums: v.minimums || [], keeplist: [], house: v.house || [],
+    gamedata: [], packdata: [], golfdata: [], shiftdata: [], packgrant: v.packgrant || null });
+  trimSrc = body;
+}
+export function boardFor(body, who, admin) {
+  if (admin) return body;
+  trimmed(body); if (!who) return trimGuest;
+  const { v, users } = trimBase, me = String(who).toLowerCase(), own = l => (l || []).filter(x => String(x).toLowerCase() === me);
+  return JSON.stringify({ users: v.users && v.users[me] ? { ...users, [me]: v.users[me] } : users, offers: v.offers || [], reports: [], minimums: v.minimums || [], keeplist: v.keeplist || [], house: v.house || [],
+    gamedata: own(v.gamedata), packdata: own(v.packdata), golfdata: own(v.golfdata), shiftdata: own(v.shiftdata), packgrant: v.packgrant || null });
+}
+
 // Only the short-lived copy is dropped on a write. The last-good fallback is
 // left alone on purpose — it is the thing that keeps the board readable.
 async function bustBoard(origin) {
@@ -648,7 +672,8 @@ export async function onRequestGet({ request, env, waitUntil }) {
   }
 
   try {
-    return json({ value: await cachedBoardBody(env, new URL(request.url).origin) });
+    const body = await cachedBoardBody(env, url.origin), who = await sessionKey(env, request);
+    const r = json({ value: boardFor(body, who, !!who && ADMINS.includes(String(who).toLowerCase())) }); r.headers.set('cache-control', 'no-store'); return r;
   } catch (e) {
     // Say WHY. A generic failure here is what made a quota look like an outage.
     return json({ error: 'could not read the board', detail: String((e && e.message) || e) }, 503);

@@ -23,7 +23,9 @@ const PORT = ROLE === 'jobs' ? JOBS_PORT : ROLE === 'heavy' ? HEAVY_PORT : Numbe
    its process, so on the web processes they froze every page behind them. */
 const HEAVY_RAX = /[?&](gamelog|plays|tags|tagview|golf|market)=/;
 const HEAVY_OPS = new Set(['g16', 'otdpool', 'games', 'boosttop', 'boostplan', 'boostdays', 'projections', 'tagview', 'packstoday', 'legboosts', 'search', 'passcounts', 'wantcounts']);
-const isHeavy = u => { if (u.startsWith('/api/rax')) return HEAVY_RAX.test(u) && !/[?&]market=(me|post|offer)/.test(u);
+/* The projections list is only a saved copy read from memory, so every web process answers it itself (2026-12-22: it
+   queued behind the heavy process's big reads and the page sat blank). One player's breakdown and the rebuild stay heavy. */
+const isHeavy = u => { if (/[?&]op=projections(&|$)/.test(u) && !/[?&](pid|refresh|kick)=/.test(u)) return false; if (u.startsWith('/api/rax')) return HEAVY_RAX.test(u) && !/[?&]market=(me|post|offer)/.test(u);
   if (u.startsWith('/api/swaps')) { const m = /[?&]op=([a-z0-9]+)/.exec(u); return !!(m && HEAVY_OPS.has(m[1])); } return false; };
 const DATA = process.env.DATA_DIR || '/opt/rax/data';
 fs.mkdirSync(DATA, { recursive: true });
@@ -134,6 +136,17 @@ const PRE_SPORTS = {};
 try { for (const f of fs.readdirSync(path.join(ROOT, 'sports'))) { if (!f.endsWith('.html')) continue;
   const m = /gamelog=query&mode=players&sport=([a-z]+)&season=(\d+)/.exec(fs.readFileSync(path.join(ROOT, 'sports', f), 'utf8'));
   if (m) PRE_SPORTS[f.slice(0, -5)] = { sport: m[1], season: m[2] }; } } catch (e) {}
+// Projections straight from the saved copies, so a fresh process has them in a second or two (2026-12-22).
+async function preProj() {
+  PRE.proj = PRE.proj || {};
+  for (const sp of ['nfl', 'ncaaf', 'ncaam', 'nba', 'nhl', 'soccer']) {
+    try { const c = JSON.parse((await env.RATEBOARD_KV.get('proj_v3_' + sp)) || 'null'); if (c && Array.isArray(c.rows) && c.rows.length && (!PRE.proj[sp] || PRE.proj[sp].at !== c.at)) {
+      PRE.proj[sp] = { at: c.at, gd: c.gd || (await env.RATEBOARD_KV.get('proj_gd_v1_' + sp)) || null, sport: sp, season: c.season, players: c.players || c.rows.length, rows: c.rows.map(({ x, ...r }) => r) }; } } catch (e) {}
+    await new Promise(r => setTimeout(r, 50));
+  }
+}
+/* The public Board for its page's HTML (2026-12-22): the same trimmed copy a visitor's browser gets. */
+async function preBoard() { try { const r = await fetch(`http://127.0.0.1:${PORT}/api/kv?key=ratebrd_market_v1`, { signal: AbortSignal.timeout(20000) }); if (r.ok) { const v = JSON.parse((await r.json()).value); if (v && Array.isArray(v.offers)) PRE.board = { at: Date.now(), offers: v.offers, users: v.users || {} }; } } catch (e) {} }
 async function preRefresh() {
   const port = ROLE === 'web' ? HEAVY_PORT : PORT;
   for (const [k, { sport, season }] of Object.entries(PRE_SPORTS)) {
@@ -141,9 +154,7 @@ async function preRefresh() {
       if (r.ok) { const d = await r.json(); if (Array.isArray(d.rows) && d.rows.length) PRE.rows[k] = d.rows; } } catch (e) {}
     await new Promise(r => setTimeout(r, 3000));
   }
-  // Projections for the sports pages and the Projections page (2026-12-10).
-  PRE.proj = PRE.proj || {};
-  for (const sp of ['nfl', 'ncaaf', 'nba', 'ncaam', 'nhl']) { try { const r = await fetch(`http://127.0.0.1:${port}/api/swaps?op=projections&sport=${sp}`, { signal: AbortSignal.timeout(60000) }); if (r.ok) { const d = await r.json(); if (d && Array.isArray(d.rows) && d.rows.length) PRE.proj[sp] = d; } } catch (e) {} }
+  await preProj();   // for the sports pages and the Projections page (2026-12-10)
   // 2016 golf packs summary (2026-12-10).
   try { const r = await fetch(`http://127.0.0.1:${port}/api/swaps?op=g16`, { signal: AbortSignal.timeout(60000) }); if (r.ok) { const d = await r.json(); if (d && d.cnt) PRE.g16 = d; } } catch (e) {}
   // Pack data's worked example (2026-12-10): NFL players with the best Legendary-or-better odds per pack.
@@ -152,7 +163,8 @@ async function preRefresh() {
   try { const r = await fetch(`http://127.0.0.1:${port}/api/swaps?op=boosttop`, { signal: AbortSignal.timeout(60000) }); if (r.ok) { const d = await r.json(); if (d && d.sports) PRE.boost = d; } } catch (e) {}
   PRE.at = Date.now();
 }
-if (ROLE === 'web' || ROLE === 'all') { setTimeout(() => preRefresh().catch(() => {}), 20000 + Math.random() * 20000); setInterval(() => preRefresh().catch(() => {}), 30 * 60000); }
+if (ROLE === 'web' || ROLE === 'all') { setTimeout(() => preRefresh().catch(() => {}), 20000 + Math.random() * 20000); setInterval(() => preRefresh().catch(() => {}), 30 * 60000);
+  setTimeout(() => { preProj().catch(() => {}); preBoard(); }, 1500); setInterval(() => { preProj().catch(() => {}); preBoard(); }, 5 * 60000); }
 const PRE_NAME = { nfl: 'NFL', cfb: 'college football', nba: 'NBA', cbb: 'college basketball', nhl: 'NHL', soccer: 'soccer', mlb: 'MLB', wnba: 'WNBA', golf: 'golf' };
 const preN = v => Math.round(v).toLocaleString('en-US'), pre1 = v => (Math.round(v * 10) / 10).toFixed(1);
 function preStory(k, r) {
@@ -201,8 +213,18 @@ function prerender(pathname, html) {
     }
     if (pathname === '/projections' && PRE.proj && PRE.proj.nfl) {
       const P = PRE.proj.nfl, rows = P.rows.slice().sort((a, b) => b.pr - a.pr).slice(0, 40);
-      html = html.replace('<p class="note" id="head" style="margin:10px 0 0">Loading…</p>', `<p class="note" id="head" style="margin:10px 0 0">NFL ${P.season}-${String(P.season + 1).slice(2)} · ${P.players || P.rows.length} players projected</p><div id="preproj"><table style="width:100%;border-collapse:collapse;font-size:14px;margin-top:8px"><thead><tr><th style="text-align:left">Player</th><th>Rax so far</th><th>Games left</th><th>Projected</th></tr></thead><tbody>`
-        + rows.map(x => `<tr><td>${preEsc(x.n)} <span class="note">${preEsc([x.t, x.p].filter(Boolean).join(' '))}</span></td><td style="text-align:center">${preN(x.r)}</td><td style="text-align:center">${x.l}</td><td style="text-align:center"><b>${preN(x.pr)}</b></td></tr>`).join('') + '</tbody></table></div>');
+      html = html.replace('<!--PRE_PROJ-->', () => `<div id="preproj"><p class="note" style="margin:0 0 4px">NFL ${P.season}-${String(P.season + 1).slice(2)} · ${preN(P.players || P.rows.length)} players projected</p><table class="pre"><thead><tr><th>#</th><th>Player</th><th>Rax so far</th><th>Games left</th><th>Projected</th></tr></thead><tbody>`
+        + rows.map((x, i) => `<tr><td>${i + 1}</td><td><b>${preEsc(x.n)}</b> <span class="note">${preEsc([x.t, x.p].filter(Boolean).join(' '))}</span></td><td>${preN(x.r)}</td><td>${x.l}</td><td><b>${preN(x.pr)}</b></td></tr>`).join('') + '</tbody></table></div>');
+      // The first 40 of every sport travel with the page, so the list draws before any request is answered.
+      const top = {}; for (const [sp, p] of Object.entries(PRE.proj)) top[sp] = { at: p.at, gd: p.gd, sport: sp, season: p.season, players: p.players, total: p.rows.length, rows: p.rows.slice().sort((a, b) => b.pr - a.pr).slice(0, 40) };
+      return html.replace('<!--PRE_PROJTOP-->', () => `<script type="application/json" id="projtop">${JSON.stringify(top).replace(/</g, '\\u003c')}</script>`);
+    }
+    if (pathname === '/board' && PRE.board) {
+      const B = PRE.board, L = { CFB: 'College football', NFL: 'NFL', NBA: 'NBA', CBB: 'College basketball', NHL: 'NHL', FC: 'FC (soccer)', MLB: 'MLB', WNBA: 'WNBA', GOLF: 'Golf', UFC: 'UFC' };
+      const live = B.offers.filter(o => !(o.sport === 'GOLF' && String(o.season || '') === '2016')), by = {}; for (const o of live) (by[o.sport] = by[o.sport] || []).push(o);
+      const sps = Object.keys(L).filter(k => by[k]);
+      if (sps.length) html = html.replace('<!--PRE_BOARD-->', () => `<p>${preN(live.length)} buy offers are up right now for Real Sports cards, from ${preN(new Set(live.map(o => o.user)).size)} buyers. The number is the rate: rax paid per 1 rating of card, so 20/1 on a 5-rating card is 100 rax.</p>`
+        + sps.map(k => { const l = by[k].slice().sort((a, b) => b.rate - a.rate); return `<h2>${L[k]} <span class="note">${preN(l.length)} offer${l.length === 1 ? '' : 's'}</span></h2><ul>${l.slice(0, 8).map(o => `<li><b>${preN(o.rate)}/1</b> ${preEsc(o.player)}${o.season ? ` <span class="note">${preEsc(o.season)}</span>` : ''}</li>`).join('')}</ul>`; }).join(''));
       return html;
     }
     if (pathname === '/golf2016' && PRE.g16) {
@@ -246,7 +268,7 @@ function serveStatic(req) {
     if (!/(?:^|;\s*)rb_peek=1/.test(ck)) return new Response(req.method === 'HEAD' ? null : TAKEDOWN_HTML, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
   }
   let body = fs.readFileSync(f);
-  if (ext === '.html' && !notFound && PRE.at && (/^\/sports\/[a-z]+$/.test(u.pathname) || u.pathname === '/leaders' || u.pathname === '/boosts' || u.pathname === '/packs' || u.pathname === '/projections' || u.pathname === '/golf2016')) body = prerender(u.pathname, body.toString('utf8'));
+  if (ext === '.html' && !notFound && (/^\/sports\/[a-z]+$/.test(u.pathname) || u.pathname === '/leaders' || u.pathname === '/boosts' || u.pathname === '/packs' || u.pathname === '/projections' || u.pathname === '/golf2016' || u.pathname === '/board')) body = prerender(u.pathname, body.toString('utf8'));
   return new Response(req.method === 'HEAD' ? null : body, { status: notFound ? 404 : 200, headers: {
     'content-type': TYPES[ext] || 'application/octet-stream',
     'cache-control': ext === '.html' || u.pathname === '/sw.js' || (ext === '.js' && /^\/[^/]+$/.test(u.pathname)) ? 'no-cache' : /^\/(img|data)\//.test(u.pathname) ? 'public, max-age=3600' : 'public, max-age=300' } });

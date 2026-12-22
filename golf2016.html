@@ -38,6 +38,7 @@
   .sub{color:var(--mute);margin:-6px 0 14px}
   td.l{text-align:left;white-space:normal}
   .err{color:#e5484d}
+  .tfind{display:grid;grid-template-columns:1fr auto;gap:8px;margin:0 0 10px} .tfind input,.tfind select{font:inherit;min-width:0;min-height:44px;padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:var(--panel2,var(--panel));color:var(--ink)}
 </style>
 <script src="/theme.js?v=6"></script>
 <script src="/nav.js?v=47"></script>
@@ -57,7 +58,8 @@
   <div class="seg" id="tabs"><button data-t="buy" aria-pressed="true">Buy</button><button data-t="sell" aria-pressed="false">Sell</button><button data-t="packs" aria-pressed="false">Packs</button><button data-t="top" aria-pressed="false">Top players</button></div>
   <div id="pane-board"><iframe id="bf" title="2016 golf board"></iframe></div>
   <div id="pane-top" hidden>
-    <section><h2>2016 top players</h2><p class="note">The 2016 season by rax (as on OTD), with how many people on the site are buying each one.</p><div class="tw" id="toplist"></div></section>
+    <section><h2>2016 top players</h2><p class="note">The 2016 season by rax (as on OTD), with how many people on the site are buying each one.</p>
+      <div class="tfind"><input id="tq" type="search" placeholder="Find a golfer" aria-label="Find a golfer" autocomplete="off"><select id="tsort" aria-label="Sort golfers"><option value="rax">Most rax</option><option value="avg">Rax an event</option><option value="games">Most events</option><option value="buy">Most buyers</option><option value="name">A-Z</option></select></div><div class="tw" id="toplist"></div></section>
   </div>
   <div id="pane-packs" hidden>
     <section><h2>The pull log</h2><div class="kpis" id="kpis"></div><p class="note" id="lane"></p></section>
@@ -155,8 +157,9 @@ const n0 = v => v == null ? '-' : Number(v).toLocaleString('en-US');
 const n1 = v => v == null ? '-' : (Math.round(Number(v) * 10) / 10).toLocaleString('en-US');
 const pct = (a, b) => b ? (a / b * 100).toFixed(a / b < 0.01 ? 2 : 1) + '%' : '-';
 const ak = iso => iso ? new Date(iso).toLocaleString('en-US', { timeZone: 'America/Anchorage', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
-let tab = 'buy'; try{ const v = localStorage.getItem('rb_g16_tab'); if(['buy', 'sell', 'packs', 'top'].includes(v)) tab = v; if(!localStorage.getItem('ratebrd_token_v1')) tab = 'packs'; }catch(e){}   // signed out: Packs first (Buy/Sell need an account)
-function show(t){ tab = t; try{ localStorage.setItem('rb_g16_tab', t); }catch(e){}
+let tab = 'buy'; try{ const v = localStorage.getItem('rb_g16_tab'); if(['buy', 'sell', 'packs', 'top'].includes(v)) tab = v; if(!localStorage.getItem('ratebrd_token_v1') && !v) tab = 'packs'; }catch(e){}   // a visitor's first look: Packs (every tab is open to them, 2026-12-22)
+{ const t = new URLSearchParams(location.search).get('tab'); if(['buy', 'sell', 'packs', 'top'].includes(t)) tab = t; }   // golf2016?tab=top opens that tab
+function show(t){ tab = t; try{ localStorage.setItem('rb_g16_tab', t); history.replaceState(null, '', '/golf2016?tab=' + t); }catch(e){}
   document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.t === t)));
   $('#pane-board').hidden = t === 'packs' || t === 'top'; $('#pane-packs').hidden = t !== 'packs'; $('#pane-top').hidden = t !== 'top';
   if(t === 'packs') loadPacks(); else if(t === 'top') loadTop(); else { const src = '/board?g16=' + t; if($('#bf').getAttribute('src') !== src) $('#bf').setAttribute('src', src); } }
@@ -213,14 +216,23 @@ async function loadTop(){
     const k = nn(o.player), b = buy.get(k) || buy.set(k, { u: new Set(), top: 0 }).get(k); b.u.add(o.user); b.top = Math.max(b.top, Number(o.rate) || 0); }
   const rows = (g && g.rows) || [];
   if(!rows.length){ box.innerHTML = '<p class="note">No 2016 golf data.</p>'; return; }
-  box.innerHTML = `<table><tr><th>#</th><th>Player</th><th>Rax</th><th>Events</th><th>Buyers</th></tr>${rows.map((r, i) => { const b = buy.get(nn(r.player));
-    return `<tr><td>${i + 1}</td><td class="l"><a href="${playerUrl(r.playerId)}" target="_blank" rel="noopener">${esc(r.player)}</a></td><td>${n0(Math.round(r.rax))}</td><td>${n0(r.games)}</td>
+  TOPR = rows.map((r, i) => ({ ...r, rk: i + 1, b: buy.get(nn(r.player)) || null })); drawTop();
+}
+// Find and sort the list already here (2026-12-22). The number stays each golfer's place by rax.
+let TOPR = [];
+function drawTop(){ const box = $('#toplist'), q = nn($('#tq').value), k = $('#tsort').value;
+  const V = { rax: r => r.rax, avg: r => r.games ? r.rax / r.games : 0, games: r => r.games, buy: r => r.b ? r.b.u.size : 0 }[k];
+  const l = TOPR.filter(r => !q || nn(r.player).includes(q)); if(V) l.sort((a, b) => V(b) - V(a) || a.rk - b.rk); else l.sort((a, b) => String(a.player).localeCompare(String(b.player)));
+  if(!l.length){ box.innerHTML = '<p class="note">No golfer matches.</p>'; return; }
+  box.innerHTML = `<table><tr><th>#</th><th>Player</th><th>Rax</th><th>Events</th><th>Buyers</th></tr>${l.map(r => { const b = r.b;
+    return `<tr><td>${r.rk}</td><td class="l"><a href="${playerUrl(r.playerId)}" target="_blank" rel="noopener">${esc(r.player)}</a></td><td>${n0(Math.round(r.rax))}</td><td>${n0(r.games)}</td>
       <td>${b ? `<b>${b.u.size}</b> <span class="note">top ${n0(b.top)}/1</span>` : '<span class="note">0</span>'}</td></tr>`; }).join('')}</table>`;
 }
 
 /* Your golf boosters (Dennis, 2026-12-04): the count from your last snapshot; tap for each rarity and what it's worth
    on average (its multiplier x a top-150 golfer's rax an event). New snapshot: 3 a day. */
 let MYB = null, mybOpen = false;
+$('#tq').addEventListener('input', drawTop); $('#tsort').addEventListener('change', drawTop);
 async function loadMyBoost(scan){
   let r; try{ r = (()=>{ try { return !localStorage.getItem('ratebrd_token_v1'); } catch (e) { return true; } })() ? { error: 'Sign in first.' } : await (await fetch('/api/swaps?op=g16boost' + (scan ? '&scan=1' : ''))).json(); }catch(e){ r = { error: 'Could not load.' }; }
   MYB = r && r.error && !r.rarities && MYB && MYB.rarities ? Object.assign({}, MYB, { error: r.error, left: r.left == null ? MYB.left : r.left }) : r;   // a refused scan keeps the counts shown
@@ -228,6 +240,8 @@ async function loadMyBoost(scan){
 }
 function drawMyBoost(){
   const box = $('#myb'); if(!box) return;
+  // Counting your own boosters is the one thing here that needs an account.
+  { let t = ''; try{ t = localStorage.getItem('ratebrd_token_v1') || ''; }catch(e){} if(!t){ box.innerHTML = '<span><a href="/?login=1&next=/golf2016">Sign in</a> to count your own golf boosters here.</span>'; return; } }
   if(!MYB){ box.innerHTML = '<span>Your golf boosters…</span>'; loadMyBoost(false); return; }
   const rpg = window.G16_RPG || 0, left = MYB.left == null ? 3 : MYB.left;
   const btn = `<button type="button" id="myb-scan" class="lk" style="margin-top:8px;padding:8px 12px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink)"${left ? '' : ' disabled'}>Scan new snapshot (${left} left today)</button>`;

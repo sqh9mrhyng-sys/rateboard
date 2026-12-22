@@ -188,6 +188,8 @@
      the labels full size on a phone. */
   .seg-2up{display:grid;grid-template-columns:1fr 1fr;border-radius:14px}
   .seg-2up button{border-radius:11px}
+  .preb{max-width:900px;margin:0 auto;padding:16px} .preb h1{font-size:22px;margin:6px 0} .preb h2{font-size:16px;margin:18px 0 6px} .preb ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:4px 16px} .preb li{padding:6px 0;border-bottom:1px solid var(--line)}
+  .bfind{display:grid;grid-template-columns:1fr auto;gap:8px;padding:12px 14px 4px} .bfind select{width:auto}
   .seg-tabs{display:flex;flex-wrap:nowrap;overflow-x:auto;gap:4px;border-radius:14px;scrollbar-width:none}
   .seg-tabs::-webkit-scrollbar{display:none}
   #page-cbb.otdb-on .panel-bd > *:not(.seg-tabs):not(#cb-otdb){display:none!important}
@@ -738,12 +740,8 @@
   }
 </style>
 <script>window.RB_START_HASH = /rbmove/.test(location.hash) ? '' : location.hash;   // kept for the sign-in return trip (#report, #feature...)
-/* Carries a member's saved sign-in, loadouts and settings over from the old
-   rateboard-cgi.pages.dev address. Browsers keep saved data per address, so
-   the move to raxacademy.app started everyone empty. A browser with nothing
-   saved here is sent once to the old address's /__move page, which sends it
-   back with the old data in the URL fragment. Anything already saved here
-   wins over what comes across. Runs before the board's own script. */
+/* Takes in what the old rateboard-cgi.pages.dev address handed over in the URL (a member following one of its links).
+   Anything already saved here wins. Runs before the board's own script. */
 (function(){
   if (location.hostname !== 'raxacademy.app') return;
   var DONE = 'ratebrd_moved';
@@ -760,18 +758,9 @@
     try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
     return;
   }
-  try {
-    if (localStorage.getItem(DONE)) return;
-    if (localStorage.getItem('ratebrd_device_v1') || localStorage.getItem('ratebrd_session')) {
-      localStorage.setItem(DONE, '1');
-      return;
-    }
-    // Once per tab at most, so a failed trip can never loop.
-    if (sessionStorage.getItem('ratebrd_moving')) return;
-    sessionStorage.setItem('ratebrd_moving', '1');
-  } catch (e) { return; }
-  location.replace('https://rateboard-cgi.pages.dev/__move?to='
-    + encodeURIComponent(location.pathname + location.search));
+  /* The other half - sending every browser with nothing saved to the old address and back - is gone (2026-12-22). The
+     move was six weeks ago; by now it only hit new visitors and search engines, and the trip dropped the #otd from
+     links, so OTD opened the Buy Board. */
 })();
 </script>
 <script src="/theme.js?v=6"></script>
@@ -788,6 +777,13 @@
 <body data-sport="CFB">
 <div id="pagemenu" class="pagemenu hide" role="menu"></div>
 
+<!-- What a visitor (and a search engine) gets before any script runs: written by the server from the live offers. -->
+<section id="preboard" class="preb">
+  <h1>Real Sports buy board</h1>
+  <p>People post what they'll pay for Real Sports cards of a player, and anyone holding those cards can see who pays most. Browse every offer here, search a player, pick a sport or see the top players. You only need an account to post an offer or pull your own cards.</p>
+  <!--PRE_BOARD-->
+</section>
+<script>try{ if(localStorage.getItem('ratebrd_token_v1')) document.getElementById('preboard').remove(); }catch(e){}</script>
 <!-- ============ LOGIN GATE ============ -->
 <div id="gate" class="gate hide">
   <h1>Board</h1>
@@ -1006,7 +1002,11 @@
           <h2 id="board-title">Standing buy offers</h2>
           <span class="count" id="board-count"></span>
         </div>
+        <!-- Find and sort (2026-12-22, for everyone; visitors browse here too). -->
+        <div class="bfind"><input id="bd-q" class="field" type="search" placeholder="Find a player" aria-label="Find a player or buyer" autocomplete="off">
+          <select id="bd-sort" class="field" aria-label="Sort offers"><option value="rate">Highest rate</option><option value="new">Newest</option><option value="name">Player A-Z</option></select></div>
         <ul class="board" id="board"></ul>
+        <button type="button" class="btn-ghost hide" id="bd-more" style="width:100%;margin-top:10px">Show more</button>
       </section>
     </div>
   </div>
@@ -3010,10 +3010,12 @@ async function resume(){
 
   if(lastGetFailed) return true;     // couldn't reach the board — stay signed in
 
-  const u = market.users[d.key];
-  if(!u || u.banned){ clearDevice(); me = null; return false; }
+  /* The board only carries a member's own account when the server knows his sign-in (2026-12-22), so a missing row
+     means "not signed in" only once the check below says so - a slow moment never signs anyone out. */
+  const u = market.users[d.key] || null;
+  if(u && u.banned){ clearDevice(); me = null; return false; }
   // Password was reset — this browser has to go back through the login.
-  if(u.hasPass === false){ clearDevice(); setToken(''); me = null; return false; }
+  if(u && u.hasPass === false){ clearDevice(); setToken(''); me = null; return false; }
   // The admin account needs a real session for its powers. Signed in from
   // before sessions existed means one more password sign-in.
   if(ADMINS.includes(String(d.key).toLowerCase()) && !getToken()){ clearDevice(); me = null; return false; }
@@ -3033,12 +3035,12 @@ async function resume(){
   if(!live){
     forgetAcct(d.key);
     setToken(''); clearDevice(); me = null;
-    setTimeout(() => { try{ const f = $('#g-user'); if(f && !f.value) f.value = u.name || d.key; }catch(e){}
+    setTimeout(() => { try{ const f = $('#g-user'); if(f && !f.value) f.value = (u && u.name) || d.key; }catch(e){}
       gateMsg('Please sign in once more with your password - it keeps you signed in on Swaps, Boosts and Market data too.'); }, 50);
     return false;
   }
 
-  me = u.name;
+  if(u) me = u.name;
   saveDevice(d.key, me);             // refresh the stamp on every visit
   rememberAcct(d.key, me);
   postBlockNote();
@@ -3063,6 +3065,7 @@ function showConnBanner(broken){
 }
 
 function enter(){
+  { const p = $('#preboard'); if(p) p.remove(); }
   $('#gate').classList.add('hide');
   $('#app').classList.remove('hide');
   $('#me').textContent = me;
@@ -3504,7 +3507,7 @@ function renderSuggest(items, note){
 }
 
 async function runSuggest(q){
-  await loadMyPasses();
+  if(!window.RB_VIEWONLY) await loadMyPasses();
   const mine = ownedFor(q), scanHint = myAll && !myAll.length ? 'Tap Scan at the top to list your own passes here.' : null;
   if(q.length < 2){ if(mine.length || scanHint) renderSuggest(mine, mine.length ? null : 'Type a player name. ' + scanHint); else closeSuggest(); return; }
   try{
@@ -3588,9 +3591,12 @@ function setMode(m){
   document.querySelectorAll('#buysub [data-bsub]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.bsub === bsub)));
   $('#pane-buy').classList.toggle('hide', m!=='buy' || bsub!=='new');
   $('#pane-mine').classList.toggle('hide', m!=='buy' || bsub!=='mine');
-  $('#pane-sell').classList.toggle('hide', m!=='sell');
-  applyBoardVisibility();
+  $('#pane-sell').classList.toggle('hide', m!=='sell'); 
+  guestPlace(); applyBoardVisibility();
 }
+/* A visitor comes to browse (2026-12-22): on the Buyer side the offers sit right under the sport chips, above the post form. */
+function guestPlace(){ if(!window.RB_VIEWONLY) return; const o = $('#bd-open'), p = $('#board-panel'), sub = $('#buysub'), side = document.querySelector('#page-board .cols > aside');
+  if(mode === 'buy'){ side.insertBefore(o, sub); side.insertBefore(p, sub); } else { side.after(o); o.after(p); } }
 $('#buysub').addEventListener('click', e => { const b = e.target.closest('[data-bsub]'); if(!b) return; bsub = b.dataset.bsub;
   try{ localStorage.setItem('ratebrd_bsub_v1', bsub); }catch(e2){} setMode('buy'); });
 
@@ -3601,7 +3607,8 @@ function boardHidden(){
   try{ return localStorage.getItem(BOARD_HIDDEN) === '1'; }catch(e){ return false; }
 }
 const BOARD_OPEN = 'ratebrd_board_open_v1';
-function boardOpen(){ try{ return localStorage.getItem(BOARD_OPEN) === '1'; }catch(e){ return false; } }
+function boardOpen(){ try{ const v = localStorage.getItem(BOARD_OPEN); return v == null && window.RB_VIEWONLY ? true : v === '1'; }   // a visitor sees the offers right away
+catch(e){ return false; } }
 function applyBoardVisibility(){
   const on = boardOpen();
   $('#board-panel').classList.toggle('hide', !on);
@@ -3632,23 +3639,29 @@ $('#s-hide-board').addEventListener('click', () => {
 /* =========================================================
    Render
    ========================================================= */
-let openCounted = false;
-async function render(){
-  await pull();
+let openCounted = false, bdShown = 150, bdT = null;
+$('#bd-q').addEventListener('input', () => { clearTimeout(bdT); bdT = setTimeout(() => { bdShown = 150; render(true); }, 150); });
+$('#bd-sort').addEventListener('change', () => { bdShown = 150; render(true); });
+$('#bd-more').addEventListener('click', () => { bdShown += 300; render(true); });
+async function render(kept){
+  if(kept !== true || !market) await pull();   // finding and sorting use the copy already here
   // One open a day per person; the server ignores the repeats.
   if(me && !openCounted){ openCounted = true; track('open'); }
   updateBell();
   const all = market.offers.filter(o => !market.users[o.user]?.banned);
   try{ drawSellCfg(); }catch(e){}
+  const fq = norm($('#bd-q').value || ''), fs = $('#bd-sort').value;
   const live = all
     .filter(o => spOn(o.sport))
+    .filter(o => !fq || norm(o.player).includes(fq) || norm((market.users[o.user] || {}).name || o.user).includes(fq))
     // Same rate: Vet, then Trusted swappers sit higher.
-    .sort((a,b) => b.rate - a.rate || (LV_RANK[lvOf(b.user)]||0) - (LV_RANK[lvOf(a.user)]||0) || a.ts - b.ts);
+    .sort((a,b) => (fs === 'new' ? b.ts - a.ts : fs === 'name' ? String(a.player).localeCompare(String(b.player)) : 0) || b.rate - a.rate || (LV_RANK[lvOf(b.user)]||0) - (LV_RANK[lvOf(a.user)]||0) || a.ts - b.ts);
 
   $('#board-title').textContent = G16 ? 'Who\'s buying 2016 golf' : spSel.size ? `Buy offers · ${[...spSel].join(', ')}` : 'Buy offers · every sport';
   $('#board-count').textContent = live.length ? `${live.length} standing` : '';
   { const n = $('#bd-open-n'); if(n) n.textContent = live.length ? `${live.length} up` : 'none yet'; applyBoardVisibility(); }
-  $('#board').innerHTML = live.length ? live.map(o => `
+  $('#bd-more').classList.toggle('hide', live.length <= bdShown); $('#bd-more').textContent = `Show more (${live.length - bdShown} left)`;
+  $('#board').innerHTML = live.length ? live.slice(0, bdShown).map(o => `
     <li class="row ${o.user===me.toLowerCase()?'mine':''}">
       <span class="rate num">${o.rate}<small>/1</small></span>
       <span><span class="player">${esc(o.player)}</span><br>${seasonTag(o).trim()} <span class="who">${esc(market.users[o.user]?.name||o.user)}</span>${lvTag(o.user)}${o.goalName ? `<span class="goalto">→ ${esc(o.goalName)}</span>` : ''}</span>
@@ -3658,7 +3671,7 @@ async function render(){
           `<button class="rlink" data-rep="${esc(market.users[o.user]?.name||o.user)}">Report</button>` +
           (isAdmin() ? `<button class="xbtn" data-kill="${o.id}" title="Delete this listing" aria-label="Delete this listing">&times;</button>` : '')}</span>
     </li>`).join('')
-    : `<li class="empty"><b>Nothing on the board yet</b>Post the first offer and sellers will see it.</li>`;
+    : fq ? `<li class="empty"><b>No offers match</b>Try another name, or tap All sports.</li>` : `<li class="empty"><b>Nothing on the board yet</b>Post the first offer and sellers will see it.</li>`;
 
   const mine = all.filter(o => o.user===me.toLowerCase()).sort((a, b) => SP_ORDER.indexOf(a.sport) - SP_ORDER.indexOf(b.sport) || b.rate - a.rate);
   $('#mine-count').textContent = mine.length ? `${mine.length} up` : '';
@@ -5789,20 +5802,20 @@ $('#rs-go').addEventListener('click', async () => {
 const toSignIn = () => location.replace('/?next=' + encodeURIComponent('/board' + ((/rbmove/.test(location.hash) ? '' : location.hash) || window.RB_START_HASH || '')));
 (async () => {
   if(await resume()) { enter(); return; }
-  /* Signed out (Dennis, 2026-12-10): the board can be looked at but not used. Offers load like for everyone;
-     anything that would change something asks them to sign in instead. */
-  me = ''; window.RB_VIEWONLY = true;
+  /* Signed out: the Board is open to browse - offers, search, sports, sorting, top players, OTD (2026-12-22; look-only
+     from 2026-12-10). Only the actions listed in NEED ask for a sign-in; the server refuses them without one anyway. */
+  me = ''; window.RB_VIEWONLY = true; guestPlace();
   try { await pull(); } catch (e) {}
   enter();
   const so = document.getElementById('signout'); if (so) so.hidden = true;
   const ask = () => { let t = document.getElementById('rbvo'); if (!t) { t = document.createElement('div'); t.id = 'rbvo';
       t.style.cssText = 'position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:99999;background:#E8A33D;color:#141925;font:700 14px system-ui,sans-serif;padding:10px 16px;border-radius:999px;box-shadow:0 8px 24px rgba(0,0,0,.35)';
-      t.innerHTML = 'Sign in to use this feature - <a href="/?login=1&next=' + encodeURIComponent(location.pathname + location.search + location.hash) + '" style="color:#141925">Sign in</a>'; document.body.appendChild(t); }
+      t.innerHTML = 'That needs an account - <a href="/?login=1&next=' + encodeURIComponent(location.pathname + location.search + location.hash) + '" style="color:#141925">Sign in</a>'; document.body.appendChild(t); }
     clearTimeout(ask.t); ask.t = setTimeout(() => t.remove(), 3500); };
-  // Looking is fine (tabs, filters, sport and view pickers, search, links); doing anything else asks for a sign-in.
-  const LOOK = '.tabs, .seg, .subtabs, .chips, nav, [data-page], [data-view], [data-tab], [data-sport], [data-sp], [data-sort], [data-filter], summary, a, select, label, .rbnav-top, .rbnav-m, .rbsignin, #rbvo';
-  document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('button, [role="button"], input[type="submit"], input[type="checkbox"], input[type="radio"]');
-    if (!b || e.target.closest(LOOK) || b.closest('.rbnav-top')) return; e.preventDefault(); e.stopPropagation(); ask(); }, true);
+  // What needs an account: posting, their own offers, pulling their cards, reports, alerts and requests.
+  const NEED = '#b-post, #buysub [data-bsub="mine"], #rs-go, #s-exowned, #cscan-save, #cscan-del, #bb-alerts, #bb-report, [data-rep], [data-edit], [data-del], [data-kill], #open-report, #open-bell, #open-feature, [data-bb="#open-feature"], .bmenu a[href="/username"]';
+  document.addEventListener('click', e => { const b = e.target.closest && e.target.closest(NEED);
+    if (!b) return; e.preventDefault(); e.stopPropagation(); ask(); }, true);
   document.addEventListener('submit', e => { e.preventDefault(); e.stopPropagation(); ask(); }, true);
 })();
 </script>

@@ -153,14 +153,14 @@
       + (path0 !== '/support' ? '<a class="rbnav-b rbsup' + (tok ? (scanPage && path0 !== '/my' ? ' ic2' : '') : ' ic') + '" href="/support" aria-label="Support Rax Academy">&#9829;<span class="t"> Support</span></a>' : '') + '</span>'   // Support (Dennis, 2026-12-14)
       + (scanPage && tok ? '<div class="rbscan-m" id="rbscanmsg" role="status" aria-live="polite"></div>' : '');
     document.body.insertBefore(d, document.body.firstChild);
-    /* Signed out: every page opens; a strip under the bar says what an account adds (Dennis, 2026-12-10). Swaps,
-       the Board and 2016 golf can be looked at but not used. */
+    /* Signed out: every page opens; a strip under the bar says what an account adds (Dennis, 2026-12-10). Swaps
+       can be looked at but not used. */
     if (!tok && path0 !== '/') {
-      var only = /^\/(swaps|hour|board|golf2016)$/.test(path0);
+      var only = /^\/(swaps|hour)$/.test(path0);   // the Board and 2016 golf open to visitors (2026-12-22): only their own actions ask for a sign-in
       var bn = document.createElement('div'); bn.className = 'rbsignin' + (only ? ' only' : '');
       bn.innerHTML = '<span>' + (only ? 'Sign in to use this feature - you can look around, but nothing here works until you sign in.' : 'Sign in for the best experience - your own passes, saved settings and notifications.') + '</span><a href="' + esc(nextQ) + '">Sign in</a>';
       d.after(bn);
-      window.RB_VIEWONLY = only;
+      if (only) window.RB_VIEWONLY = true;
     }
     var b = document.getElementById('rbscan'); if (b) b.addEventListener('click', function () { runScan(); });
     var be = document.getElementById('rbedit'); if (be) be.addEventListener('click', function () { if (typeof window.rbEdit === 'function') window.rbEdit(); });

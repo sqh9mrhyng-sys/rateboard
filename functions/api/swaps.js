@@ -5655,7 +5655,7 @@ const MEMBER_OPS = new Set(['savewants', 'confirm', 'recbuys', 'myhour', 'me', '
 const AI_OPS = new Set(['ai', 'aistats', 'aiwords', 'aifeedback', 'aiaccess', 'ailog']);
 const OTD_OPS = new Set(['me', 'scan', 'scanstatus', 'games', 'boostplan', 'search', 'otdpool']);
 // Open to every signed-in member: OTD's page, and the Rate Board's Exclude owned list (2026-11-25: members without Swaps got a 403 and "0 passes left out").
-const PUBLIC_OPS = new Set(['pricehist', 'jserr', 'projections', 'boardtop', 'swapwall', 'tagview', 'g16', 'passlb', 'ownerlist', 'supporters', 'movers']);   // tagview, g16: signed-out visitors too (2026-12-10)
+const PUBLIC_OPS = new Set(['search', 'pricehist', 'jserr', 'projections', 'boardtop', 'swapwall', 'tagview', 'g16', 'passlb', 'ownerlist', 'supporters', 'movers']);   // tagview, g16: signed-out visitors too (2026-12-10)
 const PRED_PUB_MEMO = { at: 0, text: '' };   // the EV page for signed-out visitors   // signed-out visitors (2026-11-27); grows as pages open up
 const TEST_OTD_OPS = new Set(['rplist', 'rpthread', 'rpsend', 'rpseen', 'swapcopy', 'swapremind', 'swapwall', 'swapback', 'swapwallset', 'swapbacksend', 'boardtop', 'me', 'scan', 'scanstatus', 'games', 'search', 'otdpool', 'otdloadouts', 'mypassnames', 'myboardpasses', 'myboardall', 'bulkwatch', 'bulkplayers']);
 
@@ -8328,6 +8328,7 @@ async function tagBuild(env, db, sp) {
 }
 
 const PROJ_MEM = new Map(), TAG_MEM = new Map();
+const PROJ_KICK = new Map();   // when each web process last nudged the heavy one, by sport
 const projMem = c => ({ c, read: 0, byId: new Map((c.rows || []).map(r => [r.i, r])), rowsText: JSON.stringify((c.rows || []).map(({ x, ...r }) => r)) });
 const projSigOf = (n, d, s) => `${n}|${d || ''}|${Math.round(Number(s) || 0)}`;
 async function projSig(env, db, sp) {
@@ -11640,7 +11641,7 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
     /* Closest name (Dennis, 2026-12-21: "naphessa collier" wasn't found - "Can it make assumptions?"). Only when the bot asks
        (fuzzy=1) and nothing matched: same first or last name, or the same initials, then the fewest letters different. */
     let assumed = null;
-    if (!rows.length && url.searchParams.get('fuzzy') === '1' && q.length >= 4) { try {
+    if (!rows.length && url.searchParams.get('fuzzy') === '1' && (acc.who || INTERNAL_TRUST.has(request)) && q.length >= 4) { try {
       const c = closeName(q, ((await (() => { const w = plainName(q).split(' ').filter(Boolean), f = w[0], l = w[w.length - 1], sf = String(url.searchParams.get('sport') || ''), sq = /^[a-z]+$/.test(sf) ? ' AND sport=?' : '';
         const pats = w.length > 1 ? ['% ' + l, f + ' %', f[0] + '% ' + l[0] + '%'] : [f[0] + '%', '% ' + f[0] + '%', '%_' ];
         return db.prepare(`SELECT sport, season, playerId, player, team, rax, games FROM swap_index WHERE (${pats.slice(0, w.length > 1 ? 3 : 2).map(() => 'lname LIKE ?').join(' OR ')})${sq} ORDER BY rax DESC LIMIT 20000`).bind(...pats.slice(0, w.length > 1 ? 3 : 2), ...(sq ? [sf] : [])).all(); })()).results) || []);
@@ -12834,13 +12835,20 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
       if (m) { try { m.force = Number(await env.RATEBOARD_KV.get(`proj_force_v1_${sp}`)) || 0; } catch (e) {} }
     }
     let c = m ? m.c : null;
+    /* A web process never builds (2026-12-22): it hands out the saved copy at once and nudges the heavy process, which
+       decides for itself whether anything changed. list=1 is the public list - the same for everyone, no account read -
+       so browsers may keep it a minute; mine=1 is only the member's own passes, asked for separately. */
+    const webRole = process.env.ROLE === 'web', projHead = { 'content-type': 'application/json', 'cache-control': url.searchParams.get('list') === '1' ? 'public, max-age=60, stale-while-revalidate=600' : 'no-store' };
+    if (webRole && url.searchParams.get('mine') !== '1' && Date.now() - (PROJ_KICK.get(sp) || 0) > 60000) { PROJ_KICK.set(sp, Date.now());
+      try { waitUntil(fetch(`http://127.0.0.1:${process.env.HEAVY_PORT || 8789}/api/swaps?op=projections&kick=1&sport=${sp}`, { signal: AbortSignal.timeout(110000) }).then(x => x.text()).catch(() => {})); } catch (e) {} }
     // One player's breakdown (tapping his line).
     const pid = Number(url.searchParams.get('pid'));
     if (pid) { const row = m ? m.byId.get(pid) : null; return json({ row: row || null, ...(await projDetail(env, sp, row, c)) }); }
     const lockK = `proj_lock_v1_${sp}`;
     let stale = !c || (acc.admin && url.searchParams.get('refresh') === '1') || (m && m.force > c.at) || Number(c.zfix || 0) < 4;   // 4 = per-team log cutoff (2026-11-25); zfix: blank-rax 0s counted (2026-11-12); 2 = missed-last-game flag (2026-11-13)
     // Rebuilt when the game data has changed - and at most every 30 minutes while games are coming in.
-    if (!stale && Date.now() - c.at > 30 * 60000) { try { stale = (await projSig(env, db, sp)) !== c.sig; } catch (e) { stale = Date.now() - c.at > 24 * 3600000; } }
+    if (!webRole && !stale && Date.now() - c.at > 30 * 60000) { try { stale = (await projSig(env, db, sp)) !== c.sig; } catch (e) { stale = Date.now() - c.at > 24 * 3600000; } }
+    if (webRole) stale = false;
     if (stale) {
       if (m) m.force = 0;   // this worker asks for the rebuild once
       let locked = false; try { locked = !!(await env.RATEBOARD_KV.get(lockK)); } catch (e) {}
@@ -12857,13 +12865,14 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
     if (!c.gd) { try { const k = `proj_gd_v1_${sp}`; let g = await env.RATEBOARD_KV.get(k);
       if (!g) { const r = await db.prepare('SELECT MAX(day) AS d FROM gamelog WHERE sport=? AND season=? AND rax IS NOT NULL').bind(sp, Number(PROJ_SEASON[sp][0])).first(); g = (r && r.d) || ''; if (g) await env.RATEBOARD_KV.put(k, g, { expirationTtl: 1800 }); }
       if (g) c.gd = g; } catch (e) {} }
-    const u = me ? await urow('passes') : null;
+    if (url.searchParams.get('kick') === '1') return json({ ok: true, at: c.at });
+    const u = me && url.searchParams.get('list') !== '1' ? await urow('passes') : null;
     const [se] = PROJ_SEASON[sp];
     // Their passes for this season, with the card's id so a name can open their own card.
     const mine = parse(u && u.passes, []).filter(p => p.sport === sp && Number(p.season) === se && p.kind !== 'team').map(p => [Number(p.id), p.passId ? Number(p.passId) : null]);
+    if (url.searchParams.get('mine') === '1') return json({ sport: sp, mine });
     // The list goes out as the text made once per build; only their own passes are added.
-    return new Response(`{"at":${c.at},"gd":${JSON.stringify(c.gd || null)},"sport":${JSON.stringify(c.sport)},"season":${c.season},"players":${c.players || 0},"rows":${m.rowsText},"mine":${JSON.stringify(mine)}}`,
-      { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+    return new Response(`{"at":${c.at},"gd":${JSON.stringify(c.gd || null)},"sport":${JSON.stringify(c.sport)},"season":${c.season},"players":${c.players || 0},"rows":${m.rowsText},"mine":${JSON.stringify(mine)}}`, { headers: projHead });
   }
   if (op === 'boostdays') {
     const sp = String(url.searchParams.get('sport') || '');
