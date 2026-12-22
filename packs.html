@@ -866,7 +866,7 @@ function bpPaint(){
   $('#bphead').innerHTML = `<tr><th class="l hm">#</th><th class="l">Player</th><th>Packs<span class="sub2">to ${tgt === 'Legendary' ? 'Leg.' : esc(tgt)}</span></th><th>Rax</th><th>${esc(S.profit)}</th><th>Days<span class="sub2">at ${ppd}/day</span></th></tr>`;
   const val = r => bp.sort === 'keep' ? (r.value != null ? `Leg. booster ${num(r.value)} rax · ${r.gamesLeft} games left` : '')
     : bp.sort === 'bulk' ? `Rare sells ~${num(r.sellsFor)} (${num(r.afterTax)} after cut) · ${num(r.sales)} sales this week`
-    : `+${num(r.addsPerYear)} OTD rax a year`;
+    : `${r.upgrade ? 'Upgrade yours · ' : ''}+${num(r.addsPerYear)} OTD rax a year`;
   $('#bpbody').innerHTML = list.map((r, i) => { const k = bpKey(r), open = bpOpen === k, d = bpDays(r.packs);
     return `<tr class="row${open ? ' open' : ''}" data-bk="${esc(k)}"><td class="l hm">${i + 1}</td><td class="l pl">${r.link ? `<a href="${esc(r.link)}" target="_blank" rel="noopener">${esc(r.player)}</a>` : esc(r.player)}<span class="sub">${esc(r.seasonName || r.season)}${r.team ? ' · ' + esc(r.team) : ''}</span><span class="v">${esc(val(r))}</span></td>`
       + `<td>${r.packs == null ? '–' : num(r.packs)}</td><td>${num(r.cost)}</td><td>${bpMoney(r.profit)}</td><td>${d == null ? '–' : num(d)}</td></tr>`
@@ -890,8 +890,8 @@ function bpDetail(r){
   const line = (t, x) => { if(x.error || x.packs == null) return `<tr><td class="l"><span class="${rarCls(t)}">${t}</span></td><td colspan="4" class="l note">${esc(x.error || 'No pack history for him yet.')}</td></tr>`;
     const d = Math.ceil(x.packs / ppd);
     return `<tr><td class="l"><span class="${rarCls(t)}">${t}</span></td><td>${num(x.packs)}</td><td>${num(x.rax)}</td><td>${num(d)}</td><td>${bpMoney(endProfit(t, x))}</td></tr>`; };
-  return `<div class="dtabs"><b>${esc(r.player)}</b><span class="note">${esc(c.seasonName || r.seasonName || '')} · from a new pass${c.legendary && c.legendary.avgPlayRating ? ` · his plays average ${fmtR(c.legendary.avgPlayRating)}` : ''}</span></div>`
-    + `<div class="scroll"><table class="lad"><thead><tr><th class="l">To</th><th>Packs</th><th>Rax</th><th>Days<span class="sub2">at ${ppd}/day</span></th><th>Profit<span class="sub2">at the end</span></th></tr></thead><tbody>${line('Rare', c.rare || {})}${line('Legendary', c.legendary || {})}</tbody></table></div>`
+  return `<div class="dtabs"><b>${esc(r.player)}</b><span class="note">${esc(c.seasonName || r.seasonName || '')} · from ${r.upgrade ? 'your pass' : 'a new pass'}${c.legendary && c.legendary.avgPlayRating ? ` · his plays average ${fmtR(c.legendary.avgPlayRating)}` : ''}</span></div>`
+    + `<div class="scroll"><table class="lad"><thead><tr><th class="l">To</th><th>Packs</th><th>Rax</th><th>Days<span class="sub2">at ${ppd}/day</span></th><th>Profit<span class="sub2">at the end</span></th></tr></thead><tbody>${r.upgrade ? '' : line('Rare', c.rare || {})}${line('Legendary', r.upgrade ? { packs: r.packs, rax: r.cost } : c.legendary || {})}</tbody></table></div>`
     + `<p class="note" style="margin:6px 0 0">Days at ${ppd} pack${ppd > 1 ? 's' : ''} a day. Profit at the end = ${pl}${bp.sort === 'bulk' ? ' (Legendary sale prices aren\'t in this list)' : bp.sort === 'otd' ? ' (OTD numbers are for a Legendary pass)' : ''}. Packs are random - this is his average.</p>`;
 }
 async function bpToggle(k){

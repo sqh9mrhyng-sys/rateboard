@@ -429,7 +429,9 @@ function passOptions(i, ctx){
   const left0 = Math.max(0, capOf(p, p.lv) - earned);
   const out = [];
   const L = ladderOf(p);
-  for(let k = Math.max(0, p.lv + 1); k < Math.min(L.length, p.lv + 9); k++){
+  for(let k = Math.max(0, p.lv + 1); k < L.length; k++){
+    // The next 8 levels, and the first level of every higher rarity (2026-12-21: a target of Iconic skipped every pass under Mystic 3).
+    if(k >= p.lv + 9 && L[k][3] === L[k - 1][3]) continue;
     const m = L[k][1];
     let own1 = 0, whole = 0; const dd = new Map();
     for(const d of days){
@@ -975,29 +977,30 @@ $('#bgo').addEventListener('click', async () => {
     pools.push([se, j]);
   }
   $('#bgo').disabled = false;
-  const E = vEntries(), base = vScore(E, claims), have = new Set(E.map(e => e.key));
+  // Players held below the level picked count as upgrades: the gain over the pass there now (2026-12-21).
+  const E = vEntries(), base = vScore(E, claims), have = new Map(E.map((e, i) => [e.key, i]));
   const rows = [];
   for(const [se, j] of pools) for(const [id, games] of Object.entries(j.games || {})){
-    const key = `${sp}:${se}:${id}`; if(have.has(key)) continue;
+    const key = `${sp}:${se}:${id}`, hi = have.has(key) ? have.get(key) : -1; if(hi >= 0 && (E[hi].mult >= m || (!E[hi].mine && !V.some(v => v.key === key)))) continue;
     VG[key] = games;
     const dates = new Map(); for(const [d, r] of games) dates.set(d, (dates.get(d) || []).concat(r));
     let add = 0, ov = 0;
     for(const [d, rs] of dates){
-      const cur = base.byDay.get(d) || [], before = cur.length ? base.dayRes.get(d).earned : 0;
+      const all = base.byDay.get(d) || [], before = all.length ? base.dayRes.get(d).earned : 0, cur = hi >= 0 ? all.filter(r => r.i !== hi) : all;
       const after = scoreDay(cur.concat(rs.map(r => ({ i: -1, sport: sp, rax: r * m }))), claims);
       add += after.earned - before; if(after.total > after.earned) ov++;
     }
     const nm = (j.names || {})[id] || [];
-    rows.push({ key, id: Number(id), se, name: nm[0] || 'Player ' + id, team: nm[1] || '', games: games.length, raw: games.reduce((a, g) => a + g[1], 0) * m, add, ov });
+    rows.push({ key, id: Number(id), se, name: nm[0] || 'Player ' + id, team: nm[1] || '', games: games.length, raw: games.reduce((a, g) => a + g[1], 0) * m, add, ov, up: hi >= 0 });
   }
   rows.sort((a, b) => b.add - a.add); bPool = { sp, rows };
   $('#bout').innerHTML = rows.slice(0, 40).map((r, n) => `<tr><td>${n + 1}</td><td>${esc(r.name)} <span class="note">${esc(r.team)}${seasons.length > 1 ? ' · ' + esc(seasonLbl(sp, r.se)) : ''}</span></td><td>${fmt(r.games)}</td><td>${fmt(r.raw)}</td>
-    <td style="color:var(--ok)"><b>+${fmt(r.add)}</b></td><td>${r.ov || '–'}</td><td><button class="x" data-badd="${esc(r.key)}">Add</button></td></tr>`).join('')
+    <td style="color:var(--ok)"><b>+${fmt(r.add)}</b></td><td>${r.ov || '–'}</td><td><button class="x" data-badd="${esc(r.key)}">${r.up ? 'Upgrade' : 'Add'}</button></td></tr>`).join('')
     || '<tr><td colspan="7" class="note">No games saved for that season.</td></tr>';
 });
 $('#bout').addEventListener('click', e => { const b = e.target.closest('[data-badd]'); if(!b || !bPool) return; const r = bPool.rows.find(x => x.key === b.dataset.badd); if(!r) return;
-  V.push({ key: r.key, sport: bPool.sp, season: r.se, id: r.id, name: r.name, k: Number($('#blevel').value) }); vSave(); vDraw();
-  b.textContent = 'Added'; b.disabled = true; });
+  V = V.filter(v => v.key !== r.key); V.push({ key: r.key, sport: bPool.sp, season: r.se, id: r.id, name: r.name, k: Number($('#blevel').value) }); vSave(); vDraw();
+  b.textContent = r.up ? 'Upgraded' : 'Added'; b.disabled = true; });
 // The two tabs; the one open is remembered.
 function showV(v){ document.querySelectorAll('#otdtabs button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === v)));
   $('#v-opt').hidden = v !== 'opt'; $('#v-view').hidden = v !== 'view'; try{ localStorage.setItem('otd_tab_v1', v); }catch(e){}
