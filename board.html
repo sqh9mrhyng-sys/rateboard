@@ -5193,7 +5193,7 @@ const CB_SPORT_LABEL = { ncaam:'CBB', ncaaf:'CFB', nfl:'NFL', nba:'NBA', nhl:'NH
 /* Game data explorer (2026-12-17, Board faster): its code - about 170 KB, most of this page - lives in /board-gd.js and
    loads the first time Game data is opened, so the board itself opens faster on phones. */
 let GD_LOAD = null;
-const gdLoad = () => GD_LOAD || (GD_LOAD = new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = '/board-gd.js?v=4';
+const gdLoad = () => GD_LOAD || (GD_LOAD = new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = '/board-gd.js?v=5';
   sc.onload = ok; sc.onerror = () => { GD_LOAD = null; no(new Error('load')); }; document.head.appendChild(sc); }));
 async function cbbPanel(){ const stub = cbbPanel;
   try { await gdLoad(); } catch (e) { const g = $('#page-cbb'); if (g) g.innerHTML = '<p class="note" style="padding:16px">Could not load Game data - check your connection and try again.</p>'; return; }

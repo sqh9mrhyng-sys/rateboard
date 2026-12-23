@@ -1000,7 +1000,7 @@ async function cbbPanel(){
     const say = (t, sub, btn) => { ROWS = []; TOTAL = 0; $b('#cb-head').innerHTML = ''; wrap.classList.remove('busy'); wrap.classList.add('fit'); box.querySelector('.ot-g').classList.remove('side'); foot.classList.add('hide'); body.innerHTML = `<tr class="ot-say"><td><b>${esc(t)}</b><span class="note">${esc(sub)}</span>${btn}</td></tr>`; $b('#cb-count').textContent = ''; };
     if(!st.pairs.length) return say('Pick a season to start', 'Every sport and season collected is under Seasons.', '<button class="ot-b pri" data-spick="1">Pick seasons</button>');
     const keep = { offset: st.offset, limit: st.limit }; if(more) st.offset = ROWS.length; else { st.offset = 0; if(want) st.limit = Math.min(500, Math.max(100, want)); }
-    if(!ROWS.length && !more){ drawHead(); const n = cols().length + 2; body.innerHTML = Array(14).fill(`<tr class="ot-sk">${Array(n).fill('<td><i></i></td>').join('')}</tr>`).join(''); fit(); } else if(!more) wrap.classList.add('busy');
+    if(!ROWS.length && !more){ drawHead(); const n = cols().length + 2; body.innerHTML = Array(40).fill(`<tr class="ot-sk">${Array(n).fill('<td><i></i></td>').join('')}</tr>`).join(''); fit(); } else if(!more) wrap.classList.add('busy');
     if(more) $b('#ot-more').textContent = 'Loading…'; else if(!ROWS.length) $b('#cb-count').textContent = 'Loading…';
     let d = null, err = ''; const url = qs(); try { d = await ask(url, loadAbort.signal); } catch(e){ if(e && e.name === 'AbortError') return; err = 'Could not reach the site.'; }
     if(seq !== loadSeq) return; st.offset = keep.offset; st.limit = 100; wrap.classList.remove('busy');
