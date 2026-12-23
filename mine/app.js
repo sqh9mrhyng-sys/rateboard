@@ -31,7 +31,7 @@ export const EX = {
   ret: ['e', 'Net cash flow + estimated value of what you still hold.'], roi: ['e', '(Earnings + sales + estimated value − spending) ÷ spending.'], back: ['v', '(Earnings + sales) ÷ spending. No estimates in it.'],
   beven: ['p', 'What\'s still not recovered ÷ your average daily earnings and sales profit over the last 30 days. It assumes you stop spending.'],
   alloc: ['r', 'What this pass cost you. A pack\'s exact price is shared between its cards by rating. Cards you trade take their cost with them to the player you receive, so one 200 rax pack is only ever 200 rax.'],
-  direct: ['v', 'Rax paid for this player\'s own packs, cards and pass, before anything moved in swaps.'], life: ['v', 'Real\'s own lifetime total for this pass.'],
+  direct: ['v', 'Rax paid for this player\'s own packs, cards and pass, before anything moved in swaps.'], life: ['v', 'The number Real shows on each pass, added up. It already includes On This Day claims. Passes you no longer had when the import began aren\'t in it.'], passes: ['v', 'What your passes paid in these dates, from Real\'s ledger. For All time it\'s the number shown on each pass instead.'],
   est: ['r', 'His games from the day you got the pass, each at the multiplier your rating gave you that day, fitted so the days add up to Real\'s total for the pass.'], luck: ['r', 'Each player pack is compared with the plays in that player\'s pool. The pool on file is today\'s, so packs from a season still being played are an estimate.'] };
 export function explain(title, k, extra) { const e = EX[k] || ['v', '']; sheet(title, `<p class="kd k${e[0]}"><b>${KIND[e[0]][0]}</b> ${KIND[e[0]][1]}</p><p>${e[1]}</p>${extra || ''}`); }
 
@@ -53,7 +53,12 @@ export const row = (...c) => { const e = h('<div class="rw"></div>'); e.append(.
 
 /* ---- What's picked right now ---- */
 let CX = null; export function ctx() { if (CX) return CX; const R = C.range(S, D), ix = C.pick(D, S, R.a, R.b), all = S.pre === 'all', T = C.totals(D, ix), prev = R.prev && S.cmp ? C.totals(D, C.pick(D, S, R.pa, R.pb)) : null; CX = { R, ix, T, prev, all, by: C.bucketOf(R.len, S.by) }; CX.pass = () => CX._p || (CX._p = F ? C.perPass(D, F, S, R.a, R.b, all) : new Map()); CX.passPrev = () => F && R.prev && S.cmp ? CX._q || (CX._q = C.perPass(D, F, S, R.pa, R.pb, false)) : null;
-  if (F && C.narrow(S)) { const fix = (t, m) => { t.earn = 0; for (const x of m.values()) t.earn += x.earn; t.game = t.earn; t.net = t.earn + t.sales - t.spend; t.fromPasses = 1; }; fix(T, CX.pass()); if (prev) fix(prev, CX.passPrev()); } CX.val = () => D.passes.filter(p => C.passOk(p, S)).reduce((a, p) => a + (p.val || 0), 0); return CX; }
+  if (F && C.narrow(S)) { const fix = (t, m) => { t.earn = 0; for (const x of m.values()) t.earn += x.earn; t.game = t.earn; t.net = t.earn + t.sales - t.spend; t.fromPasses = 1; }; fix(T, CX.pass()); if (prev) fix(prev, CX.passPrev()); } /* Pass earnings are the number Real shows on each pass, added up (Dennis, 2026-12-22). That number already holds On This Day
+     claims. A shorter period uses the ledger, because a pass's number has no dates. Until the ledger is complete the cash
+     flow stays with the ledger's own dates, so a lifetime of earnings is never set against a few weeks of spending. */
+  const pe = t => t.game + t.otd; T.pass = pe(T); T.other = T.earn - pe(T); if (prev) { prev.pass = pe(prev); prev.other = prev.earn - pe(prev); }
+  if (all) { T.pass = D.passes.reduce((a, p) => a + (C.passOk(p, S) ? p.earned || 0 : 0), 0); T.life = 1; if (C.narrow(S)) T.other = 0; if (D.led || C.narrow(S)) { T.earn = T.pass + T.other; T.net = T.earn + T.sales - T.spend; } } else if (C.narrow(S)) { T.pass = T.earn; T.other = 0; if (prev) { prev.pass = prev.earn; prev.other = 0; } }
+  CX.val = () => D.passes.filter(p => C.passOk(p, S)).reduce((a, p) => a + (p.val || 0), 0); return CX; }
 export function set(p, quiet) { Object.assign(S, p); CX = null; LS.set('f', { ...S }); if (!quiet) { bar(); show(1); } }
 export const clear = () => set({ sp: [], se: 0, pl: -1, tm: -1, ra: 0, ty: [], w: -1, me: '', cf: -1 });
 export const xlab = (b, by) => { const d = new Date(C.iso(b[0]) + 'T12:00'); return by === 'month' ? d.toLocaleDateString('en-US', { month: 'short', year: '2-digit' }).replace(' ', " '") : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }); }, xfull = (b, by) => by === 'day' ? dt(b[0]) : by === 'month' ? new Date(C.iso(b[0]) + 'T12:00').toLocaleDateString('en-US', { month: 'long', year: 'numeric' }) : `${dt(b[0], 0)} – ${dt(b[1])}`;
