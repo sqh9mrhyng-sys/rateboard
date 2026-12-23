@@ -1,4 +1,5 @@
 import { isAdminRequest, allow, clientIp, forbidden, sessionKey, ADMINS, touchSeen, userStats, sessionState } from '../../lib/auth.js';
+import { probe as mineProbe } from '../../lib/mine/core.js';
 import { aiProCheck1218, pollardDiag1218, aiSalesCheck1218, aiScopeCheck1218, aiGrindCheck1218, aiCap1218, aiOpen1218, aiCostDiag1218b, fcBayernDiag1218, aiEarnCheck1218, aiOtdCheck1218, aiTosCheck1218, boostDiag1218, aiTokDiag1218, aiCostDiag1218, leakDiag1218, aiCheck1218n, aiCheck1218m, aiCheck1218l, aiCheck1218k, aiCheck1218j, aiInvite1218, aiCheck1218i, aiCheck1218h, aiCheck1218g, aiCheck1218f, aiCheck1218e, aiCheck1218c, aiProbe1218, aiCheck1218, reporterRateCount1218, retalRestore1218, retalClear1218, budgetDo1218, budgetCheck1218, supSkip1218, supLogCheck1218, supNudgeCheck1218, activeDiag1218, injCheck1217, injProbe1217, haliDiag1217, pollProbe1217f, pollProbe1217e, pollProbe1217d, pollProbe1217c, pollProbe1217b, pollProbe1217, requestReplies1217d, requestReplies1218, requestReplies1217c, cfbFaceCheck, requestReplies1217b, fcLineupPushTick, avFillTick, pastDayNudge, requestReplies1217, feedWatch, boostOutTick, ownerListWarm, fcrSchedWarm, ufcFighterTick, passLbBuild, fcRealCheck, realSchedTick, realSchedStatus, boostTopBuild, boardAutoMod, swapCommentSweep, bulkWatchTick, bulkWatchFresh, bulkGoneNote, nicheNudge, otdReminders, grpDmTick, grpDmStatus, draftScan, draftCheck, draftGap, swapTick, dmTickKey, boostRefresh, swapAccess, fcKeysOf, fcLineupTick, fcSchedule, whyNotFull, TAG_DEFS, scanProbe, boostProbe, wiltProbe, multProbe, untouchProbe, keepProbe, dennisProbe, pfpProbe, dmOwner, testPredPushOnce, tzProbe, cfbPassProbe, routeId, realWait, realBusy } from './swaps.js';
 import { watchEnv, readSlow, readUse, jobOverBudget, addJobUse, jobUse, jobHistory, capNow } from '../../lib/dbwatch.js';
 import { packAllowed } from './kv.js';
@@ -10534,6 +10535,7 @@ export async function onRequestGet(ctx) {
     __wu('avFillTick', avFillTick(env).catch(() => {}));
     __wu('fcLineupPushTick', fcLineupPushTick(env).catch(() => {}));
     __wu('cfbFaceCheck', cfbFaceCheck(env).catch(() => {}));
+    __wu('mineTick', mineProbe(env).catch(() => {}));   // My Analytics (owner only)
     __wu('pollsTick', pollsTick(env).catch(() => {}));   // Real's game polls for /polls   // FC lineup notifications (opt-in)
     __wu('otdPrebuilt', import('../../lib/otdbest.js').then(m => m.otdPrebuiltTick(env)).catch(() => {}));   // prebuilt OTD loadouts, checked once a day (2026-12-22)
     __wu('passLbBuild', passLbBuild(env).then(() => passLbBuild(env, false, 'team')).catch(() => {}));   // top 500 player and team passes, once a day

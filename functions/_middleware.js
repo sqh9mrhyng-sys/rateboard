@@ -70,7 +70,7 @@ function pageOf(request, url) {
 
 /* Pages with nothing for a visitor to read - private, account or admin pages - carry no ad code, and neither do errors
    or the sign-in screen (2026-12-22). Every public page keeps it, Home included, which is what AdSense checks. */
-const NO_ADS = /^\/(admin|testers|my|ai|ai-export|survey|wheel|look|supportbar|send|username|report|reports|notifications|viewas|otd-breakdown|learn-preview|preview)(\/|\.|$)/;
+const NO_ADS = /^\/(admin|testers|my|ai|ai-export|survey|wheel|look|supportbar|send|username|report|reports|notifications|viewas|otd-breakdown|learn-preview|preview|my-analytics)(\/|\.|$)/;
 const adsOn = (url, res) => res.status === 200 && !NO_ADS.test(url.pathname) && !url.searchParams.has('login') && !url.searchParams.has('next');
 /* One address per page for search engines: added where a page doesn't name its own, so ?tab=, ?next= and the like all
    count as the same page. */

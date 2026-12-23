@@ -4,6 +4,7 @@ Disallow: /admin
 Disallow: /testers
 Disallow: /learn-preview
 Disallow: /preview/
+Disallow: /my-analytics
 Disallow: /supportbar
 Disallow: /ai
 Allow: /

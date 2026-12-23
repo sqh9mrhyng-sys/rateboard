@@ -1,0 +1,6 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>My Analytics</title>
+<style>body{background:#0b1424;color:#dbe6f5;font:14px/1.45 system-ui;margin:0;padding:20px}pre{white-space:pre-wrap;word-break:break-word}</style></head><body><h1>My Analytics</h1><pre id="o">Loading</pre>
+<script>(async()=>{const o=document.getElementById('o'),q=new URLSearchParams(location.search),n=q.get('n')||'';let t='';try{t=localStorage.getItem('ratebrd_token_v1')||''}catch(e){}
+const r=await fetch('/api/mine?op=probe'+(n?'&n='+encodeURIComponent(n):''),{headers:{'x-rb-token':t},cache:'no-store'});if(!r.ok){o.textContent=r.status===403?'This page is private.':'Could not load ('+r.status+').';return}
+const j=await r.json();if(!n){o.textContent=JSON.stringify(j,null,1);return}
+const a=+q.get('a')||0;o.textContent=j?j.url+' '+j.st+' '+(j.body||'').length+'\n'+(j.body||'').slice(a,a+(+q.get('l')||20000)):'none'})()</script></body></html>
