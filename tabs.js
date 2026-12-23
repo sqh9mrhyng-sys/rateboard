@@ -6,7 +6,7 @@
     if (navigator.sendBeacon) navigator.sendBeacon('/api/swaps?op=jserr', new Blob([body], { type: 'application/json' }));
     else fetch('/api/swaps?op=jserr', { method: 'POST', headers: { 'content-type': 'application/json' }, body: body, keepalive: true }); } catch (e) {} }
   window.addEventListener('error', function (e) { if (!e || !e.message) return; send(e.message, e.filename, e.lineno); });
-  window.addEventListener('unhandledrejection', function (e) { var r = e && e.reason; if (!r || !(r instanceof Error)) return; if (/abort|network|fetch|load failed/i.test(r.message)) return; send('Unhandled: ' + r.message, (r.stack || '').split('\n')[1] || '', 0); });
+  window.addEventListener('unhandledrejection', function (e) { var r = e && e.reason; if (!r || !(r instanceof Error)) return; if (/abort|network|fetch|load failed|skipTransition/i.test(r.message)) return;   /* 2026-12-23: a page-change animation the browser skipped is not an error */ send('Unhandled: ' + r.message, (r.stack || '').split('\n')[1] || '', 0); });
 })();
 /* Bottom tab bar on phones (Dennis, 2026-12-17): Home always first, then up to 4 pages each member picks with the
    + button. Kept on this phone. Not inside frames (Your account's tabs). */

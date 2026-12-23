@@ -399,7 +399,8 @@ function passOptions(i, ctx){
   const windowSum = dd => { let a = 0; for(const [d, v] of dd) a += v * (counts.get(d) || 0); return a; };
   const days = [...new Set(p.games.map(g => g[0]))];
   const own0 = per.get(i).won;
-  const base = days.reduce((a, d) => a + dayRes.get(d).earned, 0);
+  // A game day with no claims in the 12-month scan isn't in dayRes: it earns 0 (2026-12-23: threw on dayRes.get(d).earned).
+  const base = days.reduce((a, d) => a + (dayRes.get(d)?.earned || 0), 0);
   // Under 10 plays there are no packs for the player and the pass is close
   // to impossible to grind, so it gets no advice. Teams and FC don't come
   // from player packs, so this doesn't apply to them.
@@ -418,7 +419,7 @@ function passOptions(i, ctx){
     let own1 = 0, whole = 0; const dd = new Map();
     for(const d of days){
       const lst = dayList(d, [i, m]), sc = scoreDay(lst, claims);
-      whole += sc.earned; dd.set(d, sc.earned - dayRes.get(d).earned);
+      whole += sc.earned; dd.set(d, sc.earned - (dayRes.get(d)?.earned || 0));
       for(const r of sc.won) if(r.i === i) own1 += r.rax;
     }
     const left1 = Math.max(0, capOf(p, k) - earned);

@@ -86,7 +86,8 @@ $('#who').addEventListener('input', () => { clearTimeout(sT); picked = ''; $('#w
     $('#sug').hidden = !rows.length;
     if (!rows.length) $('#whonote').textContent = 'Not a Rax Academy member - double-check the spelling on Real.'; }, 200); });
 $('#sug').addEventListener('click', e => { const b = e.target.closest('[data-u]'); if (!b) return; $('#who').value = picked = b.dataset.u; $('#sug').hidden = true; $('#whonote').textContent = '✓ Picked @' + b.dataset.u; $('#why').focus(); });
-document.addEventListener('click', e => { if (!e.target.closest('#sug') && e.target.id !== 'who') $('#sug').hidden = true; });
+// #sug is gone once a report is sent and the form is replaced (2026-12-23: tapping the page after sending threw).
+document.addEventListener('click', e => { const s = $('#sug'); if (s && !e.target.closest('#sug') && e.target.id !== 'who') s.hidden = true; });
 $('#f').addEventListener('submit', async e => { e.preventDefault();
   const target = $('#who').value.trim().replace(/^@/, ''), reason = $('#why').value.trim();
   if (target.length < 2 || reason.length < 3) { $('#msg').className = 'msg bad'; $('#msg').textContent = 'Add a username and what happened.'; return; }
