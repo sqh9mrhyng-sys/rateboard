@@ -1,0 +1,52 @@
+/* My Analytics rules, on made-up records only (they never leave this file). Run: node server/tests/mine-engine.mjs */
+import { build, classify, share, matchTrades, RULES } from '../../lib/mine/engine.js';
+let ok = 0, bad = 0; const eq = (n, a, b) => { const p = JSON.stringify(a) === JSON.stringify(b); p ? ok++ : (bad++, console.log('FAIL', n, 'got', JSON.stringify(a), 'want', JSON.stringify(b))); };
+const M = 60000, H = 60 * M, T0 = Date.parse('2026-12-01T08:00:00Z'); let id = 1;
+export function world() { const w = { led: [], off: [], lst: [], pack: [], card: [], pass: [], person: [], pred: [], site: [], over: [], say: {}, ledFrom: 0 }; const L = (at, val, kind, x = {}) => { const r = { id: id++, at, val, kind, typ: 'vc', disp: '', ...x }; w.led.push(r); return r; };
+  w.L = L; w.packOpen = (at, cost, pl, vals, x = {}) => { const p = 9000 + id++; w.pack.push({ id: p, sport: 'nfl', season: 2026, kind: 'player', at, readAt: 1, n: vals.length, ...x }); L(at, -cost, 'cardpack', { pack: p, sport: 'nfl', ent: pl, etype: 'player' }); return vals.map(v => { const c = { id: 100000 + id++, pack: p, sport: 'nfl', season: 2026, etype: 'play', rarity: 1, value: v, player: pl, made: at }; w.card.push(c); return c.id; }); };
+  w.theirs = (at, pl, vals) => { const p = 9000 + id++; return vals.map(v => { const c = { id: 100000 + id++, pack: p, sport: 'nfl', season: 2026, etype: 'play', rarity: 1, value: v, player: pl, made: at }; w.card.push(c); return c.id; }); };
+  const offer = (dir, at, card, amt, who) => { const o = id++, c = w.card.find(x => x.id === card); w.off.push({ id: o, dir, amt, card, done: at, sport: c.sport, season: c.season, etype: 'play', player: c.player, rarity: c.rarity, value: c.value, cp: who, pack: c.pack }); return o; };
+  w.buy = (at, card, amt, who) => L(at, -amt, 'cardmarketplaceauctionwin', { card, off: offer('out', at, card, amt, who) }); w.sell = (at, card, amt, who) => L(at, amt - Math.round(amt * .1), 'cardmarketplaceauctionsale', { card, off: offer('in', at, card, amt, who) });
+  w.aucBuy = (at, card, amt) => { const l = id++; w.lst.push({ id: l, side: 'bid', card, ends: at, fin: amt, won: 1, sport: 'nfl', season: 2026, player: 1, value: 2 }); return L(at, -amt, 'cardmarketplaceauctionwin', { card, lst: l }); };
+  return w; }
+const one = (f, o) => { const w = world(); f(w); const r = build(w, o); eq('adds up', r.recon.diff, 0); const F = {}; for (const f of r.flows) F[f[0] + f[3]] = (F[f[0] + f[3]] || 0) + f[4]; eq('movements match totals', r.inv.every(o => ['pass', 'pack', 'buy', 'swapIn', 'in160', 'swapOut', 'sale', 'direct', 'real'].every(f => Math.abs((F[o.k + f] || 0) - o[f]) < .006)), true); return r; };
+const sum = (r, f) => r.inv.reduce((a, o) => a + o[f], 0);
+
+eq('share exact', share(200, [1, 1, 1]), [66.67, 66.67, 66.66]); eq('share by rating', share(100, [3, 1]), [75, 25]); eq('share zero weights', share(10, [0, 0]), [5, 5]);
+eq('classify', ['cardpack|-200', 'cardpack|0', 'cardmarketplaceauctionwin|-5', 'cardmarketplaceauctionsale|5', 'userpasshistorical|5', 'userpassearnings|5', 'cardprestige|5', 'cardmarketplaceauctionlisting|-10', 'zzz|-4', 'gamekarma|10'].map(x => classify({ kind: x.split('|')[0], val: +x.split('|')[1], disp: '' })), ['pack', 'pack_free', 'buy_auction', 'sell_auction', 'earn_otd', 'earn_game', 'earn_prestige', 'fee', 'other_out', 'earn_reward']);
+
+// One 200 pack traded in a swap stays 200 of cost, on the player received.
+let r = one(w => { const a = w.packOpen(T0, 200, 1, [2, 2]), b = w.theirs(T0 + M, 2, [3, 1]); w.sell(T0 + 2 * M, a[0], 10, 'x'); w.sell(T0 + 2 * M + 5000, a[1], 10, 'x'); w.buy(T0 + 3 * M, b[0], 10, 'x'); w.buy(T0 + 3 * M + 5000, b[1], 10, 'x'); });
+eq('one swap', r.groups.map(g => [g.kind, g.got.length, g.gave.length, g.conf]), [['swap', 2, 2, 3]]); const p2 = r.inv.find(o => o.k === 'nfl:2026:2'), p1 = r.inv.find(o => o.k === 'nfl:2026:1'); eq('cost moved across', [p2.swapIn, p1.pack - p1.swapOut], [202, 0]); eq('pack counted once', r.recon.net, 202);
+// Received first, then sent.
+r = one(w => { const a = w.packOpen(T0, 200, 1, [2, 2]), b = w.theirs(T0, 2, [3, 1]); b.forEach((c, i) => w.buy(T0 + M + i * 1000, c, 10, 'x')); a.forEach((c, i) => w.sell(T0 + 4 * M + i * 1000, c, 10, 'x')); }); eq('either order', r.groups.length, 1);
+// Outside the window: not a swap. Inside a wider one: a swap.
+const late = w => { const a = w.packOpen(T0, 200, 1, [2, 2]), b = w.theirs(T0, 2, [3, 1]); a.forEach(c => w.sell(T0 + M, c, 10, 'x')); b.forEach(c => w.buy(T0 + 25 * M, c, 10, 'x')); }; eq('late, 10 min', one(late).groups.length, 0); eq('late, 30 min', one(late, { rules: { window: 30 } }).groups.length, 1);
+// Three swaps in a row with one person: three, each trade used once.
+r = one(w => { for (let k = 0; k < 3; k++) { const t = T0 + k * 6 * M, a = w.packOpen(t, 200, 10 + k, [2, 2, 1]), b = w.theirs(t, 20 + k, [3, 1, 1]); a.forEach((c, i) => w.sell(t + M + i * 900, c, 10, 'x')); b.forEach((c, i) => w.buy(t + 2 * M + i * 900, c, 10, 'x')); } });
+eq('three in a row', r.groups.length, 3); const all = r.groups.flatMap(g => [...g.got, ...g.gave]); eq('nothing used twice', new Set(all).size, all.length); eq('right pairs', r.groups.map(g => [r.tx[g.gave[0]].player, r.tx[g.got[0]].player]), [[10, 20], [11, 21], [12, 22]]);
+// Two people at once don't cross.
+r = one(w => { const a = w.packOpen(T0, 200, 1, [2, 2]), a2 = w.packOpen(T0, 400, 1, [2, 2]), b = w.theirs(T0, 2, [3, 1]), c = w.theirs(T0, 3, [3, 1]); a.forEach(x => w.sell(T0 + M, x, 10, 'x')); a2.forEach(x => w.sell(T0 + M, x, 10, 'y')); b.forEach(x => w.buy(T0 + 2 * M, x, 10, 'x')); c.forEach(x => w.buy(T0 + 2 * M, x, 10, 'y')); }); eq('two people', r.groups.map(g => [g.who, r.tx[g.got[0]].player]).sort(), [['x', 2], ['y', 3]]);
+// One-sided and unrelated: no swap.
+r = one(w => { const a = w.packOpen(T0, 200, 1, [2, 2]); a.forEach(x => w.sell(T0 + M, x, 10, 'x')); }); eq('one-sided', [r.groups.length, r.openLegs.length], [0, 1]);
+// Across midnight Alaska.
+r = one(w => { const t = Date.parse('2026-12-02T08:58:00Z'), a = w.packOpen(t, 200, 1, [2, 2]), b = w.theirs(t, 2, [3, 1]); a.forEach(x => w.sell(t, x, 10, 'x')); b.forEach(x => w.buy(t + 4 * M, x, 10, 'x')); }); eq('midnight', r.groups.length, 1);
+// 160s, both ways, and never also a swap.
+r = one(w => { const b = w.theirs(T0, 2, [3, 2, 1]), junk = w.packOpen(T0 - 90 * H, 0, 5, [1]); b.forEach((x, i) => w.buy(T0 + M + i * 1000, x, 90, 'x')); w.sell(T0 + 3 * M, junk[0], 160, 'x'); }); eq('160 bought', r.groups.map(g => [g.kind, g.side, g.cost]), [['160', 'bought', 270 - 144]]); eq('160 not a swap', r.inv.reduce((a, o) => a + o.nSwap, 0), 0);
+r = one(w => { const a = w.packOpen(T0, 200, 1, [2, 2, 1]), junk = w.theirs(T0 - 90 * H, 7, [1]); a.forEach((x, i) => w.sell(T0 + M + i * 1000, x, 90, 'x')); w.buy(T0 + 2 * M, junk[0], 160, 'x'); }); eq('160 sold', r.groups.map(g => [g.kind, g.side, g.profit]), [['160', 'sold', 243 - 160 - 200]]);
+r = one(w => { const b = w.theirs(T0, 2, [3, 2, 9]), junk = w.packOpen(T0 - 90 * H, 0, 5, [1]); [80, 80, 160].forEach((a, i) => w.buy(T0 + M + i * 4000, b[i], a, 'x')); w.sell(T0 + 2 * M, junk[0], 160, 'x'); }); eq('a 160 priced card stays with its pack', r.groups.map(g => [g.kind, g.side, g.got.length]), [['160', 'bought', 3]]);
+// 160 paid for a card on its own is just a purchase.
+r = one(w => { const c = w.theirs(T0 - 90 * H, 7, [6]); w.buy(T0, c[0], 160, 'x'); }); eq('lone 160', [r.groups.length, r.tx[0].type], [0, 'buy_offer']);
+// Flip by exact card; an unknown card claims no profit; fee counted.
+r = one(w => { const c = w.theirs(T0 - 90 * H, 7, [6, 6]); w.buy(T0, c[0], 100, 'x'); w.sell(T0 + 5 * H, c[0], 200, 'y'); w.sell(T0 + 6 * H, c[1], 500, 'z'); }); eq('flip', [r.flips.length, r.realized, r.tx[1].fee, r.tx[1].held, r.saleUnknown], [1, 80, 20, 5 * H, 450]);
+// Lost bids and unsold listings cost nothing.
+r = one(w => { w.lst.push({ id: 1, side: 'bid', ends: T0, fin: 500, won: 0, cur: 500, sport: 'nfl', season: 2026, player: 1, value: 1 }, { id: 2, side: 'list', ends: T0, fin: null, minb: 90, sport: 'nfl', season: 2026, player: 1, value: 1 }); }); eq('no spend', [r.recon.spend, r.tx.map(t => t.type).sort()], [0, ['lost', 'unsold']]);
+// Same person, seasons kept apart. Unread pack stays visible as unallocated.
+r = one(w => { w.packOpen(T0, 200, 1, [2]); w.pack.push({ id: 5, sport: 'nfl', season: 2025, kind: 'player', at: T0, readAt: null }); w.L(T0, -400, 'cardpack', { pack: 5, sport: 'nfl', ent: 1, etype: 'player' }); }); eq('unread pack', [r.recon.off.packUnread, sum(r, 'pack'), r.inv.map(o => o.k).sort()], [400, 200, ['nfl:2025:1', 'nfl:2026:1']]);
+// A correction survives a rebuild.
+{ const w = world(); const l = w.L(T0, -50, 'mystery'); w.over = [{ tx: 'L' + l.id, type: 'pass_buy' }]; const a = build(w), b = build(w); eq('correction', [a.tx[0].type, b.tx[0].type, a.tx[0].over], ['pass_buy', 'pass_buy', 1]); }
+// "Not a swap" sticks.
+{ const w = world(); const a = w.packOpen(T0, 200, 1, [2, 2]), b = w.theirs(T0, 2, [3, 1]); a.forEach(x => w.sell(T0 + M, x, 10, 'x')); b.forEach(x => w.buy(T0 + 2 * M, x, 10, 'x')); const k = build(w).groups[0].key; w.say = { [k]: 'no' }; const r2 = build(w); eq('told no', [r2.groups.length, r2.recon.diff], [0, 0]); }
+// A big random mix still adds up to the hundredth.
+{ let s = 7; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647; const w = world(); const mineC = []; let t = T0; for (let k = 0; k < 1500; k++) { t += rnd() * 20 * M; const x = rnd(), who = 'u' + Math.floor(rnd() * 6), pl = 1 + Math.floor(rnd() * 30); if (x < .45) mineC.push(...w.packOpen(t, [200, 200, 400, 800, 0][Math.floor(rnd() * 5)], pl, Array.from({ length: 1 + Math.floor(rnd() * 5) }, () => Math.round((rnd() * 9 - 1) * 10) / 10))); else if (x < .7) { const c = w.theirs(t, pl, [rnd() * 5, rnd() * 3]); c.forEach((y, i) => w.buy(t + i * 1500, y, 10 + Math.floor(rnd() * 40) * 10, who)); mineC.push(...c); } else if (mineC.length > 3) { const n = 1 + Math.floor(rnd() * 3); for (let i = 0; i < n; i++) w.sell(t + i * 1200, mineC.splice(Math.floor(rnd() * mineC.length), 1)[0], rnd() < .2 ? 160 : 10 + Math.floor(rnd() * 50) * 10, who); } } const r3 = build(w); eq('big mix adds up', r3.recon.diff, 0); const u = r3.groups.flatMap(g => [...g.got, ...g.gave]); eq('big mix once each', new Set(u).size, u.length); console.log('mix:', r3.tx.length, 'rows', r3.groups.length, 'groups', r3.flips.length, 'flips'); }
+console.log(`${ok} passed, ${bad} failed`); if (bad) process.exit(1);

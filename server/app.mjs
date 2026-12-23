@@ -279,7 +279,7 @@ function serveStatic(req) {
   if (ext === '.html' && !notFound && (/^\/sports\/[a-z]+$/.test(u.pathname) || u.pathname === '/leaders' || u.pathname === '/boosts' || u.pathname === '/packs' || u.pathname === '/projections' || u.pathname === '/golf2016' || u.pathname === '/board' || u.pathname === '/otd')) body = prerender(u.pathname, body.toString('utf8'));
   return new Response(req.method === 'HEAD' ? null : body, { status: notFound ? 404 : 200, headers: {
     'content-type': TYPES[ext] || 'application/octet-stream',
-    'cache-control': ext === '.html' || u.pathname === '/sw.js' || (ext === '.js' && /^\/[^/]+$/.test(u.pathname)) ? 'no-cache' : /^\/(img|data)\//.test(u.pathname) ? 'public, max-age=3600' : 'public, max-age=300' } });
+    'cache-control': ext === '.html' || u.pathname === '/sw.js' || u.pathname.startsWith('/mine/') || (ext === '.js' && /^\/[^/]+$/.test(u.pathname)) ? 'no-cache' : /^\/(img|data)\//.test(u.pathname) ? 'public, max-age=3600' : 'public, max-age=300' } });
 }
 
 /* The separate preview interface (2026-12-22): /preview only. Reads the site's own answers over loopback. */

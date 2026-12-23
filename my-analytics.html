@@ -1,6 +1,25 @@
-<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>My Analytics</title>
-<style>body{background:#0b1424;color:#dbe6f5;font:14px/1.45 system-ui;margin:0;padding:20px}pre{white-space:pre-wrap;word-break:break-word}</style></head><body><h1>My Analytics</h1><pre id="o">Loading</pre>
-<script>(async()=>{const o=document.getElementById('o'),q=new URLSearchParams(location.search),n=q.get('n')||'';let t='';try{t=localStorage.getItem('ratebrd_token_v1')||''}catch(e){}
-const r=await fetch('/api/mine?op='+(q.get('op')||'probe')+(n?'&n='+encodeURIComponent(n):''),{headers:{'x-rb-token':t},cache:'no-store'});if(!r.ok){o.textContent=r.status===403?'This page is private.':'Could not load ('+r.status+').';return}
-const j=await r.json();if(!n){o.textContent=JSON.stringify(j,null,1);return}
-const a=+q.get('a')||0;o.textContent=j?j.url+' '+j.st+' '+(j.body||'').length+'\n'+(j.body||'').slice(a,a+(+q.get('l')||20000)):'none'})()</script></body></html>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0a1220">
+<title>My Analytics</title>
+<link rel="icon" href="/img/icon-192.png">
+<link rel="preload" href="/preview/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/mine/app.css?v=1">
+</head>
+<body>
+<a class="skip" href="#view" onclick="document.getElementById('view').focus();return false">Skip to content</a>
+<aside id="side">
+  <div class="sb"><a class="brand" href="/" aria-label="Back to Rax Academy"><svg viewBox="0 0 28 24" aria-hidden="true"><path class="b1" d="M1 17h5v6H1z"/><path class="b2" d="M8 12h5v11H8z"/><path class="b3" d="M15 7h5v16h-5z"/><path class="b4" d="M22 1h5v22h-5z"/></svg><span>My Analytics</span></a><button type="button" class="ib" id="find" aria-label="Find a player" title="Find a player ( / )"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.800" cy="8.800" r="5.300"/><path d="m13 13 4 4"/></svg></button></div>
+  <nav id="nav" aria-label="Sections"></nav>
+  <button type="button" id="col" class="ib" aria-expanded="true" aria-label="Fold the menu" title="Fold the menu"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 4h14v12H3zM8 4v12M13.500 8l-2 2 2 2"/></svg></button>
+</aside>
+<div id="main"><div id="fb" hidden></div><main id="view" tabindex="-1"><div class="wait" role="status"><i></i>Loading your history</div></main></div>
+<noscript>This page needs JavaScript.</noscript>
+<script type="module" src="/mine/main.js?v=1"></script>
+</body>
+</html>
