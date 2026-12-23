@@ -12293,7 +12293,7 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
        games left get the booster and the rest earn plain rax. The page can change it. */
     const RS_CFG = { ncaaf: { SEASON_GAMES: 12, MIN_G: 5, offense: true, HIT: 20, SHARE: 1 }, nfl: { SEASON_GAMES: 17, MIN_G: 4, offense: true, HIT: 20, SHARE: 1 },
       ncaam: { SEASON_GAMES: 31, MIN_G: 4, offense: false, HIT: 10, SHARE: 0.4 }, nba: { SEASON_GAMES: 82, MIN_G: 5, offense: false, HIT: 15, SHARE: 0.25 },
-      nhl: { SEASON_GAMES: 82, MIN_G: 5, offense: false, HIT: 8, SHARE: 0.25 } };
+      nhl: { SEASON_GAMES: 84, MIN_G: 5, offense: false, HIT: 8, SHARE: 0.25 } };
     const SP = RS_CFG[url.searchParams.get('sport')] ? url.searchParams.get('sport') : 'ncaam';
     const CFG = { ...RS_CFG[SP], SEASON: BOOST_SEASON[SP][0], PREV: BOOST_SEASON[SP][1], sellMin: 100 };
     const shareQ = Number(url.searchParams.get('share')); if (shareQ > 0 && shareQ <= 1) CFG.SHARE = shareQ;
