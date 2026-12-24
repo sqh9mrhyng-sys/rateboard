@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>New features - Rax Academy</title>
+<meta name="robots" content="noindex">
 <!-- New features (Dennis, 2026-12-21): the 15 survey requests that were built, what each does and where it is. Dennis sees it
      always; members once he switches "Show to members" on (that also puts a one-time "What's new" note on Home). -->
 <style>
@@ -115,7 +116,7 @@ $('#share').addEventListener('click', async () => {
   b.disabled = false; drawOwn(); });
 (async () => {
   let j = null; try { j = await (await fetch('/api/swaps?op=whatsnew', { headers: tok() ? { 'x-rb-token': tok() } : {} })).json(); } catch (e) {}
-  if (!j || !j.open) { $('#cats').hidden = true; $('#list').innerHTML = '<p class="empty">Nothing new to show yet - check back soon.</p>'; return; }
+  if (!j || !j.open) { $('#cats').hidden = true; $('#sub').hidden = true; $('#list').innerHTML = '<p class="empty">Nothing new to show yet - check back soon.</p>'; return; }
   ME = j; drawOwn(); draw();
 })();
 }
