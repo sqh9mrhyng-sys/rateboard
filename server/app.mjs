@@ -255,11 +255,11 @@ function prerender(pathname, html) {
       return html;
     }
     if (pathname === '/packs' && PRE.packs) {
-      const rows = PRE.packs.filter(x => x.plays >= 150).map(x => { const big = (x.legendary || 0) + (x.mystic || 0) + (x.iconic || 0), p1 = big / x.plays; return { ...x, big, pk: 1 - Math.pow(1 - p1, 3), toRare: x.avgRating > 0 ? 80 / (3 * x.avgRating) : null }; })
+      const rows = PRE.packs.filter(x => x.plays >= 150).map(x => { const big = (x.legendary || 0) + (x.mystic || 0) + (x.iconic || 0), n = x.plays, m = n - big; return { ...x, big, pk: 1 - (m * (m - 1) * (m - 2)) / (n * (n - 1) * (n - 2)), toRare: x.avgRating > 0 ? 80 / Math.max(10, 3 * x.avgRating) : null }; })
         .filter(x => x.big > 0).sort((a, b) => b.pk - a.pk).slice(0, 12);
       if (rows.length) html = html.replace('<!--PRE_PACKS-->', `<h3 style="font-size:17px;margin:18px 0 8px">Example: best NFL packs for a Legendary-or-better card</h3><div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:14px"><thead><tr><th style="text-align:left">Player</th><th>Plays</th><th>Legendary+</th><th>Chance per pack</th><th>Packs to Rare</th></tr></thead><tbody>`
         + rows.map(x => `<tr><td>${preEsc(x.player)} <span class="note">${preEsc(x.team || '')}</span></td><td style="text-align:center">${x.plays}</td><td style="text-align:center">${x.big}</td><td style="text-align:center">${(x.pk * 100).toFixed(1)}%</td><td style="text-align:center">${x.toRare ? pre1(x.toRare) : '-'}</td></tr>`).join('')
-        + `</tbody></table></div><p class="note">NFL 2026-27 season, players with at least 150 plays. Packs to Rare is from a new pass at the player's average play rating. Updated every 30 minutes from the game log.</p>`);
+        + `</tbody></table></div><p class="note">NFL 2026-27 season, players with at least 150 plays. Packs to Rare is from a new pass at the player's average play rating, counting every pack as at least 10. Updated every 30 minutes from the game log.</p>`);
       return html;
     }
     return PAGES.fill(pathname, html);

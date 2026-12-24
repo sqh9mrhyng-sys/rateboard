@@ -1,2 +1,14 @@
 # /api/ stays closed: every page in the sitemap has its content in the HTML itself (lib/prepages.js), so crawlers
 # do not need the data calls, and each of those costs the server work.
+User-agent: *
+Disallow: /api/
+Disallow: /admin
+Disallow: /testers
+Disallow: /learn-preview
+Disallow: /preview/
+Disallow: /my-analytics
+Disallow: /supportbar
+Disallow: /ai
+Allow: /
+
+Sitemap: https://raxacademy.app/sitemap.xml
