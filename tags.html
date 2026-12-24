@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Real Sports Tag finder - Rax Academy</title>
-<meta name="description" content="Find Real Sports players by tag and rarity: Legendary, Mystic and Iconic tags, who has them and how many owners each pass has.">
+<meta name="description" content="What each Iconic, Mystic and Legendary performance tag on Real Sports takes in the NFL, college football, MLB and the NBA, and the games that earned them.">
 <style>
   :root{--bg:#141925;--panel:#1d2433;--panel2:#232b3d;--line:#2c3549;--ink:#e9e7e1;--mute:#9aa3b5;--accent:#E8A33D;--ok:#5fbf7a;--bad:#e5484d;--iconic:#ff5fb3;--mystic:#f2c94c;--legendary:#a56bff}
   *{box-sizing:border-box}
@@ -47,6 +47,7 @@
   .hit .l{font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
   .po{font-size:10.5px;font-weight:800;color:var(--accent);margin-left:6px}
   .none{padding:10px 12px;color:var(--mute);font-size:13px}
+  #guide{margin-top:14px} #guide h2{font-size:17px;margin:0 0 6px} #guide h3{font-size:15px;margin:12px 0 4px} #guide p{margin:6px 0} #guide ul{margin:0;padding-left:18px} #guide li{margin:4px 0}
 </style>
 <script src="/theme.js?v=6"></script>
 <script src="/nav.js?v=47"></script>
@@ -62,7 +63,7 @@
 <body>
 <div class="wrap">
   <header><h1>Tag finder</h1></header>
-  <p class="note" style="margin:0 0 12px">On Real Sports, the rarest performance cards come from games that earned special tags - a 300-yard rushing-and-receiving day, six sacks, a hat trick. Tag finder lists every game this season that earned an Iconic, Mystic or Legendary performance tag, what the tag asks for, and who did it, so you can see which players have those cards in their packs and how often each tag actually happens.</p>
+  <p class="note" style="margin:0 0 12px">On Real Sports, the rarest performance cards come from games that earned special tags - a 300-yard rushing-and-receiving day, six sacks, a hat trick. Tag finder lists the games from recent seasons that earned an Iconic, Mystic or Legendary performance tag, what the tag asks for, and who did it, so you can see which players have those cards in their packs and how often each tag actually happens.</p>
   <section>
     <div class="seg" id="sportseg"><button data-s="nfl" aria-pressed="true">NFL</button><button data-s="ncaaf" aria-pressed="false">CFB</button><button data-s="mlb" aria-pressed="false">MLB</button><button data-s="nba" aria-pressed="false">NBA</button></div>
     <div class="row2">
@@ -74,6 +75,19 @@
     <p class="note" id="head"></p>
   </section>
   <div id="list"></div>
+  <section id="guide">
+    <h2>What each performance tag takes</h2>
+    <p>A performance tag is earned by one player's line in one game. These are the Iconic, Mystic and Legendary thresholds Tag finder uses. The same feat can sit at a different rarity from sport to sport: 300 rushing and receiving yards is Iconic in the NFL but Mystic in college football, where 250 yards is only Legendary.</p>
+    <h3>NFL</h3>
+  <ul><li><b>Iconic</b> - 300+ rushing and receiving yards; 20+ receptions; 5+ touchdowns not counting passes; a passing, rushing and receiving touchdown in one game; 100% completions on 15 or more attempts; 600+ passing yards; 7+ passing touchdowns; 8+ total touchdowns; 6+ sacks; 4+ interceptions on defense; 7+ field goals</li><li><b>Mystic</b> - 250+ rushing and receiving yards; 500+ passing yards; 6 passing touchdowns; 5 sacks; 3+ forced fumbles; 3 interceptions on defense; 6 field goals</li><li><b>Legendary</b> - 200+ rushing and receiving yards; 15+ receptions; 30+ carries; 4 touchdowns not counting passes; a perfect passer rating (158.3); 400+ passing yards; 5 passing touchdowns; 5+ passes defended; 10+ punts; 500+ punt yards; 5+ punts inside the 20; 200+ yards of made field goals</li></ul>
+    <h3>College football</h3>
+  <ul><li><b>Iconic</b> - 20+ receptions; 600+ passing yards; 6+ sacks; 4+ interceptions on defense; 7+ field goals</li><li><b>Mystic</b> - 300+ rushing and receiving yards; 5+ touchdowns not counting passes; a passing, rushing and receiving touchdown in one game; 100% completions on 15 or more attempts; 500+ passing yards; 7+ passing touchdowns; 8+ total touchdowns; 5 sacks; 3+ forced fumbles; 3 interceptions on defense; 500+ punt yards; 6 field goals</li><li><b>Legendary</b> - 250+ rushing and receiving yards; 15+ receptions; a perfect passer rating (158.3); 5 passing touchdowns; 6 passing touchdowns; 5+ passes defended; 10+ punts; 5+ punts inside the 20</li></ul>
+    <h3>MLB</h3>
+  <ul><li><b>Iconic</b> - 10+ RBIs; 4+ home runs; 3+ home runs with 10+ strikeouts; a perfect game</li><li><b>Mystic</b> - 6+ hits; 9 RBIs; 5+ runs scored; 2 home runs in one inning; a no-hitter; an immaculate inning (9 pitches, 3 strikeouts); 4 strikeouts in one inning</li><li><b>Legendary</b> - 5 hits; 8 RBIs; 3 home runs; hitting for the cycle; 4+ stolen bases; a complete-game shutout in under 100 pitches; 80% or more strikes over 5+ innings</li></ul>
+    <h3>NBA</h3>
+  <ul><li><b>Iconic</b> - 80+ points; 30+ points with 20+ rebounds and 20+ assists; 10+ steals</li><li><b>Mystic</b> - 70+ points; 5+ each of points, rebounds, assists, steals and blocks; 30+ rebounds; 10+ blocks</li><li><b>Legendary</b> - 60+ points; 50+ points; 20+ in two of points, rebounds and assists; 5+ in four of points, rebounds, assists, steals and blocks; 25+ points without a free throw attempt; 100% from the field (5+ attempts) and the line; 20+ assists; 20+ rebounds; 5+ blocks</li></ul>
+    <p>For how tagged cards affect what you pull, see <a href="/packs">Pack data</a> and <a href="/learn/pack-odds-explained">pack odds explained</a>.</p>
+</section>
 </div>
 <script>
 (() => {
