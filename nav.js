@@ -170,7 +170,7 @@
       : '<a class="rbbrand" href="/"><span class="rbbrand-t">Rax Academy<small class="rbwho">' + (tok ? (who ? '@' + esc(who) : 'Signed in') : 'Not signed in') + '</small></span></a>') + linksHtml() + '<span class="rbbar-r">'
       + (scanPage && tok ? '<button type="button" class="rbnav-b rbscan" id="rbscan"><b>&#10227;</b>Scan</button>' : '')
       + (tok && who && path0 !== '/my' ? '<a class="rbme" href="/my" title="Your account">@' + esc(who) + '</a>' : '')   // wide screens only (2026-12-22)
-      + (!tok ? '<a class="rbnav-b rbcta" href="' + esc(nextQ) + '">Sign up / Log in</a>' : '')
+      + (!tok ? '<a class="rbnav-b rbcta" rel="nofollow" href="' + esc(nextQ) + '">Sign up / Log in</a>' : '')
       + '<span class="rbnav"><button type="button" class="rbnav-b" aria-haspopup="menu" aria-expanded="false"><i></i>Menu &#9662;</button></span>'
       + (path0 !== '/support' ? '<a class="rbnav-b rbsup' + (tok ? (scanPage && path0 !== '/my' ? ' ic2' : '') : ' ic') + '" href="/support" aria-label="Support Rax Academy">&#9829;<span class="t"> Support</span></a>' : '') + '</span>'   // Support (Dennis, 2026-12-14)
       + (scanPage && tok ? '<div class="rbscan-m" id="rbscanmsg" role="status" aria-live="polite"></div>' : '');
@@ -181,7 +181,7 @@
     if (!tok && path0 !== '/' && !document.documentElement.classList.contains('rb-nav')) {
       var only = /^\/(swaps|hour)$/.test(path0);   // the Board and 2016 golf open to visitors (2026-12-22): only their own actions ask for a sign-in
       var bn = document.createElement('div'); bn.className = 'rbsignin' + (only ? ' only' : '');
-      bn.innerHTML = '<span>' + (only ? 'Sign in to use this feature - you can look around, but nothing here works until you sign in.' : 'Sign in for the best experience - your own passes, saved settings and notifications.') + '</span><a href="' + esc(nextQ) + '">Sign in</a>';
+      bn.innerHTML = '<span>' + (only ? 'You can look around here - swapping needs a free account.' : 'Free to browse - sign in to add your own passes, saved settings and notifications.') + '</span><a rel="nofollow" href="' + esc(nextQ) + '">Sign in</a>';
       d.after(bn);
       if (only) window.RB_VIEWONLY = true;
     }
