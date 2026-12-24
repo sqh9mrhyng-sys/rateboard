@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Real Sports Pack Data: pull rates and odds - Rax Academy</title>
-<meta name="description" content="What Real Sports packs actually give out, logged pull by pull: rarity odds per sport and pack, plus a rating calculator for the cost of reaching a rarity.">
+<title>Real Sports player pack odds and costs by rarity - Rax Academy</title>
+<meta name="description" content="Odds of a Legendary or Epic card from each player's pack on Real Sports, counted from this season's plays, plus the packs and rax it takes to reach each rarity.">
 <style>
   :root{--bg:#141925;--panel:#1d2433;--panel2:#232b3d;--line:#2c3549;--ink:#e9e7e1;--mute:#9aa3b5;--accent:#E8A33D;--ok:#5fbf7a;--bad:#e5484d;
         --purple:#a77bf0;--red:#e5484d;--gold:#f2c94c;--pink:#ff5fb3}
@@ -151,12 +151,12 @@
 <meta name="theme-color" content="#141925">
 </head>
 <body>
-<div class="lock" id="lock" hidden><h1>Pack data</h1><p class="note" id="lockmsg"></p></div>
 <div class="wrap" id="main" hidden>
   <header><h1>Pack data</h1><span data-acct></span></header>
   <!-- One quiet strip instead of two loud boxes (2026-11-30). -->
   <div class="rbinfo warn"><b>Heads up:</b> opening player packs for Legendary boosters isn't profitable outside of football.</div>
   <p class="rbmeta">Updates 11am ET (7am Alaska) after the game-data sweep · NBA, CBB, NHL daily · NFL Fri, Mon, Tue · CFB Sun</p>
+  <p class="note" style="margin:0 0 12px">What each Real Sports player pack is likely to hold, counted from that player's plays. Pick a sport and season, then tap a player to see how many packs and how much rax each rarity takes.</p>
   <div class="seg" id="tabs"><button data-t="all" aria-pressed="true">All players</button><button data-t="team" aria-pressed="false" id="teamtab" hidden>Team packs</button><button data-t="fav" aria-pressed="false">★ Favorites <span id="favn"></span></button><button data-t="calc" aria-pressed="false">Rating calculator</button><button data-t="best" aria-pressed="false">Best to pack</button></div>
   <section id="filters">
     <div id="pickrow">
@@ -174,6 +174,7 @@
     </div>
   </section>
   <section id="tablesec">
+    <p class="note" id="offline" style="margin:0 0 8px" hidden>Live season data didn't load, so only finished seasons are listed. Reload to try again.</p>
     <p class="note" id="status" style="margin:0 0 8px">Pick a sport and season.</p>
     <div class="scroll"><table><thead id="head"></thead><tbody id="body"></tbody></table></div>
     <div class="pager" id="pager"></div>
@@ -182,7 +183,7 @@
        the rating it still needs and what that costs each way. -->
   <!-- Best to pack (Dennis, 2026-12-21: survey request "Best players to pack or upgrade, with cost and profit"):
        the Ask bot's packing numbers (keep ranking, Bulk grind, OTD adds, level cost) as a list, for every signed-in member. -->
-  <p id="bguest" hidden style="margin:12px 0">Best to pack counts your own passes for OTD, so it needs an account. <a href="/?next=/packs">Sign in or sign up</a> - it's free.</p>
+  <p id="bguest" hidden style="margin:12px 0">Best to pack ranks players by what packing them could earn: booster profit over the rest of the season, profit from selling a Rare on Bulk, or OTD (On This Day) rax added in a year. It counts your own passes for OTD, so it needs an account. <a href="/?next=/packs">Sign in or sign up</a> - it's free.</p>
   <div id="best" hidden>
     <section>
       <div class="note pk-h">Sport (sports with player packs)</div>
@@ -201,7 +202,7 @@
       <p class="note" id="bpfoot" style="margin:8px 0 0"></p>
     </section>
   </div>
-  <p id="cguest" hidden style="margin:12px 0">The rating calculator reads your own passes, so it needs an account. <a href="/?next=/packs">Sign in or sign up</a> - it's free.</p>
+  <p id="cguest" hidden style="margin:12px 0">The rating calculator takes a pass you own and a target rarity, then shows the rating still needed and what it costs in rax by packs or swaps. It reads your own passes, so it needs an account. <a href="/?next=/packs">Sign in or sign up</a> - it's free.</p>
   <div id="calc" hidden>
     <section>
       <div class="scanbar"><span class="note" id="cscanmsg"></span></div>
@@ -530,6 +531,7 @@ function paint(){
 /* Sports and seasons, any number of each (like the board's picker): the
    seasons of every sport ticked, each season its own button. */
 let closedSp = ls.get('packs_closed_v1', []);
+let offline = false;   // the live season list didn't load: the visitor's saved picks are left alone
 let selSp = ls.get('packs_sports_v1', []), picks = ls.get('packs_picks_v1', []), loadTok = 0;
 // First visit (2026-12-10): start on the NFL's current season instead of an empty "Pick a sport first".
 if(!selSp.length && !picks.length && (()=>{ try{ return !localStorage.getItem('packs_sports_v1'); }catch(e){ return true; } })()){ selSp = ['nfl']; picks = ['nfl:2026']; }
@@ -538,7 +540,7 @@ if(!selSp.length && !picks.length && (()=>{ try{ return !localStorage.getItem('p
 const TEAM_SP = ['mlb', 'nba', 'nfl', 'ncaaf'], teamCache = new Map();
 let teamMsg = '', teamT = null;
 async function loadTeams(){
-  ls.set('packs_sports_v1', selSp); ls.set('packs_picks_v1', picks);
+  if(!offline){ ls.set('packs_sports_v1', selSp); ls.set('packs_picks_v1', picks); }
   openK = null; page = 0; clearTimeout(teamT);
   const mine = ++loadTok, want = picks.filter(k => TEAM_SP.includes(k.split(':')[0]));
   if(!want.length){ rows = []; teamMsg = 'Team packs are MLB, NBA, NFL and CFB - pick one of their seasons above.'; $('#status').textContent = teamMsg; paint(); return; }
@@ -561,7 +563,7 @@ async function loadTeams(){
 }
 const reload = () => tab === 'team' ? loadTeams() : loadSeason();
 async function loadSeason(){
-  ls.set('packs_sports_v1', selSp); ls.set('packs_picks_v1', picks);
+  if(!offline){ ls.set('packs_sports_v1', selSp); ls.set('packs_picks_v1', picks); }
   openK = null; page = 0;
   const mine = ++loadTok, want = picks.slice();
   if(!want.length){ rows = []; $('#status').textContent = selSp.length ? 'Pick one or more seasons.' : 'Pick a sport, then one or more seasons.'; $('#head').innerHTML = ''; $('#body').innerHTML = ''; $('#pager').innerHTML = ''; return; }
@@ -596,7 +598,7 @@ function drawSeasons(){
   $('#seasons').innerHTML = shown.map(sp => { const list = seasons.filter(x => x.sport === sp).sort((a, b) => b.season - a.season);
     const on = picks.filter(k => k.startsWith(sp + ':')).length, open = !closedSp.includes(sp);
     return `<details class="sgrp" data-g="${sp}"${open ? ' open' : ''}><summary><b>${SP_LBL[sp] || sp}</b><span class="note">${list.length} season${list.length === 1 ? '' : 's'}${on ? ` · <span class="sel">${on} picked</span>` : ''}</span></summary><div class="chips">${list.map(x => { const k = `${sp}:${x.season}`;
-      return `<button type="button" data-pk="${k}" aria-pressed="${picks.includes(k)}" title="${Number(x.plays).toLocaleString()} plays across ${x.games} games">${seasonLabel(sp, x.season)}<span>${x.games}g</span></button>`; }).join('')}</div></details>`; }).join('');
+      return `<button type="button" data-pk="${k}" aria-pressed="${picks.includes(k)}" ${x.games ? `title="${Number(x.plays).toLocaleString()} plays across ${x.games} games"` : ''}>${seasonLabel(sp, x.season)}${x.games ? `<span>${x.games}g</span>` : ''}</button>`; }).join('')}</div></details>`; }).join('');
 }
 $('#sports').addEventListener('click', e => { const b = e.target.closest('[data-sp]'); if(!b) return; const sp = b.dataset.sp;
   if(selSp.includes(sp)){ selSp = selSp.filter(x => x !== sp); picks = picks.filter(k => !k.startsWith(sp + ':')); } else selSp.push(sp);
@@ -940,10 +942,15 @@ $('#tabs').addEventListener('click', e => { const b = e.target.closest('[data-t]
   meP.then(me => { guest = !me.signedIn; $('#teamtab').hidden = !me.admin;   // Team packs: Dennis only for now (2026-11-09)
     if(guest && tk){ const on = document.querySelector('#tabs [aria-pressed="true"]'); if(on && (on.dataset.t === 'calc' || on.dataset.t === 'best')) showTab(on.dataset.t); } });
   try{ const m = ls.get('packs_min_v1', null); if(m != null) $('#min').value = m; }catch(e){}
-  const s = await api('/api/rax?plays=seasons');
+  let s = await api('/api/rax?plays=seasons');
   seasons = (s.seasons || []).filter(x => Number(x.plays) > 0);
+  // No live list: show the finished seasons saved as site files, so the page isn't empty.
+  if(s.error){ const ix = await fetch('/data/pk/index.json').then(r => r.ok ? r.json() : null).catch(() => null);
+    seasons = ((ix && ix.seasons) || []).map(k => ({ sport: k.split(':')[0], season: Number(k.split(':')[1]) })); offline = seasons.length > 0; }
   // Opens on what was picked last time - nothing is picked for you.
   selSp = selSp.filter(sp => allSports().includes(sp)); picks = picks.filter(k => seasons.some(x => `${x.sport}:${x.season}` === k));
+  if(offline && !picks.length){ const last = seasons.filter(x => x.sport === 'nfl').sort((a, b) => b.season - a.season)[0]; if(last){ selSp = ['nfl']; picks = [`nfl:${last.season}`]; } }
+  $('#offline').hidden = !offline;
   drawSports(); drawSeasons();
   showTab(location.hash === '#best' ? 'best' : 'all');   // #best opens Best to pack (New features page links here, 2026-12-21)
 })();
@@ -955,6 +962,7 @@ $('#tabs').addEventListener('click', e => { const b = e.target.closest('[data-t]
   <p>A Real Sports player pack holds three cards, each drawn from that player's plays this season. Every play in his pool is equally likely, so the chance of pulling a strong card is the number of strong plays divided by all of his plays. Pack data counts every player's plays by rarity from the game log and turns them into the odds you actually face when you open his pack.</p>
   <p><b>Chance per pack.</b> If a player has 300 plays and 6 are Legendary or better, each card has a 2% chance (6 / 300) of being one, and a three-card pack has about a 5.9% chance of holding at least one: 1 - (1 - 0.02)<sup>3</sup>.</p>
   <p><b>Packs to a rarity.</b> Every card adds its rating to your pass. A pack adds about three times the player's average play rating, so packs to Rare (80 rating) from a new pass is about 80 / (3 &times; average rating). A player whose plays average 4.0 needs about 7 packs; one averaging 5.0 needs about 5 or 6.</p>
+  <p><b>Reading the table.</b> <b>Plays</b> is how many of his plays are in the pool this season. <b>Leg %</b> and <b>Epic %</b> are the chance that one pack holds at least one card of that rarity; <b>Leg</b> and <b>Epic</b> count the plays behind it. <b>Per pack</b> is the rating one average pack adds to a pass (never under 10). <b>Avg booster</b> is the average booster multiplier across his possible packs, based on the best of the three cards. <b>Mystic &amp; Iconic</b> adds those two rarities to the table.</p>
   <p><b>The pool changes every game.</b> A big game adds strong plays and improves the odds; quiet games dilute them. The numbers update every morning after that day's game data is read. Read more in <a href="/learn/pack-odds-explained">How pack odds work</a>.</p>
   <!--PRE_PACKS-->
 </section>
