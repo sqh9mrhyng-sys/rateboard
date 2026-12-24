@@ -27,6 +27,7 @@
   table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
   th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line)} th{color:var(--mute);font-size:12.5px;font-weight:700}
   td.n,th.n{text-align:right} td.r{color:var(--mute);width:28px} .tm{color:var(--mute);font-size:12.5px;display:block}
+  #lead5 .l5{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:4px 24px}
   #more{margin:12px 0;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:9px;padding:9px 14px;font:inherit;font-weight:700;cursor:pointer}
 </style>
 <script src="/theme.js?v=6"></script>
@@ -59,9 +60,10 @@
 
 <h2>How to read this</h2>
 <p><b>Rax</b> is what a player's games have paid on the base rate this season; a pass's rarity multiplies it. <b>Per game</b> is total rax divided by games played - the fairest way to compare a player who has missed time with one who hasn't. <b>Best</b> is his biggest single game, a hint at how high his ceiling is when he hits.</p>
-<p>For most sports the leaders by total rax and by rax per game are different lists: high-volume starters top the first, stars with fewer games the second. When you're choosing whom to build, look at both - and check injury news before boosting anyone.</p>
+<p>The leaders by total rax and by rax per game are not the same list: a player who never misses a game climbs the first, and one who earns more each time out climbs the second. When you're choosing whom to build, look at both - and check injury news before boosting anyone.</p>
 
 <p class="note">By sport: <a href="/sports/nfl">NFL</a> · <a href="/sports/cfb">CFB</a> · <a href="/sports/nba">NBA</a> · <a href="/sports/cbb">CBB</a> · <a href="/sports/nhl">NHL</a> · <a href="/sports/soccer">FC</a> · <a href="/sports/mlb">MLB</a> · <a href="/sports/wnba">WNBA</a> · <a href="/sports/golf">Golf</a></p>
+<div id="lead5"><!--PRE_TEXT--></div>
 <footer><a href="/about">About</a><a href="/guide">Guide</a><a href="/learn">Learn</a><a href="/leaders">Leaders</a><a href="/privacy">Privacy policy</a><a href="/terms">Terms</a><a href="/contact">Contact</a><br>Rax Academy is an independent fan-made site. It is not made by, endorsed by or affiliated with Real Sports.</footer>
 </div>
 <script>
@@ -69,24 +71,28 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const SP = [['nfl', 2026, 'NFL', '2026-27'], ['ncaaf', 2026, 'CFB', '2026'], ['nba', 2027, 'NBA', '2026-27'], ['ncaam', 2027, 'CBB', '2026-27'], ['nhl', 2026, 'NHL', '2026-27'],
   ['soccer', 2026, 'Soccer', '2026-27'], ['mlb', 2026, 'MLB', '2026'], ['wnba', 2026, 'WNBA', '2026'], ['golf', 2026, 'Golf', '2026']];
+const PRE = $('#rows tr') ? { rows: $('#rows').innerHTML, head: $('#head').textContent } : null, PAGE = { nfl: 'nfl', ncaaf: 'cfb', nba: 'nba', ncaam: 'cbb', nhl: 'nhl', soccer: 'soccer', mlb: 'mlb', wnba: 'wnba', golf: 'golf' };
 let cur = 0, rows = [], shown = 50;
 try { const v = Number(localStorage.getItem('leaders_sp')); if (SP[v]) cur = v; } catch (e) {}
 $('#seg').innerHTML = SP.map((s, i) => `<button type="button" data-i="${i}">${s[2]}</button>`).join('');
 const paint = () => document.querySelectorAll('#seg button').forEach(b => b.setAttribute('aria-pressed', String(Number(b.dataset.i) === cur)));
-const unit = () => SP[cur][0] === 'golf' ? 'round' : 'game';
+const unit = () => SP[cur][0] === 'golf' ? 'event' : 'game';
 function draw() {
   const min = Number($('#min').value), k = $('#sort').value;
   const list = rows.filter(r => (r.games || 0) >= min).sort((a, b) => (b[k] || 0) - (a[k] || 0));
+  if (!rows.length && PRE && cur === 0) return;   // nothing loaded yet: the server's rows stay (2026-12-24)
   const [sp, se, lb, sl] = SP[cur];
   $('#head').textContent = `${lb} ${sl} · ${list.length.toLocaleString()} players${min ? ' with ' + min + '+ ' + unit() + 's' : ''}`;
   $('#rows').innerHTML = list.slice(0, shown).map((r, i) => `<tr><td class="r">${i + 1}</td><td><b>${esc(r.player)}</b><span class="tm">${esc(r.team || '')}</span></td><td class="n">${r.games}</td><td class="n">${Math.round(r.rax).toLocaleString()}</td><td class="n">${(r.raxPerGame || 0).toFixed(1)}</td><td class="n">${Math.round(r.bestRax || 0)}</td></tr>`).join('') || '<tr><td colspan="6" class="note">No players yet.</td></tr>';
   $('#more').hidden = list.length <= shown;
 }
 async function load() {
-  paint(); $('#head').textContent = 'Loading…'; $('#rows').innerHTML = ''; shown = 50;
+  paint(); shown = 50; rows = []; $('#more').hidden = true;
+  // NFL comes with the page: it stays up while the live list loads, and if that fails.
+  if (cur === 0 && PRE) { $('#head').textContent = PRE.head; $('#rows').innerHTML = PRE.rows; } else { $('#head').textContent = 'Loading…'; $('#rows').innerHTML = ''; }
   const [sp, se] = SP[cur], want = cur;
-  try { const d = await (await fetch(`/api/rax?gamelog=query&mode=players&sport=${sp}&season=${se}&seasons=${sp}:${se}&limit=500&sort=rax&dir=desc`)).json();
-    if (want !== cur) return; rows = d.rows || []; draw(); } catch (e) { $('#head').textContent = 'Could not load - try again.'; }
+  try { const d = await (await fetch(`/api/rax?gamelog=query&mode=players&sport=${sp}&season=${se}&seasons=${sp}:${se}&limit=500&sort=rax&dir=desc`)).json(); if (!d || !Array.isArray(d.rows)) throw 0;
+    if (want !== cur) return; rows = d.rows; draw(); } catch (e) { if (want === cur && !(cur === 0 && PRE)) $('#head').innerHTML = `Could not load the live ${SP[cur][2]} list. Try again, or see the <a href="/sports/${PAGE[sp]}">${SP[cur][2]} page</a>.`; }
 }
 $('#seg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; cur = Number(b.dataset.i); try { localStorage.setItem('leaders_sp', cur); } catch (x) {} load(); });
 $('#sort').onchange = () => { shown = 50; draw(); }; $('#min').onchange = () => { shown = 50; draw(); };

@@ -31,6 +31,7 @@
   .rt small{display:block;color:var(--mute);font-weight:600;font-size:11.5px}
   .more{display:block;width:100%;margin-top:10px;padding:10px;border-radius:999px;border:1px solid var(--line);background:none;color:inherit;font:inherit;font-weight:700;cursor:pointer}
   .empty{color:var(--mute);padding:16px 4px}
+  h2{font-size:18px;margin:2px 0 6px} .read p{margin:8px 0} .read a{color:var(--accent)}
 </style>
 <script src="/theme.js?v=6"></script>
 <script src="/nav.js?v=47"></script>
@@ -46,6 +47,12 @@
     <input id="q" placeholder="Search a player or owner" autocomplete="off">
   </section>
   <section><div id="list"><p class="empty">Loading…</p></div></section>
+  <section class="read">
+    <h2>How to read this list</h2>
+    <p>Every card a collector adds to a pass adds its rating to that pass, and passing set totals moves it up a rarity: 80 for Rare, 380 for Legendary, 3,380 for Iconic. The number on the right is that total. The rax under it is what the pass has earned so far, and the # is the pass's mint number.</p>
+    <!--PRE_TEXT-->
+    <p>The <a href="/guide#rarity">guide</a> has the rating and multiplier for every rarity, and <a href="/packs">Pack data</a> works out how many packs a player's pass needs to reach the next one.</p>
+  </section>
 </div>
 <script>
 const $ = s => document.querySelector(s);
@@ -53,12 +60,14 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const SP = { nfl: 'NFL', ncaaf: 'CFB', nba: 'NBA', ncaam: 'CBB', nhl: 'NHL', mlb: 'MLB', wnba: 'WNBA', golf: 'Golf', soccer: 'FC' };
 const RC = { 0: '#8a909b', 1: '#3d8ae0', 2: '#33b35a', 3: '#e0731a', 4: '#e0353b', 5: '#5a49dc', 6: '#d9ad2b', 7: '#d42f86' };
 const n1 = v => Number(v).toLocaleString('en-US', { maximumFractionDigits: 1 });
+const PRE = $('#list .row') ? { list: $('#list').innerHTML, sub: $('#sub').textContent } : null;   // the rows the server sent with the page (2026-12-24)
 let ALL = [], SPF = '', SHOW = 100, KIND = location.hash === '#teams' ? 'team' : 'player';
 // Team logos for the pro leagues, by team code (as on Your account).
 const LOGO_AL = { nba: { GSW: 'gs', NYK: 'ny', SAS: 'sa', NOP: 'no', UTA: 'utah', WAS: 'wsh', BRK: 'bkn' }, nfl: { WAS: 'wsh', JAC: 'jax', LA: 'lar' },
   mlb: { CWS: 'chw', WSN: 'wsh', WAS: 'wsh', KCR: 'kc', SDP: 'sd', SFG: 'sf', TBR: 'tb', AZ: 'ari', ATH: 'oak' }, nhl: { LAK: 'la', NJD: 'nj', SJS: 'sj', TBL: 'tb', UTA: 'utah' }, wnba: { LVA: 'lv', NYL: 'ny', GSV: 'gs' } };
 const logo = x => { if (!x.tk || !LOGO_AL[x.s]) return ''; const k = String(x.tk).toUpperCase(); return `https://a.espncdn.com/i/teamlogos/${x.s}/500/${(LOGO_AL[x.s][k] || k).toLowerCase()}.png`; };
 function draw(){
+  if (!ALL.length) return;
   const q = $('#q').value.trim().toLowerCase();
   // Rank stays the all-sports rank; a sport filter shows that sport's place too.
   const L = ALL.filter(x => (!SPF || x.s === SPF) && (!q || String(x.n).toLowerCase().includes(q) || String(x.o || '').toLowerCase().includes(q)));
@@ -81,10 +90,14 @@ function draw(){
 }
 async function load(){
   $('#kind').querySelectorAll('[data-k]').forEach(x => x.setAttribute('aria-pressed', x.dataset.k === KIND));
-  $('#h1').textContent = KIND === 'team' ? 'Top 500 team passes' : 'Top 500 passes'; document.title = $('#h1').textContent; $('#q').placeholder = KIND === 'team' ? 'Search a team or owner' : 'Search a player or owner';
-  SPF = ''; SHOW = 100; ALL = []; $('#list').innerHTML = '<p class="empty">Loading…</p>'; $('#sp').innerHTML = '';
+  $('#h1').textContent = KIND === 'team' ? 'Top 500 team passes' : 'Top 500 passes'; document.title = KIND === 'team' ? 'Top 500 Real Sports team passes - Rax Academy' : 'Top 500 Real Sports passes - Rax Academy'; $('#q').placeholder = KIND === 'team' ? 'Search a team or owner' : 'Search a player or owner';
+  SPF = ''; SHOW = 100; ALL = []; $('#sp').innerHTML = '';
+  if (KIND === 'player' && PRE) { $('#list').innerHTML = PRE.list; $('#sub').textContent = PRE.sub; } else $('#list').innerHTML = '<p class="empty">Loading…</p>';
+  const want = KIND;
   let j = null; try { j = await (await fetch('/api/swaps?op=passlb' + (KIND === 'team' ? '&kind=team' : ''))).json(); } catch (e) {}
-  if (!j || !j.items || !j.items.length) { $('#list').innerHTML = '<p class="empty">The leaderboard is being built from Real - check back in a few minutes.</p>'; return; }
+  if (want !== KIND) return;
+  if (!j || !j.items || !j.items.length) { if (KIND === 'player' && PRE) return;   // keep the server's rows
+    $('#list').innerHTML = '<p class="empty">The leaderboard is being built from Real - check back in a few minutes.</p>'; return; }
   ALL = j.items.map((x, i) => ({ ...x, rank: i + 1 }));
   $('#sub').textContent = `The 500 highest-rated ${KIND === 'team' ? 'team' : 'player'} passes on Real, every collectible sport and season. Updated ${new Date(j.at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}.`;
   const sps = [...new Set(ALL.map(x => x.s))];

@@ -58,6 +58,7 @@
     <p>Bulk is where cards and passes are auctioned on Real. Cards of one player come with very different ratings, so their sale prices can't be compared directly. Dividing the price by the rating gives rax per rating point. For example, a card rated 500 that sells for 6,000 rax sold at 12.0 per point, written 12.0/1.</p>
     <p>Each rarity gets its own line, because a player's Rare and Legendary cards can sell at quite different rates. A dot is the median of that day's sales, so one unusually high or low sale moves it less than it would move an average. Bigger dots mean more sales. A dot from a single sale says much less than one from twenty.</p>
     <p>To judge a listing, divide its price by its rating and compare the result with the recent dots for the same player and rarity. Offers on the <a href="/board">buy-offer board</a> use the same unit, so you can also check whether a member is offering more than the auctions have been paying.</p>
+    <!--PRE_TEXT-->
     <p>The history covers the sales this site has seen in the last 90 days, which may not be every sale on Real. Past prices are not a promise of what a card will sell for next.</p>
   </section>
 </div>
@@ -79,10 +80,14 @@ const lbl = (s, se) => { se = Number(se); return SPLIT_BACK.has(s) ? `${se - 1}-
 const RC = { Common: '#4f9ee8', Uncommon: '#5fbf7a', Rare: '#f0913a', Epic: '#e5484d', Legendary: '#a77bf0', Mystic: '#f2c14e', Iconic: '#e0559c', Other: '#9aa3b5' };
 const ORDER = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary', 'Mystic', 'Iconic', 'Other'];
 const n0 = v => Math.round(Number(v) || 0).toLocaleString('en-US');
+const PRE = $('#plist [data-k]') ? $('#plist').innerHTML : '';
 let cur = null, qT = null;
 async function getJ(u){ try { return await (await fetch(u)).json(); } catch (e) { return { error: 'Could not reach the site.' }; } }
 async function list(q){
+  if (!q && PRE && !$('#plist [data-k]')) $('#plist').innerHTML = PRE;
   const j = await getJ('/api/swaps?op=pricehist' + (q ? '&q=' + encodeURIComponent(q) : ''));
+  if (q !== $('#q').value.trim()) return;   // a newer search is on its way
+  if (!q && PRE && (j.error || !(j.players || []).length)) { $('#plist').innerHTML = PRE; return; }   // the list the server sent stays (2026-12-24)
   if (j.error) { $('#plist').innerHTML = `<p class="empty">${esc(j.error)}</p>`; return; }
   const P = j.players || [];
   $('#plist').innerHTML = (q ? '' : '<p class="note" style="margin:8px 0 2px">Most sold this week</p>') + (P.length ? P.map(p => `<button class="pl${cur === p.k ? ' on' : ''}" data-k="${esc(p.k)}"><span><b>${esc(p.n)}</b> <small>${esc(SP[p.s] || p.s)} ${esc(lbl(p.s, p.se))}</small></span><small>${n0(p.sales)} sale${p.sales === 1 ? '' : 's'}</small></button>`).join('') : '<p class="empty">No sales for that name in the last 90 days.</p>');

@@ -31,6 +31,7 @@
   .rt small{display:block;color:var(--mute);font-weight:600;font-size:11.5px}
   .more{display:block;width:100%;margin-top:10px;padding:10px;border-radius:999px;border:1px solid var(--line);background:none;color:inherit;font:inherit;font-weight:700;cursor:pointer}
   .empty{color:var(--mute);padding:16px 4px}
+  h2{font-size:18px;margin:2px 0 6px} .read p{margin:8px 0} .read a{color:var(--accent)}
 </style>
 <script src="/theme.js?v=6"></script>
 <script src="/nav.js?v=47"></script>
@@ -44,10 +45,15 @@
     <div class="chips" id="dir"><button class="chip" data-d="up" aria-pressed="true">Most added</button><button class="chip" data-d="hot" aria-pressed="false">Heating up</button><button class="chip" data-d="cold" aria-pressed="false">Cooling off</button></div>
     <div class="chips" id="sp"></div>
     <div class="chips" id="so"><button class="chip" data-o="n" aria-pressed="true">By owners</button><button class="chip" data-o="p" aria-pressed="false">By %</button></div>
-    <p class="note" id="how"></p>
+    <p class="note" id="how">New owners this week.</p>
     <input id="q" placeholder="Search a player" autocomplete="off">
   </section>
   <section><div id="list"><p class="empty">Loading…</p></div></section>
+  <section class="read">
+    <h2>What the numbers mean</h2>
+    <!--PRE_TEXT-->
+    <p>Sort by % to find smaller players catching on: a few hundred new owners is nothing for a star and a lot for a player who had 500. For every pass with 1,000 or more owners in any season, see <a href="/owners">1,000+ owners</a>.</p>
+  </section>
 </div>
 <script>
 const $ = s => document.querySelector(s);
@@ -61,6 +67,7 @@ const HOW = { up: 'New owners this week.', hot: 'Gaining owners faster than last
 const val = x => DIR === 'hot' ? x.ch - x.pch : DIR === 'cold' ? x.pch - x.ch : x.ch;
 const base = x => Math.max(1, x.o - x.ch - (DIR === 'up' ? 0 : x.pch));
 function draw(){
+  if (!ALL.length) return;   // the server's rows stay until the live list is here (2026-12-24)
   const q = $('#q').value.trim().toLowerCase();
   $('#how').textContent = HOW[DIR];
   const L = ALL.filter(x => (DIR === 'up' ? x.ch > 0 : x.pch != null && val(x) > 0) && (!SPF || x.s === SPF) && (!q || String(x.n).toLowerCase().includes(q)) && (SORT !== 'p' || x.o >= 300))
@@ -90,7 +97,7 @@ function draw(){
 }
 async function load(){
   let j = null; try { j = await (await fetch('/api/swaps?op=movers')).json(); } catch (e) {}
-  if (!j || !j.items || !j.items.length) { $('#list').innerHTML = '<p class="empty">Could not load the movers - try again in a minute.</p>'; return; }
+  if (!j || !j.items || !j.items.length) { if (!$('#list .row')) $('#list').innerHTML = `<p class="empty">${j && j.items ? 'No owner changes to show yet: this list needs two owner counts about a week apart.' : 'Could not load the movers - try again in a minute.'}</p>`; return; }
   ALL = j.items;
   const f = d => new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
   $('#sub').textContent = `Current-season player passes gaining the most owners, week to ${f(j.to)}. Tap one to open it on Real.`;
