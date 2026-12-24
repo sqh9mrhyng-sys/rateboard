@@ -181,7 +181,7 @@
     if (!tok && path0 !== '/' && !document.documentElement.classList.contains('rb-nav')) {
       var only = /^\/(swaps|hour)$/.test(path0);   // the Board and 2016 golf open to visitors (2026-12-22): only their own actions ask for a sign-in
       var bn = document.createElement('div'); bn.className = 'rbsignin' + (only ? ' only' : '');
-      bn.innerHTML = '<span>' + (only ? 'You can look around here - swapping needs a free account.' : 'Free to browse - sign in to add your own passes, saved settings and notifications.') + '</span><a rel="nofollow" href="' + esc(nextQ) + '">Sign in</a>';
+      bn.innerHTML = '<span>' + (only ? 'You can look around - using this feature needs an account.' : 'Free to browse - sign in to add your own passes, saved settings and notifications.') + '</span><a rel="nofollow" href="' + esc(nextQ) + '">Sign in</a>';
       d.after(bn);
       if (only) window.RB_VIEWONLY = true;
     }
