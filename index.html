@@ -7,6 +7,16 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Rax Academy - Real Sports tools: boosts, swaps, packs and rax</title>
 <meta name="description" content="Free tools for the Real Sports app: daily booster picks, pack swaps, pack odds, Bulk prices, rax leaders and projections, OTD loadouts and more.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Rax Academy">
+<meta property="og:title" content="Rax Academy - Real Sports tools: boosts, swaps, packs and rax">
+<meta property="og:description" content="Free tools for the Real Sports app: daily booster picks, pack swaps, pack odds, Bulk prices, rax leaders and projections, OTD loadouts and more.">
+<meta property="og:url" content="https://raxacademy.app/">
+<meta property="og:image" content="https://raxacademy.app/img/icon-512.png">
+<meta name="twitter:card" content="summary">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[
+{"@type":"Organization","@id":"https://raxacademy.app/#organization","name":"Rax Academy","url":"https://raxacademy.app/","logo":"https://raxacademy.app/img/icon-512.png","contactPoint":{"@type":"ContactPoint","contactType":"customer support","url":"https://raxacademy.app/contact"}},
+{"@type":"WebSite","@id":"https://raxacademy.app/#website","name":"Rax Academy","url":"https://raxacademy.app/","description":"Free fan-made tools and data for collectors on the Real Sports app. Not affiliated with Real Sports.","publisher":{"@id":"https://raxacademy.app/#organization"}}]}</script>
 <style>
   :root{--bg:#141925;--panel:#1d2433;--panel2:#232b3d;--line:#2c3549;--ink:#e9e7e1;--mute:#9aa3b5;--accent:#E8A33D;--ok:#5fbf7a;--bad:#e5484d}
   *{box-sizing:border-box}
@@ -140,6 +150,8 @@
   html body .acct .mid{white-space:nowrap}
   html body .acct .out{white-space:nowrap}
   @media (max-width:370px){ html body .acct .supt{display:none} html body .acct .supbtn{padding:7px 11px} }
+  /* Light theme (2026-12-24): the Support button's pale orange was unreadable on white. */
+  html.rb-light body .acct .supbtn{color:#8a5208;border-color:rgba(138,82,8,.45)}
   /* Support bar (2026-12-18): a slim, closable note for the members who use the site the most. */
   .supnudge{display:flex;align-items:center;gap:10px;margin:0 0 14px;padding:10px 10px 10px 14px;border-radius:14px;border:1px solid color-mix(in srgb,var(--accent,#E9C46A) 45%,transparent);background:color-mix(in srgb,var(--accent,#E9C46A) 12%,color-mix(in srgb,var(--panel,#1e2432) 70%,transparent));-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
   .supnudge[hidden]{display:none}
@@ -221,9 +233,9 @@
     <h1><a href="https://www.realapp.com/ngWcxFRF4E8" target="_blank" rel="noopener">Rax Academy</a></h1>
     <div class="acts">
       <a class="act c1" href="/my" id="mybtn" title="Your passes and swaps"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="11" r="2.5"/><path d="M5.5 17c.8-1.8 2-2.7 3.5-2.7s2.7.9 3.5 2.7M15 10h3M15 14h3"/></svg><span>Your account</span></a>
-      <a class="act c1" href="/username" title="Change connected account"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg><span>Connect</span></a>
-      <a class="act c2" href="/report" title="Report a user"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4h11l-1.5 4L16 12H5"/></svg><span>Report</span></a>
-      <a class="act c3" href="/feature" title="Request a feature"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg><span>Request</span></a>
+      <a class="act c1" rel="nofollow" href="/username" title="Change connected account"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg><span>Connect</span></a>
+      <a class="act c2" rel="nofollow" href="/report" title="Report a user"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4h11l-1.5 4L16 12H5"/></svg><span>Report</span></a>
+      <a class="act c3" rel="nofollow" href="/feature" title="Request a feature"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg><span>Request</span></a>
       <a class="act c1" href="/notifications" id="notifbtn" title="Notifications"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10 21h4"/></svg><span>Alerts</span></a>
       <button class="act c2" type="button" id="uibtn" title="Look settings"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="13.5" cy="6.5" r="1.5"/><circle cx="17.5" cy="10.5" r="1.5"/><circle cx="8.5" cy="7.5" r="1.5"/><circle cx="6.5" cy="12.5" r="1.5"/><path d="M12 2a10 10 0 0 0 0 20c1.1 0 2-.9 2-2 0-.5-.2-1-.5-1.3-.3-.4-.5-.8-.5-1.3 0-1.1.9-2 2-2h2.4A5.6 5.6 0 0 0 22 9.8C22 5.5 17.5 2 12 2z"/></svg><span>UI</span></button>
     </div>
@@ -539,7 +551,7 @@ try { if (/[?&]ui=1/.test(location.search)) setTimeout(openUI, 400); } catch (e)
   const guestHome = () => { document.body.classList.add('guest'); $('#lock').classList.add('hide'); $('#hs-about').hidden = false; $('#page').classList.remove('hide'); $('#page').after($('#hs-about'));
     const a = document.querySelector('#page .acct'); if(a){ $('#acctbtn').hidden = true; $('#signout').hidden = true; $('#me').textContent = 'Guest';
       const l = a.querySelector('.lbl'); if(l) l.textContent = 'Not signed in';
-      a.insertAdjacentHTML('beforeend', '<a class="mid" href="/?login=1" style="text-decoration:none;text-align:center;background:var(--accent);color:#141925;font-weight:800;border-radius:10px;padding:10px 14px">Sign up / Log in</a>'); }
+      a.insertAdjacentHTML('beforeend', '<a class="mid" rel="nofollow" href="/?login=1" style="text-decoration:none;text-align:center;background:var(--accent);color:#141925;font-weight:800;border-radius:10px;padding:10px 14px">Sign up / Log in</a>'); }
     drawNav(); };
   if(!getToken()){ if(wantSign) showSign(); else guestHome(); return; }
   let j = await api('/api/rax?market=me');
