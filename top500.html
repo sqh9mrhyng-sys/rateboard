@@ -44,7 +44,7 @@
   <p class="note" id="sub">The highest-rated player passes on Real, every collectible sport and season.</p>
   <section>
     <div class="chips" id="sp"></div>
-    <input id="q" placeholder="Search a player or owner" autocomplete="off">
+    <input id="q" placeholder="Search a player" autocomplete="off">
   </section>
   <section><div id="list"><p class="empty">Loading…</p></div></section>
   <section class="read">
@@ -61,6 +61,7 @@ const SP = { nfl: 'NFL', ncaaf: 'CFB', nba: 'NBA', ncaam: 'CBB', nhl: 'NHL', mlb
 const RC = { 0: '#8a909b', 1: '#3d8ae0', 2: '#33b35a', 3: '#e0731a', 4: '#e0353b', 5: '#5a49dc', 6: '#d9ad2b', 7: '#d42f86' };
 const n1 = v => Number(v).toLocaleString('en-US', { maximumFractionDigits: 1 });
 const PRE = $('#list .row') ? { list: $('#list').innerHTML, sub: $('#sub').textContent } : null;   // the rows the server sent with the page (2026-12-24)
+let OWN = false;   // owners' usernames come for signed-in members only (2026-12-24)
 let ALL = [], SPF = '', SHOW = 100, KIND = location.hash === '#teams' ? 'team' : 'player';
 // Team logos for the pro leagues, by team code (as on Your account).
 const LOGO_AL = { nba: { GSW: 'gs', NYK: 'ny', SAS: 'sa', NOP: 'no', UTA: 'utah', WAS: 'wsh', BRK: 'bkn' }, nfl: { WAS: 'wsh', JAC: 'jax', LA: 'lar' },
@@ -74,10 +75,10 @@ function draw(){
   const shown = L.slice(0, SHOW);
   const wide = window.rbWide && rbWide(), more = L.length > shown.length ? `<button class="more" id="more">Show more (${L.length - shown.length} left)</button>` : '';
   const face = x => { const ini = esc(String(x.n || '?').split(' ').map(w => w[0]).join('').slice(0, 2)), off = `onerror="this.outerHTML='<span>${ini}</span>'"`;
-    const src = KIND === 'team' ? logo(x) : x.av ? `https://media.realapp.com/assets/players/default/small/${esc(x.av)}.webp` : x.s === 'ncaam' ? `https://a.espncdn.com/i/headshots/mens-college-basketball/players/full/${esc(x.id)}.png` : '';
+    const src = KIND === 'team' ? logo(x) : '';   // initials, not player photos: the page carries ads (Dennis, 2026-12-24)
     return `<span class="hs"${x.tc ? ` style="background:${esc(x.tc)}"` : ''}>${src ? `<img${KIND === 'team' ? ' class="lg"' : ''} data-src="${src}" alt="" ${off}>` : `<span>${ini}</span>`}</span>`; };
   if (!shown.length) $('#list').innerHTML = '<p class="empty">No passes match.</p>';
-  else if (wide) $('#list').innerHTML = `<div class="dl" style="--cols:40px 32px minmax(170px,1fr) 104px 60px 80px 84px minmax(110px,.6fr) 104px 104px;--cols2:32px 32px minmax(130px,1fr) 88px 48px 66px 80px 72px"><div class="row hd"><span class="r">#</span><span></span><span>${KIND === 'team' ? 'Team' : 'Player'}</span><span>Rarity</span><span>Sport</span><span>Season</span><span class="r x">Mint</span><span class="x">Owner</span><span class="r on">Rating</span><span class="r">Rax</span></div>`
+  else if (wide) $('#list').innerHTML = `<div class="dl" style="--cols:40px 32px minmax(170px,1fr) 104px 60px 80px 84px minmax(110px,.6fr) 104px 104px;--cols2:32px 32px minmax(130px,1fr) 88px 48px 66px 80px 72px"><div class="row hd"><span class="r">#</span><span></span><span>${KIND === 'team' ? 'Team' : 'Player'}</span><span>Rarity</span><span>Sport</span><span>Season</span><span class="r x">Mint</span><span class="x">${OWN ? 'Owner' : ''}</span><span class="r on">Rating</span><span class="r">Rax</span></div>`
       + shown.map(x => { const tag = x.u ? 'a' : 'div', c = RC[x.ra] || '#8a909b';   // a column for each number (2026-12-22)
         return `<${tag} class="row"${x.u ? ` href="${esc(x.u)}"` : ''}><span class="rk${x.rank <= 3 ? ' t' + x.rank : ''}">${x.rank}</span>${face(x)}<span class="nm"><b>${esc(x.n)}</b><small class="y">${x.o ? '@' + esc(x.o) : ''}${x.sn != null ? ' #' + x.sn : ''}</small></span><span><span class="lv" style="background:${c}">${esc(x.lv || '')}</span></span><span class="m">${esc(SP[x.s] || x.s)}</span><span class="m">${esc(x.sd || x.se)}</span><span class="r m x">${x.sn != null ? '#' + x.sn : ''}</span><span class="t m x">${x.o ? '@' + esc(x.o) : ''}</span><span class="r big">${n1(x.r)}</span><span class="r">${x.e != null ? Math.round(x.e).toLocaleString('en-US') : '-'}</span></${tag}>`; }).join('') + '</div>' + more;
   else $('#list').innerHTML = shown.map(x => { const tag = x.u ? 'a' : 'div', c = RC[x.ra] || '#8a909b';
@@ -90,7 +91,7 @@ function draw(){
 }
 async function load(){
   $('#kind').querySelectorAll('[data-k]').forEach(x => x.setAttribute('aria-pressed', x.dataset.k === KIND));
-  $('#h1').textContent = KIND === 'team' ? 'Top 500 team passes' : 'Top 500 passes'; document.title = KIND === 'team' ? 'Top 500 Real Sports team passes - Rax Academy' : 'Top 500 Real Sports passes - Rax Academy'; $('#q').placeholder = KIND === 'team' ? 'Search a team or owner' : 'Search a player or owner';
+  $('#h1').textContent = KIND === 'team' ? 'Top 500 team passes' : 'Top 500 passes'; document.title = KIND === 'team' ? 'Top 500 Real Sports team passes - Rax Academy' : 'Top 500 Real Sports passes - Rax Academy'; $('#q').placeholder = (KIND === 'team' ? 'Search a team' : 'Search a player') + (OWN ? ' or owner' : '');
   SPF = ''; SHOW = 100; ALL = []; $('#sp').innerHTML = '';
   if (KIND === 'player' && PRE) { $('#list').innerHTML = PRE.list; $('#sub').textContent = PRE.sub; } else $('#list').innerHTML = '<p class="empty">Loading…</p>';
   const want = KIND;
@@ -98,7 +99,8 @@ async function load(){
   if (want !== KIND) return;
   if (!j || !j.items || !j.items.length) { if (KIND === 'player' && PRE) return;   // keep the server's rows
     $('#list').innerHTML = '<p class="empty">The leaderboard is being built from Real - check back in a few minutes.</p>'; return; }
-  ALL = j.items.map((x, i) => ({ ...x, rank: i + 1 }));
+  ALL = j.items.map((x, i) => ({ ...x, rank: i + 1 })); OWN = ALL.some(x => x.o);
+  $('#q').placeholder = (KIND === 'team' ? 'Search a team' : 'Search a player') + (OWN ? ' or owner' : '');
   $('#sub').textContent = `The 500 highest-rated ${KIND === 'team' ? 'team' : 'player'} passes on Real, every collectible sport and season. Updated ${new Date(j.at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}.`;
   const sps = [...new Set(ALL.map(x => x.s))];
   $('#sp').innerHTML = `<button class="chip" data-s="" aria-pressed="true">All</button>` + sps.map(s => `<button class="chip" data-s="${s}" aria-pressed="false">${SP[s] || s} <span style="opacity:.6">${ALL.filter(x => x.s === s).length}</span></button>`).join('');

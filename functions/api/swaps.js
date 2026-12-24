@@ -15,6 +15,7 @@ const ET_DAY_FMT = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_Yor
    ------------------------------------------------------------------------- */
 import { pushTo, vapidKeys, PUSH_DDL, pushTable, flushHeldPushes } from '../../lib/webpush.js';
 import { cleanLook } from '../../lib/look.js';
+import { PLAYED_SQL } from '../../lib/played.js';
 import { isAdminRequest, sessionKey, forbidden, allow, clientIp, touchSeen, ADMINS, etDay } from '../../lib/auth.js';
 import { watchEnv, noteSlowRequest } from '../../lib/dbwatch.js';
 import { TESTER_PAGES, TESTER_LINKS, TESTER_KV, testerMap, testerPagesFor } from '../../lib/testers.js';
@@ -165,7 +166,7 @@ async function indexOne(db) {
   const [sp, se] = pick;
   await db.prepare('DELETE FROM swap_index WHERE sport=? AND season=?').bind(sp, se).run();
   await db.prepare(`INSERT OR REPLACE INTO swap_index (sport, season, playerId, player, lname, team, rax, games)
-    SELECT sport, season, playerId, MAX(player), LOWER(MAX(player)), MAX(CASE WHEN seasonType = 'allstar' THEN NULL ELSE team END), COALESCE(SUM(rax), 0), COUNT(*)
+    SELECT sport, season, playerId, MAX(player), LOWER(MAX(player)), MAX(CASE WHEN seasonType = 'allstar' THEN NULL ELSE team END), COALESCE(SUM(rax), 0), SUM(${PLAYED_SQL})
       FROM gamelog WHERE sport=? AND season=? GROUP BY playerId`).bind(sp, se).run();
   await db.prepare('INSERT OR REPLACE INTO swap_index_meta (job, builtAt) VALUES (?, ?)').bind(`${sp}:${se}`, Date.now()).run();
   return `${sp}:${se}`;
@@ -7207,7 +7208,7 @@ export async function ownerListBuild(env, db) {
   try { await db.prepare(AV_DDL).run(); } catch (e) {}
   for (const [g, L] of Object.entries(by)) { const [sp, se] = g.split('|'); const m = new Map(L.map(r => [Number(r.id), r]));
     for (let i = 0; i < L.length; i += 90) { const ids = L.slice(i, i + 90).map(r => Number(r.id));
-    try { for (const x of ((await db.prepare(`SELECT playerId AS i, SUM(rax) AS r, COUNT(*) AS g, team AS t, MAX(day) AS d FROM gamelog WHERE sport=? AND season=? AND playerId IN (${ids.join(',')}) GROUP BY playerId`).bind(sp, Number(se)).all()).results || [])) { const r = m.get(Number(x.i)); if (r) { r.r = Math.round(Number(x.r) || 0); r.g = x.g; r.t = x.t || ''; } } } catch (e) {}
+    try { for (const x of ((await db.prepare(`SELECT playerId AS i, SUM(rax) AS r, SUM(${PLAYED_SQL}) AS g, team AS t, MAX(day) AS d FROM gamelog WHERE sport=? AND season=? AND playerId IN (${ids.join(',')}) GROUP BY playerId`).bind(sp, Number(se)).all()).results || [])) { const r = m.get(Number(x.i)); if (r) { r.r = Math.round(Number(x.r) || 0); r.g = x.g; r.t = x.t || ''; } } } catch (e) {}
     try { for (const x of ((await db.prepare(`SELECT id, av FROM player_av WHERE sport=? AND id IN (${ids.join(',')})`).bind(sp).all()).results || [])) { const r = m.get(Number(x.id)); if (r && x.av) r.av = x.av; } } catch (e) {} } }
   const items = rows.sort((a, b) => b.o - a.o).map(r => ({ s: r.s, se: r.se, id: r.id, n: r.n, o: r.o, r: r.r ?? null, g: r.g ?? null, t: r.t || '', av: r.av || '', u: playerUrl(`${r.s}:${r.se}:${r.id}`) }));
   c = { at: Date.now(), day: rows.reduce((a, r) => r.d > a ? r.d : a, ''), items };
@@ -10676,7 +10677,8 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
     const kind = url.searchParams.get('kind') === 'team' ? 'team' : 'player';
     let c = null; try { c = JSON.parse((await env.RATEBOARD_KV.get(kind === 'team' ? 'passlb_team_v1' : 'passlb_v1')) || 'null'); } catch (e) {}
     if (url.searchParams.get('rebuild') === '1' && String(acc.who || '').toLowerCase() === 'dennis') { const job = passLbBuild(env, true, kind); try { waitUntil(job.catch(() => {})); } catch (e) {} return json({ ok: true, building: true }); }
-    return json(c ? { at: c.at, items: c.items } : { building: true, items: [] });
+    // Signed-out visitors get the list without the owners' usernames (Dennis, 2026-12-24).
+    return json(c ? { at: c.at, items: acc.who ? c.items : (c.items || []).map(({ o, ...x }) => x) } : { building: true, items: [] });
   }
   if (op === 'supportcfg') {
     const K = 'support_cfg_v1'; let c = {}; try { c = JSON.parse((await env.RATEBOARD_KV.get(K)) || '{}') || {}; } catch (e) {}

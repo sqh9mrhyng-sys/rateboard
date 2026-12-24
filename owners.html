@@ -73,8 +73,7 @@ function draw(){
   const wide = window.rbWide && rbWide(), more = L.length > shown.length ? `<button class="more" id="more">Show more (${(L.length - shown.length).toLocaleString('en-US')} left)</button>` : '';
   const count = `<p class="note" style="margin:0 0 6px">${L.length.toLocaleString('en-US')} passes</p>`;
   const face = x => { const ini = esc(String(x.n || '?').split(' ').map(w => w[0]).join('').slice(0, 2));
-    const img = x.av ? `https://media.realapp.com/assets/players/default/small/${esc(x.av)}.webp` : x.s === 'ncaam' ? `https://a.espncdn.com/i/headshots/mens-college-basketball/players/full/${esc(x.id)}.png` : '';
-    return `<span class="hs">${img ? `<img data-src="${img}" alt="" onerror="this.outerHTML='<span>${ini}</span>'">` : `<span>${ini}</span>`}</span>`; };
+    return `<span class="hs"><span>${ini}</span></span>`; };   // initials, not player photos: the page carries ads (Dennis, 2026-12-24)
   if (!shown.length) $('#list').innerHTML = '<p class="empty">No passes match.</p>';
   else if (wide) {   // a column for each number (2026-12-22)
     const hd = (o, t) => `<span class="r${SORT === o ? ' on' : ''}"><button type="button" data-o="${o}" title="Sort by ${t.toLowerCase()}">${t}</button></span>`;

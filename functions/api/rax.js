@@ -8,6 +8,7 @@ import { testerPagesFor } from '../../lib/testers.js';
 import { pollsTick } from './polls.js';
 import { ODDS_TEAMS, ODDS_SPORT } from '../../lib/teams.js';
 import { pushTo } from '../../lib/webpush.js';
+import { PLAYED_SQL, PAID_RATING } from '../../lib/played.js';
 
 // One shared ET-day formatter: building one per call was slow and memory-hungry (2026-11-14).
 const ET_DAY_FMT = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' });
@@ -8556,18 +8557,18 @@ async function handleGet({ request, env, waitUntil }) {
 
       const playerInner = `
         SELECT playerId, sport, season, MAX(player) AS player, MAX(CASE WHEN seasonType = 'allstar' THEN NULL ELSE team END) AS team,
-               MAX(conference) AS conference, COUNT(DISTINCT day) AS games,
+               MAX(conference) AS conference, COUNT(DISTINCT CASE WHEN pl = 1 THEN day END) AS games,
                ${ownerPick('now')} AS owners,
                ${ownerPick('week')} AS ownersWeekAgo,
                ${ownerPick('now')} - ${ownerPick('week')} AS ownersChange,
-               SUM(raxd) AS rax, ROUND(SUM(raxd) * 1.0 / COUNT(DISTINCT day), 2) AS raxPerGame, MAX(raxd) AS bestRax,
-               ROUND(SUM(rating), 2) AS rating, ROUND(SUM(rating) / COUNT(DISTINCT day), 2) AS ratingPerGame,
-               ROUND(AVG(min), 1) AS min, ROUND(AVG(pts), 1) AS pts, ROUND(AVG(reb), 1) AS reb,
-               ROUND(AVG(ast), 1) AS ast, ROUND(AVG(stl), 1) AS stl, ROUND(AVG(blk), 1) AS blk,
-               ROUND(AVG(tov), 1) AS tov, ROUND(AVG(fantasyPts), 1) AS fantasyPts
-          FROM (SELECT gamelog.*, CASE WHEN ROW_NUMBER() OVER (PARTITION BY sport, season, playerId, day ORDER BY COALESCE(rax, 0) DESC, gameId) = 1 THEN rax ELSE 0 END AS raxd
+               SUM(raxd) AS rax, COALESCE(ROUND(SUM(raxd) * 1.0 / NULLIF(COUNT(DISTINCT CASE WHEN pl = 1 THEN day END), 0), 2), 0) AS raxPerGame, MAX(raxd) AS bestRax,
+               ROUND(SUM(rating), 2) AS rating, COALESCE(ROUND(SUM(rating) / NULLIF(COUNT(DISTINCT CASE WHEN pl = 1 THEN day END), 0), 2), 0) AS ratingPerGame,
+               ROUND(AVG(CASE WHEN pl = 1 THEN min END), 1) AS min, ROUND(AVG(CASE WHEN pl = 1 THEN pts END), 1) AS pts, ROUND(AVG(CASE WHEN pl = 1 THEN reb END), 1) AS reb,
+               ROUND(AVG(CASE WHEN pl = 1 THEN ast END), 1) AS ast, ROUND(AVG(CASE WHEN pl = 1 THEN stl END), 1) AS stl, ROUND(AVG(CASE WHEN pl = 1 THEN blk END), 1) AS blk,
+               ROUND(AVG(CASE WHEN pl = 1 THEN tov END), 1) AS tov, ROUND(AVG(CASE WHEN pl = 1 THEN fantasyPts END), 1) AS fantasyPts
+          FROM (SELECT gamelog.*, ${PLAYED_SQL} AS pl, CASE WHEN ROW_NUMBER() OVER (PARTITION BY sport, season, playerId, day ORDER BY COALESCE(rax, 0) DESC, gameId) = 1 THEN rax ELSE 0 END AS raxd
                   FROM gamelog WHERE ${W}) AS gamelog
-         GROUP BY playerId, sport, season HAVING COUNT(DISTINCT day) >= ?`;
+         GROUP BY playerId, sport, season HAVING COUNT(DISTINCT CASE WHEN pl = 1 THEN day END) >= ?`;
       /* A doubleheader (or an All-Star day of two games) is one claim on Real (Dennis, 2026-11-25): its games are
          one row here - the day's rax once, the ratings added together, "dh" saying how many games it was. */
       const DHP = 'PARTITION BY sport, season, playerId, day';
@@ -8991,7 +8992,8 @@ async function handleGet({ request, env, waitUntil }) {
               const lastListed = list.reduce((m, e) => e && e.day && String(e.day) > m ? String(e.day) : m, '');
               const old4 = ET_DAY_FMT.format(new Date(Date.now() - 4 * 86400000));
               const zeroTo = (lastListed > old4 ? lastListed : old4).replace(/'/g, '');
-              const winSql = (win && win.from ? ` AND day >= '${win.from}'` : '') + (win && win.to ? ` AND day <= '${win.to}'` : '') + ` AND day <= '${zeroTo}'`;
+              const winSql = (win && win.from ? ` AND day >= '${win.from}'` : '') + (win && win.to ? ` AND day <= '${win.to}'` : '') + ` AND day <= '${zeroTo}'`
+                + ` AND NOT (COALESCE(rax, 0) = 0 AND COALESCE(rating, 0) >= ${PAID_RATING} AND COALESCE(seasonType, '') NOT IN ('preseason', 'offseason'))`;   // a rated game with no earnings yet stays blank: raxGapTick asks again (2026-12-24)
               const stmts = [db.prepare(
                 `UPDATE gamelog SET rax = 0 WHERE sport = ? AND season = ? AND playerId = ? AND (rax IS NULL OR rax <> 0)${winSql}`
                 + (listed.length ? ` AND day NOT IN (${listed.map(d => `'${d}'`).join(',')})` : ''))
@@ -9656,14 +9658,14 @@ async function glSnapBuild(env, db, sp, se) {
   const own = d => d ? `(SELECT ow.owners FROM owners ow WHERE ow.sport = gamelog.sport AND ow.season = gamelog.season
       AND ow.playerId = gamelog.playerId AND ow.day = '${d}')` : 'NULL';
   const r = await db.prepare(`
-    SELECT playerId, sport, season, MAX(player) AS player, MAX(CASE WHEN seasonType = 'allstar' THEN NULL ELSE team END) AS team, MAX(CASE WHEN seasonType = 'allstar' THEN NULL ELSE conference END) AS conference, COUNT(DISTINCT day) AS games,
+    SELECT playerId, sport, season, MAX(player) AS player, MAX(CASE WHEN seasonType = 'allstar' THEN NULL ELSE team END) AS team, MAX(CASE WHEN seasonType = 'allstar' THEN NULL ELSE conference END) AS conference, COUNT(DISTINCT CASE WHEN pl = 1 THEN day END) AS games,
            ${own(now)} AS owners, ${own(wk)} AS ownersWeekAgo, ${own(now)} - ${own(wk)} AS ownersChange,
-           SUM(raxd) AS rax, ROUND(SUM(raxd) * 1.0 / COUNT(DISTINCT day), 2) AS raxPerGame, MAX(raxd) AS bestRax,
-           ROUND(SUM(rating), 2) AS rating, ROUND(SUM(rating) / COUNT(DISTINCT day), 2) AS ratingPerGame,
-           ROUND(AVG(min), 1) AS min, ROUND(AVG(pts), 1) AS pts, ROUND(AVG(reb), 1) AS reb,
-           ROUND(AVG(ast), 1) AS ast, ROUND(AVG(stl), 1) AS stl, ROUND(AVG(blk), 1) AS blk,
-           ROUND(AVG(tov), 1) AS tov, ROUND(AVG(fantasyPts), 1) AS fantasyPts
-      FROM (SELECT gamelog.*, CASE WHEN ROW_NUMBER() OVER (PARTITION BY playerId, day ORDER BY COALESCE(rax, 0) DESC, gameId) = 1 THEN rax ELSE 0 END AS raxd
+           SUM(raxd) AS rax, COALESCE(ROUND(SUM(raxd) * 1.0 / NULLIF(COUNT(DISTINCT CASE WHEN pl = 1 THEN day END), 0), 2), 0) AS raxPerGame, MAX(raxd) AS bestRax,
+           ROUND(SUM(rating), 2) AS rating, COALESCE(ROUND(SUM(rating) / NULLIF(COUNT(DISTINCT CASE WHEN pl = 1 THEN day END), 0), 2), 0) AS ratingPerGame,
+           ROUND(AVG(CASE WHEN pl = 1 THEN min END), 1) AS min, ROUND(AVG(CASE WHEN pl = 1 THEN pts END), 1) AS pts, ROUND(AVG(CASE WHEN pl = 1 THEN reb END), 1) AS reb,
+           ROUND(AVG(CASE WHEN pl = 1 THEN ast END), 1) AS ast, ROUND(AVG(CASE WHEN pl = 1 THEN stl END), 1) AS stl, ROUND(AVG(CASE WHEN pl = 1 THEN blk END), 1) AS blk,
+           ROUND(AVG(CASE WHEN pl = 1 THEN tov END), 1) AS tov, ROUND(AVG(CASE WHEN pl = 1 THEN fantasyPts END), 1) AS fantasyPts
+      FROM (SELECT gamelog.*, ${PLAYED_SQL} AS pl, CASE WHEN ROW_NUMBER() OVER (PARTITION BY playerId, day ORDER BY COALESCE(rax, 0) DESC, gameId) = 1 THEN rax ELSE 0 END AS raxd
               FROM gamelog WHERE sport = ? AND season = ? AND COALESCE(seasonType, 'regularseason') <> 'preseason') AS gamelog
      GROUP BY playerId, sport, season`).bind(sp, se).all();   // a doubleheader day is one claim: its rax once (2026-11-25)
   return (r && r.results) || [];
@@ -9687,8 +9689,9 @@ async function glSnap(env, db, sp, se, waitUntil) {
   };
   if (c && c.rows) {
     /* Spring training and other preseason games left out (2026-11-25: Semien's 2023 read 200 games - 162 + 17
-       postseason + 21 spring training, which earn no rax). Tables saved before that are rebuilt in the background. */
-    const age = c.at < 1795629167703 ? Infinity : Date.now() - c.at, ttl = GL_LIVE.has(job) ? 3 * 3600000 : 7 * 86400000;   // live seasons: 3 hours (was 12), and dropped when a rax pass finishes
+       postseason + 21 spring training, which earn no rax). Tables saved before that are rebuilt in the background.
+       2026-12-24: and games a basketball player sat out (lib/played.js). */
+    const age = c.at < 1798143472292 ? Infinity : Date.now() - c.at, ttl = GL_LIVE.has(job) ? 3 * 3600000 : 7 * 86400000;   // live seasons: 3 hours (was 12), and dropped when a rax pass finishes
     if (age > ttl && waitUntil && GLSNAP_BUSY.n < 2) {   // two rebuilds at a time per process, so a wave of stale seasons doesn't swamp the database
       let locked = null; try { locked = await env.RATEBOARD_KV.get(LOCK); } catch (e) {}
       if (!locked) {
@@ -10207,7 +10210,7 @@ export async function fcGameRefresh(env) {
             stmts.push(db.prepare('UPDATE gamelog SET rax = ? WHERE sport = ? AND season = ? AND playerId = ? AND day = ? AND rax IS NOT ?').bind(Number(x.earnings), 'soccer', se, id, x.day, Number(x.earnings)));
           }
           const listed = new Set(list.map(x => x.day));
-          for (const dd of days) if (!listed.has(dd) && dd <= zeroBefore) stmts.push(db.prepare('UPDATE gamelog SET rax = 0 WHERE sport = ? AND season = ? AND playerId = ? AND day = ? AND rax IS NULL').bind('soccer', se, id, dd));
+          for (const dd of days) if (!listed.has(dd) && dd <= zeroBefore) stmts.push(db.prepare('UPDATE gamelog SET rax = 0 WHERE sport = ? AND season = ? AND playerId = ? AND day = ? AND rax IS NULL AND COALESCE(rating, 0) < ' + PAID_RATING).bind('soccer', se, id, dd));
           st.mlsFixed = (st.mlsFixed || 0) + (se === 2025 ? list.filter(x => Number(x.earnings) > 0).length : 0);
           if (stmts.length) await db.batch(stmts);
           st.raxSet += list.length;
@@ -10227,6 +10230,104 @@ export async function fcGameRefresh(env) {
   if (st.q.length > 6000) st.q = st.q.slice(-6000);
   try { await env.RATEBOARD_KV.put(FC_GL_KEY, JSON.stringify(st), { expirationTtl: 7 * 86400 }); } catch (e) {}
   return take.length ? `fc gamelog ${take.length}` : null;
+}
+
+/* ---- rated games with no rax (2026-12-24, Dennis: "fix all data problems") ---------------------------------------
+   A game rated 0.5 or better always pays, so one showing 0 or nothing is one whose earnings weren't up when the site
+   asked - the old rule wrote 0 as soon as a later game was listed, and a 0 was never asked about again. 3,000+ games
+   were short: CFB Nov 21, CBB Dec 21-22, NBA Dec 22, golf Nov 1, the last four WNBA Finals games and others.
+   Once a day each season is searched and its gaps go in rax_gap; each player's earnings are then read again, about
+   25 players a minute on the board's own account, resting whenever the collector rests. A game Real still doesn't list
+   is asked about daily until it is three weeks old, then kept as a real 0. Progress on health (raxGap). */
+const RG_KEY = 'raxgap_v1';
+const RG_DDL = `CREATE TABLE IF NOT EXISTS rax_gap (sport TEXT NOT NULL, season INTEGER NOT NULL, playerId INTEGER NOT NULL, day TEXT NOT NULL,
+  tries INTEGER NOT NULL DEFAULT 0, next INTEGER NOT NULL DEFAULT 0, state INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (sport, season, playerId, day))`;   // state: 0 waiting, 1 filled, 2 a real 0
+const rgDay = ms => ET_DAY_FMT.format(new Date(ms));
+/* One season's gaps. `since` limits it to recent days. A season that Real has no earnings for (over 40% of its rated
+   games blank) is left alone when it is searched whole. */
+export async function raxGapScan(db, sp, se, since, now) {
+  const to = rgDay(now - 2 * 86400000), scope = `sport = ? AND season = ? AND day <= ?${since ? ' AND day >= ?' : ''} AND playerId IS NOT NULL AND COALESCE(seasonType, '') NOT IN ('preseason', 'offseason')`;
+  const args = since ? [sp, Number(se), to, since] : [sp, Number(se), to];
+  const by = `SELECT playerId, day, MAX(COALESCE(rax, 0)) AS x, MAX(COALESCE(rating, 0)) AS q FROM gamelog WHERE ${scope} GROUP BY playerId, day`;
+  const c = await db.prepare(`SELECT COUNT(*) AS n, SUM(CASE WHEN x = 0 THEN 1 ELSE 0 END) AS z FROM (${by}) WHERE q >= ${PAID_RATING}`).bind(...args).first();
+  const n = Number(c && c.n) || 0, z = Number(c && c.z) || 0;
+  if (!z) return { n, z, added: 0 };
+  if (!since && z > n * 0.4) return { n, z, added: 0, skipped: true };
+  await db.prepare(`INSERT OR IGNORE INTO rax_gap (sport, season, playerId, day) SELECT ?, ?, playerId, day FROM (${by}) WHERE x = 0 AND q >= ${PAID_RATING}`).bind(sp, Number(se), ...args).run();
+  return { n, z };
+}
+/* One player's answer from Real, written in. Only days that show nothing are touched. */
+export async function raxGapApply(db, sp, se, id, earnings, now) {
+  const paid = new Map(); for (const e of (earnings || [])) if (e && /^\d{4}-\d{2}-\d{2}$/.test(String(e.day)) && Number(e.earnings) > 0) paid.set(String(e.day), Number(e.earnings));
+  const zero = ((await db.prepare(`SELECT day FROM gamelog WHERE sport = ? AND season = ? AND playerId = ? GROUP BY day HAVING MAX(COALESCE(rax, 0)) = 0`).bind(sp, Number(se), Number(id)).all()).results || []).map(r => String(r.day));
+  const stmts = []; let filled = 0, rax = 0;
+  for (const d of zero) if (paid.has(d)) { stmts.push(...dhStatements(db, sp, se, id, d, paid.get(d))); filled++; rax += paid.get(d); }
+  const gaps = ((await db.prepare('SELECT day, tries FROM rax_gap WHERE sport = ? AND season = ? AND playerId = ? AND state = 0').bind(sp, Number(se), Number(id)).all()).results || []);
+  const old = rgDay(now - 21 * 86400000); let zeros = 0;
+  for (const g of gaps) {
+    const k = [sp, Number(se), Number(id), g.day];
+    if (paid.has(g.day)) stmts.push(db.prepare('UPDATE rax_gap SET state = 1, tries = tries + 1 WHERE sport = ? AND season = ? AND playerId = ? AND day = ?').bind(...k));
+    else if (g.day < old) { zeros++; stmts.push(db.prepare('UPDATE rax_gap SET state = 2, tries = tries + 1 WHERE sport = ? AND season = ? AND playerId = ? AND day = ?').bind(...k),
+      db.prepare('UPDATE gamelog SET rax = 0 WHERE sport = ? AND season = ? AND playerId = ? AND day = ? AND rax IS NULL').bind(...k)); }
+    else stmts.push(db.prepare('UPDATE rax_gap SET tries = tries + 1, next = ? WHERE sport = ? AND season = ? AND playerId = ? AND day = ?').bind(now + 20 * 3600000, ...k));
+  }
+  for (let i = 0; i < stmts.length; i += 40) await db.batch(stmts.slice(i, i + 40));
+  return { filled, rax, zeros };
+}
+async function raxGapTick(env) {
+  const db = env.RATEBOARD_DB, auth = env.RS_AUTH_TOKEN, kv = env.RATEBOARD_KV; if (!db || !auth) return;
+  const now = Date.now(); let st = null; try { st = JSON.parse((await kv.get(RG_KEY)) || 'null'); } catch (e) {}
+  if (st && st.lock > now) return;
+  st = st || { scan: null, scanned: 0, full: 0, filled: 0, rax: 0, zeros: 0, asked: 0, errs: 0, touched: {}, skipped: [] };
+  st.lock = now + 150000; await kv.put(RG_KEY, JSON.stringify(st));
+  const save = async () => { st.at = Date.now(); await kv.put(RG_KEY, JSON.stringify(st)); };
+  await db.prepare(RG_DDL).run();
+  // Searching: one season a minute. Every season the first time, then the last six weeks of each once a day.
+  if (!st.scan && now - st.scanned > 20 * 3600000) {
+    const L = ((await db.prepare('SELECT sport, season, MAX(day) AS d FROM gamelog GROUP BY sport, season').all()).results || []).filter(r => r.sport !== 'ufc');
+    const since = st.full ? rgDay(now - 42 * 86400000) : null;
+    st.scan = L.filter(r => !since || String(r.d) >= since).sort((a, b) => String(b.d).localeCompare(String(a.d))).map(r => [r.sport, Number(r.season), since]);
+    if (!since) st.skipped = [];
+  }
+  if (st.scan && st.scan.length) {
+    const [sp, se, since] = st.scan.shift(), r = await raxGapScan(db, sp, se, since, now);
+    if (r.skipped) st.skipped.push(`${sp}:${se} ${r.z}/${r.n}`);
+    if (!st.scan.length) { if (!since) st.full = now; st.scan = null; st.scanned = now; }
+  }
+  // Asking, unless the collector is resting after a 429.
+  let hold = 0; try { hold = Number((JSON.parse((await kv.get('queue_pace_v1')) || '{}') || {}).holdUntil) || 0; } catch (e) {}
+  if (hold <= now) {
+    const todo = ((await db.prepare('SELECT sport, season, playerId, MAX(day) AS d FROM rax_gap WHERE state = 0 AND next <= ? GROUP BY sport, season, playerId ORDER BY d DESC LIMIT 25').bind(now).all()).results || []);
+    for (const t of todo) {
+      if (Date.now() - now > 48000) break;
+      try {
+        const d = await rsGet(`https://web.realapp.com/userpassearnings/${t.sport}/season/${t.season}/entity/player/${t.playerId}`, auth);
+        const r = await raxGapApply(db, t.sport, t.season, t.playerId, d && d.earnings, Date.now());
+        st.asked++; st.filled += r.filled; st.rax += r.rax; st.zeros += r.zeros; if (r.filled) st.touched[`${t.sport}:${t.season}`] = Date.now();
+      } catch (e) {
+        const m = String((e && e.message) || e); st.errs++; st.lastErr = m.replace(/\d{4,}/g, '#').slice(0, 100);
+        if (/\b429\b/.test(m)) { try { const pc = JSON.parse((await kv.get('queue_pace_v1')) || '{}') || {}; await kv.put('queue_pace_v1', JSON.stringify({ ...pc, holdUntil: Date.now() + 20 * 60000, reason: 'Real 429 (rax gaps)' })); } catch (e2) {} break; }
+        await db.prepare('UPDATE rax_gap SET tries = tries + 1, next = ? WHERE sport = ? AND season = ? AND playerId = ? AND state = 0').bind(Date.now() + 6 * 3600000, t.sport, t.season, t.playerId).run();
+      }
+      await sleep(1100);
+    }
+    st.asking = todo.length;
+    // The saved tables of a season that changed are built again once its line is empty, or every half hour on the way.
+    const left = new Set(((await db.prepare('SELECT DISTINCT sport, season FROM rax_gap WHERE state = 0 AND next <= ?').bind(Date.now()).all()).results || []).map(x => `${x.sport}:${x.season}`));
+    st.built = st.built || {};
+    for (const k of Object.keys(st.touched)) { if (left.has(k) && Date.now() - (st.built[k] || 0) < 30 * 60000) continue;
+      const [sp, se] = k.split(':');
+      try { await db.prepare(PACKSNAP_DDL).run(); await db.prepare('UPDATE pack_snap SET at = 0 WHERE sport = ? AND season = ?').bind(sp, Number(se)).run(); } catch (e) {}
+      for (const x of ['glsnap_v1_', 'otdseason_v2_']) try { await kv.delete(x + k); } catch (e) {}
+      st.built[k] = Date.now(); delete st.touched[k]; }
+  }
+  st.lock = 0; await save();
+}
+async function raxGapStatus(env) {
+  const st = JSON.parse((await env.RATEBOARD_KV.get(RG_KEY)) || 'null'); if (!st) return null;
+  const q = ((await env.RATEBOARD_DB.prepare('SELECT sport, season, state, COUNT(*) AS n FROM rax_gap GROUP BY sport, season, state').all()).results || []), by = {};
+  for (const r of q) { const o = by[`${r.sport}:${r.season}`] = by[`${r.sport}:${r.season}`] || { waiting: 0, filled: 0, zero: 0 }; o[['waiting', 'filled', 'zero'][r.state] || 'waiting'] += r.n; }
+  return { at: st.at, searching: st.scan ? st.scan.length : 0, asked: st.asked, filled: st.filled, rax: st.rax, realZeros: st.zeros, errs: st.errs, lastErr: st.lastErr, skipped: st.skipped, seasons: by, err: await env.RATEBOARD_KV.get('raxgap_err') };
 }
 
 /* One-off (2026-11-09): NHL games from Oct 29 on that were zeroed before
@@ -10359,6 +10460,7 @@ async function collectorHealth(env, url) {
     fcReal: await fcRealCheck(env).catch(e => String(e && e.message)),
     realSched: await realSchedStatus(env).catch(e => String(e && e.message)),
     navDiag: await kvj('navdiag'),
+    raxGap: await raxGapStatus(env).catch(e => String(e && e.message)),
     oneOffsRun: await kvj(ONE_OFF_KEY), dhFix2: await (async () => { const x = await kvj(DH2_KEY); if (x && x.q) { x.of = x.q.length; delete x.q; } return x; })(), outgive: await kvj('outgive_clear_1119_n'), staleUndo: await kvj('stale_undo_1119_n'), repeatClear: await kvj('repeat_clear_1119_n'), mktProbe: await kvj('market_page_probe_1119b'), cbbMarket: await (async () => { const st = await kvj(MARKET_KEY); if (!st) return null; const l = st.lanes || {}; return { cur: st.cur || null, at: st.at || null, windowsDone: Object.values(l).filter(x => x.done).length, rows: Object.values(l).reduce((a, x) => a + (x.rows || 0), 0), pages: Object.values(l).reduce((a, x) => a + (x.pages || 0), 0), errs: Object.values(l).map(x => x.err).filter(Boolean).slice(0, 3), last: st.last || null, cool: st.coolUntil || null, pause: st.pause || null, idle: !!st.idle }; })(), pushStats: await kvj('push_stats'), staleClear: await kvj('stale_clear_1119_n'), modVoid1119: await kvj('mod_void_1119_n'), swapsHold: await (async () => { const h = await kvj('swaps_hold'); return h ? { at: h.at, off: h.off || 0, off160: h.off160 || 0, last: h.last || null, probe: h.probe || null } : { lifted: Number(await env.RATEBOARD_KV.get('swaps_hold_lifted')) || null }; })(), dfs: await (async () => { const o = await kvj('dfs_props_v1'); if (!o) return null; const evs = Object.values(o.ev || {}); const bks = {}; let props = 0;
       for (const v of evs) for (const m of Object.values(v.props || {})) for (const pl of Object.values(m)) { props++; for (const b of Object.keys(pl)) bks[b] = (bks[b] || 0) + 1; }
       return { events: (o.events || []).length, pulled: evs.length, props, books: bks, kalshi: o.kalshi, lastPull: o.lastPull, used: o.used, credits: o.credits, errs: o.errs }; })(), tgErr: await env.RATEBOARD_KV.get('tgfeed_err'), tgFeed: await (async () => { try { const v = JSON.parse((await env.RATEBOARD_KV.get('tgfeed_v1')) || 'null'); return v ? { left: (v.q || []).length, total: v.total, n: v.n, rows: v.rows, rax: v.rax, fails: v.fails, lastErr: v.lastErr, restBy: v.restBy, by: v.by, done: v.done } : null; } catch (e) { return null; } })(), grpDm: await grpDmStatus(env), botSwitch: await kvj('bot_switch_1127'), automod: await (async () => { try { const l = JSON.parse((await env.RATEBOARD_KV.get('board_automod_log_v1')) || '[]'); return { actions: l.length, removed: l.filter(x => x.act === 'removed').length, deleted: l.filter(x => x.why === 'deleted').length, closed: l.filter(x => x.why === 'closed').length, notyours: l.filter(x => x.why === 'notyours').length, flagged: l.filter(x => x.act === 'flag').length, last: l[0] && l[0].at, err: await env.RATEBOARD_KV.get('automod_err'), swapSweep: await kvj('swcm_sweep'), swapErr: await env.RATEBOARD_KV.get('swcm_err'), resting: !!(await env.RATEBOARD_KV.get('automod_rest')) }; } catch (e) { return null; } })(), verified: await (async () => { try { const db = env.RATEBOARD_DB; const a = await db.prepare('SELECT COUNT(*) AS n, MIN(openedAt) AS first, MAX(openedAt) AS last FROM swap_dm WHERE channelId IS NOT NULL').first(); const b = await db.prepare('SELECT COUNT(*) AS n FROM swap_ver').first().catch(() => null); return { chats: a && a.n, verified: b && b.n }; } catch (e) { return String(e.message); } })(), oddsCredits: await (async () => { const o = await kvj('pred_odds_v2'); if (!o) return null; const d = ET_DAY_FMT.format(new Date()), today = o.clog && o.clog[d] != null ? (Number(o.used) || 0) - o.clog[d] : null; return { remaining: Number(o.credits) || null, used: Number(o.used) || null, today, budget: PRED_DAY_BUDGET, fast: today == null || today < PRED_DAY_BUDGET, log: o.clog || null }; })(), swapDiag: await kvj('diag_swap_1109b'), scanProbe: await kvj('diag_scanprobe_1110'), swapsBack: await kvj('swaps_back_1129'), noAccessOps: await kvj('noaccess_ops_v1'), accessErr: await kvj('access_err_v1'), botLane: { last: await kvj('gap_push_last'), restingUntil: await (async () => { try { const h = Number(await env.RATEBOARD_KV.get('botlane_hold')); return h > Date.now() ? new Date(h).toISOString() : null; } catch (e) { return null; } })(), done: !!(await (async () => { try { return await env.RATEBOARD_KV.get('botlane_done_1130'); } catch (e) { return null; } })()) }, fcPlanTimes: await kvj('fcplan_times'), nflRestale: await kvj('nfl_restale_1130_n'), nbaRestale: await kvj('nba_restale_1130_n'), botMain: await kvj('botmain_last'), boostOut: await kvj('boostout_diag'), replies1217: await kvj('rr1217'), replies1217b: await kvj('rr1217b'), replies1217c: await kvj('rr1217c'), replies1217d: await kvj('rr1217d'), replies1218: await kvj('rr1218'), pastDayNudge: await kvj('pdn_stat'), jsErrors: await (async () => { try { const day = new Date(Date.now() - 9 * 3600000 - 2 * 86400000).toISOString().slice(0, 10);
@@ -10468,6 +10570,7 @@ export async function onRequestGet(ctx) {
     __wu('swapDiag', swapDiag(env).catch(() => {}));
     __wu('dhFixTick', dhFixTick(env).catch(() => {}));
     __wu('dhFix2Tick', dhFix2Tick(env).catch(() => {}));
+    __wu('raxGapTick', raxGapTick(env).catch(e => env.RATEBOARD_KV.put('raxgap_err', String(e && e.message || e).slice(0, 200), { expirationTtl: 86400 }).catch(() => {})));   // rated games with no rax, asked for again (2026-12-24)
     __wu('perfMarketTick', perfMarketTick(ctx).catch(() => {}));
     // FC Boosts: lineups near kickoff, and the game log after each game.
     __wu('fcLineupTick', fcLineupTick(env).catch(() => {}));

@@ -112,7 +112,8 @@ export async function onRequest({ request, next, env, waitUntil }) {
     }
   }
   let res = await next();
-  if (PRIVATE.test(url.pathname)) { try { res.headers.set('x-robots-tag', 'noindex'); } catch (e) { res = new Response(res.body, res); res.headers.set('x-robots-tag', 'noindex'); } }   // private pages stay out of search
+  // Swaps stays out of search too: nothing on it works signed out (Dennis, 2026-12-24).
+  if (PRIVATE.test(url.pathname) || /^\/swaps(\/|\.|$)/.test(url.pathname)) { try { res.headers.set('x-robots-tag', 'noindex'); } catch (e) { res = new Response(res.body, res); res.headers.set('x-robots-tag', 'noindex'); } }   // private pages stay out of search
   if (banCookie && request.method === 'GET' && (res.headers.get('content-type') || '').includes('text/html')) {
     try { res.headers.append('set-cookie', banCookie); } catch (e) { res = new Response(res.body, res); res.headers.append('set-cookie', banCookie); } }
   // Every page carries the view-as bar (and the pages in AD_PAGES Google AdSense's code) (it shows only while viewing an account).
