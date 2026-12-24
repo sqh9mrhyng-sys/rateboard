@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Link your Real account</title>
+<meta name="robots" content="noindex">
 <style>
   :root{--bg:#141925;--panel:#1d2433;--panel2:#232b3d;--line:#2c3549;--ink:#e9e7e1;--mute:#9aa3b5;--accent:#E8A33D;--ok:#5fbf7a;--bad:#e5484d}
   *{box-sizing:border-box}
@@ -69,7 +70,7 @@ let CODE = '';
 function step2(name, code){ $('#s2').hidden = false; $('#rn2').textContent = '@' + name; CODE = code || ''; $('#code').textContent = CODE; }
 (async () => {
   const j = await api('/api/swaps?op=rnstatus');
-  if(j.error){ $('#who').textContent = j.error; return; }
+  if(j.error){ if(/sign in/i.test(j.error)) $('#who').innerHTML = 'Sign in first - <a href="/?next=/username">go to sign in</a>.'; else $('#who').textContent = j.error; return; }
   $('#who').innerHTML = `Board account <b>${esc(j.board)}</b> · Real account used for Swaps: <b>@${esc(j.real)}</b>`;
   $('#main').hidden = false;
   if(j.pending){ $('#rn').value = j.pending; step2(j.pending, j.code); }
