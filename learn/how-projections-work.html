@@ -5,7 +5,7 @@
 <meta name="google-adsense-account" content="ca-pub-9004770228790143">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>How Rax Academy projects a player's rax - Rax Academy</title>
-<meta name="description" content="The method behind Rax Academy's daily rax projections: recent form, season average, opponent strength by position and the betting line.">
+<meta name="description" content="How next-game and season rax projections are worked out, with the exact weights, a worked example, and a test of how far off they were this season.">
 <link rel="canonical" href="https://raxacademy.app/learn/how-projections-work">
 <style>
   :root{--bg:#141925;--panel:#1d2433;--line:#2c3549;--ink:#e9e7e1;--mute:#9aa3b5;--accent:#E8A33D}
@@ -25,6 +25,8 @@
   th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line)} th{color:var(--mute);font-weight:700;font-size:13px}
   .toc a{display:inline-block;margin:0 12px 6px 0}
   .ex{border-left:3px solid var(--accent);padding:4px 0 4px 12px;margin:10px 0;color:var(--ink)}
+  .tw{overflow-x:auto;max-width:100%}
+  @media (max-width:560px){.tw table{font-size:13.5px} .tw th,.tw td{padding:6px 5px}}
 </style>
 <script src="/theme.js?v=6"></script>
 <link rel="manifest" href="/manifest.webmanifest">
@@ -35,34 +37,48 @@
 <meta name="apple-mobile-web-app-title" content="Rax Academy">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="theme-color" content="#141925">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "How Rax Academy projects a player's rax", "description": "How next-game and season rax projections are worked out, with the exact weights, a worked example, and a test of how far off they were this season.", "datePublished": "2026-12-02", "dateModified": "2026-12-24", "mainEntityOfPage": "https://raxacademy.app/learn/how-projections-work", "author": {"@type": "Organization", "name": "Rax Academy", "url": "https://raxacademy.app/about"}, "publisher": {"@type": "Organization", "name": "Rax Academy", "url": "https://raxacademy.app/", "logo": {"@type": "ImageObject", "url": "https://raxacademy.app/img/icon-512.png"}}}</script>
 </head>
 <body><div class="wrap">
 <div class="rbnav-top rbpub"><a class="rbbrand" href="/"><i>R</i>Rax Academy</a><span class="rbbar-r"><a class="rbnav-b rbcta" href="/?login=1&amp;next=%2Flearn%2Fhow-projections-work" onclick="this.href='/?login=1&amp;next='+encodeURIComponent(location.pathname+location.search+location.hash)">Sign in</a></span></div>
-<p class="note"><a href="/learn">Learn</a> · Published Dec 2, 2026 · Updated Dec 22, 2026</p>
+<p class="note"><a href="/learn">Learn</a> · Published Dec 2, 2026 · Updated Dec 24, 2026</p>
 <h1>How Rax Academy projects a player's rax</h1>
-<p>Rax Academy makes two kinds of projection, and it helps to know which one you are looking at. A <b>next-game</b> projection is what a player is expected to earn in one game; the <a href="/boosts">Boosts &amp; Buys</a> page uses it to hand out boosters. A <b>season</b> projection looks at every game left; the <a href="/projections">projections page</a> and the sport pages use it. All of them are worked out from the rax players have earned in past games.</p>
-<h2>Next game, for your passes</h2>
-<p><b>Recent form first.</b> The starting number is a blend of the player's last four games, this season's average and last season's average. In the NBA and NHL, once a player has eight games this season, last season is left out. A player with only a few games this season leans more on last season.</p>
-<p><b>The opponent.</b> In football the matchup is by position group (quarterbacks, running backs, receivers and so on), allowing for the defenses the player has already faced, and for the sportsbooks' expected points and spread when there is a line. In other sports it is how much rax that opponent gives up overall.</p>
-<p><b>Will he play?</b> Players listed out, doubtful, suspended or on injured reserve get no booster, and questionable players are trimmed a little. Backups and players who have stopped appearing can be left off too. College football postseason games are doubled.</p>
-<p><b>Booster stats.</b> To pick which attribute a booster should pay on, each stat's expected count is worked out separately from the player's recent games and averages. Steals, blocks and threes swing a lot, so they lean on the season average.</p>
-<p>FC and golf are worked out their own way. The day's top-player lists use the season projection's rate for each player, adjusted for that day's opponent.</p>
-<h2>Season: the projections page</h2>
+<p>The site makes two kinds of projection. A <b>next-game</b> projection is what a player should earn in one game, and the <a href="/boosts">Boosts &amp; Buys</a> page uses it to hand out boosters. A <b>season</b> projection covers every game left, and the <a href="/projections">projections page</a> uses it. This page explains both, then shows how wrong they tend to be, which is worth knowing before you spend anything.</p>
+<h2>Next game: the starting number</h2>
+<p>It is a weighted average of rax already earned:</p>
+<div class="tw"><table><thead><tr><th>Situation</th><th>Last 4 games</th><th>This season</th><th>Last season</th></tr></thead><tbody><tr><td>4+ games this season</td><td>50%</td><td>30%</td><td>20%</td></tr><tr><td>4+ games, none last season</td><td>60%</td><td>40%</td><td>-</td></tr><tr><td>NBA or NHL, 8+ games</td><td>45%</td><td>55%</td><td>-</td></tr><tr><td>1 to 3 games</td><td>-</td><td>50%</td><td>50%</td></tr><tr><td>No games yet</td><td>-</td><td>-</td><td>100%</td></tr></tbody></table></div>
+<p class="note">College basketball, college football, NFL, NBA and NHL. Soccer and golf are worked out their own way. Outside college basketball, a player with no games yet is also cut by 40%.</p>
+<div class="ex"><b>Example.</b> A receiver averages 20 rax over his last four games, 16 this season and 12 last season. His starting number is 0.5 x 20 + 0.3 x 16 + 0.2 x 12 = 17.2.</div>
+<h2>Then the matchup and the news</h2>
 <ul>
-<li><b>So far</b> is the rax the player has actually earned this regular season.</li>
-<li><b>Rest of season</b> adds up each game the player's team has left: the player's rate, times the chance of playing it, adjusted for the opponent and home or away. The rate starts from last season (or the league average for a newcomer) and moves toward this season as games pile up.</li>
-<li><b>Projected final</b> is so far plus rest of season.</li>
-<li><b>On pace</b> is so far plus the rax a game played times the games left, with no missed games and no opponents.</li>
+<li><b>Opponent.</b> In football it is by position group: how much that defense gives up to quarterbacks, running backs, receivers and so on, allowing for the opponents each player has already faced. The betting line's expected points count too. Together they can take off at most 30% or add at most 35%. In the other sports it is how much rax the opponent allows overall, and the most it can do is 15% either way.</li>
+<li><b>Injuries.</b> Players listed out, doubtful, suspended or on injured reserve get no booster. Questionable players are trimmed by 5%.</li>
+<li><b>Role.</b> NFL backups on the depth chart are left out, and so are basketball players averaging under 12 minutes lately.</li>
+<li><b>College football from December</b> is projected at double, because the postseason pays double. That is generous to defenders, as the <a href="/learn/college-football-playoff-boosting">postseason article</a> explains.</li>
 </ul>
-<p>Injured reserve means no more games are counted, and "out" skips the next one. FC has no full schedule to read, so games left are estimated from how often the club has played, with no opponent adjustment.</p>
-<h2>Where projections miss</h2>
+<h2>How far off is it?</h2>
+<p>We ran the starting number against this season's log. For every regular-season game after a player's fourth, we projected it from his earlier games only, then compared that with what he earned. The matchup and injury steps are left out, so this tests the core average.</p>
+<div class="tw"><table><thead><tr><th>Sport</th><th>Games tested</th><th>Average projection</th><th>Average miss</th><th>Within 25%</th><th>Under half</th></tr></thead><tbody><tr><td>NFL</td><td>3,315</td><td>14.1</td><td>7.8</td><td>27%</td><td>30%</td></tr><tr><td>College football</td><td>11,884</td><td>16.1</td><td>9.9</td><td>23%</td><td>33%</td></tr><tr><td>NBA</td><td>1,887</td><td>3.5</td><td>1.4</td><td>40%</td><td>15%</td></tr><tr><td>NHL</td><td>5,630</td><td>3.5</td><td>2.2</td><td>22%</td><td>41%</td></tr></tbody></table></div>
+<p class="note">Players projected for 10+ rax in football and 2.5+ in the NBA and NHL. "Under half" is how often he earned less than half his projection.</p>
+<p>So an NFL projection of 14 can easily turn into 6 or 22. Four things follow:</p>
 <ul>
-<li><b>Touchdowns and goals are lumpy.</b> They are worth a lot and happen unpredictably, so even a good projection is a range, not a promise.</li>
-<li><b>New roles take time to show.</b> A backup who just became a starter will be under-projected for a game or two.</li>
-<li><b>Late news.</b> Late scratches and rest days happen. Check the news before you use a booster.</li>
+<li><b>A gap of one or two rax between two football players means nothing.</b> Treat them as equal and decide on injury news or matchup.</li>
+<li><b>Most games land below the projection.</b> Only about 40% beat it in football and the NBA, and 34% in the NHL. A few huge games pull the average up.</li>
+<li><b>The very top is overstated.</b> The highest fifth of NFL projections averaged 19.6 and came in at 15.5. The highest fifth in the NHL averaged 5.1 and came in at 3.7. Part of a hot streak is luck.</li>
+<li><b>Recent form is not magic.</b> Using only the last four games missed by more in all four sports. The plain season average did about as well as the blend.</li>
 </ul>
-<p>Season leaders are on each <a href="/sports/nfl">sport page</a>.</p>
-<p class="note">More reading: <a href="/learn">All articles</a> · <a href="/guide">Guide to Real Sports cards</a> · <a href="/leaders">Leaders</a></p>
+<h2>Season projections</h2>
+<p>The projections page adds up the games a team has left. For each one it takes the player's rate, times the chance he plays, times the opponent, times home or away. The rate starts from last season, or the league average for a newcomer, and moves toward this season as games pile up.</p>
+<div class="ex"><b>Example, Dec 24.</b> Jahmyr Gibbs has 438 rax in 13 games, or 33.7 a game, with three left. <b>On pace</b> just multiplies: 438 + 3 x 33.7 = 539. The <b>projected final</b> is 516, because it expects about 26 a game: his rate is still pulled toward last season's, and it allows for the chance he misses a game.</div>
+<p>Injured reserve means no more games are counted, "out" skips the next one, and a player who has missed most of his team's recent games gets only part of the games left. Soccer has no opponent adjustment, and when a club's schedule is not available its games left are estimated from how often it has been playing.</p>
+<h2>What it cannot see</h2>
+<ul>
+<li><b>New roles.</b> A backup who just became the starter is projected on his old workload for a few games. Raise him yourself.</li>
+<li><b>Late scratches.</b> A star rested an hour before the game can still be on the list. Check the news before you use a booster.</li>
+<li><b>Blowouts.</b> A lopsided game can end a starter's night early, and no average knows that in advance.</li>
+</ul>
+<p class="note">Published by Rax Academy. The weights come from the site's own projection code. The test used the site's game log on Dec 24, 2026. Spotted a mistake? <a href="/contact">Tell us</a>. <a href="/about#articles">How articles are made</a>.</p>
+<p class="note">Related: <a href="/learn/choosing-booster-attributes">Booster attributes</a> · <a href="/learn/college-football-playoff-boosting">College football postseason</a> · <a href="/learn/which-sports-pay-most">Which sports pay most</a> · <a href="/guide">Guide to Real Sports cards</a> · <a href="/learn">All articles</a></p>
 <footer><a href="/about">About</a><a href="/guide">Guide</a><a href="/learn">Learn</a><a href="/leaders">Leaders</a><a href="/privacy">Privacy policy</a><a href="/terms">Terms</a><a href="/contact">Contact</a><br>Rax Academy is an independent fan-made site. It is not made by, endorsed by or affiliated with Real Sports.</footer>
 </div></body>
 </html>

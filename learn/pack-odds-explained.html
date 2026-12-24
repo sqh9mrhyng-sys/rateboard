@@ -5,7 +5,7 @@
 <meta name="google-adsense-account" content="ca-pub-9004770228790143">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>How pack odds work on Real Sports - Rax Academy</title>
-<meta name="description" content="Why a player pack is a draw from his season's plays, how to read the odds of pulling a big card, and how many packs it takes to reach the next rarity.">
+<meta name="description" content="Why two NFL players with four Legendary plays each have very different pack odds, how to work out the chance per pack, and packs needed for each rarity.">
 <link rel="canonical" href="https://raxacademy.app/learn/pack-odds-explained">
 <style>
   :root{--bg:#141925;--panel:#1d2433;--line:#2c3549;--ink:#e9e7e1;--mute:#9aa3b5;--accent:#E8A33D}
@@ -25,6 +25,8 @@
   th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line)} th{color:var(--mute);font-weight:700;font-size:13px}
   .toc a{display:inline-block;margin:0 12px 6px 0}
   .ex{border-left:3px solid var(--accent);padding:4px 0 4px 12px;margin:10px 0;color:var(--ink)}
+  .tw{overflow-x:auto;max-width:100%}
+  @media (max-width:560px){.tw table{font-size:13.5px} .tw th,.tw td{padding:6px 5px}}
 </style>
 <script src="/theme.js?v=6"></script>
 <link rel="manifest" href="/manifest.webmanifest">
@@ -35,29 +37,41 @@
 <meta name="apple-mobile-web-app-title" content="Rax Academy">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="theme-color" content="#141925">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "Article", "headline": "How pack odds work on Real Sports", "description": "Why two NFL players with four Legendary plays each have very different pack odds, how to work out the chance per pack, and packs needed for each rarity.", "datePublished": "2026-12-02", "dateModified": "2026-12-24", "mainEntityOfPage": "https://raxacademy.app/learn/pack-odds-explained", "author": {"@type": "Organization", "name": "Rax Academy", "url": "https://raxacademy.app/about"}, "publisher": {"@type": "Organization", "name": "Rax Academy", "url": "https://raxacademy.app/", "logo": {"@type": "ImageObject", "url": "https://raxacademy.app/img/icon-512.png"}}}</script>
 </head>
 <body><div class="wrap">
 <div class="rbnav-top rbpub"><a class="rbbrand" href="/"><i>R</i>Rax Academy</a><span class="rbbar-r"><a class="rbnav-b rbcta" href="/?login=1&amp;next=%2Flearn%2Fpack-odds-explained" onclick="this.href='/?login=1&amp;next='+encodeURIComponent(location.pathname+location.search+location.hash)">Sign in</a></span></div>
-<p class="note"><a href="/learn">Learn</a> · Published Dec 2, 2026</p>
+<p class="note"><a href="/learn">Learn</a> · Published Dec 2, 2026 · Updated Dec 24, 2026</p>
 <h1>How pack odds work on Real Sports</h1>
-<p>Opening packs is how a pass climbs from General toward Epic and beyond on Real Sports. Each card you pull adds its rating to the pass. Knowing how packs are drawn helps you spend packs where they go furthest.</p>
+<p>James Cook III and Jaxon Smith-Njigba each have four Legendary plays in their packs this season. A Smith-Njigba pack is almost three times as likely to hold one. The difference is everything else in the pool, and it is the most useful thing to understand before you open a pack.</p>
 <h2>A pack is three draws from a pool</h2>
-<p>A player pack holds three of that player's plays from the season. Every play in the pool is equally likely, so the odds of pulling a strong card are simply the number of strong plays divided by the total number of plays. Team packs work the same way across a whole team, with one guaranteed performance card from a game rated .5 or better.</p>
-<div class="ex"><b>Example.</b> A player has 60 plays this season and 6 of them are rated Rare or better. Each draw has a 10% chance of being one of them, so a three-card pack has about a 27% chance of holding at least one (1 - 0.9 x 0.9 x 0.9). The <a href="/packs">pack data</a> tables count the three cards as three different plays, which gives 27.5% here.</div>
-<h2>Small pools with big games are best</h2>
-<p>Two players with the same number of big plays are not equal if one has far more plays overall. The player with the smaller pool gives better odds per pack, because his big plays make up a larger share. This is why a player early in the season, or one who plays limited minutes but makes them count, can be the most efficient pass to build.</p>
-<p>The pool changes every game. A big game adds strong plays and improves the odds; a run of quiet games dilutes them. Odds you read today are not the odds you will see next week.</p>
-<h2>Counting packs to the next rarity</h2>
-<p>To estimate how many packs a pass needs, divide the rating still needed by the average rating a pack adds (three times the player's average play rating).</p>
-<div class="ex"><b>Example.</b> A pass sits at 50 rating and Rare starts at 80, so it needs 30 more. If the player's plays average 5 rating, a pack adds about 15, and the pass needs about two packs.</div>
-<p>The rarity thresholds are Common 10, Uncommon 30, Rare 80 and Epic 180, with Legendary, Mystic and Iconic levels above. Multipliers jump sharply at Epic (10x) and again at Legendary (25x), so the last few packs before one of those thresholds are the most valuable packs you will open.</p>
-<h2>Tips</h2>
+<p>A player pack holds three plays from that player's season, and every play in the pool is equally likely. The site counts the three as different plays. To get the odds, work out the chance of missing every big play on the first card, then the second, then the third, and take that from 100%.</p>
+<div class="ex"><b>Example.</b> Smith-Njigba has 103 plays, 4 of them Legendary, so 99 are not. The chance of missing all three times is 99/103 x 98/102 x 97/101 = 88.7%. That leaves an 11.3% chance of at least one Legendary.</div>
+<h2>Six NFL packs compared</h2>
+<div class="tw"><table><thead><tr><th>Player</th><th>Plays</th><th>Epic</th><th>Leg.</th><th>Leg. odds</th><th>Epic+ odds</th><th>Packs for 50%</th></tr></thead><tbody><tr><td>Jaxon Smith-Njigba</td><td>103</td><td>6</td><td>4</td><td>11.3%</td><td>26.6%</td><td>6</td></tr><tr><td>Jahmyr Gibbs</td><td>282</td><td>10</td><td>6</td><td>6.3%</td><td>16.1%</td><td>11</td></tr><tr><td>James Cook III</td><td>281</td><td>2</td><td>4</td><td>4.2%</td><td>6.3%</td><td>17</td></tr><tr><td>Josh Allen</td><td>333</td><td>24</td><td>3</td><td>2.7%</td><td>22.5%</td><td>26</td></tr><tr><td>Joe Burrow</td><td>375</td><td>13</td><td>2</td><td>1.6%</td><td>11.6%</td><td>44</td></tr><tr><td>Jordan Love</td><td>307</td><td>25</td><td>1</td><td>1.0%</td><td>23.4%</td><td>71</td></tr></tbody></table></div>
+<p class="note">NFL 2026-27 plays from the site's pack data, Dec 24, 2026. Odds are for one pack. "Epic+" is an Epic or better. "Packs for 50%" is how many packs give an even chance of at least one Legendary.</p>
+<p>Gibbs has the most Legendary plays in the table and still gives only a little over half of Smith-Njigba's odds, because he touches the ball far more often and most touches are ordinary. Quarterbacks are further down that road: Allen and Love are good for Epics and poor for Legendaries.</p>
+<p>The last column is worth reading twice. Even at 6.3% a pack it takes 11 Gibbs packs to have an even chance of one Legendary, and 36 to reach 90%.</p>
+<h2>The pool moves every game</h2>
+<p>Suppose Smith-Njigba's next game adds ten ordinary plays. His Legendary odds slip from 11.3% to 10.3%. If two of the ten are Legendary, they jump to 15.2%. Big plays are the largest share of a pool right after a big game, before quiet ones water it down, and small pools early in a season swing the most.</p>
+<h2>What a pack adds to a pass</h2>
+<p>Every card adds its rating to the pass, so a pack adds about three times the player's average card. The site counts any pack as worth at least 10, and that floor matters more than you might expect: 56% of last season's NFL players with 30 or more plays averaged under it. For building a pass, their packs are all worth about the same.</p>
+<div class="tw"><table><thead><tr><th>Sport</th><th>Typical pack</th></tr></thead><tbody><tr><td>NHL</td><td>13.0</td></tr><tr><td>NBA</td><td>12.9</td></tr><tr><td>WNBA</td><td>12.5</td></tr><tr><td>College basketball</td><td>11.9</td></tr><tr><td>MLB</td><td>11.5</td></tr><tr><td>NFL</td><td>10.2</td></tr><tr><td>College football</td><td>10.1</td></tr></tbody></table></div>
+<p class="note">Median rating a pack adds, for the 100 highest earners in the last completed season of each sport. Soccer has no player packs.</p>
+<h2>Packs to each rarity</h2>
+<div class="tw"><table><thead><tr><th>Reach</th><th>Rating</th><th>At 10 a pack</th><th>At 12</th><th>At 15</th><th>Multiplier</th></tr></thead><tbody><tr><td>Common</td><td>10</td><td>1</td><td>1</td><td>1</td><td>2x</td></tr><tr><td>Uncommon</td><td>30</td><td>3</td><td>3</td><td>2</td><td>3x</td></tr><tr><td>Rare</td><td>80</td><td>8</td><td>7</td><td>6</td><td>4x</td></tr><tr><td>Epic</td><td>180</td><td>18</td><td>15</td><td>12</td><td>10x</td></tr><tr><td>Legendary 1</td><td>380</td><td>38</td><td>32</td><td>26</td><td>25x</td></tr><tr><td>Legendary 5</td><td>1,180</td><td>118</td><td>99</td><td>79</td><td>40x</td></tr><tr><td>Mystic 1</td><td>1,380</td><td>138</td><td>115</td><td>92</td><td>75x</td></tr><tr><td>Iconic 1</td><td>3,380</td><td>338</td><td>282</td><td>226</td><td>150x</td></tr></tbody></table></div>
+<p class="note">Packs from a new pass, rounded up.</p>
+<p>The multiplier does not climb evenly, and that tells you where to stop. Going from Rare to Epic takes 100 rating and adds 6x. The next 200, up to Legendary 1, adds 15x. The 800 after that, up to Legendary 5, adds only another 15x. Then 200 more reaches Mystic 1 and adds 35x. So Legendary 1 and Mystic 1 are the two natural places to stop, and the levels between them are the poorest value.</p>
+<h2>The booster in the pack</h2>
+<p>A pack also gives a booster, set by its best card: Rare or lower gives 10x, Epic 15x, Legendary 25x, Mystic 50x and Iconic 100x. Averaged over the odds above, a Smith-Njigba pack gives 12.5x, a Gibbs pack 11.4x and a Burrow pack 10.7x. Most packs give the 10x booster, so don't count on the pull to pay for the pack.</p>
+<h2>Using this</h2>
 <ul>
-<li><b>Check the pool before buying.</b> The <a href="/packs">pack data</a> page lists each player's plays by rarity and the chance of pulling each kind of card.</li>
-<li><b>Trade packs.</b> Every card counts toward the pass no matter whose pack it came from, so swapping packs with other collectors builds passes faster.</li>
-<li><b>Finish what you start.</b> A pass that is close to a threshold is a better use of packs than a new pass at General.</li>
+<li><b>Chasing a big card?</b> Sort the <a href="/packs">pack data</a> page by Leg % rather than by name. Small pools with a few big plays rise to the top.</li>
+<li><b>Building a pass?</b> Look at the per-pack rating instead of the odds. The rare card is a bonus.</li>
+<li><b>Swap where you can.</b> A card counts the same whoever opened it. See <a href="/guide#swaps">swaps in the guide</a>.</li>
 </ul>
-<p class="note">More reading: <a href="/learn">All articles</a> · <a href="/guide">Guide to Real Sports cards</a> · <a href="/leaders">Leaders</a></p>
+<p class="note">Published by Rax Academy. The numbers come from the site's pack data, read on Dec 24, 2026. Spotted a mistake? <a href="/contact">Tell us</a>. <a href="/about#articles">How articles are made</a>.</p>
+<p class="note">Related: <a href="/guide">Guide to Real Sports cards</a> · <a href="/learn/which-sports-pay-most">Which sports pay most</a> · <a href="/learn/choosing-booster-attributes">Booster attributes</a> · <a href="/learn">All articles</a></p>
 <footer><a href="/about">About</a><a href="/guide">Guide</a><a href="/learn">Learn</a><a href="/leaders">Leaders</a><a href="/privacy">Privacy policy</a><a href="/terms">Terms</a><a href="/contact">Contact</a><br>Rax Academy is an independent fan-made site. It is not made by, endorsed by or affiliated with Real Sports.</footer>
 </div></body>
 </html>
