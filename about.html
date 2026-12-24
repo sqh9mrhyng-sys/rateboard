@@ -5,7 +5,7 @@
 <meta name="google-adsense-account" content="ca-pub-9004770228790143">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>About Rax Academy</title>
-<meta name="description" content="Rax Academy is a free set of tools and data for collectors on the Real Sports app: a buy-offer board, card swaps, pack odds, booster picks, projections and a tag finder.">
+<meta name="description" content="Who runs Rax Academy, where its Real Sports card data comes from, how projections and pack odds are worked out, how articles are made and how to report a mistake.">
 <style>
   :root{--bg:#141925;--panel:#1d2433;--line:#2c3549;--ink:#e9e7e1;--mute:#9aa3b5;--accent:#E8A33D}
   *{box-sizing:border-box}
@@ -35,23 +35,43 @@
 <div class="rbnav-top rbpub"><a class="rbbrand" href="/"><i>R</i>Rax Academy</a><span class="rbbar-r"><a class="rbnav-b rbcta" href="/?login=1&amp;next=%2Fabout" onclick="this.href='/?login=1&amp;next='+encodeURIComponent(location.pathname+location.search+location.hash)">Sign in</a></span></div>
 
 <h1>About Rax Academy</h1>
-<p>Rax Academy is a free website for collectors on the Real Sports app. It started as a simple board where members post what they'll pay for cards, and has grown into a full set of tools that helps about 4,000 members trade smarter, open better packs and earn more rax from the cards they own.</p>
-<p>The site is built and run by a member of the Real collecting community and is used by a community of over 10,000 collectors. It is free to use - sign up with your Real username and a password made just for this site.</p>
+<p>Rax Academy is a free website for collectors on the Real Sports app. It started as a board where members post what they'll pay for cards. It now also has pack odds, projections, booster picks, On This Day loadouts, swaps and articles, all built around one question: which cards are worth your rax?</p>
+<p>About 4,000 members have an account here. Most pages can be read without one.</p>
+
+<h2>Who runs it</h2>
+<p>The site is built and run by one member of the Real collecting community, who also runs a group on Real with over 10,000 collectors. It is not a company, and it is not part of Real Sports. The <a href="/contact">contact form</a> goes straight to the person who runs it.</p>
 
 <h2>What you can do here</h2>
-<div class="card"><b>Rate Board</b>Standing buy offers for cards from college and pro football and basketball, NHL, soccer, MLB, WNBA, golf and UFC. Post the rate you'll pay for a player's card, or see who is paying the most for the cards you have.</div>
-<div class="card"><b>Swaps</b>Pick the player passes you want and the hours you're free. Swaps matches you with another member who wants a pass you have, and both of you get a message at your swap time - two-way trades with no money involved.</div>
+<div class="card"><b>Board</b>Standing buy offers for cards from college and pro football and basketball, NHL, soccer, MLB, WNBA, golf and UFC. Post the rate you'll pay for a player's card, or see who is paying the most for the cards you have.</div>
+<div class="card"><b>Swaps</b>Pick the player passes you want and the hours you're free. Swaps matches you with another member who wants a pass you have, and both of you get an alert at your swap time. No money is involved.</div>
 <div class="card"><b>Pack data</b>Every player's plays and performances by rarity, with the odds of pulling an Iconic, Mystic, Legendary or Epic card from their pack, and a rating calculator that works out how many packs a card needs to reach the next rarity.</div>
 <div class="card"><b>Boosts &amp; Buys</b>Which booster to put on which card for the most rax, based on the cards you own and each player's recent games.</div>
 <div class="card"><b>Projections</b>For each player: rax so far, the projected final regular-season total (rax so far plus the games left) and current pace. Tap a player for the games left one by one.</div>
 <div class="card"><b>Tag finder</b>Every game that earned a rare performance tag - Iconic, Mystic and Legendary - for the NFL, college football, MLB and NBA, with the stat line that earned it.</div>
 
-<h2>How the numbers work</h2>
-<p>Game results, ratings and rarities come from public game data and from the Real app's public card information, collected and organized by the site. Season projections add up each game a player's team has left, from their recent and past scoring, how often they play, the opponent, home or away and injury news (<a href="/learn/how-projections-work">how projections work</a>). Pack odds treat every card in a pack's pool as equally likely, so the chance of a rare pull is the number of rare cards divided by the size of the pool.</p>
-<p>Numbers are estimates to help you decide - they are not guarantees, and the Real app is always the final word.</p>
+<h2 id="data">Where the numbers come from</h2>
+<p>The site's own programs collect the data and do the math:</p>
+<ul>
+<li><b>Cards, ratings, rarities and rax earned</b> come from the public card and game information in the Real app.</li>
+<li><b>Schedules, lineups, rosters and injuries</b> come from Real, ESPN, the NHL, nflverse, API-Football and CollegeFootballData.</li>
+<li><b>Betting lines</b> come from The Odds API. The site uses them to estimate how likely a result is. It takes no bets.</li>
+<li><b>Buy offers</b> are posted by members.</li>
+</ul>
+<p><b>Projections</b> add up each game a player's team has left, from his recent and past scoring, how often he plays, the opponent, home or away and injury news. <a href="/learn/how-projections-work">How projections work</a> has the full method and where it misses.</p>
+<p><b>Pack odds</b> treat every card in a pack's pool as equally likely, so the chance that one card is a rare one is the number of rare cards divided by the size of the pool. <a href="/learn/pack-odds-explained">Pack odds explained</a> works through an example.</p>
+
+<h2>How they are checked</h2>
+<p>The <a href="/polls">Polls</a> page saves its picks and keeps closed polls, wrong ones included, so you can see how the picks have done. Projections and the Top 500 show when they were last updated. Members report numbers that look wrong, and those reports go to the person who runs the site.</p>
+<p>Everything else is worked out automatically, so a mistake or a delay at the source can show up here too. The numbers are estimates to help you decide, not guarantees, and the Real app is always the final word.</p>
+
+<h2 id="articles">How articles are made</h2>
+<p>The <a href="/learn">Learn</a> articles are published by Rax Academy. They are drafted with an AI tool (Anthropic's Claude) from the site's own game data and from the methods its tools use. Articles that quote season numbers give the date those numbers were taken, because seasons in progress keep moving.</p>
+
+<h2>Corrections</h2>
+<p>If a number, a rule or an article is wrong, send it through the <a href="/contact">contact form</a> under "Bug or wrong data", with the page and what it should say.</p>
 
 <h2>Keeping it free</h2>
-<p>Rax Academy is free for everyone. Hosting, data and the bot that sends swap messages cost money every month. The site shows no ads right now, and donations are its only income. It may add Google ads or clearly marked sponsor banners later to help pay for hosting and data.</p>
+<p>Rax Academy is free for everyone. Hosting and data cost money every month. Donations help pay for them, and the site may also show Google ads or clearly marked sponsor banners. See <a href="/privacy#ads">how advertising works here</a>.</p>
 <footer><a href="/about">About</a><a href="/guide">Guide</a><a href="/learn">Learn</a><a href="/leaders">Leaders</a><a href="/privacy">Privacy policy</a><a href="/terms">Terms</a><a href="/contact">Contact</a><br>Rax Academy is an independent fan-made site. It is not made by, endorsed by or affiliated with Real Sports.</footer>
 </div><script src="/tabs.js?v=10" defer></script>
 </body></html>

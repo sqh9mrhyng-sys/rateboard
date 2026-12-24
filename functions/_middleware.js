@@ -1,4 +1,4 @@
-// Google AdSense (Dennis, 2026-11-11): in the <head> of every page, for site verification and ads.
+// Google AdSense (Dennis, 2026-11-11): in the <head> of the pages in AD_PAGES below, for site verification and ads.
 const ADSENSE = '<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9004770228790143" crossorigin="anonymous"></script>';
 // raxacademy.app is the board's address now. Anyone opening the old
 // pages.dev address in a browser is sent there, path and query kept.
@@ -68,10 +68,16 @@ function pageOf(request, url) {
   return pg;
 }
 
-/* Pages with nothing for a visitor to read - private, account or admin pages - carry no ad code, and neither do errors
-   or the sign-in screen (2026-12-22). Every public page keeps it, Home included, which is what AdSense checks. */
-const NO_ADS = /^\/(admin|testers|my|ai|ai-export|survey|wheel|look|supportbar|send|username|report|reports|notifications|viewas|otd-breakdown|learn-preview|preview|my-analytics)(\/|\.|$)/;
-const adsOn = (url, res) => res.status === 200 && !NO_ADS.test(url.pathname) && !url.searchParams.has('login') && !url.searchParams.has('next');
+/* Ad code goes only on the pages listed here (2026-12-24): public pages with something to read. Anything not listed -
+   sign-in, account, menu, alert, donation, form, policy or noindex pages, and every page added later - has none, and
+   neither do errors or the sign-in screen. Home stays on the list: it is the page AdSense checks. A new article or sport
+   page is covered by the two folders; any other new public page has to be added by name. */
+const AD_PAGES = new Set(['/', '/about', '/guide', '/learn', '/leaders', '/boosts', '/projections', '/packs', '/otd', '/golf2016', '/board', '/polls', '/top500', '/owners', '/movers', '/tags', '/pricehist']);
+const AD_FOLDERS = /^\/(learn|sports)\/[a-z0-9-]+$/;
+const adPage = p => { const c = cleanPath(p); return AD_PAGES.has(c) || AD_FOLDERS.test(c); };
+// Private pages and the background settings page: kept out of search engines. This list no longer decides where ads go.
+const PRIVATE = /^\/(admin|testers|my|ai|ai-export|survey|wheel|look|supportbar|send|username|report|reports|notifications|viewas|otd-breakdown|learn-preview|preview|my-analytics|background)(\/|\.|$)/;
+const adsOn = (url, res) => res.status === 200 && adPage(url.pathname) && !url.searchParams.has('login') && !url.searchParams.has('next');
 /* One address per page for search engines: added where a page doesn't name its own, so ?tab=, ?next= and the like all
    count as the same page. */
 const cleanPath = p => { const c = p.replace(/\/index(\.html)?$/, '/').replace(/\.html$/, ''); return c.length > 1 ? c.replace(/\/+$/, '') : '/'; };
@@ -106,10 +112,10 @@ export async function onRequest({ request, next, env, waitUntil }) {
     }
   }
   let res = await next();
-  if (NO_ADS.test(url.pathname)) { try { res.headers.set('x-robots-tag', 'noindex'); } catch (e) { res = new Response(res.body, res); res.headers.set('x-robots-tag', 'noindex'); } }   // private pages stay out of search
+  if (PRIVATE.test(url.pathname)) { try { res.headers.set('x-robots-tag', 'noindex'); } catch (e) { res = new Response(res.body, res); res.headers.set('x-robots-tag', 'noindex'); } }   // private pages stay out of search
   if (banCookie && request.method === 'GET' && (res.headers.get('content-type') || '').includes('text/html')) {
     try { res.headers.append('set-cookie', banCookie); } catch (e) { res = new Response(res.body, res); res.headers.append('set-cookie', banCookie); } }
-  // Every page carries the view-as bar (and Google AdSense's code - Dennis, 2026-11-11) (it shows only while viewing an account).
+  // Every page carries the view-as bar (and the pages in AD_PAGES Google AdSense's code) (it shows only while viewing an account).
   if (request.method === 'GET' && (res.headers.get('content-type') || '').includes('text/html') && !url.pathname.startsWith('/api/'))
     return new HTMLRewriter().on('head', { element(el) { el.append('<script src="/viewas.js" defer></script>' + (adsOn(url, res) ? ADSENSE : '')
       + (res.status === 200 && !url.pathname.startsWith('/learn') ? `<link rel="canonical" href="https://raxacademy.app${encodeURI(cleanPath(url.pathname))}">` : ''), { html: true }); } }).transform(res);
