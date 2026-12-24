@@ -295,7 +295,7 @@
 <body>
 <div class="lock" id="lock"><h1>Boosts &amp; Buys</h1>
 <div id="bintro" style="text-align:left">
-<p>Real Sports boosters multiply the rax a player earns in one game, so the question every day is which players to put them on. Boosts answers it: it projects each player's rax for today's game and lines up your Legendary, Epic and Rare boosters against the players most likely to pay them back.</p>
+<p>On Real Sports, rax is the in-app currency, and holding a player's pass (his card) pays you rax for his games. A booster raises what one pass earns for one game, so the question every day is which players to put yours on. Boosts answers it: it projects each player's rax for today's game and lines up your Legendary, Epic and Rare boosters against the players most likely to pay them back.</p>
 <h2 style="font-size:18px;margin:18px 0 6px">How the projection works</h2>
 <p>Each player's projection starts from his own rax this season, weighting his last four games most. It is then adjusted for the opponent - how many rax that defense has allowed to his position compared with the league average - and, in football, for the game's betting line, since high-scoring games pay more. College football bowl and playoff games pay double on Real, and the projection counts that. A booster is recommended when a player's projected rax clears the bar for that rarity (for example, Legendary boosters only on the biggest projections), up to how many of each booster you hold. <a href="/learn/how-projections-work">More on the method</a>.</p>
 <p>Signed out, you can see today's top players below, or type any Real username to build the plan for that account's passes. Signed in, the plan uses your own passes and boosters and remembers your settings.</p>
@@ -1482,8 +1482,9 @@ let ptSp = null;
 async function pubTop(){
   const j = await api('/api/swaps?op=boosttop'); const box = $('#pubtop');
   if(!j || j.error){ return; }
-  { const pre = document.getElementById('preboost'); if(pre) pre.remove(); }   // the server's snapshot, replaced by the live list
   const sps = Object.keys(PT_SP).filter(k => (j.sports[k] || []).length);
+  const pre = document.getElementById('preboost'); if(!sps.length && pre) return;   // nothing newer to show: the server's list stays (2026-12-24)
+  if(pre) pre.remove();   // the server's snapshot, replaced by the live list
   if(!sps.length){ box.hidden = false; box.innerHTML = '<p class="note">No games today in the sports we cover.</p>'; return; }
   if(!ptSp || !sps.includes(ptSp)) ptSp = sps[0];
   const t = new Date(j.day + 'T12:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'long', month: 'short', day: 'numeric' });

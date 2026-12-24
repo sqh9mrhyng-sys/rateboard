@@ -98,7 +98,7 @@
 <body>
 <div class="wrap" id="main">
   <header><h1>Projections</h1></header>
-  <p class="note" id="pubnote" style="margin:4px 0 10px"><b>Projected final</b> is each player's regular-season total: the rax he already has plus what we expect from the games left (the rest of the season). Tap a player to see each game left.<span id="pubsign" hidden> <a href="/?login=1&amp;next=%2Fprojections">Sign in</a> to filter to the passes you own.</span></p>
+  <p class="note" id="pubnote" style="margin:4px 0 10px">Rax is Real's in-app currency; holding a player's pass (his card) pays you rax for his games. <b>Projected final</b> is each player's regular-season total: the rax he already has plus what we expect from the games left (the rest of the season). Tap a player to see each game left. <a href="/learn/how-projections-work">How projections work</a>.<span id="pubsign" hidden> <a href="/?login=1&amp;next=%2Fprojections">Sign in</a> to filter to the passes you own.</span></p>
   <p class="fresh" id="fresh"></p>
   <section>
     <div class="seg" id="sportseg"><button data-s="ncaaf" aria-pressed="false">CFB</button><button data-s="nfl" aria-pressed="true">NFL</button><button data-s="ncaam" aria-pressed="false">CBB</button><button data-s="nba" aria-pressed="false">NBA</button><button data-s="nhl" aria-pressed="false">NHL</button><button data-s="soccer" aria-pressed="false">FC</button></div>
@@ -267,7 +267,8 @@ async function load(tries = 0){
   if(want !== sp) return;
   if(j.error || j.building){
     const more = tries < 8; if(!data) $('#head').textContent = j.building ? 'Working out the projections - this can take a minute…' : more ? 'The site is busy - trying again…' : j.error;
-    else $('#head').textContent = `Showing the copy from ${stamp(data.at)}${more ? ' - getting the newest…' : ' - could not get a newer one'}`;
+    else $('#head').textContent = data.part ? `${SEASON_LBL[data.sport] || ''} · top ${data.rows.length} of ${data.total.toLocaleString()} players, as of ${stamp(data.at)}${more ? '' : ' - reload for the full list'}`
+      : `Showing the copy from ${stamp(data.at)}${more ? ' - getting the newest…' : ' - could not get a newer one'}`;
     if(more) setTimeout(() => { if(want === sp) load(tries + 1); }, j.building ? 15000 : 1500 * (tries + 1)); return; }
   memo.set(want, j); use(j);
 }
@@ -313,7 +314,7 @@ function draw(){
       + `<td class="pcc" data-l="On pace"><span class="pc">${r.pc != null ? r.pc.toLocaleString() : '–'}</span>${d != null && d !== 0 ? `<span class="sub ${d > 0 ? 'up' : 'dn'}">proj ${d > 0 ? '+' : ''}${d.toLocaleString()}</span>` : ''}</td></tr>`
       + (openId === r.i ? `<tr class="bd"><td colspan="6"><div class="bdx" id="bd-${r.i}">${bdCache.get(data.sport + ':' + r.i) || '<span class="note">Working it out…</span>'}</div></td></tr>` : '');
   }).join('') || `<tr><td colspan="6" class="note" style="text-align:left">${who === 'mine' ? 'None of your passes for this sport - tap Scan at the top to read your passes.' : 'Nobody matches.'}</td></tr>`;
-  if(data.part){ $('#head').textContent = `${SEASON_LBL[data.sport] || ''} · top ${data.rows.length} of ${data.total.toLocaleString()} · loading the rest…`; $('#more').hidden = true; return; }
+  if(data.part){ $('#head').textContent = `${SEASON_LBL[data.sport] || ''} · top ${data.rows.length} of ${data.total.toLocaleString()} players`; $('#more').hidden = true; return; }
   $('#more').hidden = list.length <= shown;
   $('#more').textContent = `Show more (${(list.length - shown).toLocaleString()} left)`;
 }
