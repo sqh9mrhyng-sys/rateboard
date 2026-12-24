@@ -188,6 +188,7 @@
      the labels full size on a phone. */
   .seg-2up{display:grid;grid-template-columns:1fr 1fr;border-radius:14px}
   .seg-2up button{border-radius:11px}
+  body:has(#page-board.hide) #babout{display:none} #babout p{line-height:1.6}
   .preb{max-width:900px;margin:0 auto;padding:16px} .preb h1{font-size:22px;margin:6px 0} .preb h2{font-size:16px;margin:18px 0 6px} .preb ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:4px 16px} .preb li{padding:6px 0;border-bottom:1px solid var(--line)}
   .bfind{display:grid;grid-template-columns:1fr auto;gap:8px;padding:12px 14px 4px} .bfind select{width:auto}
   .seg-tabs{display:flex;flex-wrap:nowrap;overflow-x:auto;gap:4px;border-radius:14px;scrollbar-width:none}
@@ -1077,6 +1078,15 @@
   <div class="wrap hide" id="page-cbb"></div>
 </div>
 
+<!-- For signed-out visitors, under the live board (2026-12-24): what the offers mean. -->
+<section id="babout" class="preb">
+  <h2>How the buy board works</h2>
+  <p>A buy offer says how much rax (Real's in-app currency) someone will pay for cards of one player. The rate is per 1 rating on the card, so 20/1 on a 5-rating card is 100 rax.</p>
+  <p>An arrow such as "→ Iconic 1" is the rarity the buyer is building that player's pass up to. Listings are checked once a day, and they come down when the buyer has reached that rarity or their comment on Real was deleted.</p>
+  <p>Tags such as Rising, Trusted, Vet, Elite and Legend come from a member's record in <a href="/swaps">Swaps</a> on this site: swap score, number of swaps and partners' star ratings. GOAT, 2nd and 3rd mark the three highest scores.</p>
+  <p>The board lists offers; the trade itself happens on Real. Rax Academy is fan-made and not affiliated with Real. New to rarities and ratings? Read the <a href="/guide">guide</a>.</p>
+</section>
+<script>try{ if(localStorage.getItem('ratebrd_token_v1')) document.getElementById('babout').remove(); }catch(e){}</script>
 <script>
 /* =========================================================
    Storage — the market (shared across everyone) lives in Cloudflare KV,
@@ -3143,6 +3153,7 @@ function showConnBanner(broken){
 
 function enter(){
   { const p = $('#preboard'); if(p) p.remove(); }
+  { const a = $('#babout'); if(a && (me || G16)) a.remove(); }
   $('#gate').classList.add('hide');
   $('#app').classList.remove('hide');
   $('#me').textContent = me;
@@ -5884,6 +5895,9 @@ const toSignIn = () => location.replace('/?next=' + encodeURIComponent('/board' 
      from 2026-12-10). Only the actions listed in NEED ask for a sign-in; the server refuses them without one anyway. */
   me = ''; window.RB_VIEWONLY = true; guestPlace();
   try { await pull(); } catch (e) {}
+  /* The live read failed: keep the offers the server wrote into the page rather than an empty board (2026-12-24). */
+  { const pre = $('#preboard'); if (lastGetFailed && pre && !G16 && !location.hash) {
+      pre.insertAdjacentHTML('beforeend', `<p class="note">${pre.querySelector('ul') ? 'This is the saved list. Reload the page to search, sort or post.' : 'The offers could not load just now - reload the page to try again.'}</p>`); return; } }
   enter();
   const so = document.getElementById('signout'); if (so) so.hidden = true;
   const ask = () => { let t = document.getElementById('rbvo'); if (!t) { t = document.createElement('div'); t.id = 'rbvo';

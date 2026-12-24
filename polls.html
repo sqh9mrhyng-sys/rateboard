@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="description" content="Real Sports polls priced with sportsbook lines: best even-money OTD polls, karma picks, open pregame and in-game polls, and an archive of closed polls.">
+<meta name="description" content="Real Sports polls compared with sportsbook lines: which answer is most likely, karma picks, open pregame and in-game polls, and an archive of closed polls.">
 <title>Real Sports polls: 3rd OTD, karma, live and closed picks - Rax Academy</title>
 <style>
   :root{--bg:#141925;--panel:#1d2433;--panel2:#232b3d;--line:#2c3549;--ink:#e9e7e1;--mute:#9aa3b5;--accent:#E8A33D}
@@ -39,6 +39,7 @@
 <body>
 <div class="wrap">
   <h1 style="text-align:center;margin-bottom:4px">Polls</h1>
+  <p class="note" style="text-align:center;margin:0 auto 10px;max-width:620px">Real's polls are questions about games, answered with karma, Real's free points - not money. This page shows which answer sportsbook lines make most likely. Rax Academy takes no money and places nothing for you.</p>
   <p style="text-align:center;margin:0 0 14px"><a href="https://www.realapp.com/X9vcrFlFl3j" target="_blank" rel="noopener" style="color:#3b9eff;text-decoration:underline;text-underline-offset:3px;font-weight:800;font-size:16px;letter-spacing:.02em">JOIN GROUP “OTD POLL”</a></p>
   <section>
     <div class="seg2" id="tabs"><button data-t="otd" aria-pressed="true">3rd OTD</button><button data-t="karma" aria-pressed="false">Karma</button><button data-t="live" aria-pressed="false">Pregame / In-Game</button><button data-t="closed" aria-pressed="false">Closed Polls</button></div>
@@ -60,13 +61,13 @@
   <section><div id="list"><p class="empty">Loading…</p></div><button type="button" class="more" id="more" hidden>Show more</button></section>
   <section class="ab">
     <h2>What each tab shows</h2>
-    <p><a href="/polls?tab=otd">3rd OTD</a>: the 10 open polls that count for On This Day, pay even money, and have the best chance to hit.</p>
+    <p><a href="/polls?tab=otd">3rd OTD</a>: the 10 open polls that count for On This Day (OTD), pay even money (a right answer pays 1× on every choice), and have the best chance to hit.</p>
     <p><a href="/polls?tab=karma">Karma</a>: every open poll for the day with the side that has the most expected value at the poll's own payout.</p>
     <p><a href="/polls?tab=live">Pregame / In-Game</a>: every poll you can answer now, split by whether it is for before the game or during it.</p>
     <p><a href="/polls?tab=closed">Closed Polls</a>: polls that have closed on Real, newest first, with the last pick we had while each one was open and the correct answer once Real settles it.</p>
     <h2>How picks are priced</h2>
-    <p>We take the moneyline, spread and total for the game from several sportsbooks, remove the books' margin, and count the sharpest books most. If a poll uses a different line than the books, the chance is moved to match it. Player polls use the books' player props.</p>
-    <p>EV is what a pick is worth per 1 staked: the chance to hit times the payout, minus the chance to miss. A pick shows only when a side is not a losing one. Polls the books have no line for get no pick.</p>
+    <p>We take each game's winner price (moneyline), point spread and over/under total from several sportsbooks, remove the books' built-in cut, and give the most weight to the books whose lines tend to be most accurate. If a poll uses a different line than the books, the chance is moved to match it. Player polls use the books' lines on individual players' stats.</p>
+    <p>EV (expected value) is how much karma a pick gains on average for each 1 karma put on it: the chance to hit times the payout, minus the chance to miss. An EV of +10% means about 10 karma gained per 100, over many polls. A pick shows only when some answer has an EV of zero or better. Polls the books have no line for get no pick.</p>
     <p>Picks are estimates, not guarantees. The prediction kept for a closed poll is saved while the poll is open and can't be changed after it closes.</p>
   </section>
 </div>
@@ -230,7 +231,7 @@ async function load(quiet){
   let j = null; try { j = await get(addr() + (quiet && have ? '&v=' + encodeURIComponent(have.v) : '')); } catch (e) {}
   if (run !== RUN || t0 !== TAB) return; busy = false;
   // A failed read keeps what's showing; it never empties the list.
-  if (!j || j.error) { if (!have && !$('#list').querySelector('.pc')) $('#list').innerHTML = `<p class="empty">${esc((j && j.error) || 'Could not reach the site - try again.')}</p>`; return; }
+  if (!j || j.error) { if (!have && $('#list').dataset.tab !== TAB && !$('#list').querySelector('.pc')) $('#list').innerHTML = `<p class="empty">${esc((j && j.error) || 'Could not reach the site - try again.')}</p>`; return; }
   if (j.same) return;
   if (TAB === 'live') L = j; else if (TAB === 'closed') C = quiet && C ? merge(C, j) : j; else D = j;
   $('#list').removeAttribute('data-tab'); draw();
