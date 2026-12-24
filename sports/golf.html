@@ -73,14 +73,15 @@
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 document.querySelectorAll('.sp a').forEach(a => a.classList.toggle('on', a.dataset.k === 'golf'));
 const li = (n, t, v) => `<li><b>${esc(n)}</b> <span>${esc(t || '')}</span> - ${v}</li>`;
+const show = (id, h, none) => { const el = document.getElementById(id); if (!el) return; if (h) el.innerHTML = h; else if (el.textContent === 'Loading…') el.innerHTML = `<li class="note">${none}</li>`; };
 (async () => {
   try { const d = await (await fetch('/api/rax?gamelog=query&mode=players&sport=golf&season=2026&seasons=golf:2026&limit=400&sort=rax&dir=desc')).json(); const r = d.rows || [];
-    document.getElementById('tot').innerHTML = r.slice(0, 10).map(x => li(x.player, x.team, Math.round(x.rax).toLocaleString() + ' rax in ' + x.games)).join('') || '<li class="note">No games yet this season.</li>';
-    document.getElementById('pg').innerHTML = r.filter(x => x.games >= 5).sort((a, b) => b.raxPerGame - a.raxPerGame).slice(0, 10).map(x => li(x.player, x.team, x.raxPerGame.toFixed(1) + ' a game')).join('') || '<li class="note">Not enough games yet.</li>';
-  } catch (e) { document.getElementById('tot').innerHTML = '<li class="note">Could not load.</li>'; }
+    show('tot', r.slice(0, 10).map(x => li(x.player, x.team, Math.round(x.rax).toLocaleString() + ' rax in ' + x.games)).join(''), 'No games yet this season.');
+    show('pg', r.filter(x => x.games >= 5).sort((a, b) => b.raxPerGame - a.raxPerGame).slice(0, 10).map(x => li(x.player, x.team, x.raxPerGame.toFixed(1) + ' a game')).join(''), 'Not enough games yet.');
+  } catch (e) { show('tot', '', 'Could not load.'); show('pg', '', 'Could not load.'); }
   const pj = document.getElementById('pj'); if (pj) try { const j = await (await fetch('/api/swaps?op=projections&page=boosts&sport=golf')).json();
-    pj.innerHTML = (j.rows || []).slice().sort((a, b) => b.pr - a.pr).slice(0, 10).map(x => li(x.n, [x.t, x.p].filter(Boolean).join(' '), Math.round(x.pr).toLocaleString() + ' projected')).join('') || '<li class="note">Not available yet.</li>';
-  } catch (e) { pj.innerHTML = '<li class="note">Could not load.</li>'; }
+    show('pj', (j.rows || []).slice().sort((a, b) => b.pr - a.pr).slice(0, 10).map(x => li(x.n, [x.t, x.p].filter(Boolean).join(' '), Math.round(x.pr).toLocaleString() + ' projected')).join(''), 'Not available yet.');
+  } catch (e) { show('pj', '', 'Could not load.'); }
 })();
 </script>
 </body>
