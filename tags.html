@@ -74,7 +74,7 @@
     <details class="rbhow"><summary>How it works</summary>    <p class="note" style="margin:8px 0 0">Tap sports and rarities to pick as many as you like. Performance tags - the whole game's line. Tap a tag to see every game that earned it (newest first); a name opens that game's performance card (or his season card until the game's card is in). From Real's own tags and each game's stat line, regular season and playoffs.</p></details>
     <p class="note" id="head"></p>
   </section>
-  <div id="list"></div>
+  <div id="list"><!--PRE_TAGS--></div>
   <section id="guide">
     <h2>What each performance tag takes</h2>
     <p>A performance tag is earned by one player's line in one game. These are the Iconic, Mystic and Legendary thresholds Tag finder uses. The same feat can sit at a different rarity from sport to sport: 300 rushing and receiving yards is Iconic in the NFL but Mystic in college football, where 250 yards is only Legendary.</p>
@@ -208,7 +208,7 @@ const SPORT_LBL = { nfl: 'NFL', ncaaf: 'CFB', nba: 'NBA', nhl: 'NHL', mlb: 'MLB'
 const open = new Set();
 const fmtDay = d => { try{ return new Date(d + 'T12:00:00').toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' }); }catch(e){ return d; } };
 function draw(){
-  if(!data || !data.tags){ $('#list').innerHTML = ''; return; }
+  if(!data || !data.tags) return;   // the list the server sent stays until the live one is here (2026-12-24)
   const q = $('#q').value.trim().toLowerCase();
   const tq = $('#tq').value.trim().toLowerCase().replace(/^#/, '');
   // Rarest first, then most games (Dennis, 2026-11-09), then by name.
@@ -248,13 +248,14 @@ function headLine(){ if(!data) return; const tq = $('#tq').value.trim().toLowerC
   const rl = [...rars].sort((a, b) => RAR_ORDER[a] - RAR_ORDER[b]).map(r => RAR_LBL[r]).join(' / ');
   $('#head').textContent = `${n.toLocaleString()} game${n === 1 ? '' : 's'} with ${rl} performance tags · checked ${new Date(data.at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}`; }
 async function load(){
-  $('#head').textContent = 'Loading…';
+  if(!$('#list .tag') || data) $('#head').textContent = 'Loading…';
   const all = [];
   let at = 0;
   for(const sp of sports){
     let j = null;
     try{ const r = await fetch(`/api/swaps?op=tagview&page=boosts&sport=${sp}`); j = await r.json().catch(() => null); }catch(e){}
-    if(!j){ $('#head').textContent = 'Could not reach the board.'; return; }
+    if((!j || j.error || j.building) && !data && $('#list .tag') && sports.size === 1 && sports.has('nfl')){ if(j && j.building) setTimeout(load, 20000); return; }   // NFL came with the page
+    if(!j){ $('#head').textContent = 'Could not load the tags - try again in a minute.'; return; }
     if(j.building){ $('#head').textContent = j.note; setTimeout(load, 20000); return; }
     if(j.error){ $('#head').innerHTML = /sign in/i.test(j.error) ? '<a href="/?next=/tags">Sign in</a> first.' : esc(j.error); return; }
     at = Math.max(at, j.at || 0);

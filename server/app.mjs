@@ -114,10 +114,13 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; ch
 const HIDDEN = /^\/(server|functions|lib|worker|node_modules)(\/|$)|\/\.|package(-lock)?\.json$|\.md$/;
 
 function fileFor(p) {
-  if (HIDDEN.test(p)) return null;
+  /* Read the way the file system will before the hidden folders are checked (2026-12-24: //server/app.mjs and %73erver got
+     past the check). A malformed address is "not found", not an error. */
+  try { p = path.posix.normalize(decodeURIComponent(p)); } catch (e) { return null; }
+  if (HIDDEN.test(p) || p.includes('\0')) return null;
   const tries = p.endsWith('/') ? [p + 'index.html'] : [p, p + '.html', p + '/index.html'];
   for (const t of tries) {
-    const f = path.join(ROOT, path.normalize(decodeURIComponent(t)));
+    const f = path.join(ROOT, path.normalize(t));
     if (!f.startsWith(ROOT)) return null;
     try { if (fs.statSync(f).isFile()) return f; } catch (e) {}
   }
@@ -132,6 +135,16 @@ const TAKEDOWN_HTML = '<!doctype html><html lang="en"><head><meta charset="utf-8
    season's top players per sport (read from the game log every 30 minutes) and writes them into the page it
    serves. The page's own script still loads the live list on top. Public game stats only. */
 const PRE = { at: 0, rows: {} };
+/* The list pages - Top 500, 1,000+ owners, Market movers, Leaders, 2016 golf (2026-12-24): finished HTML from the saved copies. */
+const PP = await import(pathToFileURL(path.join(ROOT, 'lib', 'prepages.js')).href);
+const PAGES = PP.makePrePages(() => env.RATEBOARD_KV);
+/* What the last refresh read is saved, trimmed to what the pages use (2026-12-24): after a restart every process sent
+   empty pages for a minute or more while it asked the heavy process for all of it again. Now it starts from the copy,
+   and only asks again when the copy is older than 25 minutes. */
+const PRE_KEY = 'pre_pages_v1';
+const preTake = d => { for (const k of ['rows', 'packs', 'boost']) if (d[k]) PRE[k] = d[k]; PRE.at = d.at; if (PRE.rows) PAGES.setLeaders(PRE.rows, d.at); if (d.g16) PRE.g16 = d.g16; if (d.golfTop) PRE.golfTop = d.golfTop; if (d.sales) { PRE.sales = d.sales; PAGES.setSales(d.sales); } preGolf(); };
+const preGolf = () => { if (PRE.g16) PAGES.setGolf(PRE.g16, PRE.golfTop, PRE.board && PRE.board.offers.filter(o => !(PRE.board.users[o.user] || {}).banned)); };
+async function preSaved(maxAge) { try { const s = await env.RATEBOARD_KV.get(PRE_KEY), m = s && /^\{"at":(\d+)/.exec(s); if (!m || Date.now() - m[1] > maxAge) return false; if (Number(m[1]) !== PRE.at) preTake(JSON.parse(s)); return true; } catch (e) { return false; } }
 const preEsc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const PRE_SPORTS = {};
 try { for (const f of fs.readdirSync(path.join(ROOT, 'sports'))) { if (!f.endsWith('.html')) continue;
@@ -147,23 +160,35 @@ async function preProj() {
   }
 }
 /* The public Board for its page's HTML (2026-12-22): the same trimmed copy a visitor's browser gets. */
-async function preBoard() { try { const r = await fetch(`http://127.0.0.1:${PORT}/api/kv?key=ratebrd_market_v1`, { signal: AbortSignal.timeout(20000) }); if (r.ok) { const v = JSON.parse((await r.json()).value); if (v && Array.isArray(v.offers)) PRE.board = { at: Date.now(), offers: v.offers, users: v.users || {} }; } } catch (e) {} }
+async function preBoard() { try { const r = await fetch(`http://127.0.0.1:${PORT}/api/kv?key=ratebrd_market_v1`, { signal: AbortSignal.timeout(20000) }); if (r.ok) { const v = JSON.parse((await r.json()).value); if (v && Array.isArray(v.offers)) { PRE.board = { at: Date.now(), offers: v.offers, users: v.users || {} }; preGolf(); } } } catch (e) {} }
 async function preRefresh() {
+  if (await preSaved(25 * 60000)) return preProj();
   const port = ROLE === 'web' ? HEAVY_PORT : PORT;
   for (const [k, { sport, season }] of Object.entries(PRE_SPORTS)) {
     try { const r = await fetch(`http://127.0.0.1:${port}/api/rax?gamelog=query&mode=players&sport=${sport}&season=${season}&seasons=${sport}:${season}&limit=400&sort=rax&dir=desc`, { signal: AbortSignal.timeout(60000) });
-      if (r.ok) { const d = await r.json(); if (Array.isArray(d.rows) && d.rows.length) PRE.rows[k] = d.rows; } } catch (e) {}
+      if (r.ok) { const d = await r.json(); if (Array.isArray(d.rows) && d.rows.length) PRE.rows[k] = d.rows.map(x => ({ player: x.player, team: x.team, games: x.games, rax: x.rax, raxPerGame: x.raxPerGame, bestRax: x.bestRax })); } } catch (e) {}
     await new Promise(r => setTimeout(r, 3000));
   }
   await preProj();   // for the sports pages and the Projections page (2026-12-10)
   // 2016 golf packs summary (2026-12-10).
-  try { const r = await fetch(`http://127.0.0.1:${port}/api/swaps?op=g16`, { signal: AbortSignal.timeout(60000) }); if (r.ok) { const d = await r.json(); if (d && d.cnt) PRE.g16 = d; } } catch (e) {}
+  try { const r = await fetch(`http://127.0.0.1:${port}/api/swaps?op=g16`, { signal: AbortSignal.timeout(60000) }); if (r.ok) { const d = await r.json(); if (d && d.cnt) PRE.g16 = { ...d, top: (d.top || []).slice(0, 20), recent: (d.recent || []).slice(0, 15) }; } } catch (e) {}
+  // The 2016 season is over, so its golfers are read once (2026-12-24).
+  if (!PRE.golfTop) try { const r = await fetch(`http://127.0.0.1:${port}/api/rax?gamelog=query&mode=players&sport=golf&season=2016&seasons=golf:2016&limit=150&sort=rax&dir=desc`, { signal: AbortSignal.timeout(60000) }); if (r.ok) { const d = await r.json(); if (Array.isArray(d.rows) && d.rows.length) PRE.golfTop = d.rows.map(x => ({ player: x.player, rax: x.rax, games: x.games })); } } catch (e) {}
+  // Price history's most sold list (2026-12-24).
+  try { const r = await fetch(`http://127.0.0.1:${port}/api/swaps?op=pricehist`, { signal: AbortSignal.timeout(60000) }); if (r.ok) { const d = await r.json(); if (d && (d.players || []).length) { PRE.sales = d; PAGES.setSales(d); } } } catch (e) {}
   // Pack data's worked example (2026-12-10): NFL players with the best Legendary-or-better odds per pack.
-  try { const r = await fetch(`http://127.0.0.1:${port}/api/rax?plays=board&seasons=nfl:2026&min=0`, { signal: AbortSignal.timeout(60000) }); if (r.ok) { const d = await r.json(); if (d && Array.isArray(d.rows)) PRE.packs = d.rows; } } catch (e) {}
+  try { const r = await fetch(`http://127.0.0.1:${port}/api/rax?plays=board&seasons=nfl:2026&min=0`, { signal: AbortSignal.timeout(60000) }); if (r.ok) { const d = await r.json(); if (d && Array.isArray(d.rows)) PRE.packs = d.rows.filter(x => x.plays >= 150).map(({ player, team, plays, legendary, mystic, iconic, avgRating }) => ({ player, team, plays, legendary, mystic, iconic, avgRating })); } } catch (e) {}
   // Boosts' signed-out snapshot (2026-12-10): today's top players, so the page has its content before any script runs.
   try { const r = await fetch(`http://127.0.0.1:${port}/api/swaps?op=boosttop`, { signal: AbortSignal.timeout(60000) }); if (r.ok) { const d = await r.json(); if (d && d.sports) PRE.boost = d; } } catch (e) {}
-  PRE.at = Date.now();
+  PRE.at = Date.now(); PAGES.setLeaders(PRE.rows, PRE.at); preGolf();
+  if (Object.keys(PRE.rows).length) try { await env.RATEBOARD_KV.put(PRE_KEY, JSON.stringify({ at: PRE.at, rows: PRE.rows, packs: PRE.packs, boost: PRE.boost, sales: PRE.sales, g16: PRE.g16, golfTop: PRE.golfTop }), { expirationTtl: 3 * 86400 }); } catch (e) {}
 }
+if (ROLE === 'web' || ROLE === 'all') { await preSaved(3 * 86400000); await PAGES.refresh(); setInterval(() => PAGES.refresh().catch(() => {}), 10 * 60000).unref(); }
+/* Market movers' saved copy lasts 3 hours and nothing refreshed it, so whoever came next waited 5 seconds or more on
+   "Loading…" (2026-12-24: Google's reviewer could be that person). The jobs process now asks for a new one as it runs out. */
+if ((ROLE === 'jobs' || ROLE === 'all') && process.env.NO_CRON !== '1') { let at = 0, busy = false; setInterval(async () => { if (busy || Date.now() - at < 3 * 3600000) return; busy = true;
+  try { const m = /^\{"at":(\d+)/.exec((await env.RATEBOARD_KV.get('movers_v3')) || ''); at = m ? Number(m[1]) : 0;
+    if (Date.now() - at >= 3 * 3600000) { await fetch(`http://127.0.0.1:${ROLE === 'all' ? PORT : HEAVY_PORT}/api/swaps?op=movers`, { signal: AbortSignal.timeout(120000) }).then(r => r.arrayBuffer()); at = Date.now() - 3 * 3600000 + 5 * 60000; } } catch (e) {} busy = false; }, 30000).unref(); }
 if (ROLE === 'web' || ROLE === 'all') { setTimeout(() => preRefresh().catch(() => {}), 20000 + Math.random() * 20000); setInterval(() => preRefresh().catch(() => {}), 30 * 60000);
   setTimeout(() => { preProj().catch(() => {}); preBoard(); }, 1500); setInterval(() => { preProj().catch(() => {}); preBoard(); }, 5 * 60000); }
 /* /otd's prebuilt loadouts (2026-12-22): read from the saved copies (KV), never worked out here. */
@@ -172,22 +197,16 @@ async function preOtd() { try { PRE.otd = OTDB.otdPreHtml(JSON.parse((await OTDB
 if (ROLE === 'web' || ROLE === 'all') { await preOtd(); setInterval(preOtd, 5 * 60000).unref(); }
 const PRE_NAME = { nfl: 'NFL', cfb: 'college football', nba: 'NBA', cbb: 'college basketball', nhl: 'NHL', soccer: 'soccer', mlb: 'MLB', wnba: 'WNBA', golf: 'golf' };
 const preN = v => Math.round(v).toLocaleString('en-US'), pre1 = v => (Math.round(v * 10) / 10).toFixed(1);
+/* One or two sentences of real numbers and the top 25 (2026-12-24: the same three paragraphs on all nine sports pages
+   read as one template; each page has its own hand-written part now). */
 function preStory(k, r) {
   const L = PRE_NAME[k] || k.toUpperCase(), rows = r.filter(x => x.games > 0);
   if (rows.length < 10) return '';
-  const tot = rows.reduce((a, x) => a + (Number(x.rax) || 0), 0), games = rows.reduce((a, x) => a + (Number(x.games) || 0), 0);
-  const top = rows[0], second = rows[1], top10 = rows.slice(0, 10).reduce((a, x) => a + x.rax, 0);
-  const reg = rows.filter(x => x.games >= 5), avgPg = reg.length ? reg.reduce((a, x) => a + x.raxPerGame, 0) / reg.length : 0;
-  const best = [...reg].sort((a, b) => b.raxPerGame - a.raxPerGame)[0];
-  const teams = {}; for (const x of rows) if (x.team) { const t = teams[x.team] = teams[x.team] || { rax: 0, n: 0, top: x }; t.rax += x.rax; t.n++; }
-  const tl = Object.entries(teams).sort((a, b) => b[1].rax - a[1].rax).slice(0, 5);
-  const med = reg.length ? [...reg].sort((a, b) => a.raxPerGame - b.raxPerGame)[Math.floor(reg.length / 2)].raxPerGame : 0;
-  // WNBA players are women; a finished season isn't "so far" (2026-12-22).
-  const their = k === 'wnba' ? 'her' : 'his', done = k === 'mlb' || k === 'wnba';
-  const p = [];
-  p.push(`<p>The ${preN(rows.length)} highest-earning ${L} players this season have been paid about ${preN(tot)} rax over ${preN(games)} games played. ${preEsc(top.player)} (${preEsc(top.team || '')}) leads with ${preN(top.rax)} rax in ${top.games} games${second ? `, ${preN(top.rax - second.rax)} ahead of ${preEsc(second.player)}` : ''}. The top 10 alone earned ${pre1(top10 / tot * 100)}% of that.</p>`);
-  if (best) p.push(`<p>Per game, ${preEsc(best.player)} is the most efficient regular at ${pre1(best.raxPerGame)} rax a game. The typical player with 5 or more games earns ${pre1(med)} a game (the average is ${pre1(avgPg)}), so ${their} pass earns roughly ${pre1(best.raxPerGame / (med || 1))} times what a typical one does each game. That gap is why boosting and pack decisions in ${L} come down to a short list of names.</p>`);
-  if (tl.length) p.push(`<p>By team, ${tl.map(([t, v], i) => `${i === tl.length - 1 && tl.length > 1 ? 'and ' : ''}${preEsc(t)} (${preN(v.rax)} rax, led by ${preEsc(v.top.player)})`).join(', ')} have produced the most rax. Players on high-scoring teams get more chances to earn, which shows up in both the totals and the projections.</p>`);
+  const top = rows[0], second = rows[1], reg = rows.filter(x => x.games >= 5).sort((a, b) => b.raxPerGame - a.raxPerGame), best = reg[0];
+  // A finished season isn't "so far" (golf's last event was Dec 13).
+  const done = k === 'mlb' || k === 'wnba' || k === 'golf', u = k === 'golf' ? 'event' : 'game', who = x => `${preEsc(x.player)}${x.team && k !== 'golf' && k !== 'soccer' ? ` (${preEsc(x.team)})` : ''}`;
+  const lead = `${who(top)} ${done ? 'finished first' : 'leads'} with ${preN(top.rax)} rax in ${top.games} ${u}s, ${preN(top.rax - second.rax)} ahead of ${who(second)}.`;
+  const p = [`<p>${lead}${best ? best === top ? ` ${preEsc(top.player)} also ${done ? 'had' : 'has'} the best average of anyone with 5 or more ${u}s, ${pre1(best.raxPerGame)}.` : ` The best average among players with 5 or more ${u}s ${done ? 'was' : 'is'} ${pre1(best.raxPerGame)}, by ${who(best)}.` : ''}</p>`];
   const t25 = rows.slice(0, 25).map((x, i) => `<tr><td>${i + 1}</td><td>${preEsc(x.player)}</td><td>${preEsc(x.team || '')}</td><td>${x.games}</td><td>${preN(x.rax)}</td><td>${pre1(x.raxPerGame)}</td></tr>`).join('');
   return `<h2>${preEsc(L.replace(/^./, c => c.toUpperCase()))} season ${done ? '' : 'so far, '}in numbers</h2>${p.join('')}
 <h3>Top 25 by total rax</h3><div style="overflow-x:auto"><table class="pre25" style="width:100%;border-collapse:collapse;font-size:14px"><thead><tr><th>#</th><th>Player</th><th>Team</th><th>Games</th><th>Rax</th><th>Per game</th></tr></thead><tbody>${t25}</tbody></table></div>
@@ -235,12 +254,6 @@ function prerender(pathname, html) {
         + sps.map(k => { const l = by[k].slice().sort((a, b) => b.rate - a.rate); return `<h2>${L[k]} <span class="note">${preN(l.length)} offer${l.length === 1 ? '' : 's'}</span></h2><ul>${l.slice(0, 8).map(o => `<li><b>${preN(o.rate)}/1</b> ${preEsc(o.player)}${o.season ? ` <span class="note">${preEsc(o.season)}</span>` : ''}</li>`).join('')}</ul>`; }).join(''));
       return html;
     }
-    if (pathname === '/golf2016' && PRE.g16) {
-      const g = PRE.g16, gen = (g.best || []).filter(x => x.kind === 'general'), P = gen.reduce((a, x) => a + x.n, 0), n = r => (gen.find(x => x.r === r) || {}).n || 0;
-      const RN = { 2: 'Uncommon', 3: 'Rare', 4: 'Epic', 5: 'Legendary', 6: 'Mystic', 7: 'Iconic' };
-      if (P) html = html.replace('<div class="kpis" id="kpis"></div>', `<div class="kpis" id="kpis"></div><div id="g16pre"><p>${preN(P)} General packs logged so far. The best card in each pack was ${[7, 6, 5, 4, 3].map(r => `${RN[r]} in ${(n(r) / P * 100).toFixed(r >= 6 ? 2 : 1)}%`).join(', ')} of packs - about 1 in ${preN(P / Math.max(1, n(7)))} packs had an Iconic.</p><p class="note">Read the full analysis: <a href="/learn">Learn</a>.</p></div>`);
-      return html;
-    }
     if (pathname === '/packs' && PRE.packs) {
       const rows = PRE.packs.filter(x => x.plays >= 150).map(x => { const big = (x.legendary || 0) + (x.mystic || 0) + (x.iconic || 0), p1 = big / x.plays; return { ...x, big, pk: 1 - Math.pow(1 - p1, 3), toRare: x.avgRating > 0 ? 80 / (3 * x.avgRating) : null }; })
         .filter(x => x.big > 0).sort((a, b) => b.pk - a.pk).slice(0, 12);
@@ -249,14 +262,13 @@ function prerender(pathname, html) {
         + `</tbody></table></div><p class="note">NFL 2026-27 season, players with at least 150 plays. Packs to Rare is from a new pass at the player's average play rating. Updated every 30 minutes from the game log.</p>`);
       return html;
     }
-    if (pathname === '/leaders' && PRE.rows.nfl) {
-      const r = PRE.rows.nfl.slice(0, 50);
-      html = html.replace('<p class="note" id="head">Loading…</p>', `<p class="note" id="head">NFL 2026-27 · top ${r.length} players</p>`);
-      html = html.replace('<tbody id="rows"></tbody>', '<tbody id="rows">' + r.map((x, i) => `<tr><td class="r">${i + 1}</td><td><b>${preEsc(x.player)}</b><span class="tm">${preEsc(x.team || '')}</span></td><td class="n">${x.games}</td><td class="n">${Math.round(x.rax).toLocaleString('en-US')}</td><td class="n">${(x.raxPerGame || 0).toFixed(1)}</td><td class="n">${Math.round(x.bestRax || 0)}</td></tr>`).join('') + '</tbody>');
-    }
+    return PAGES.fill(pathname, html);
   } catch (e) {}
   return html;
 }
+// When each page's data last changed, for sitemap.xml (2026-12-24).
+const preDates = () => { const o = PAGES.dates(), pj = Math.max(0, ...Object.values(PRE.proj || {}).map(p => Number(p.at) || 0)); for (const k of Object.keys(PRE.rows)) o['/sports/' + k] = PRE.at;
+  if (pj) o['/projections'] = pj; if (PRE.packs) o['/packs'] = PRE.at; if (PRE.boost) o['/boosts'] = PRE.at; if (PRE.board) o['/board'] = PRE.board.at; return o; };
 function serveStatic(req) {
   const u = new URL(req.url);
   if (u.pathname.endsWith('.html') && !/^\/google[0-9a-f]+\.html$/.test(u.pathname)) {   // Cloudflare Pages drops .html from addresses (not Google's verification file)
@@ -264,9 +276,9 @@ function serveStatic(req) {
     const to = u.pathname === '/index.html' ? '/' : '/' + u.pathname.slice(0, -5).replace(/^[\/\\]+/, '');
     return new Response(null, { status: 308, headers: { location: to + u.search } });
   }
-  /* An address with no page gets the front page with a 404 status (2026-11-27: AdSense saw every unknown address as
-     a copy of the home page). People still land somewhere useful; search engines see "not found". */
-  const own = fileFor(u.pathname), f = own || fileFor('/index.html'), notFound = !own && u.pathname !== '/';
+  /* An address with no page gets a small "page not found" page with links, status 404 and so no ad code (2026-12-24;
+     it used to be the whole front page, which looked like a copy of it at every wrong address). */
+  const own = u.pathname === '/404' ? null : fileFor(u.pathname), f = own || path.join(ROOT, '404.html'), notFound = !own;
   const ext = path.extname(f).toLowerCase();
   /* Joke (Dennis, 2026-11-17): every page shows "taken down" until 5:00am Alaska (14:00 UTC Nov 18). Nothing
      else changes and the site's data and API keep running. Dennis gets in with /?peek=rax (remembered). */
@@ -276,7 +288,8 @@ function serveStatic(req) {
     if (!/(?:^|;\s*)rb_peek=1/.test(ck)) return new Response(req.method === 'HEAD' ? null : TAKEDOWN_HTML, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
   }
   let body = fs.readFileSync(f);
-  if (ext === '.html' && !notFound && (/^\/sports\/[a-z]+$/.test(u.pathname) || u.pathname === '/leaders' || u.pathname === '/boosts' || u.pathname === '/packs' || u.pathname === '/projections' || u.pathname === '/golf2016' || u.pathname === '/board' || u.pathname === '/otd')) body = prerender(u.pathname, body.toString('utf8'));
+  if (ext === '.html' && !notFound && (/^\/sports\/[a-z]+$/.test(u.pathname) || u.pathname === '/leaders' || u.pathname === '/boosts' || u.pathname === '/packs' || u.pathname === '/projections' || u.pathname === '/golf2016' || u.pathname === '/board' || u.pathname === '/otd' || u.pathname === '/top500' || u.pathname === '/owners' || u.pathname === '/movers' || u.pathname === '/pricehist' || u.pathname === '/tags')) body = prerender(u.pathname, body.toString('utf8'));
+  if (u.pathname === '/sitemap.xml') body = PP.sitemapDates(body.toString('utf8'), preDates());
   return new Response(req.method === 'HEAD' ? null : body, { status: notFound ? 404 : 200, headers: {
     'content-type': TYPES[ext] || 'application/octet-stream',
     'cache-control': ext === '.html' || u.pathname === '/sw.js' || u.pathname.startsWith('/mine/') || (ext === '.js' && /^\/[^/]+$/.test(u.pathname)) ? 'no-cache' : /^\/(img|data)\//.test(u.pathname) ? 'public, max-age=3600' : 'public, max-age=300' } });

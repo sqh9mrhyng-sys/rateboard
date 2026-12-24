@@ -31,6 +31,7 @@
   .rt small{display:block;color:var(--mute);font-weight:600;font-size:11.5px}
   .more{display:block;width:100%;margin-top:10px;padding:10px;border-radius:999px;border:1px solid var(--line);background:none;color:inherit;font:inherit;font-weight:700;cursor:pointer}
   .empty{color:var(--mute);padding:16px 4px}
+  h2{font-size:18px;margin:2px 0 6px} .read p{margin:8px 0} .read a{color:var(--accent)}
 </style>
 <script src="/theme.js?v=6"></script>
 <script src="/nav.js?v=47"></script>
@@ -47,6 +48,11 @@
     <input id="q" placeholder="Search a player or team" autocomplete="off">
   </section>
   <section><div id="list"><p class="empty">Loading…</p></div></section>
+  <section class="read">
+    <h2>What owner counts tell you</h2>
+    <!--PRE_TEXT-->
+    <p>Use the count to judge how easy a pass is to trade. A player thousands of people collect is usually easier to find a <a href="/swaps">swap</a> partner or a <a href="/board">buy offer</a> for than one with a small following. To see whose count is climbing now, open <a href="/movers">Market movers</a>.</p>
+  </section>
 </div>
 <script>
 const $ = s => document.querySelector(s);
@@ -59,6 +65,7 @@ const n0 = v => Math.round(Number(v) || 0).toLocaleString('en-US');
 let ALL = [], SPF = '', CURF = '', SORT = 'o', SHOW = 100;
 const pg = x => x.g ? x.r / x.g : 0;
 function draw(){
+  if (!ALL.length) return;   // the server's rows stay until the live list is here (2026-12-24)
   const q = $('#q').value.trim().toLowerCase();
   const L = ALL.filter(x => (!SPF || x.s === SPF) && (!CURF || CUR[x.s] === Number(x.se)) && (!q || String(x.n).toLowerCase().includes(q) || String(x.t || '').toLowerCase().includes(q)))
     .sort(SORT === 'r' ? (a, b) => (b.r || 0) - (a.r || 0) : SORT === 'pg' ? (a, b) => pg(b) - pg(a) : (a, b) => b.o - a.o);
@@ -85,7 +92,7 @@ function draw(){
 }
 async function load(){
   let j = null; try { j = await (await fetch('/api/swaps?op=ownerlist')).json(); } catch (e) {}
-  if (!j || !j.items || !j.items.length) { $('#list').innerHTML = '<p class="empty">Could not load the list - try again in a minute.</p>'; return; }
+  if (!j || !j.items || !j.items.length) { if (!$('#list .row')) $('#list').innerHTML = '<p class="empty">Could not load the list - try again in a minute.</p>'; return; }
   ALL = j.items;
   $('#sub').textContent = `Every player pass on Real owned by 1,000 or more people - ${ALL.length.toLocaleString('en-US')} across every sport and season. Owner counts as of ${j.day ? new Date(j.day + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }) : 'today'}.`;
   const sps = Object.keys(SP).filter(s => ALL.some(x => x.s === s));
