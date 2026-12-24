@@ -48,7 +48,9 @@
   var tkey = (function (x) { var h = 5381; for (var i = 0; i < x.length; i++) h = ((h << 5) + h + x.charCodeAt(i)) | 0; return String(h); })(tok);
   var ACC = {}, fresh = false; try { var c = JSON.parse(ss.get('rb_nav_acc_v2') || 'null'); if (c && c.t === tkey && Date.now() - c.at < 10 * 60e3) { ACC = c.acc || {}; fresh = true; } } catch (e) {}
   var ui = function () { try { return JSON.parse(ls.get('rb_ui_v1') || '{}') || {}; } catch (e) { return {}; } };
-  var canOpen = function (p) { return !p[2] || (p[2] === 'pred' ? !!ACC.pred : p[2] === 'owner' ? !!ACC.owner : p[2] === 'ai' ? !!(ACC.ai || ACC.owner) : p[2] === 'test' ? !!ACC.owner || (ACC.tests || []).indexOf(p[0]) >= 0 : !!ACC.admin); };
+  // Signed out, the pages that only show a member's own things stay out of the menu (Dennis, 2026-12-24).
+  var ACCT_ONLY = ['/hour', '/my', '/notifications', '/reports'];
+  var canOpen = function (p) { if (!tok && ACCT_ONLY.indexOf(p[0]) >= 0) return false; return !p[2] || (p[2] === 'pred' ? !!ACC.pred : p[2] === 'owner' ? !!ACC.owner : p[2] === 'ai' ? !!(ACC.ai || ACC.owner) : p[2] === 'test' ? !!ACC.owner || (ACC.tests || []).indexOf(p[0]) >= 0 : !!ACC.admin); };
 
   function list() {
     var u = ui(), hid = u.navHidden || [], o = (u.navOrder && u.navOrder.length) ? u.navOrder : NAV_DEFAULT;
@@ -176,14 +178,14 @@
       + (scanPage && tok ? '<div class="rbscan-m" id="rbscanmsg" role="status" aria-live="polite"></div>' : '');
     document.body.insertBefore(d, document.body.firstChild);
     fitLinks();
-    /* Signed out: every page opens; a strip under the bar says what an account adds (Dennis, 2026-12-10). Swaps
-       can be looked at but not used. */
-    if (!tok && path0 !== '/' && !document.documentElement.classList.contains('rb-nav')) {
-      var only = /^\/(swaps|hour)$/.test(path0);   // the Board and 2016 golf open to visitors (2026-12-22): only their own actions ask for a sign-in
-      var bn = document.createElement('div'); bn.className = 'rbsignin' + (only ? ' only' : '');
-      bn.innerHTML = '<span>' + (only ? 'You can look around - using this feature needs an account.' : 'Free to browse - sign in to add your own passes, saved settings and notifications.') + '</span><a rel="nofollow" href="' + esc(nextQ) + '">Sign in</a>';
+    /* Signed out: every page opens. Only Swaps, which can be looked at but not used, has a strip saying so; the other
+       pages' second sign-in button went (Dennis, 2026-12-24) - Sign up / Log in stays in the top bar. */
+    var only = /^\/(swaps|hour)$/.test(path0);
+    if (!tok && only && !document.documentElement.classList.contains('rb-nav')) {
+      var bn = document.createElement('div'); bn.className = 'rbsignin only';
+      bn.innerHTML = '<span>' + 'You can look around - using this feature needs an account.' + '</span><a rel="nofollow" href="' + esc(nextQ) + '">Sign in</a>';
       d.after(bn);
-      if (only) window.RB_VIEWONLY = true;
+      window.RB_VIEWONLY = true;
     }
     var b = document.getElementById('rbscan'); if (b) b.addEventListener('click', function () { runScan(); });
     var be = document.getElementById('rbedit'); if (be) be.addEventListener('click', function () { if (typeof window.rbEdit === 'function') window.rbEdit(); });

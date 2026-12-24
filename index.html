@@ -545,12 +545,12 @@ try { if (/[?&]ui=1/.test(location.search)) setTimeout(openUI, 400); } catch (e)
   const showSign = () => { $('#lockmsg').hidden = true; $('#hsign').hidden = false; $('#hs-about').hidden = false; drawSaved();
     try{ if(sessionStorage.getItem('rb_addacct')){ sessionStorage.removeItem('rb_addacct'); $('#hs-msg').textContent = 'Sign in to your other account. The one you were on stays saved.'; } }catch(e){}
     setTimeout(() => $('#hs-u').focus(), 50); };
-  /* Signed out (Dennis, 2026-12-10): Home is the menu of every page, with "Not signed in" and Sign up / Log in at the
+  /* Signed out (Dennis, 2026-12-10): Home is the menu of every page, with "Free to browse / Welcome" (2026-12-24) and Sign up / Log in at the
      top. The sign-in form shows when asked for (Sign up / Log in, a page sending them here, adding an account). */
   const wantSign = /[?&](next|login)=/.test(location.search) || (()=>{ try{ return !!sessionStorage.getItem('rb_addacct'); }catch(e){ return false; } })();
   const guestHome = () => { document.body.classList.add('guest'); $('#lock').classList.add('hide'); $('#hs-about').hidden = false; $('#page').classList.remove('hide'); $('#page').after($('#hs-about'));
-    const a = document.querySelector('#page .acct'); if(a){ $('#acctbtn').hidden = true; $('#signout').hidden = true; $('#me').textContent = 'Guest';
-      const l = a.querySelector('.lbl'); if(l) l.textContent = 'Not signed in';
+    const a = document.querySelector('#page .acct'); if(a){ $('#acctbtn').hidden = true; $('#signout').hidden = true; $('#me').textContent = 'Welcome';
+      const l = a.querySelector('.lbl'); if(l) l.textContent = 'Free to browse';
       a.insertAdjacentHTML('beforeend', '<a class="mid" rel="nofollow" href="/?login=1" style="text-decoration:none;text-align:center;background:var(--accent);color:#141925;font-weight:800;border-radius:10px;padding:10px 14px">Sign up / Log in</a>'); }
     drawNav(); };
   if(!getToken()){ if(wantSign) showSign(); else guestHome(); return; }
