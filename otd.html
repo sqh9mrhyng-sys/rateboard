@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Best OTD loadouts for Real Sports, with builder and calendar - Rax Academy</title>
-<meta name="description" content="The best On This Day loadouts found for all eight pack sports in Real Sports, plus one across every sport: players, rax a year, calendar and cost. Build, compare and optimize your own for free.">
+<title>Best OTD (On This Day) loadouts for Real Sports - Rax Academy</title>
+<meta name="description" content="The best On This Day loadouts found for the eight Real Sports sports with player packs, plus one across all of them: players, rax a year, calendar and cost. Build, compare and optimize your own for free.">
 <!-- OTD (Dennis, 2026-11-25): Breakdown / Loadouts / Optimized / Prebuilt. Open to everyone (2026-12-22): signed out,
      nothing is owned and loadouts are kept in this browser; signed in, it's your passes and your account. Breakdown: every pass's on-this-day claims for the next 12 months
      after the daily claim limit and all-time caps - sports ranked, a calendar you can sort by best and worst
@@ -250,7 +250,7 @@
   #pb-ix th,#pb-ix td{padding-left:9px;padding-right:9px} #pb-ix th:last-child,#pb-ix td:last-child{padding-right:14px}
   .pbrow td{height:42px} .pbrow.all td{height:54px} .pbrow.all td:first-child b{font-size:15px}
   .pbrow button{border:0;background:none;padding:0;text-align:left;font-weight:600;color:var(--ink)}
-  #pb-about{padding:4px 2px;max-width:78ch} #pb-about h2,#pb h2.sh2{margin:18px 0 6px} #pb-about p{margin:0 0 10px;color:color-mix(in srgb,var(--ink) 82%,var(--mute))}
+  #app.mem #t-p[hidden]~#pb-about{display:none} #pb-about{padding:4px 2px;max-width:78ch} #pb-about h2,#pb h2.sh2{margin:18px 0 6px} #pb-about p{margin:0 0 10px;color:color-mix(in srgb,var(--ink) 82%,var(--mute))}
   .ptw{overflow-x:auto} .pt{width:100%;border-collapse:collapse;font-size:13.5px}
   .pt th,.pt td{padding:6px 12px;text-align:right;border-top:1px solid var(--hair);vertical-align:top} .pt tr:first-child th{border-top:0}
   .pt th{color:var(--mute);font-size:12.5px;font-weight:600} .pt th:first-child,.pt td:first-child{text-align:left}
@@ -375,24 +375,17 @@
   <!-- Prebuilt (2026-12-22): shown before any script runs, with the loadouts written in by the server (server/app.mjs), the
        same for everyone. The script below picks the tab before anything is painted, so nothing jumps. -->
   <div id="t-p">
+    <p class="note" style="margin:0 2px 10px">A loadout is a set of Real Sports player passes. OTD (On This Day) pays a pass again on each date its player earned rax, so these are the sets that can claim the most rax over the next year.</p>
     <div id="pb"><!--PRE_OTD--></div>
-    <div id="pb-about">
-      <h2>What OTD is</h2>
-      <p>OTD means On This Day. On Real, a player pass pays you again on the dates that player earned rax in the season on the pass. If a 2024 pass has a big game on May 3, it can be claimed every May 3. The rarity of the pass multiplies the rax: 25x at Legendary 1, 150x at Iconic 1.</p>
-      <p>You can't claim everything. Each day allows two claims per sport, plus one spare claim for any sport. When three of your players share a date in the same sport, one of them needs the spare, and a fourth pays nothing. That's why the eight biggest earners aren't always the best eight together: players who earn on different dates are worth more side by side.</p>
-      <p>Passes below Iconic also stop paying once they reach an all-time cap (12,500 rax at Legendary 1). Iconic passes have no cap.</p>
-      <h2>What you can do here</h2>
-      <p><b>Prebuilt</b> has the best loadouts we found for each pack sport and one for all of them together. <b>Loadouts</b> lets you build your own or change a copy of a prebuilt one. <b>Breakdown</b> shows any loadout day by day. <b>Optimized</b> spends a rax budget where it adds the most. <a href="/board?m=players#otd" style="color:var(--accent)">By player</a> and <a href="/board?m=games#otd" style="color:var(--accent)">Every game</a> have the results behind it all, with box scores.</p>
-      <p class="note">None of it needs an account. Signing in lets you scan your own passes and keeps your loadouts on every device.</p>
-    </div>
   </div>
   <script>(function () { var g = function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, q = new URLSearchParams(location.search).get('tab'), m = !!g('ratebrd_token_v1'), s = g(m ? 'otd_tab_v1' : 'otd_gtab_v1'), ok = /^[blop]$/, d = document;
-    var t = window.OTD_TAB = ok.test(q || '') ? q : ok.test(s || '') ? s : m ? 'b' : 'p'; d.getElementById('t-p').hidden = t !== 'p';
+    var t = window.OTD_TAB = ok.test(q || '') ? q : ok.test(s || '') ? s : m ? 'b' : 'p'; d.getElementById('t-p').hidden = t !== 'p'; if (m) d.getElementById('app').classList.add('mem');
     d.querySelectorAll('#tabs button').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.tab === t)); });
     // The words written in for search engines and slow phones give way to boxes shaped like what's coming, so the page doesn't jump.
     var pb = d.getElementById('pb'); window.PB_PRE = pb.innerHTML; var sk = function (h) { return '<div class="pnl sk" style="height:' + h + 'px"></div>'; };
     window.PB_SK = '<div class="grid"><div class="grid p2"><div class="pnl" style="min-height:460px;padding:14px">' + '<span class="sk" style="width:40%;height:14px"></span><span class="sk" style="width:55%;height:34px;margin:12px 0 26px"></span><div class="skbars" style="padding:0">' + [38, 64, 58, 72, 66, 80, 74, 86, 70, 78, 60, 52].map(function (x) { return '<span class="sk" style="height:' + x + '%"></span>'; }).join('') + '</div></div>' + '<div class="pnl" style="min-height:460px;padding:14px">' + Array(10).join('<span class="sk" style="height:16px;margin:0 0 28px"></span>') + '</div></div><div class="pnl" style="height:320px"></div></div>';
-    pb.innerHTML = window.PB_SK; d.getElementById('cx-lo').hidden = t === 'p' || t === 'l'; d.getElementById('pb-r').hidden = d.getElementById('cx-fix').hidden = t !== 'p'; d.getElementById('cx-lv').hidden = d.getElementById('cx-cl').hidden = t === 'p'; })();</script>
+    // Tables written in by the server stay up until the data is here (and if it never comes).
+    window.PB_KEEP = /<table/.test(window.PB_PRE); if (!window.PB_KEEP) pb.innerHTML = window.PB_SK; d.getElementById('cx-lo').hidden = t === 'p' || t === 'l'; d.getElementById('pb-r').hidden = d.getElementById('cx-fix').hidden = t !== 'p'; d.getElementById('cx-lv').hidden = d.getElementById('cx-cl').hidden = t === 'p'; })();</script>
 
   <div id="t-b" hidden>
     <div id="b-state"></div>
@@ -462,6 +455,21 @@
     </div>
     <div id="op-out"></div>
   </div></div>
+  <!-- Visitors see this under every view; members under Prebuilt, as before. -->
+  <div id="pb-about">
+    <h2>What OTD is</h2>
+    <p>OTD means On This Day. On Real, a player pass pays you again on the dates that player earned rax in the season on the pass. If a 2024 pass has a big game on May 3, it can be claimed every May 3. The rarity of the pass multiplies the rax: 25x at Legendary 1, 150x at Iconic 1.</p>
+    <p>You can't claim everything. Each day allows two claims per sport, plus one spare claim for any sport. When three of your players share a date in the same sport, one of them needs the spare, and a fourth pays nothing. That's why the eight biggest earners aren't always the best eight together: players who earn on different dates are worth more side by side.</p>
+    <p>Passes below Iconic also stop paying once they reach an all-time cap (12,500 rax at Legendary 1). Iconic passes have no cap.</p>
+    <h2>How to read a loadout</h2>
+    <p><b>Claimable</b> is the rax the passes could collect over the next 365 days if you claim every day. <b>Lost to claim limits</b> is rax they earned on a date but had no claim left for. <b>Days with a claim</b>, or covered, is how many of those 365 days have at least one. <b>Earned in real games</b> is the base rax before the rarity multiplier.</p>
+    <p><b>Cost to build</b> is an estimate of taking each player to the level shown with his own player packs: 200 rax a pack, one a day, using his average play rating. Packs are random, so your cost can be higher or lower. <b>Iconic 1</b> is the first of the Iconic levels, the top rarity.</p>
+    <h2>Where the numbers come from</h2>
+    <p>Each player's past results are matched to the coming year by month and day, then the daily claim limit and any all-time cap are applied in date order. "Best found" means a computer search tried many combinations; it is not proof that no better one exists. These are estimates from past games, and Rax Academy is a fan site that is not part of Real.</p>
+    <h2>What you can do here</h2>
+    <p><b>Prebuilt</b> has the best loadouts we found for each pack sport and one for all of them together. <b>Loadouts</b> lets you build your own or change a copy of a prebuilt one. <b>Breakdown</b> shows any loadout day by day. <b>Optimized</b> spends a rax budget where it adds the most. <a href="/board?m=players#otd" style="color:var(--accent)">By player</a> and <a href="/board?m=games#otd" style="color:var(--accent)">Every game</a> have the results behind it all, with box scores.</p>
+    <p class="note">None of it needs an account. Signing in lets you scan your own passes and keeps your loadouts on every device.</p>
+  </div>
 </div>
 <div class="shade" id="cfshade" hidden><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="cftitle">
   <header><div><h3 id="cftitle"></h3><p class="note" id="cfnote"></p></div></header>
@@ -1530,7 +1538,7 @@ async function pbOpen() {
   const wait = setTimeout(() => { if (n === pbN && $('#pb .hero')) $('#pb').classList.add('busy'); }, 150);
   const [d] = await Promise.all([pbDoc(PB.id), ensurePre()]); clearTimeout(wait); if (n !== pbN || $('#t-p').hidden) return; $('#pb').classList.remove('busy');
   if (!d) { PB.drawn = null; // Nothing saved yet (or no connection): it says so, and the page's own text goes under it.
-    $('#pb').innerHTML = pbChips() + `<div class="pnl state" role="alert"><b>${PB.none ? 'Not ready yet' : "Prebuilt loadouts didn't load"}</b><span class="note">${PB.none ? 'They are worked out from the game log once a day. You can still build your own.' : 'Check your connection and try again. Your own loadouts still work.'}</span><div class="acts"><button type="button" class="btn pri" id="pb-again">Try again</button><button type="button" class="btn" id="pb-own">Build my own</button></div></div>` + (window.PB_PRE || '');
+    $('#pb').innerHTML = window.PB_KEEP && !PB.ix ? `<p class="note" role="status">The interactive view didn't load, so here is the saved summary. <button type="button" class="lk" id="pb-again">Try again</button></p>` + window.PB_PRE : pbChips() + `<div class="pnl state" role="alert"><b>${PB.none ? 'Not ready yet' : "Prebuilt loadouts didn't load"}</b><span class="note">${PB.none ? 'They are worked out from the game log once a day. You can still build your own.' : 'Check your connection and try again. Your own loadouts still work.'}</span><div class="acts"><button type="button" class="btn pri" id="pb-again">Try again</button><button type="button" class="btn" id="pb-own">Build my own</button></div></div>` + (window.PB_PRE || '');
     return; }
   pbDraw(d); drawCtx(); landed('p');
 }
@@ -1609,7 +1617,7 @@ $('#pb-r').addEventListener('click', e => { const b = e.target.closest('[data-pb
 $('#t-p').addEventListener('click', e => { const s = e.target.closest('[data-pbs]'); if (s) return pbGo(s.dataset.pbs + '_' + PB.id.split('_')[1]); const t = e.target.closest('button'); if (!t) return;
   if (t.dataset.pbmon) { const m = $(`#pb .month[data-ym="${t.dataset.pbmon}"]`); if (m) m.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'start' }); return; }
   if (t.dataset.pbd != null) return pbDay(Number(t.dataset.pbd));
-  if (t.id === 'pb-again') { preP = PB.ix ? preP : null; PB.drawn = null; $('#pb').innerHTML = window.PB_SK; return pbOpen(); } if (t.id === 'pb-own') return goTab('l');
+  if (t.id === 'pb-again') { preP = PB.ix ? preP : null; PB.drawn = null; if (!window.PB_KEEP || PB.ix) $('#pb').innerHTML = window.PB_SK; return pbOpen(); } if (t.id === 'pb-own') return goTab('l');
   const cl = () => { PB.open = false; cmpN++; $('#pb-cmpbox').hidden = true; $('#pb-cmp').setAttribute('aria-expanded', 'false'); };
   if (t.dataset.cmpx !== undefined) return cl(); if (t.dataset.cmpr !== undefined) return pbCompare();
   if (t.id === 'pb-cmp') { if (PB.open) return cl(); PB.open = true; t.setAttribute('aria-expanded', 'true'); pbCompare(); $('#pb-cmpbox').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); return; }
