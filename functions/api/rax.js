@@ -10367,21 +10367,23 @@ export async function glHoleScan(db, sp, se, now) {
   for (let i = 0; i < ins.length; i += 200) await db.batch(ins.slice(i, i + 200));
   return { games: h.games, players: h.out.length };
 }
-/* One player's season from Real, written in: rows he's missing, then the rax of days that show none. */
+/* One player's season from Real, written in: rows he's missing, then the rax of days that show none. `earnings` can be a
+   function, asked only when a rated game was added, so a player who missed nothing costs one call to Real, not two. */
 export async function glHoleApply(db, sp, se, id, boxScores, earnings, now) {
   const yest = rgDay(now - 86400000), bs = (boxScores || []).filter(b => b && b.gameId != null && (!b.day || String(b.day) <= yest));
-  const before = Number(((await db.prepare('SELECT COUNT(*) AS n FROM gamelog WHERE sport = ? AND season = ? AND playerId = ?').bind(sp, Number(se), Number(id)).first()) || {}).n) || 0;
+  const had = new Set(((await db.prepare('SELECT gameId FROM gamelog WHERE sport = ? AND season = ? AND playerId = ?').bind(sp, Number(se), Number(id)).all()).results || []).map(x => String(Number(x.gameId))));
   const keys = ['sport', 'season', 'playerId', 'gameId'], sets = GAMELOG_FEED_COLS.filter(c => !keys.includes(c)).map(c => `${c}=excluded.${c}`).join(', ');
   const sql = `INSERT INTO gamelog (${GAMELOG_FEED_COLS.join(',')}) VALUES (${GAMELOG_FEED_COLS.map(() => '?').join(',')}) ON CONFLICT(${keys.join(',')}) DO UPDATE SET ${sets} WHERE ${glChanged(keys)}`;
-  const st = bs.map(b => gamelogRow(sp, se, b)).map(r => db.prepare(sql).bind(...GAMELOG_FEED_COLS.map(c => r[c] === undefined ? null : r[c])));
+  const rowsIn = bs.map(b => gamelogRow(sp, se, b)), fresh = rowsIn.filter(r => !had.has(String(Number(r.gameId))));
+  const st = rowsIn.map(r => db.prepare(sql).bind(...GAMELOG_FEED_COLS.map(c => r[c] === undefined ? null : r[c])));
   for (let i = 0; i < st.length; i += 40) await db.batch(st.slice(i, i + 40));
-  const after = Number(((await db.prepare('SELECT COUNT(*) AS n FROM gamelog WHERE sport = ? AND season = ? AND playerId = ?').bind(sp, Number(se), Number(id)).first()) || {}).n) || 0;
-  let rax = 0;
-  if (Array.isArray(earnings)) { rax = (await raxGapApply(db, sp, se, id, earnings, now)).rax;
-    // Real lists only paid days: a low-rated game it doesn't list is a real 0 (a rated one is left to the rax search above).
-    await db.prepare(`UPDATE gamelog SET rax = 0 WHERE sport = ? AND season = ? AND playerId = ? AND day <= ? AND rax IS NULL AND COALESCE(rating, 0) < ${PAID_RATING}`).bind(sp, Number(se), Number(id), rgDay(now - 3 * 86400000)).run(); }
+  let rax = 0; const list = typeof earnings === 'function' ? (fresh.some(r => Number(r.rating) > 0) ? await earnings() : null) : earnings;
+  if (Array.isArray(list)) rax = (await raxGapApply(db, sp, se, id, list, now)).rax;
+  // Real lists only paid days: a low-rated game it doesn't list is a real 0 (a rated one is left to the rax search above).
+  if (Array.isArray(list) || fresh.length) { const max = Array.isArray(list) ? PAID_RATING : 0.0001;
+    await db.prepare(`UPDATE gamelog SET rax = 0 WHERE sport = ? AND season = ? AND playerId = ? AND day <= ? AND rax IS NULL AND COALESCE(rating, 0) < ${max}`).bind(sp, Number(se), Number(id), rgDay(now - 3 * 86400000)).run(); }
   await db.prepare('UPDATE gl_hole SET state = 1, tries = tries + 1 WHERE sport = ? AND season = ? AND playerId = ? AND state = 0').bind(sp, Number(se), Number(id)).run();
-  return { added: after - before, rax, box: bs };
+  return { added: fresh.length, rax, box: bs };
 }
 async function glHoleTick(env) {
   const db = env.RATEBOARD_DB, auth = env.RS_AUTH_TOKEN, kv = env.RATEBOARD_KV; if (!db || !auth) return;
@@ -10404,9 +10406,9 @@ async function glHoleTick(env) {
     for (const t of todo) {
       if (Date.now() - now > 45000) break;
       try {
-        const d = await rsGet(`https://web.realapp.com/players/${t.playerId}/sport/${t.sport}/seasonfeed?limit=200&season=${t.season}&view=recent&viewFrame=default`, auth); await sleep(900);
-        const e = await rsGet(`https://web.realapp.com/userpassearnings/${t.sport}/season/${t.season}/entity/player/${t.playerId}`, auth);
-        const r = await glHoleApply(db, t.sport, t.season, t.playerId, d && d.playerBoxScores, e && e.earnings, Date.now());
+        const d = await rsGet(`https://web.realapp.com/players/${t.playerId}/sport/${t.sport}/seasonfeed?limit=200&season=${t.season}&view=recent&viewFrame=default`, auth);
+        const r = await glHoleApply(db, t.sport, t.season, t.playerId, d && d.playerBoxScores, async () => { await sleep(900);
+          const e = await rsGet(`https://web.realapp.com/userpassearnings/${t.sport}/season/${t.season}/entity/player/${t.playerId}`, auth); return (e && e.earnings) || null; }, Date.now());
         if (perfOk && r.added) try { const ps = perfStatements(db, t.sport, t.season, r.box); for (let i = 0; i < ps.length; i += 100) await db.batch(ps.slice(i, i + 100)); } catch (e2) {}
         st.asked++; st.added += r.added; st.rax += r.rax; if (r.added || r.rax) st.touched[`${t.sport}:${t.season}`] = Date.now();
       } catch (e) {
