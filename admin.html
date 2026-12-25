@@ -161,7 +161,6 @@
   .ibx .ev{font-size:13px}
   .ibx .foot{gap:6px} .ibx .foot .sep{display:none}
   @media (max-width:680px){ .ibx{padding:12px} .ibx .foot button{flex:1 1 calc(50% - 6px)} .ibx .foot .nt{order:-1;width:100%} .needs .nd{padding:10px 12px} .wrap{padding-left:12px;padding-right:12px} header h1{font-size:24px} }
-#us-rows .acts{flex-wrap:wrap} #us-rows .acts button{white-space:nowrap}
 </style>
 <script src="/theme.js?v=6"></script>
 <script src="/nav.js?v=47"></script>
@@ -761,7 +760,7 @@ const has = (k, what) => {
 async function loadUsers(){
   $('#us-count').textContent = 'Loading…';
   const [b, m, s, bl] = await Promise.all([getBoard(true).catch(e => ({ error: e.message })), api('/api/rax?market=access'), api('/api/swaps?op=access'), api('/api/swaps?op=blocks')]);
-  paintBlocks(bl); NET = {};
+  paintBlocks(bl);
   if(b.error){ $('#us-count').textContent = 'Could not load accounts: ' + b.error; return; }
   marketSet = new Set(((m && m.granted) || []).map(g => g.key));
   swapSet = new Set(((s && s.granted) || []).map(g => g.key));
@@ -783,34 +782,13 @@ function drawUsers(){
       <div class="top"><b>${esc(u.name || u.key)}</b>${u.name && u.name !== u.key ? ` <span class="note">${esc(u.key)}</span>` : ''}
         ${u.banned ? '<span class="pill off">removed</span>' : ''}${blockSet.has(u.key.toLowerCase()) ? '<span class="pill off">no swaps</span>' : ''}${restrictSet.has(u.key.toLowerCase()) ? '<span class="pill off">no posts/swaps (report)</span>' : ''}${!u.hasPass ? '<span class="pill">pw reset</span>' : ''}
         <span class="note">joined ${u.created ? new Date(u.created).toLocaleDateString() : '—'} · ${u.offers} offers</span>
-        <span class="acts"><button class="sm" data-act="viewas">View as</button><button class="sm" data-act="reset">Reset pw</button>${restrictSet.has(u.key.toLowerCase()) ? '<button class="sm" data-act="unrestrict">Lift report restriction</button>' : ''}<button class="sm${blockSet.has(u.key.toLowerCase()) ? '' : ' danger'}" data-act="${blockSet.has(u.key.toLowerCase()) ? 'swapon' : 'swapoff'}">${blockSet.has(u.key.toLowerCase()) ? 'Give swaps back' : 'Take swaps'}</button><button class="sm danger" data-act="${u.banned ? 'unban' : 'ban'}">${u.banned ? 'Unban from site' : 'Ban from site'}</button>${u.key.toLowerCase() === 'dennis' ? '' : '<button class="sm danger" data-act="ipban">IP ban</button>'}</span></div>
-      <div class="note netl" style="margin:4px 0"></div>
+        <span class="acts"><button class="sm" data-act="viewas">View as</button><button class="sm" data-act="reset">Reset pw</button>${restrictSet.has(u.key.toLowerCase()) ? '<button class="sm" data-act="unrestrict">Lift report restriction</button>' : ''}<button class="sm${blockSet.has(u.key.toLowerCase()) ? '' : ' danger'}" data-act="${blockSet.has(u.key.toLowerCase()) ? 'swapon' : 'swapoff'}">${blockSet.has(u.key.toLowerCase()) ? 'Give swaps back' : 'Take swaps'}</button><button class="sm danger" data-act="${u.banned ? 'unban' : 'ban'}">${u.banned ? 'Unban from site' : 'Ban from site'}</button></span></div>
       <div class="acc">${ACCESS.map(([w, label]) => {
         const named = w === 'swaps' && namedSwap.has(u.key);
         return `<button data-acc="${w}" class="${has(u.key, w) ? 'on' : ''}${named ? ' fixed' : ''}" ${named ? 'title="On the named Swaps list"' : ''}>${has(u.key, w) ? '✓ ' : ''}${label}</button>`;
       }).join('')}</div></div>`).join('');
   $('#us-more').classList.toggle('hide', list.length <= usShown);
-  paintNets(); clearTimeout(netT); netT = setTimeout(() => loadNets(), 250);
 }
-/* Their IP and the IP ban (Dennis, 2026-12-24): asked for the members on screen only, kept until the list is reloaded. */
-let NET = {}, IPB = {}, netT = null;
-async function loadNets(force){
-  const ks = [...document.querySelectorAll('#us-rows .ucard')].map(c => c.dataset.k.toLowerCase()).filter(k => force || !(k in NET));
-  if(!ks.length) return; ks.forEach(k => { NET[k] = NET[k] || null; });
-  for(let i = 0; i < ks.length; i += 200){
-    const p = ks.slice(i, i + 200), j = await api('/api/swaps?op=ipban', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ act: 'info', keys: p }) }).catch(e => ({ error: e.message }));
-    if(j.error){ p.forEach(k => { delete NET[k]; }); return; }
-    p.forEach(k => { NET[k] = (j.info || {})[k] || { nets: [] }; }); IPB = j.banned || {}; }
-  paintNets();
-}
-const netLine = k => { const o = NET[k], b = IPB[k]; if(!o) return '';
-  const ip = n => `<b style="overflow-wrap:anywhere">${esc(n.ip)}</b> (${new Date(n.last).toLocaleDateString()}${n.others ? `, shared with ${n.others} other${n.others === 1 ? '' : 's'}: ${n.names.map(x => '@' + esc(x)).join(', ')}${n.others > n.names.length ? '…' : ''}` : ''})`;
-  return (b ? `<span class="pill off">IP banned</span> ${b.root !== k ? `through @${esc(b.root)} · ` : ''}${b.ips} network${b.ips === 1 ? '' : 's'}, ${b.devices} device${b.devices === 1 ? '' : 's'} blocked<br>` : '')
-    + (o.nets.length ? 'IP: ' + o.nets.map(ip).join(' · ') + (o.more ? ` · ${o.more} more` : '') : 'IP: not seen yet'); };
-function paintNets(){ [...document.querySelectorAll('#us-rows .ucard')].forEach(c => { const k = c.dataset.k.toLowerCase(), el = c.querySelector('.netl'), b = c.querySelector('[data-act="ipban"],[data-act="ipundo"]'), s = c.querySelector('[data-act="ban"],[data-act="unban"]');
-  if(el) el.innerHTML = netLine(k);
-  if(b){ b.dataset.act = IPB[k] ? 'ipundo' : 'ipban'; b.textContent = IPB[k] ? 'Undo IP ban' : 'IP ban'; }
-  if(s) s.classList.toggle('hide', !!IPB[k]); }); }   // an IP ban holds the account too: only its own undo lifts it
 let usT = null;
 $('#us-q').addEventListener('input', () => { clearTimeout(usT); usShown = 60; usT = setTimeout(drawUsers, 150); });
 $('#us-f').addEventListener('change', () => { usShown = 60; drawUsers(); });
@@ -845,21 +823,13 @@ $('#us-rows').addEventListener('click', async e => {
       }catch(e2){ toast('Could not switch on this browser.'); b.disabled = false; return; }
       location.href = '/'; return;
     }
-    if(['ban', 'reset', 'swapoff', 'ipban', 'ipundo'].includes(act) && b.dataset.armed !== '1'){
-      const oth = act === 'ipban' ? new Set(((NET[k.toLowerCase()] || {}).nets || []).flatMap(n => n.names)).size : 0;
-      b.disabled = false; b.dataset.armed = '1'; const was = b.textContent; b.textContent = oth ? `Sure? Blocks ${oth}${oth > 4 ? '+' : ''} other${oth === 1 ? '' : 's'} too` : 'Sure?';
+    if(['ban', 'reset', 'swapoff'].includes(act) && b.dataset.armed !== '1'){
+      b.disabled = false; b.dataset.armed = '1'; const was = b.textContent; b.textContent = 'Sure?';
       setTimeout(() => { b.dataset.armed = ''; b.textContent = was; }, 3000); return;
     }
     if(act === 'swapoff' || act === 'swapon' || act === 'unrestrict'){
       j = await api(`/api/swaps?op=blocks&key=${encodeURIComponent(k)}&what=${act === 'unrestrict' ? 'restricted' : 'swaps'}&on=${act === 'swapoff' ? 1 : 0}`, { method: 'POST' });
       paintBlocks(j);
-    } else if(act === 'ipban' || act === 'ipundo'){
-      j = await api('/api/swaps?op=ipban', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ act: act === 'ipban' ? 'ban' : 'undo', key: k }) });
-      if(!j.error){
-        for(const a of (act === 'ipban' ? [k] : j.accounts || [k])){ const uk = Object.keys(board.users).find(x => x.toLowerCase() === a.toLowerCase()); if(uk) board.users[uk].banned = act === 'ipban'; }
-        if(act === 'ipban') board.offers = board.offers.filter(o => o.user !== k);
-        toast(act === 'ipban' ? `IP banned: ${j.ips} network${j.ips === 1 ? '' : 's'} and ${j.devices} device${j.devices === 1 ? '' : 's'} blocked.${j.ips ? '' : ' Their network is blocked the next time they open the site.'}${j.ownSkipped ? ' Your own network was left out.' : ''}` : 'IP ban undone.');
-        drawUsers(); await loadNets(true); return; }
     } else if(act === 'ban' || act === 'unban'){
       j = await post({ op: 'setBanned', key: k, banned: act === 'ban' });
       if(!j.error){ board.users[k].banned = act === 'ban'; if(act === 'ban') board.offers = board.offers.filter(o => o.user !== k); }
