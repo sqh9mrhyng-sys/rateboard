@@ -10400,7 +10400,7 @@ async function glHoleTick(env) {
   if (st.scan && st.scan.length) { const [sp, se] = st.scan.shift(); st.found[`${sp}:${se}`] = await glHoleScan(db, sp, se, now); if (!st.scan.length) { st.scan = null; st.scanned = now; } }
   let hold = 0, rg = 0; try { hold = Number((JSON.parse((await kv.get('queue_pace_v1')) || '{}') || {}).holdUntil) || 0; } catch (e) {}
   try { rg = Number((JSON.parse((await kv.get(RG_KEY)) || '{}') || {}).asking) || 0; } catch (e) {}
-  if (hold <= now && rg < 10) {   // the rax search above goes first
+  if (hold <= now && !(st.rest > now) && rg < 10) {   // the rax search above goes first
     const todo = ((await db.prepare('SELECT sport, season, playerId, MAX(pri) AS p FROM gl_hole WHERE state = 0 AND next <= ? GROUP BY sport, season, playerId ORDER BY p DESC LIMIT 12').bind(now).all()).results || []);
     let perfOk = false; if (todo.length) try { await perfReady(db); perfOk = true; } catch (e) {}
     for (const t of todo) {
@@ -10413,7 +10413,8 @@ async function glHoleTick(env) {
         st.asked++; st.added += r.added; st.rax += r.rax; if (r.added || r.rax) st.touched[`${t.sport}:${t.season}`] = Date.now();
       } catch (e) {
         const m = String((e && e.message) || e); st.errs++; st.lastErr = m.replace(/\d{4,}/g, '#').slice(0, 100);
-        if (/\b429\b/.test(m)) { try { const pc = JSON.parse((await kv.get('queue_pace_v1')) || '{}') || {}; await kv.put('queue_pace_v1', JSON.stringify({ ...pc, holdUntil: Date.now() + 20 * 60000, reason: 'Real 429 (missing games)' })); } catch (e2) {} break; }
+        if (/\b429\b/.test(m)) { try { const pc = JSON.parse((await kv.get('queue_pace_v1')) || '{}') || {}; await kv.put('queue_pace_v1', JSON.stringify({ ...pc, holdUntil: Date.now() + 20 * 60000, reason: 'Real 429 (missing games)' })); } catch (e2) {}
+          st.rest = Date.now() + 60 * 60000; break; }   // an hour here against the collector's 20 minutes, so the day's own games come first
         await db.prepare('UPDATE gl_hole SET tries = tries + 1, next = ?, state = CASE WHEN tries >= 4 THEN 2 ELSE 0 END WHERE sport = ? AND season = ? AND playerId = ? AND state = 0').bind(Date.now() + 6 * 3600000, t.sport, t.season, t.playerId).run();
       }
       await sleep(900);
@@ -10430,7 +10431,7 @@ async function glHoleStatus(env) {
   const st = JSON.parse((await env.RATEBOARD_KV.get(GH_KEY)) || 'null'); if (!st) return null;
   const by = {}; for (const r of ((await env.RATEBOARD_DB.prepare('SELECT sport, season, state, COUNT(DISTINCT playerId) AS n FROM gl_hole GROUP BY sport, season, state').all()).results || [])) {
     const o = by[`${r.sport}:${r.season}`] = by[`${r.sport}:${r.season}`] || { waiting: 0, read: 0, gaveUp: 0 }; o[['waiting', 'read', 'gaveUp'][r.state] || 'waiting'] += r.n; }
-  return { at: st.at, searching: st.scan ? st.scan.length : 0, found: st.found, asked: st.asked, added: st.added, rax: st.rax, errs: st.errs, lastErr: st.lastErr, players: by, err: await env.RATEBOARD_KV.get('glhole_err') };
+  return { at: st.at, searching: st.scan ? st.scan.length : 0, found: st.found, asked: st.asked, added: st.added, rax: st.rax, errs: st.errs, lastErr: st.lastErr, rest: st.rest > Date.now() ? st.rest : null, players: by, err: await env.RATEBOARD_KV.get('glhole_err') };
 }
 
 /* One-off (2026-11-09): NHL games from Oct 29 on that were zeroed before
