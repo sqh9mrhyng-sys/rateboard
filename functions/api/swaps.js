@@ -16,6 +16,7 @@ const ET_DAY_FMT = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_Yor
 import { pushTo, vapidKeys, PUSH_DDL, pushTable, flushHeldPushes } from '../../lib/webpush.js';
 import { cleanLook } from '../../lib/look.js';
 import { PLAYED_SQL } from '../../lib/played.js';
+import { banInfo, ipBan, ipUnban } from '../../lib/siteban.js';
 import { isAdminRequest, sessionKey, forbidden, allow, clientIp, touchSeen, ADMINS, etDay } from '../../lib/auth.js';
 import { watchEnv, noteSlowRequest } from '../../lib/dbwatch.js';
 import { TESTER_PAGES, TESTER_LINKS, TESTER_KV, testerMap, testerPagesFor } from '../../lib/testers.js';
@@ -12705,6 +12706,15 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
     if (b.notify !== false) await addNote(db, key, 'mod', note);
     if (d && b.notify !== false) await queueDm(db, d.channelId, [note], 'unban ' + key);
     return json({ ok: true, dm: !!d });
+  }
+  /* IP bans from the Members list (Dennis, 2026-12-24). The owner's account only: this is the one place a member's IP is shown. */
+  if (op === 'ipban') {
+    if (!acc.admin) return forbidden('Admin only.');
+    if (request.method !== 'POST') return json({ error: 'POST only.' }, 405);
+    let b = {}; try { b = await request.json(); } catch (e) {}
+    if (b.act === 'info') return json(await banInfo(env, Array.isArray(b.keys) ? b.keys : []));
+    if (b.act === 'ban' || b.act === 'undo') { const r = b.act === 'ban' ? await ipBan(env, b.key) : await ipUnban(env, b.key); return json(r, r.error ? 400 : 200); }
+    return json({ error: 'Unknown action.' }, 400);
   }
   if (op === 'blocks') {
     if (!acc.admin) return forbidden('Admin only.');
