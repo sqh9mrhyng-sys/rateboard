@@ -26,7 +26,7 @@
    hundreds, and any write clears the cache so nobody sees their own listing
    missing right after posting it. ------------------------------------- */
 import { cleanSaved } from '../../lib/look.js';
-import { passStore, passCheck } from '../../lib/auth.js';
+import { passStore, passCheck, linkedAccount } from '../../lib/auth.js';
 import { ADMINS, newSession, endSession, isAdminRequest, sameHash, allow, clientIp,
          forbidden, newViewSession, sessionKey } from '../../lib/auth.js';
 import { watchEnv } from '../../lib/dbwatch.js';
@@ -697,14 +697,19 @@ export async function onRequestPost({ request, env, waitUntil }) {
     if (!(await allow(origin, 'auth-ip:' + ip, 60, 300))) {
       return json({ error: 'Too many sign-in attempts. Wait a few minutes and try again.' }, 429);
     }
-    const key = str(body.key, 60), name = str(body.name, 60), hash = str(body.hash, 200);
+    let key = str(body.key, 60); const name = str(body.name, 60), hash = str(body.hash, 200);
     if (!key || key.length < 2 || !hash) return json({ error: 'bad sign-in' }, 400);
     if (!(await allow(origin, 'auth-key:' + key, 10, 300))) {
       return json({ error: 'Too many attempts for that username. Wait a few minutes.' }, 429);
     }
     try {
       const db = env.RATEBOARD_DB;
-      const u = await db.prepare('SELECT key, name, hash, banned FROM users WHERE key=?').bind(key).first();
+      let u = await db.prepare('SELECT key, name, hash, banned FROM users WHERE key=?').bind(key).first();
+      /* Also by the linked Real username, the name the site shows (2026-12-24). With an account under each, the password
+         says which; a reset one takes the new password only when neither matches. */
+      const ln = await linkedAccount(db, key);
+      if (ln) { const fits = async x => !!(x && !x.banned && x.hash && await passCheck(x.hash, hash));
+        if (!u || await fits(ln) || (!ln.hash && !ln.banned && !(await fits(u)))) { u = ln; key = ln.key; } }
       let created = false, reset = false;
       if (!u) {
         if (!(await allow(origin, 'signup-ip:' + ip, 20, 3600))) {

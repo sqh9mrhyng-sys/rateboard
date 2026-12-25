@@ -3025,7 +3025,7 @@ $('#g-rcode').addEventListener('click', async () => {
   $('#g-rcode').disabled = false;
   if(!j || j.error) return gateMsg((j && j.error) || 'Could not start a reset.');
   $('#g-rbox').classList.remove('hide'); $('#g-rc').textContent = j.code;
-  $('#g-rmsg').textContent = `Put ${j.code} anywhere in the bio of ${u} on Real (profile, then Edit profile) and save. Good for ${j.minutes} minutes - this page checks every 15 seconds.`;
+  $('#g-rmsg').textContent = `Put ${j.code} anywhere in the bio of ${j.bio || u} on Real (profile, then Edit profile) and save. Good for ${j.minutes} minutes - this page checks every 15 seconds.`;
   clearInterval(resetTimer);
   const started = Date.now();
   resetTimer = setInterval(async () => {
@@ -3060,7 +3060,7 @@ async function doSignIn(){
   if(u.length < 2) return gateMsg('Enter your username.');
   if(p.length < MIN_PASS) return gateMsg('Password needs at least ' + MIN_PASS + ' characters.');
 
-  const key = u.toLowerCase();
+  let key = u.toLowerCase();
   const h = await hash(p);
   // The server checks the password now; the board no longer carries anyone's
   // password fingerprint for the page to compare against.
@@ -3072,6 +3072,7 @@ async function doSignIn(){
     if(!r.ok || !d || !d.ok) return gateMsg((d && d.error) || 'Could not sign in. Try again.');
   }catch(e){ return gateMsg('Could not reach the board. Try again in a moment.'); }
 
+  key = d.key || key;   // he may have signed in with his linked Real username
   setToken(d.token);
   if(d.reset) toast('New password saved.');
   await pull();

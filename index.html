@@ -401,7 +401,7 @@ $('#hsign').addEventListener('submit', async e => {
   try{ const r = await fetch('/api/kv', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ op: 'auth', key: u.toLowerCase(), name: u, hash: await hsHash(p) }) });
     d = await r.json().catch(() => null); if(!r.ok || !d || !d.ok){ $('#hs-go').disabled = false; return msg((d && d.error) || 'Could not sign in. Try again.'); } }
   catch(err){ $('#hs-go').disabled = false; return msg('Could not reach the site. Try again in a moment.'); }
-  const key = u.toLowerCase(), name = d.name || u;
+  const key = d.key || u.toLowerCase(), name = d.name || u;   // the account's own key: he may have signed in with his linked Real username
   ls.set(TOKEN, d.token); ls.set(DEVICE, JSON.stringify({ key, name, ts: Date.now() })); ls.set(SESSION, key);
   saveAccts([{ key, name, token: d.token }].concat(loadAccts().filter(x => x.key !== key)));
   goNext();
@@ -437,7 +437,7 @@ $('#hs-rcode').addEventListener('click', async () => {
   $('#hs-rcode').disabled = false;
   if(!j || j.error) return msg((j && j.error) || 'Could not start a reset.');
   $('#hs-rbox').hidden = false; $('#hs-rc').textContent = j.code;
-  $('#hs-rmsg').textContent = `Put ${j.code} anywhere in the bio of ${u} on Real (profile, then Edit profile) and save. Good for ${j.minutes} minutes - this page checks every 15 seconds.`;
+  $('#hs-rmsg').textContent = `Put ${j.code} anywhere in the bio of ${j.bio || u} on Real (profile, then Edit profile) and save. Good for ${j.minutes} minutes - this page checks every 15 seconds.`;
   clearInterval(hsTimer); const started = Date.now();
   hsTimer = setInterval(async () => {
     if(Date.now() - started > 15 * 60000){ clearInterval(hsTimer); $('#hs-rmsg').textContent = 'That code ran out. Get a new one.'; return; }

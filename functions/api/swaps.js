@@ -16,7 +16,7 @@ const ET_DAY_FMT = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_Yor
 import { pushTo, vapidKeys, PUSH_DDL, pushTable, flushHeldPushes } from '../../lib/webpush.js';
 import { cleanLook } from '../../lib/look.js';
 import { PLAYED_SQL } from '../../lib/played.js';
-import { isAdminRequest, sessionKey, forbidden, allow, clientIp, touchSeen, ADMINS, etDay } from '../../lib/auth.js';
+import { isAdminRequest, sessionKey, forbidden, allow, clientIp, touchSeen, ADMINS, etDay, linkedAccount } from '../../lib/auth.js';
 import { watchEnv, noteSlowRequest } from '../../lib/dbwatch.js';
 import { TESTER_PAGES, TESTER_LINKS, TESTER_KV, testerMap, testerPagesFor } from '../../lib/testers.js';
 import { predPortSync, predPortTok, dfsPull } from './rax.js';
@@ -1633,8 +1633,12 @@ const BOT_ID = 'jvbj4p6v';   // raxacademy.app
 const RESET_TTL = 15 * 60000;
 async function resetFlow(env, db, url, request, op, waitUntil) {
   const name = String(url.searchParams.get('user') || '').trim().replace(/^@/, '');
-  const key = name.toLowerCase();
+  let key = name.toLowerCase();
   if (key.length < 2) return json({ error: 'Enter your username.' }, 400);
+  /* The linked Real username works too, and the code goes in the bio of the Real account that is linked now - not one
+     named like the account, which could be someone else's since he changed it (2026-12-24). */
+  const ln = await linkedAccount(db, key); if (ln) key = ln.key;
+  let bio = key; try { const r0 = ln || await db.prepare('SELECT rsName FROM users WHERE key=?').bind(key).first(); if (r0 && r0.rsName) bio = String(r0.rsName).trim().replace(/^@/, '').toLowerCase(); } catch (e) {}
   const ip = clientIp(request);
   const kvKey = 'pwreset_v1_' + key;
   if (op === 'resetstart') {
@@ -1647,7 +1651,7 @@ async function resetFlow(env, db, url, request, op, waitUntil) {
     const A = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', b = new Uint8Array(5); crypto.getRandomValues(b);
     const code = 'RB-' + [...b].map(x => A[x % A.length]).join('');
     await env.RATEBOARD_KV.put(kvKey, JSON.stringify({ code, at: Date.now(), name }), { expirationTtl: 1800 });
-    return json({ code, how: 'bio', minutes: RESET_TTL / 60000 });
+    return json({ code, how: 'bio', bio, minutes: RESET_TTL / 60000 });
   }
   // resetcheck: has the bot received the code from this account?
   let c = null;
@@ -1656,7 +1660,7 @@ async function resetFlow(env, db, url, request, op, waitUntil) {
   if (!(await allow(url.origin, 'pwreset-check:' + key, 3, 60))) return json({ waiting: true });
   const auth = swapToken(env);
   if (!auth) return json({ error: 'The reset bot is not set up.' }, 503);
-  const found = await findCodeInBio(auth, key, c.code);
+  const found = await findCodeInBio(auth, bio, c.code);
   if (found.error) return json({ waiting: true, note: found.error });
   if (!found.ok) return json({ waiting: true, seen: found.seen });
   const res = await db.prepare("UPDATE users SET hash='' WHERE key=? AND COALESCE(banned, 0) = 0").bind(key).run();
