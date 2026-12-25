@@ -1244,8 +1244,8 @@ async function ensurePool(prog) {
        so Luka 2023-24 and others were suggested twice). */
     const one = g => POOL_P.get(g) || (POOL_P.set(g, (async () => { const [sp, se] = g.split('|');
       for (let t = 0; t < 1 && !POOL_OK.has(g); t++) { const j = await api(`/api/swaps?op=otdpool&sport=${sp}&season=${se}`); if (j.error || !j.games) continue;
-        for (const [id, gm] of Object.entries(j.games)) { const k = `${sp}:${se}:${id}`; G[k] = G[k] || gm; const nm = (j.names || {})[id] || []; if (POOL_K.has(k)) continue; POOL_K.add(k); POOL.push({ sport: sp, season: Number(se), id: Number(id), name: nm[0] || 'Player ' + id, team: nm[1] || '', tot: gm.reduce((t2, x) => t2 + x[1], 0) }); }
-        POOL_OK.add(g); } POOL_P.delete(g); })()), POOL_P.get(g));
+        for (const [id, gm] of Object.entries(j.games)) { const k = `${sp}:${se}:${id}`; G[k] = G[k] || gm; const nm = (j.names || {})[id] || []; if (POOL_K.has(k)) continue; POOL_K.add(k); (POOL = POOL || []).push({ sport: sp, season: Number(se), id: Number(id), name: nm[0] || 'Player ' + id, team: nm[1] || '', tot: gm.reduce((t2, x) => t2 + x[1], 0) }); }
+        POOL_OK.add(g); } POOL_P.delete(g); })()), POOL_P.get(g));   /* 2026-12-25: the passes reloading mid-load set POOL back to null ("null is not an object (evaluating 'POOL.push')"), so a load still running starts it again */
     for (let i = 0; i < need.length; i += 4) { await Promise.all(need.slice(i, i + 4).map(one)); if (prog) prog(Math.round(Math.min(need.length, i + 4) / need.length * 100)); }
     POOL_BAD = seasons.filter(g => !POOL_OK.has(g)); }
 let POOL_BAD = [];   // seasons that wouldn't load: said on screen, never quietly left out
@@ -1258,7 +1258,7 @@ async function suggest() { const n = ++qN; $('#ed-res').hidden = false;
      for at once, a slow one failed, and the pool was kept without it for as long as the page was open). A season that
      still fails is asked for again next time. */
   await ensurePool(pct => { const pr = $('#ed-res .skm'); if (pr && n === qN) pr.textContent = `Finding the players that add the most, ${pct}%`; });
-  if (n !== qN || !ED) return; if (!POOL.length) return showRes([], 'Best for this loadout', '<div class="state" role="alert"><b>The player lists didn\'t load</b><span class="note">Search still works for a player you know by name.</span><div class="acts"><button type="button" class="btn" data-resagain>Try again</button></div></div>');
+  if (n !== qN || !ED) return; if (!(POOL || []).length) return showRes([], 'Best for this loadout', '<div class="state" role="alert"><b>The player lists didn\'t load</b><span class="note">Search still works for a player you know by name.</span><div class="acts"><button type="button" class="btn" data-resagain>Try again</button></div></div>');
   const lv = edLv(), ub = r => { const L = ladderFor(r.sport), l = Math.min(lv, L.length - 1); return Math.min(r.tot * (l < 0 ? 1 : L[l][1]), capOf({ sport: r.sport, season: r.season, kind: 'player' }, l)); };
   const inEd = new Set(ED.adds.map(x => `${x.sport}:${x.season}:${x.id}`));
   const ups = baseOf(ED).filter(p => !isTeam(p) && shown(p) && !inEd.has(p.key) && Math.min(lv, ladderFor(p.sport).length - 1) > levelIdx(p.rating, p) && (G[p.key] || []).length)
@@ -1391,7 +1391,7 @@ async function optimize() {
     const ownK = new Set(owned.map(r => r.key));
     const added = OP.adds.filter(x => !x.up && keep(x)).map(x => ({ sport: x.sport, season: Number(x.season), id: Number(x.id), name: x.name, team: x.team || '', key: `${x.sport}:${x.season}:${x.id}` }));
     added.forEach(r => ownK.add(r.key));
-    const pool = POOL.filter(r => keep(r) && !ownK.has(`${r.sport}:${r.season}:${r.id}`)).sort((a, b) => b.tot - a.tot);
+    const pool = (POOL || []).filter(r => keep(r) && !ownK.has(`${r.sport}:${r.season}:${r.id}`)).sort((a, b) => b.tot - a.tot);
     // The top 40 of each sport by what they earn, so every sport gets a look.
     const per = {}; const fresh = pool.filter(r => (per[r.sport] = (per[r.sport] || 0) + 1) <= 40).map(r => ({ ...r, key: `${r.sport}:${r.season}:${r.id}` }));
     const C = owned.concat(added, fresh);

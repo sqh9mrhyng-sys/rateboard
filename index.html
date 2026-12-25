@@ -305,6 +305,7 @@ function tileList(){
   return list.slice().sort((a, b) => pos(a[0]) - pos(b[0]));
 }
 function drawNav(){
+  if (!$('#tiles')) return;   // 2026-12-25: a phone hit "$('#tiles') is null" when the saved look arrived late (drawNav from the uiPrefs reply); nothing to draw then
   const list = tileList();
   $('#tiles').classList.toggle('compact', !!UI.compact); $('#tiles').classList.toggle('short', !!UI.short);
   $('#tiles').innerHTML = list.map(([h, t, d]) => { const c = LOOK[h] || '#E8A33D';
