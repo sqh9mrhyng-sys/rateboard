@@ -9088,6 +9088,10 @@ async function handleGet({ request, env, waitUntil }) {
           let walked = null; try { walked = await env.RATEBOARD_KV.get(WALKED_KEY); } catch (e) {}
           const feedN = walked ? 12 : 200;
           const glWin = walked ? await sweepWindow(env, sport, season) : { from: null, to: etYesterday() };
+          /* The rax pass can finish while this one is set aside, and that moves the window past days whose games were
+             never written (2026-12-25: NBA Nov 14-27). A game from the last 3 weeks that is already in hand is written
+             too; one that hasn't changed costs no write. */
+          if (glWin && glWin.from) { const back = rgDay(Date.now() - 21 * 86400000); if (back < glWin.from) glWin.from = back; }
           let perfOk = false; try { await perfReady(db); perfOk = true; } catch (e) {}
           /* A player Real keeps failing on (gone, or a feed that errors) no longer holds the walk up: after 3 failed
              tries he is marked done and the walk moves on (2026-11-29: CFB sat at 2,675 of 8,339 for hours). */
@@ -10316,18 +10320,115 @@ async function raxGapTick(env) {
     const left = new Set(((await db.prepare('SELECT DISTINCT sport, season FROM rax_gap WHERE state = 0 AND next <= ?').bind(Date.now()).all()).results || []).map(x => `${x.sport}:${x.season}`));
     st.built = st.built || {};
     for (const k of Object.keys(st.touched)) { if (left.has(k) && Date.now() - (st.built[k] || 0) < 30 * 60000) continue;
-      const [sp, se] = k.split(':');
-      try { await db.prepare(PACKSNAP_DDL).run(); await db.prepare('UPDATE pack_snap SET at = 0 WHERE sport = ? AND season = ?').bind(sp, Number(se)).run(); } catch (e) {}
-      for (const x of ['glsnap_v1_', 'otdseason_v2_']) try { await kv.delete(x + k); } catch (e) {}
+      await savedTablesStale(env, k);
       st.built[k] = Date.now(); delete st.touched[k]; }
   }
   st.lock = 0; await save();
+}
+// The saved tables of one season ("nba:2027") are built again on their next view.
+async function savedTablesStale(env, k) {
+  const [sp, se] = k.split(':'), db = env.RATEBOARD_DB;
+  try { await db.prepare(PACKSNAP_DDL).run(); await db.prepare('UPDATE pack_snap SET at = 0 WHERE sport = ? AND season = ?').bind(sp, Number(se)).run(); } catch (e) {}
+  for (const x of ['glsnap_v1_', 'otdseason_v2_']) try { await env.RATEBOARD_KV.delete(x + k); } catch (e) {}
 }
 async function raxGapStatus(env) {
   const st = JSON.parse((await env.RATEBOARD_KV.get(RG_KEY)) || 'null'); if (!st) return null;
   const q = ((await env.RATEBOARD_DB.prepare('SELECT sport, season, state, COUNT(*) AS n FROM rax_gap GROUP BY sport, season, state').all()).results || []), by = {};
   for (const r of q) { const o = by[`${r.sport}:${r.season}`] = by[`${r.sport}:${r.season}`] || { waiting: 0, filled: 0, zero: 0 }; o[['waiting', 'filled', 'zero'][r.state] || 'waiting'] += r.n; }
   return { at: st.at, searching: st.scan ? st.scan.length : 0, asked: st.asked, filled: st.filled, rax: st.rax, realZeros: st.zeros, errs: st.errs, lastErr: st.lastErr, skipped: st.skipped, seasons: by, err: await env.RATEBOARD_KV.get('raxgap_err') };
+}
+
+/* ---- games missing from the log (2026-12-25, a member: every NBA player showed "8 games played but not in the rax yet") ----
+   The collector stalled in the second half of November and then carried on from the newest games, so most players have no
+   row at all for those days: NBA Nov 14-27, CBB Nov 12-27, CFB Nov 10-21, NHL Nov 14-15. Once a day each running season
+   is searched for team games with well under the team's usual number of players, and every player of that team without a
+   row that day goes in gl_hole. Each one's whole season is then read again, box scores and earnings, about 12 players a
+   minute on the board's own account, resting whenever the collector rests. A player is asked once per missing day: one
+   who sat out stays without a row. Progress on health (glHoles). */
+const GH_KEY = 'glhole_v1', GH_SPORTS = ['nba', 'nhl', 'ncaaf', 'ncaam', 'nfl', 'wnba'];   // in the order they're read
+const GH_DDL = `CREATE TABLE IF NOT EXISTS gl_hole (sport TEXT NOT NULL, season INTEGER NOT NULL, playerId INTEGER NOT NULL, day TEXT NOT NULL, pri REAL NOT NULL DEFAULT 0,
+  tries INTEGER NOT NULL DEFAULT 0, next INTEGER NOT NULL DEFAULT 0, state INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (sport, season, playerId, day))`;   // state: 0 waiting, 1 read, 2 given up
+/* The team games with too few players, among rows of { playerId, team, day, rax }. */
+export function glHoles(rows, from, to) {
+  const n = new Map(), by = new Map(), has = new Set(), tot = new Map();
+  for (const x of rows) { if (!x.team || !x.day) continue; const id = Number(x.playerId), d = String(x.day);
+    const t = n.get(x.team) || n.set(x.team, new Map()).get(x.team); t.set(d, (t.get(d) || 0) + 1);
+    (by.get(x.team) || by.set(x.team, new Set()).get(x.team)).add(id); has.add(id + '|' + d); tot.set(id, (tot.get(id) || 0) + (Number(x.rax) || 0)); }
+  const out = []; let games = 0;
+  for (const [team, days] of n) { if (days.size < 5) continue;
+    const usual = [...days.values()].sort((a, b) => a - b)[Math.floor(days.size * 0.6)];
+    for (const [d, c] of days) if (d >= from && d <= to && c < usual * 0.6) { games++; for (const id of by.get(team)) if (!has.has(id + '|' + d)) out.push([id, d, tot.get(id) || 0]); } }
+  return { games, out };
+}
+export async function glHoleScan(db, sp, se, now) {
+  const rows = ((await db.prepare(`SELECT playerId, team, day, rax FROM gamelog WHERE sport = ? AND season = ? AND playerId IS NOT NULL AND COALESCE(seasonType, '') NOT IN ('preseason', 'offseason')`).bind(sp, Number(se)).all()).results || []);
+  const h = glHoles(rows, rgDay(now - 60 * 86400000), rgDay(now - 2 * 86400000)), base = (GH_SPORTS.length - GH_SPORTS.indexOf(sp)) * 1e6;
+  const ins = h.out.map(([id, d, r]) => db.prepare('INSERT OR IGNORE INTO gl_hole (sport, season, playerId, day, pri) VALUES (?, ?, ?, ?, ?)').bind(sp, Number(se), id, d, base + r));
+  for (let i = 0; i < ins.length; i += 200) await db.batch(ins.slice(i, i + 200));
+  return { games: h.games, players: h.out.length };
+}
+/* One player's season from Real, written in: rows he's missing, then the rax of days that show none. */
+export async function glHoleApply(db, sp, se, id, boxScores, earnings, now) {
+  const yest = rgDay(now - 86400000), bs = (boxScores || []).filter(b => b && b.gameId != null && (!b.day || String(b.day) <= yest));
+  const before = Number(((await db.prepare('SELECT COUNT(*) AS n FROM gamelog WHERE sport = ? AND season = ? AND playerId = ?').bind(sp, Number(se), Number(id)).first()) || {}).n) || 0;
+  const keys = ['sport', 'season', 'playerId', 'gameId'], sets = GAMELOG_FEED_COLS.filter(c => !keys.includes(c)).map(c => `${c}=excluded.${c}`).join(', ');
+  const sql = `INSERT INTO gamelog (${GAMELOG_FEED_COLS.join(',')}) VALUES (${GAMELOG_FEED_COLS.map(() => '?').join(',')}) ON CONFLICT(${keys.join(',')}) DO UPDATE SET ${sets} WHERE ${glChanged(keys)}`;
+  const st = bs.map(b => gamelogRow(sp, se, b)).map(r => db.prepare(sql).bind(...GAMELOG_FEED_COLS.map(c => r[c] === undefined ? null : r[c])));
+  for (let i = 0; i < st.length; i += 40) await db.batch(st.slice(i, i + 40));
+  const after = Number(((await db.prepare('SELECT COUNT(*) AS n FROM gamelog WHERE sport = ? AND season = ? AND playerId = ?').bind(sp, Number(se), Number(id)).first()) || {}).n) || 0;
+  let rax = 0;
+  if (Array.isArray(earnings)) { rax = (await raxGapApply(db, sp, se, id, earnings, now)).rax;
+    // Real lists only paid days: a low-rated game it doesn't list is a real 0 (a rated one is left to the rax search above).
+    await db.prepare(`UPDATE gamelog SET rax = 0 WHERE sport = ? AND season = ? AND playerId = ? AND day <= ? AND rax IS NULL AND COALESCE(rating, 0) < ${PAID_RATING}`).bind(sp, Number(se), Number(id), rgDay(now - 3 * 86400000)).run(); }
+  await db.prepare('UPDATE gl_hole SET state = 1, tries = tries + 1 WHERE sport = ? AND season = ? AND playerId = ? AND state = 0').bind(sp, Number(se), Number(id)).run();
+  return { added: after - before, rax, box: bs };
+}
+async function glHoleTick(env) {
+  const db = env.RATEBOARD_DB, auth = env.RS_AUTH_TOKEN, kv = env.RATEBOARD_KV; if (!db || !auth) return;
+  const now = Date.now(); let st = null; try { st = JSON.parse((await kv.get(GH_KEY)) || 'null'); } catch (e) {}
+  if (st && st.lock > now) return;
+  st = st || { scan: null, scanned: 0, found: {}, asked: 0, added: 0, rax: 0, errs: 0, touched: {}, built: {} };
+  st.lock = now + 150000; await kv.put(GH_KEY, JSON.stringify(st));
+  await db.prepare(GH_DDL).run();
+  if (!st.scan && now - st.scanned > 20 * 3600000) {
+    st.scan = ((await db.prepare('SELECT sport, season, MAX(day) AS d FROM gamelog GROUP BY sport, season').all()).results || [])
+      .filter(r => GH_SPORTS.includes(r.sport) && String(r.d) >= rgDay(now - 42 * 86400000)).sort((a, b) => GH_SPORTS.indexOf(a.sport) - GH_SPORTS.indexOf(b.sport)).map(r => [r.sport, Number(r.season)]);
+    if (!st.scan.length) { st.scan = null; st.scanned = now; }
+  }
+  if (st.scan && st.scan.length) { const [sp, se] = st.scan.shift(); st.found[`${sp}:${se}`] = await glHoleScan(db, sp, se, now); if (!st.scan.length) { st.scan = null; st.scanned = now; } }
+  let hold = 0, rg = 0; try { hold = Number((JSON.parse((await kv.get('queue_pace_v1')) || '{}') || {}).holdUntil) || 0; } catch (e) {}
+  try { rg = Number((JSON.parse((await kv.get(RG_KEY)) || '{}') || {}).asking) || 0; } catch (e) {}
+  if (hold <= now && rg < 10) {   // the rax search above goes first
+    const todo = ((await db.prepare('SELECT sport, season, playerId, MAX(pri) AS p FROM gl_hole WHERE state = 0 AND next <= ? GROUP BY sport, season, playerId ORDER BY p DESC LIMIT 12').bind(now).all()).results || []);
+    let perfOk = false; if (todo.length) try { await perfReady(db); perfOk = true; } catch (e) {}
+    for (const t of todo) {
+      if (Date.now() - now > 45000) break;
+      try {
+        const d = await rsGet(`https://web.realapp.com/players/${t.playerId}/sport/${t.sport}/seasonfeed?limit=200&season=${t.season}&view=recent&viewFrame=default`, auth); await sleep(900);
+        const e = await rsGet(`https://web.realapp.com/userpassearnings/${t.sport}/season/${t.season}/entity/player/${t.playerId}`, auth);
+        const r = await glHoleApply(db, t.sport, t.season, t.playerId, d && d.playerBoxScores, e && e.earnings, Date.now());
+        if (perfOk && r.added) try { const ps = perfStatements(db, t.sport, t.season, r.box); for (let i = 0; i < ps.length; i += 100) await db.batch(ps.slice(i, i + 100)); } catch (e2) {}
+        st.asked++; st.added += r.added; st.rax += r.rax; if (r.added || r.rax) st.touched[`${t.sport}:${t.season}`] = Date.now();
+      } catch (e) {
+        const m = String((e && e.message) || e); st.errs++; st.lastErr = m.replace(/\d{4,}/g, '#').slice(0, 100);
+        if (/\b429\b/.test(m)) { try { const pc = JSON.parse((await kv.get('queue_pace_v1')) || '{}') || {}; await kv.put('queue_pace_v1', JSON.stringify({ ...pc, holdUntil: Date.now() + 20 * 60000, reason: 'Real 429 (missing games)' })); } catch (e2) {} break; }
+        await db.prepare('UPDATE gl_hole SET tries = tries + 1, next = ?, state = CASE WHEN tries >= 4 THEN 2 ELSE 0 END WHERE sport = ? AND season = ? AND playerId = ? AND state = 0').bind(Date.now() + 6 * 3600000, t.sport, t.season, t.playerId).run();
+      }
+      await sleep(900);
+    }
+    // Saved tables again every half hour while a season fills in; projections once it is done.
+    const left = new Set(((await db.prepare('SELECT DISTINCT sport, season FROM gl_hole WHERE state = 0 AND next <= ?').bind(Date.now()).all()).results || []).map(x => `${x.sport}:${x.season}`));
+    for (const k of Object.keys(st.touched)) { const more = left.has(k); if (more && now - (st.built[k] || 0) < 30 * 60000) continue;
+      await savedTablesStale(env, k); st.built[k] = Date.now();
+      if (!more) { delete st.touched[k]; try { await kv.put(`proj_force_v1_${k.split(':')[0]}`, String(Date.now()), { expirationTtl: 7 * 86400 }); } catch (e) {} } }
+  }
+  st.lock = 0; st.at = Date.now(); await kv.put(GH_KEY, JSON.stringify(st));
+}
+async function glHoleStatus(env) {
+  const st = JSON.parse((await env.RATEBOARD_KV.get(GH_KEY)) || 'null'); if (!st) return null;
+  const by = {}; for (const r of ((await env.RATEBOARD_DB.prepare('SELECT sport, season, state, COUNT(DISTINCT playerId) AS n FROM gl_hole GROUP BY sport, season, state').all()).results || [])) {
+    const o = by[`${r.sport}:${r.season}`] = by[`${r.sport}:${r.season}`] || { waiting: 0, read: 0, gaveUp: 0 }; o[['waiting', 'read', 'gaveUp'][r.state] || 'waiting'] += r.n; }
+  return { at: st.at, searching: st.scan ? st.scan.length : 0, found: st.found, asked: st.asked, added: st.added, rax: st.rax, errs: st.errs, lastErr: st.lastErr, players: by, err: await env.RATEBOARD_KV.get('glhole_err') };
 }
 
 /* One-off (2026-11-09): NHL games from Oct 29 on that were zeroed before
@@ -10461,6 +10562,7 @@ async function collectorHealth(env, url) {
     realSched: await realSchedStatus(env).catch(e => String(e && e.message)),
     navDiag: await kvj('navdiag'),
     raxGap: await raxGapStatus(env).catch(e => String(e && e.message)),
+    glHoles: await glHoleStatus(env).catch(e => String(e && e.message)),
     oneOffsRun: await kvj(ONE_OFF_KEY), dhFix2: await (async () => { const x = await kvj(DH2_KEY); if (x && x.q) { x.of = x.q.length; delete x.q; } return x; })(), outgive: await kvj('outgive_clear_1119_n'), staleUndo: await kvj('stale_undo_1119_n'), repeatClear: await kvj('repeat_clear_1119_n'), mktProbe: await kvj('market_page_probe_1119b'), cbbMarket: await (async () => { const st = await kvj(MARKET_KEY); if (!st) return null; const l = st.lanes || {}; return { cur: st.cur || null, at: st.at || null, windowsDone: Object.values(l).filter(x => x.done).length, rows: Object.values(l).reduce((a, x) => a + (x.rows || 0), 0), pages: Object.values(l).reduce((a, x) => a + (x.pages || 0), 0), errs: Object.values(l).map(x => x.err).filter(Boolean).slice(0, 3), last: st.last || null, cool: st.coolUntil || null, pause: st.pause || null, idle: !!st.idle }; })(), pushStats: await kvj('push_stats'), staleClear: await kvj('stale_clear_1119_n'), modVoid1119: await kvj('mod_void_1119_n'), swapsHold: await (async () => { const h = await kvj('swaps_hold'); return h ? { at: h.at, off: h.off || 0, off160: h.off160 || 0, last: h.last || null, probe: h.probe || null } : { lifted: Number(await env.RATEBOARD_KV.get('swaps_hold_lifted')) || null }; })(), dfs: await (async () => { const o = await kvj('dfs_props_v1'); if (!o) return null; const evs = Object.values(o.ev || {}); const bks = {}; let props = 0;
       for (const v of evs) for (const m of Object.values(v.props || {})) for (const pl of Object.values(m)) { props++; for (const b of Object.keys(pl)) bks[b] = (bks[b] || 0) + 1; }
       return { events: (o.events || []).length, pulled: evs.length, props, books: bks, kalshi: o.kalshi, lastPull: o.lastPull, used: o.used, credits: o.credits, errs: o.errs }; })(), tgErr: await env.RATEBOARD_KV.get('tgfeed_err'), tgFeed: await (async () => { try { const v = JSON.parse((await env.RATEBOARD_KV.get('tgfeed_v1')) || 'null'); return v ? { left: (v.q || []).length, total: v.total, n: v.n, rows: v.rows, rax: v.rax, fails: v.fails, lastErr: v.lastErr, restBy: v.restBy, by: v.by, done: v.done } : null; } catch (e) { return null; } })(), grpDm: await grpDmStatus(env), botSwitch: await kvj('bot_switch_1127'), automod: await (async () => { try { const l = JSON.parse((await env.RATEBOARD_KV.get('board_automod_log_v1')) || '[]'); return { actions: l.length, removed: l.filter(x => x.act === 'removed').length, deleted: l.filter(x => x.why === 'deleted').length, closed: l.filter(x => x.why === 'closed').length, notyours: l.filter(x => x.why === 'notyours').length, flagged: l.filter(x => x.act === 'flag').length, last: l[0] && l[0].at, err: await env.RATEBOARD_KV.get('automod_err'), swapSweep: await kvj('swcm_sweep'), swapErr: await env.RATEBOARD_KV.get('swcm_err'), resting: !!(await env.RATEBOARD_KV.get('automod_rest')) }; } catch (e) { return null; } })(), verified: await (async () => { try { const db = env.RATEBOARD_DB; const a = await db.prepare('SELECT COUNT(*) AS n, MIN(openedAt) AS first, MAX(openedAt) AS last FROM swap_dm WHERE channelId IS NOT NULL').first(); const b = await db.prepare('SELECT COUNT(*) AS n FROM swap_ver').first().catch(() => null); return { chats: a && a.n, verified: b && b.n }; } catch (e) { return String(e.message); } })(), oddsCredits: await (async () => { const o = await kvj('pred_odds_v2'); if (!o) return null; const d = ET_DAY_FMT.format(new Date()), today = o.clog && o.clog[d] != null ? (Number(o.used) || 0) - o.clog[d] : null; return { remaining: Number(o.credits) || null, used: Number(o.used) || null, today, budget: PRED_DAY_BUDGET, fast: today == null || today < PRED_DAY_BUDGET, log: o.clog || null }; })(), swapDiag: await kvj('diag_swap_1109b'), scanProbe: await kvj('diag_scanprobe_1110'), swapsBack: await kvj('swaps_back_1129'), noAccessOps: await kvj('noaccess_ops_v1'), accessErr: await kvj('access_err_v1'), botLane: { last: await kvj('gap_push_last'), restingUntil: await (async () => { try { const h = Number(await env.RATEBOARD_KV.get('botlane_hold')); return h > Date.now() ? new Date(h).toISOString() : null; } catch (e) { return null; } })(), done: !!(await (async () => { try { return await env.RATEBOARD_KV.get('botlane_done_1130'); } catch (e) { return null; } })()) }, fcPlanTimes: await kvj('fcplan_times'), nflRestale: await kvj('nfl_restale_1130_n'), nbaRestale: await kvj('nba_restale_1130_n'), botMain: await kvj('botmain_last'), boostOut: await kvj('boostout_diag'), replies1217: await kvj('rr1217'), replies1217b: await kvj('rr1217b'), replies1217c: await kvj('rr1217c'), replies1217d: await kvj('rr1217d'), replies1218: await kvj('rr1218'), pastDayNudge: await kvj('pdn_stat'), jsErrors: await (async () => { try { const day = new Date(Date.now() - 9 * 3600000 - 2 * 86400000).toISOString().slice(0, 10);
@@ -10571,6 +10673,7 @@ export async function onRequestGet(ctx) {
     __wu('dhFixTick', dhFixTick(env).catch(() => {}));
     __wu('dhFix2Tick', dhFix2Tick(env).catch(() => {}));
     __wu('raxGapTick', raxGapTick(env).catch(e => env.RATEBOARD_KV.put('raxgap_err', String(e && e.message || e).slice(0, 200), { expirationTtl: 86400 }).catch(() => {})));   // rated games with no rax, asked for again (2026-12-24)
+    __wu('glHoleTick', glHoleTick(env).catch(e => env.RATEBOARD_KV.put('glhole_err', String(e && e.message || e).slice(0, 200), { expirationTtl: 86400 }).catch(() => {})));   // games missing from the log, read again (2026-12-25)
     __wu('perfMarketTick', perfMarketTick(ctx).catch(() => {}));
     // FC Boosts: lineups near kickoff, and the game log after each game.
     __wu('fcLineupTick', fcLineupTick(env).catch(() => {}));

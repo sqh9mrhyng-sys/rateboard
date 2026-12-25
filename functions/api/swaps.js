@@ -1896,7 +1896,7 @@ export async function boostTopBuild(env, today, waitUntil = () => {}) {
     try { [pj, sc] = await Promise.all([env.RATEBOARD_KV.get(`proj_v3_${sp}`), env.RATEBOARD_KV.get(`projsched_v2_${sp}`)]); pj = JSON.parse(pj || 'null'); sc = JSON.parse(sc || 'null'); } catch (e) {}
     // Built before the current model version: build again in the background (one at a time per sport).
     let pf = 0; try { pf = Number(await env.RATEBOARD_KV.get(`proj_force_v1_${sp}`)) || 0; } catch (e) {}
-    if (pj && (Number(pj.zfix || 0) < 4 || pf > Number(pj.at || 0))) { try { const lk = `proj_lock_v1_${sp}`; if (!(await env.RATEBOARD_KV.get(lk))) { await env.RATEBOARD_KV.put(lk, '1', { expirationTtl: 120 });
+    if (pj && (Number(pj.zfix || 0) < 5 || pf > Number(pj.at || 0))) { try { const lk = `proj_lock_v1_${sp}`; if (!(await env.RATEBOARD_KV.get(lk))) { await env.RATEBOARD_KV.put(lk, '1', { expirationTtl: 120 });
       const job = projBuild(env, db, sp).finally(() => env.RATEBOARD_KV.delete(lk).catch(() => {})); try { waitUntil(job.catch(() => {})); } catch (e) { job.catch(() => {}); } } } catch (e) {} }
     /* FC (2026-11-28: Top players always said "No FC games that day" - FC has no season schedule to read, so it was
        skipped). The day's games from the FC schedule Boosts already uses, each player's per-start rate x how often
@@ -8346,6 +8346,12 @@ async function projSig(env, db, sp) {
   try { await env.RATEBOARD_KV.put(k, v, { expirationTtl: 900 }); } catch (e) {}
   return v;
 }
+export function projNoPreseason(sched, rows) {
+  const etd = iso => ET_DAY_FMT.format(new Date(iso));
+  const open = rows.reduce((m, x) => x.day && (!m || String(x.day) < m) ? String(x.day) : m, ''); if (!open) return sched;
+  const teams = {}; for (const k of Object.keys(sched.teams || {})) teams[k] = sched.teams[k].filter(g => !g[0] || etd(g[0]) >= open);
+  return { ...sched, teams };
+}
 async function projBuild(env, db, sp) {
   const [se, prev] = PROJ_SEASON[sp], P = PROJ_P[sp];
   const fc = sp === 'soccer', useMin = PROJ_MIN.has(sp);
@@ -8394,6 +8400,9 @@ async function projBuild(env, db, sp) {
      and the rest of a normal season spread evenly to the season's end. */
   let estSched = false;
   if (!fc && (Object.keys((sched && sched.teams) || {}).length < 5 || (sched.of && sched.pages < sched.of * 0.8))) { sched = projSchedFromLog(sp, all); estSched = true; }
+  /* Real's own schedule pages list the preseason too (2026-12-25, a member: every NBA player had "8 games played but not
+     in the rax yet" and teams showed 85-88 games). Nothing before the season's first logged game counts. */
+  if (!fc && !estSched) sched = projNoPreseason(sched, all);
   const alias = fc || estSched ? (c => c) : projLearnAlias(sp, cur, sched);
   /* Per team, not one day for everyone (2026-11-25: NFL Week 12 was logged for a few players only, so the latest day in
      the log was Week 12 and everyone else's Week 12 read as a missed game - Emmett Johnson, Burden, Barkley and Caleb
@@ -8521,7 +8530,7 @@ async function projBuild(env, db, sp) {
     for (const x of pend) add += rate * pendF(x);
     const unl = avail > 0 ? unlogged.filter(g => !near(days, etd(g[0]))) : [];
     for (const g of unl) add += rate * avail * (g[1] && of[g[1]] ? of[g[1]] : 1) * (g[3] && hf[g[3]] ? hf[g[3]] : 1);
-    if (pend.length || unl.length) flags.push(`${pend.length + unl.length} game${pend.length + unl.length === 1 ? '' : 's'} played but not in the rax yet - counted at his rate`);
+    if (pend.length || unl.length) flags.push(`${pend.length + unl.length} game${pend.length + unl.length === 1 ? '' : 's'} not in our game data yet - counted at his rate`);
     const gp = pg.length, waitN = pend.length + unl.length;
     rows.push({ i: id, n: last.player || ('Player ' + id), t: last.team || '', p: last.position || '', gp, r: Math.round(rax), a: r1(rax / gp),
       pg: r1(rate * avail), l: rest.length, tg: total, nx: rest[0] && rest[0][1] ? rest[0][1] : null,
@@ -8531,7 +8540,7 @@ async function projBuild(env, db, sp) {
   rows.sort((x, y) => y.pr - x.pr);
   // The latest game in the game data it was built from (shown at the top of the page).
   const gd = cur.reduce((m, x) => String(x.day || '') > m ? String(x.day) : m, '');
-  const out = { at: Date.now(), gd: gd || null, zfix: 4, sig: projSigOf(cur.length - zf, gd, cur.reduce((t, x) => t + Number(x.rax || 0), 0)), sport: sp, season: se, model: 2, lg: r2(lg), of, hf, rows: rows.slice(0, 4000), players: rows.length, schedPages: sched.pages, schedOf: sched.of };
+  const out = { at: Date.now(), gd: gd || null, zfix: 5, sig: projSigOf(cur.length - zf, gd, cur.reduce((t, x) => t + Number(x.rax || 0), 0)), sport: sp, season: se, model: 2, lg: r2(lg), of, hf, rows: rows.slice(0, 4000), players: rows.length, schedPages: sched.pages, schedOf: sched.of };
   try { await env.RATEBOARD_KV.put(`proj_v3_${sp}`, JSON.stringify(out), { expirationTtl: 3 * 86400 }); } catch (e) {}
   return out;
 }
@@ -12893,7 +12902,7 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
     const pid = Number(url.searchParams.get('pid'));
     if (pid) { const row = m ? m.byId.get(pid) : null; return json({ row: row || null, ...(await projDetail(env, sp, row, c)) }); }
     const lockK = `proj_lock_v1_${sp}`;
-    let stale = !c || (acc.admin && url.searchParams.get('refresh') === '1') || (m && m.force > c.at) || Number(c.zfix || 0) < 4;   // 4 = per-team log cutoff (2026-11-25); zfix: blank-rax 0s counted (2026-11-12); 2 = missed-last-game flag (2026-11-13)
+    let stale = !c || (acc.admin && url.searchParams.get('refresh') === '1') || (m && m.force > c.at) || Number(c.zfix || 0) < 5;   // 5 = no preseason games (2026-12-25); 4 = per-team log cutoff (2026-11-25); zfix: blank-rax 0s counted (2026-11-12); 2 = missed-last-game flag (2026-11-13)
     // Rebuilt when the game data has changed - and at most every 30 minutes while games are coming in.
     if (!webRole && !stale && Date.now() - c.at > 30 * 60000) { try { stale = (await projSig(env, db, sp)) !== c.sig; } catch (e) { stale = Date.now() - c.at > 24 * 3600000; } }
     if (webRole) stale = false;
