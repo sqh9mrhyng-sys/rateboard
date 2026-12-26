@@ -56,6 +56,13 @@ const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&a
 const tok = () => { try { return localStorage.getItem('ratebrd_token_v1') || ''; } catch (e) { return ''; } };
 /* The 15 survey requests built on 2026-12-21. asked = how many members asked; dec = something only Dennis sees, for him to decide. */
 const F = [
+  // Christmas 2026 (2026-12-25)
+  { c: 'Swaps', t: 'Late swaps', asked: 2, href: '/swaps', where: 'Swaps \u2192 Late swaps, under your times',
+    d: ['Turn it on and you can still get swaps and 160s after an hour locks at :20, up to 5 minutes before it, with others who turned it on.', 'You\'re matched on the spot and taken to your swaps page; the other side gets a notification. At most 5 late ones an hour each.'] },
+  { c: 'Swaps', t: 'Just buy 160s', asked: 1, href: '/swaps', where: 'Swaps \u2192 "Just buy 160s" at the top',
+    d: ['Pick players and times and only get 160s for them. You\'re never put in a swap.'] },
+  { c: 'Swaps', t: 'Live swap demand', asked: 3, href: '/swaps', where: 'Top of Swaps, and on Home',
+    d: ['How many members are swapping, want 160s and are selling 160s at each of the next few hours, and the most wanted players. Counts only, no names.'] },
   { c: 'Packs & OTD', t: 'Best to pack', asked: 7, href: '/packs#best', where: 'Pack data → Best to pack tab',
     d: ['Ranks players to pack by season profit (with a Legendary booster), pack-to-Rare-and-sell-on-Bulk profit, or OTD rax a year.', 'Packs a day and a daily budget turn it into a plan: which players to open and how many of each.', 'Tap a player for packs, rax, days and profit to Rare and to Legendary. If every player loses rax it says none pay back instead of listing them as picks.'],
     dec: 'The first load of a sport can be slow on the live site while pack averages are looked up; it is cached after that.' },

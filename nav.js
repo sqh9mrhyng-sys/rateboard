@@ -33,6 +33,7 @@
     ['/testers', 'Testers', 'owner'],   // Dennis only (2026-11-25): who can test pages still being built
     ['/supportbar', 'Support bar & budget', 'owner'],   // Dennis only (2026-12-18)
     ['/survey', 'Giveaway survey', 'owner'],   // Dennis only (2026-12-20)
+    ['/wrapped', 'Rax Wrapped', 'owner'],   // Dennis (2026-12-25): his to preview; members open it from Home once he shares it
     ['/new', 'New features', 'owner'],   // Dennis (2026-12-21): what was built from the survey; members once he shares it
     ['/ai', 'Ask Rax Academy', 'ai']   // Dennis + his early-access list (2026-12-18)
   ];

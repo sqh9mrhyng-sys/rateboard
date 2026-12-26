@@ -254,6 +254,7 @@ const lnk = (t, u) => u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${
   catch(e){ $('#sub').textContent = 'Could not reach the board - try again.'; return; }
   if(j.error){ $('#sub').textContent = j.error; return; }
   // Done ticks the server has (either member ticked Done on their page) show ticked here too (2026-11-23).
+  const LT = x => x.late ? ' <span style="display:inline-block;font-size:11.5px;font-weight:800;border-radius:999px;padding:1px 8px;background:var(--accent);color:#141925">Late add</span>' : '';
   window.HSW = j.swaps || []; HSW.forEach((x, i) => { if (x.mDone) { done['c' + i] = true; done['d' + i] = true; } });
   const when = new Date(Number(j.due)).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
   const live = j.swaps.filter(x => !x.off), sell160 = j.sell160 || [], buy160 = j.buy160 || [], n160 = sell160.length + buy160.length, nW = n160 + (j.nicheBuy || []).length + (j.nicheGet || []).length;
@@ -292,7 +293,7 @@ const lnk = (t, u) => u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${
   ord.forEach(([x, i]) => { const g = groups.get(x.receive) || groups.set(x.receive, { url: x.receiveUrl, rows: [] }).get(x.receive); g.rows.push([x, i]); });
   $('#buylist').innerHTML = [...groups.entries()].map(([name, g]) => `<div class="gh">You're receiving ${lnk(name, g.url)}</div>`
     + g.rows.map(([x, i]) => `<div class="row${x.off ? ' off' : ''}"><span class="grp"><input type="checkbox" class="chk" data-k="b${i}" ${done['b' + i] ? 'checked' : ''}${x.off ? ' disabled' : ''}>
-      <span><b>${lnk(x.give, x.giveUrl)}</b>${x.off ? '<span class="sub">called off</span>' : ''}</span></span>${x.yourCard ? `<a class="btn" href="${esc(x.yourCard)}" target="_blank" rel="noopener">Your card</a>` : ''}</div>`).join('')).join('');
+      <span><b>${lnk(x.give, x.giveUrl)}</b>${LT(x)}${x.off ? '<span class="sub">called off</span>' : ''}</span></span>${x.yourCard ? `<a class="btn" href="${esc(x.yourCard)}" target="_blank" rel="noopener">Your card</a>` : ''}</div>`).join('')).join('');
   /* 160s (2026-11-08). Warning: sellers get the packs to open (one tick each),
      buyers how many 160s for which player. From :55 the 160s list: sellers
      tick "Received offer" and "Sent 160 back", buyers "Offered" and "160 back". */
@@ -301,7 +302,7 @@ const lnk = (t, u) => u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${
   // Their own section (Dennis, 2026-11-08): selling (packs to buy, one tick each), then receiving.
   { let h = '';
     if(sell160.length) h += `<div class="sh">Selling - buy these packs <span class="n">${sell160.length}</span></div>` + sell160.map(x => `<div class="row"><span class="grp"><input type="checkbox" class="chk" data-k="sb${x.id}" ${done['sb' + x.id] ? 'checked' : ''} title="Bought pack">
-      <span><b>${pl(x)}</b><span class="sub">for ${who(x)}</span></span></span>${x.yourCard ? `<a class="btn" href="${esc(x.yourCard)}" target="_blank" rel="noopener">Your card</a>` : ''}</div>`).join('');
+      <span><b>${pl(x)}</b>${LT(x)}<span class="sub">for ${who(x)}</span></span></span>${x.yourCard ? `<a class="btn" href="${esc(x.yourCard)}" target="_blank" rel="noopener">Your card</a>` : ''}</div>`).join('');
     if(buy160.length){
       const byP = new Map(); for(const x of buy160){ const g = byP.get(x.player) || byP.set(x.player, { url: x.playerUrl, n: 0 }).get(x.player); g.n++; }
       h += `<div class="sh">Receiving through 160s <span class="n">${buy160.length}</span></div>` + [...byP.entries()].map(([nm, g]) => `<div class="row"><span><b>${lnk(nm, g.url)}</b></span><span class="note">×${g.n}</span></div>`).join('');
@@ -334,7 +335,7 @@ const lnk = (t, u) => u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${
   // Two ticks per partner here (Dennis, 2026-11-06): offer sent, then swap done.
   /* Sort by user / completed to the bottom (Dennis, 2026-11-15). Both remembered on this phone. */
   const conRow = ([x, i]) => `<div class="row${x.off ? ' off' : ''}${done['c' + i] && done['d' + i] ? ' both' : ''}" data-row="${i}"><span class="grp"><span class="chk2"><label><input type="checkbox" class="chk" data-k="c${i}" ${done['c' + i] ? 'checked' : ''}${x.off ? ' disabled' : ''}><span>Offered</span></label><label><input type="checkbox" class="chk" data-k="d${i}" ${done['d' + i] ? 'checked' : ''}${x.off ? ' disabled' : ''}><span>Done</span></label></span>
-    <span><b>${x.partnerUrl ? `<a href="${esc(x.partnerUrl)}" target="_blank" rel="noopener">@${esc(x.partner || '?')}</a>` : '@' + esc(x.partner || '?')}</b>${x.lv ? ` <span class="tl ${x.lv}">${{ owner: 'Owner', goat: '🐐 GOAT', silver: '🥈 2nd', bronze: '🥉 3rd', legend: 'Legend', elite: 'Elite', vet: 'Vet', trusted: 'Trusted', rising: 'Rising', new: 'New' }[x.lv]}</span>` : ''}<span class="sub">You receive <b class="rv">${lnk(x.receive, x.receiveUrl)}</b></span><span class="sub">(You're giving ${esc(x.give)})</span></span></span><span class="acts">${x.comment ? `<a class="btn go" href="${esc(x.comment)}" target="_blank" rel="noopener">Their comment</a>` : '<span class="note">no comment</span>'}${x.id && !x.off ? `<button class="btn rp" type="button" data-rp="${x.id}">Report</button>` : ''}</span></div><div class="rpbox" id="rp${x.id}" hidden></div>${x.off ? '' : rateRow(x, j)}`;
+    <span><b>${x.partnerUrl ? `<a href="${esc(x.partnerUrl)}" target="_blank" rel="noopener">@${esc(x.partner || '?')}</a>` : '@' + esc(x.partner || '?')}</b>${x.lv ? ` <span class="tl ${x.lv}">${{ owner: 'Owner', goat: '🐐 GOAT', silver: '🥈 2nd', bronze: '🥉 3rd', legend: 'Legend', elite: 'Elite', vet: 'Vet', trusted: 'Trusted', rising: 'Rising', new: 'New' }[x.lv]}</span>` : ''}${LT(x)}<span class="sub">You receive <b class="rv">${lnk(x.receive, x.receiveUrl)}</b></span><span class="sub">(You're giving ${esc(x.give)})</span></span></span><span class="acts">${x.comment ? `<a class="btn go" href="${esc(x.comment)}" target="_blank" rel="noopener">Their comment</a>` : '<span class="note">no comment</span>'}${x.id && !x.off ? `<button class="btn rp" type="button" data-rp="${x.id}">Report</button>` : ''}</span></div><div class="rpbox" id="rp${x.id}" hidden></div>${x.off ? '' : rateRow(x, j)}`;
   const partners = new Map(); for (const x of j.swaps) partners.set(String(x.partner || '').toLowerCase(), (partners.get(String(x.partner || '').toLowerCase()) || 0) + 1);
   $('#byuserL').hidden = ![...partners.values()].some(n => n >= 2);
   window.drawCon = () => {

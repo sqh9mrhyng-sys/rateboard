@@ -227,7 +227,8 @@
   .hourgo{display:grid;grid-template-columns:auto auto;grid-template-rows:auto auto;column-gap:10px;align-items:center;padding:8px 12px;border-radius:12px;background:var(--panel);border:1px solid var(--line);color:var(--ink);text-decoration:none;box-shadow:0 2px 10px rgba(0,0,0,.15)}
   .hourgo[hidden]{display:none} .hourgo:hover{border-color:var(--accent)}
   .hourgo .hg1{font-weight:800;font-size:14px;color:var(--accent)} .hourgo .hg2{grid-row:2;font-size:11.5px;color:var(--mute)} .hourgo b{grid-row:1/3;grid-column:2;font-size:18px;color:var(--accent)}
-  .herefor{display:grid!important;grid-template-columns:1fr 1fr;gap:6px;margin:0 0 14px}
+  .herefor button{white-space:nowrap;padding-left:4px!important;padding-right:4px!important;font-size:clamp(12px,3.5vw,15px)!important}
+  .herefor{display:grid!important;grid-template-columns:repeat(3,1fr);gap:6px;margin:0 0 14px}
   .herefor button{padding:11px;font-weight:800;border-radius:10px}
   .herefor button[aria-pressed="true"]{background:var(--accent);color:#141925;border-color:var(--accent)}
   details.recb summary{cursor:pointer;list-style:none;display:flex;justify-content:space-between;align-items:center} details.recb summary::-webkit-details-marker{display:none}
@@ -484,6 +485,7 @@
       <dt>Swap day</dt><dd>7am to 7am ET (3am to 3am Alaska). Each pass goes out once a swap day; limits and Skip today reset when it ends.</dd>
       <dt>160</dt><dd>For packs that couldn't go in a swap - both sides opt in (step 6). The seller opens a pack of a player the buyer wants; the buyer takes all the cards for minimum, and the seller sends 160 back on a random unowned card.</dd>
       <dt>210</dt><dd>Nothing on this page is called a 210 - the matcher only makes swaps and 160s.</dd>
+      <dt>Late swap</dt><dd>One made after the hour locked, between two members who both turned on Late swaps. You're told right away, so buy the pack then.</dd>
       <dt>Niche</dt><dd>A player fewer than 30 other active swappers own. You can ask members to buy one for you (you pay full price), or opt in to be asked (step 6).</dd>
       <dt>Keep / untouchable</dt><dd>Passes you never give in a swap (step 3). Real's untouchable passes are kept for you.</dd>
       <dt>Called off</dt><dd>A swap that won't happen - someone paused, removed a player or hour, skipped, or didn't confirm. Don't buy that pack.</dd>
@@ -492,8 +494,10 @@
       <dt>Blacklist</dt><dd>Members you're never matched with (step 8).</dd>
     </dl>
   </div>
-  <!-- What they're here for (Dennis, 2026-11-17): swaps, or only selling 160s - the 160 path hides the swap-only steps. -->
-  <div class="seg herefor" id="herefor" role="radiogroup" aria-label="What you're here for"><button type="button" data-hf="swaps">Swap packs</button><button type="button" data-hf="160">Just sell 160s</button></div>
+  <!-- Live swap demand (2026-12-25, survey request): filled by gift.js. -->
+  <div data-gift="demand" data-full="1"></div>
+  <!-- What they're here for (Dennis, 2026-11-17): swaps, or only selling 160s - the 160 path hides the swap-only steps. Buying only since 2026-12-25. -->
+  <div class="seg herefor" id="herefor" role="radiogroup" aria-label="What you're here for"><button type="button" data-hf="swaps">Swap packs</button><button type="button" data-hf="buy">Just buy 160s</button><button type="button" data-hf="160">Just sell 160s</button></div>
 
   <section id="s1" class="step">
     <h2><span class="n">1</span>Notifications</h2>
@@ -565,6 +569,14 @@
     <div class="hours" id="hours"></div>
     <div class="bar" id="hcopy" hidden style="margin-top:8px"><button id="copyall" class="sm">Copy this day to every day</button></div>
     <p class="note sub">Every hour you pick counts the same. Number = people on that hour. Your time (<span id="tz"></span>). Saves as you tap.</p>
+  </section>
+
+  <!-- Late swaps (Dennis, 2026-12-25). Not a numbered step: other steps are referred to by number. -->
+  <section id="latebox">
+    <h2>Late swaps <span class="opt">optional</span></h2>
+    <label class="o160"><input type="checkbox" id="lateon"><span><b>Let me join late, and match me with people who do</b><span class="sub">Hours lock at :20. With this on, anyone who picks an hour after that can still be matched with you for it, up to 5 minutes before. It covers swaps and 160s. You get a notification right away and buy your pack then. At most 5 late ones an hour. Saves as you tap.</span></span></label>
+    <div class="bar" id="latebar" hidden><button type="button" class="primary wide" id="latego">Find late swaps</button></div>
+    <p class="note" id="latemsg" role="status"></p>
   </section>
 
   <section class="step" id="s160sec">
@@ -845,6 +857,7 @@ $('#confbtn').addEventListener('click', async () => {
   if(!r || r.error){ b.textContent = 'Confirm today\'s swap times'; $('#confmsg').textContent = (r && r.error) || 'Could not reach the board - try again.'; return; }
   paintConfirm({ confirmShow: true, confirmedToday: true, swapToday: r.day }, r.times);
   if(ME) ME.confirmedToday = true; if(!$('#setchk').hidden) drawSetChk();
+  findLate(true);
 });
 async function loadRecBuys(){
   const j = await api('/api/swaps?op=recbuys').catch(() => null);
@@ -932,7 +945,7 @@ function saveHours(){
     paintPaused();
     if(j.confirmed) paintConfirm({ confirmShow: true, confirmedToday: true, swapToday: j.day });   // a time added after the 2:30am DMs needs no confirm
     $('#savemsg').textContent = 'Hours saved.' + (j.late ? ' Too late to change swaps already warned - please do them at :00.' : '') + (j.calledOff ? ` ${j.calledOff} upcoming swap${j.calledOff === 1 ? '' : 's'} at that hour called off.` : '');
-    loadHourCounts(); loadSwaps(); });
+    loadHourCounts(); loadSwaps(); lateSoon(); });
 }
 $('#hours').addEventListener('change', e => {
   const h = Number(e.target.value); let list = curHours().slice();
@@ -1337,8 +1350,9 @@ function renumber(){
   }
 }
 document.addEventListener('click', e => { const b = e.target.closest('[data-hf]'); if(!b) return;
-  const want = b.dataset.hf === '160'; if(!!prof.only160 === want) return;
-  prof.only160 = want; if(want) prof.s160 = true; draw160();
+  const to = b.dataset.hf, want = to === '160'; if((prof.only160 ? '160' : prof.buyOnly ? 'buy' : 'swaps') === to) return;
+  prof.only160 = want; prof.buyOnly = to === 'buy'; if(want) prof.s160 = true; if(prof.buyOnly) prof.b160 = true; draw160();
+  if(prof.buyOnly){ $('#savemsg').textContent = 'Pick the players you want 160s of and your hours, then tap Save my swap. You won\'t be put in swaps.'; return; }
   if(want) $('#s160sec').scrollIntoView({ behavior: 'smooth', block: 'start' });
   $('#savemsg').textContent = want ? 'Pick your time(s) to sell, then tap Save my swap.' : 'Pick who you want and your hours, then tap Save my swap.'; });
 /* Everything under Pause swaps folds with one tap, remembered on this phone (2026-11-17). */
@@ -1350,10 +1364,10 @@ setTimeout(() => { let o = true; try{ o = localStorage.getItem('swaps_below_open
   $('#recb').addEventListener('toggle', () => { try{ localStorage.setItem('swaps_recb_open', $('#recb').open ? '1' : '0'); }catch(e){} });
 }, 0);
 function draw160(){
-  const only = !!prof.only160;
+  const only = !!prof.only160, buyOnly = !only && !!prof.buyOnly;
   $('#wbody').hidden = only; $('#w160').hidden = !only;
   $('#s160').checked = only || !!prof.s160; $('#s160').disabled = only;
-  $('#b160').checked = !only && !!prof.b160; $('#b160').disabled = only;
+  $('#b160').checked = !only && (buyOnly || !!prof.b160); $('#b160').disabled = only || buyOnly;
   $('#nichein').checked = !!prof.nicheIn; $('#nichein').disabled = false; $('#nichein').closest('.o160').classList.remove('dis');   // open to 160-only sellers too (2026-11-13)
   $('#nicheopts').hidden = !$('#nichein').checked; { const l = prof.nicheLim || {}; $('#nicheh').value = l.h || 1; $('#niched').value = l.d || 2; }
   $('#s160').closest('.o160').classList.toggle('dis', only); $('#b160').closest('.o160').classList.toggle('dis', only);
@@ -1361,10 +1375,12 @@ function draw160(){
   // Just selling 160s (2026-11-17): the swap-only steps go away and the 160 step is the one to fill in.
   $('#swho').hidden = only; $('#swhen').hidden = only;
   $('#b160').closest('.o160').hidden = only; { const o = $('#s160sec .opt'); if(o) o.hidden = only; }
-  document.querySelectorAll('[data-hf]').forEach(b => b.setAttribute('aria-pressed', String((b.dataset.hf === '160') === only)));
+  document.querySelectorAll('[data-hf]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.hf === (only ? '160' : buyOnly ? 'buy' : 'swaps'))));
   $('#only160on').closest('.bar').hidden = true;
+  $('#swhen').querySelector('h2').lastChild.textContent = buyOnly ? 'When you can buy' : 'When you can swap';
+  $('#lateon').checked = !!prof.lateOn; drawLate();
   renumber();
-  $('#n160').textContent = only ? 'Only here for 160s: you sell 160s at the time(s) you pick above. Buying needs players picked, so it\'s off.' : 'Tap Save to keep changes. 160s use the same hours and limits as your swaps.';
+  $('#n160').textContent = only ? 'Only here for 160s: you sell 160s at the time(s) you pick above. Buying needs players picked, so it\'s off.' : buyOnly ? 'Only here to buy 160s: you get them for the players in step 4 at your times, and you\'re never put in a swap. Tap Save to keep it.' : 'Tap Save to keep changes. 160s use the same hours and limits as your swaps.';
 }
 $('#only160on').addEventListener('click', () => { prof.only160 = true; prof.s160 = true; draw160(); $('#savemsg').textContent = 'Tap Save to keep it.'; });
 $('#only160off').addEventListener('click', () => { prof.only160 = false; draw160(); $('#wq').focus(); });
@@ -1393,6 +1409,32 @@ $('#s160hours').addEventListener('change', e => { const h = Number(e.target.data
 $('#b160').addEventListener('change', e => { prof.b160 = e.target.checked; });
 $('#nichein').addEventListener('change', e => { prof.nicheIn = e.target.checked; $('#nicheopts').hidden = !e.target.checked; });
 for(const [id, f] of [['#nicheh', 'h'], ['#niched', 'd']]) $(id).addEventListener('input', () => { prof.nicheLim = { ...(prof.nicheLim || {}), [f]: $(id).value }; });
+/* Late swaps (2026-12-25): open from :20 (once the hour's own matching is done) until 5 minutes before the hour. Setting the
+   coming hour, saving or confirming looks for some by itself; a match opens the page for that hour. */
+const lateDue = () => Math.ceil((Date.now() + 1) / 3600000) * 3600000, lateIn = () => { const m = (lateDue() - Date.now()) / 60000; return m <= 40 && m >= 5; };
+const hrT = (t, m) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).replace(m ? '' : ':00', '');
+const LATE_WHY = { none: d => `No late swaps for ${hrT(d)} yet. If someone joins late for ${hrT(d)}, you'll get a notification.`, hour: d => `Pick ${hrT(d)} as one of your times first.`, confirm: () => 'Confirm today\'s swap times first (top of the page).',
+  matching: d => `Matching for ${hrT(d)} is running now. Try again in a minute.`, early: d => `Not needed yet: everyone set for ${hrT(d)} is matched at ${hrT(d - 40 * 60000, 1)}.`, closed: d => `Too close to ${hrT(d)}. Late swaps for the next hour open at ${hrT(d + 20 * 60000, 1)}.`, down: () => 'Swaps are paused on the site right now.', busy: () => 'Matching is busy. Try again in a minute.', off: () => '' };
+function drawLate(){ const on = !!prof.lateOn, w = lateIn(); $('#latebar').hidden = !on; $('#latego').disabled = !w || $('#latego').dataset.busy === '1';
+  if($('#latego').dataset.busy !== '1') $('#latego').textContent = w ? `Find late swaps for ${hrT(lateDue())}` : `Opens at ${hrT(Date.now() < lateDue() - 40 * 60000 ? lateDue() - 40 * 60000 : lateDue() + 20 * 60000, 1)}`; }
+setInterval(() => { try{ drawLate(); }catch(e){} }, 30000);
+let lateT = 0;
+async function findLate(auto){
+  if(!prof.lateOn || (auto && !lateIn()) || $('#latego').dataset.busy === '1') return false;
+  $('#latego').dataset.busy = '1'; $('#latego').disabled = true; $('#latego').textContent = 'Looking…'; $('#latemsg').textContent = '';
+  const j = await api('/api/swaps?op=late', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ find: true }) }).catch(() => ({ error: 'Could not reach the site - try again.' }));
+  delete $('#latego').dataset.busy; drawLate();
+  if(j.url){ const c = [j.n ? `${j.n} swap${j.n === 1 ? '' : 's'}` : '', j.buy160 ? `${j.buy160} 160${j.buy160 === 1 ? '' : 's'} to buy` : '', j.sell160 ? `${j.sell160} 160${j.sell160 === 1 ? '' : 's'} to sell` : ''].filter(Boolean).join(', ');
+    $('#latemsg').innerHTML = `<b>You got ${esc(c)} for ${esc(hrT(j.due))}.</b> Opening your swaps page…`; $('#latebox').scrollIntoView({ block: 'center' }); setTimeout(() => { location.href = j.url; }, 1400); return true; }
+  $('#latemsg').textContent = j.error || (LATE_WHY[j.why] ? LATE_WHY[j.why](j.due) : ''); return false;
+}
+// Ticking times: wait until they've stopped for a few seconds, so nobody is moved off the page while still picking.
+function lateSoon(){ clearTimeout(lateT); if(!prof.lateOn || !lateIn() || !curHours().includes(new Date(lateDue()).getHours())) return; lateT = setTimeout(() => findLate(true), 5000); }
+$('#latego').addEventListener('click', () => findLate(false));
+$('#lateon').addEventListener('change', async e => { const on = e.target.checked; $('#latemsg').textContent = '';
+  const j = await api('/api/swaps?op=late', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(on ? { on: true, find: false } : { on: false }) }).catch(() => ({ error: 'Could not reach the site - try again.' }));
+  if(j.error && !j.on){ e.target.checked = !on; $('#latemsg').textContent = j.error; return; }
+  prof.lateOn = on; drawLate(); $('#latemsg').textContent = on ? 'Late swaps are on.' : 'Late swaps are off. Late ones you already have still go ahead.'; });
 const hideSaved = () => { $('#saved').hidden = true; };
 $('#savedok').addEventListener('click', hideSaved);
 $('#saved').addEventListener('click', e => { if(e.target.id === 'saved') hideSaved(); });
@@ -1407,10 +1449,10 @@ $('#save').addEventListener('click', async () => {
   const j = await api('/api/swaps?op=save', { method: 'POST', headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ rsUser: $('#rsuser').textContent.trim().replace(/^@/, ''), wants: prof.wants.slice(0, 10), sched: schedOf().mode === 'daily' ? { mode: 'daily', tz: TZ } : { ...schedOf(), tz: TZ }, comment: $('#clink').value.trim(), goal: '', dayCap: $('#daycap').value.trim(), caps, keep: prof.keep, slots: prof.slots, names: wantNames,
       blist: prof.blist || [], nicheIn: $('#nichein').checked, nicheLim: { h: $('#nicheh').value, d: $('#niched').value }, niche: Object.fromEntries(Object.entries(nicheReq).filter(([k, v]) => prof.wants.includes(k) && v > 0)),
-      only160: !!prof.only160, s160: !!prof.only160 || $('#s160').checked, b160: !prof.only160 && $('#b160').checked, sell160m: sellMode(), sell160h: prof.sell160h || [] }) });
+      only160: !!prof.only160, buyOnly: !prof.only160 && !!prof.buyOnly, s160: !!prof.only160 || $('#s160').checked, b160: !prof.only160 && (!!prof.buyOnly || $('#b160').checked), sell160m: sellMode(), sell160h: prof.sell160h || [] }) });
   const extra = (j.late ? ' Too late to change swaps already warned - please do them at :00.' : '') + (j.calledOff ? ` ${j.calledOff} upcoming swap${j.calledOff === 1 ? '' : 's'} for a player or hour you removed ${j.calledOff === 1 ? 'is' : 'are'} called off - you'll both get a message.` : '');
   $('#savemsg').textContent = j.error ? j.error : '';
-  if(!j.error) showSaved(extra.trim());
+  if(!j.error && !(await findLate(true))) showSaved(extra.trim());
   if(!j.error) paintComment($('#clink').value.trim());
   if(!j.error){ savedWants = new Set(prof.wants); prof.active = true; paintPaused(); loadHourCounts(); loadWantCounts(); loadSwaps(); }
   try{ localStorage.setItem('ratebrd_swapnames', JSON.stringify(wantNames)); }catch(e){}
@@ -1936,6 +1978,7 @@ const TOUR = [
     <div class="ttl"><b>up to 1:20</b><span>Partners are found. Matching runs at :20 each hour for the next few hours.</span>
     <b>1:25</b><span>Locked: from 35 minutes before, that swap can't be changed or called off - it goes ahead.</span>
     <b>1:30</b><span>Notification: <i>buy your packs</i>.</span>
+    <b>up to 1:55</b><span>Late swaps, if you turned them on: matched on the spot with others who did.</span>
     <b>2:00</b><span>Notification: <i>swap time - send your offers</i>.</span></div>
     <p class="note">The swap day runs 7am to 7am ET (3am Alaska); there are no swaps at 7am ET while it turns over. Confirm your times once each swap day - until you do, you aren't matched.</p>` },
   { t: 'Set yourself up', b: () => `<ol><li><b>Notifications</b> on - swaps are sent only as notifications.</li>
@@ -1987,7 +2030,9 @@ function drawSetChk(){
     if(sk.length) add(sk.length < w.length ? 'info' : false, `Skipped today: ${sk.map(k => wantNames[k] || 'Player ' + k.split(':')[2]).join(', ')}.`, `Back on by themselves ${nextDayLbl()}, or tap Undo skip in step 4.`);
     const unsaved = w.some(k => !savedWants.has(k));
     if(unsaved && p.active !== false) add(false, 'Some picks are not saved yet.', 'Tap Save my swap.');
+    if(p.buyOnly) add('info', 'You\'re only here to buy 160s - no swaps.', '');
   } else add('info', 'You\'re only here to sell 160s - no swaps.', '');
+  add('info', p.lateOn ? 'Late swaps are on.' : 'Late swaps are off (optional, under your times).', '');
   const sc = p.sched || {}, past = sc.mode === 'date' && sc.date && sc.date < ymd(new Date());
   const nh = (p.slots || []).length;
   add(nh > 0 && !past, past ? 'Your times were for one day only, and it has passed.' : nh ? `${nh} swap time${nh === 1 ? '' : 's'} picked.` : 'No swap times picked.', 'Pick your times in step 5.');
@@ -2002,5 +2047,6 @@ $('#chkwhy').addEventListener('click', () => { const w = $('#whynot'); if(!w) re
 </script>
 <script src="/acct.js" defer></script>
 <script src="/sponsor.js" data-page="swaps" defer></script>
+<script src="/gift.js?v=1" defer></script>
 </body>
 </html>

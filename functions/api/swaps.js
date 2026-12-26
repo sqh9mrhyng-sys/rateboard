@@ -994,7 +994,7 @@ async function rateRecheck(env, db) {
    member's save refresh) each made the same swap - Dennis got Pete
    Crow-Armstrong to give twice to one partner. A lock row in D1; the hourly
    run waits for it, a save refresh just skips. */
-async function runMatching(db, env, wait = false) {
+async function runMatching(db, env, wait = false, late = null) {
   await db.prepare('CREATE TABLE IF NOT EXISTS run_lock (k TEXT PRIMARY KEY, until INTEGER)').run();
   for (let i = 0; ; i++) {
     const now = Date.now();
@@ -1003,10 +1003,13 @@ async function runMatching(db, env, wait = false) {
     if (!wait || i >= 20) { const e = []; e.skipped = true; return e; }
     await sleep(1000);
   }
-  try { return await runMatchingInner(db, env); }
+  try { return await runMatchingInner(db, env, late); }
   finally { try { await db.prepare("UPDATE run_lock SET until=0 WHERE k='match'").run(); } catch (e) {} }
 }
-async function runMatchingInner(db, env) {
+/* late (Dennis, 2026-12-25) = { due, me }: a member who opted in to late swaps set their hours after the hour locked. The
+   same run, narrowed to that one hour, to members who opted in too, and to pairs that member is in - so every other rule
+   (passes given that day, blacklists, goals, caps, untouchables, the 25 a sport + season) is the matcher's own. */
+async function runMatchingInner(db, env, late = null) {
   // Each step's time is logged as it finishes, so a run that's cut off shows where (2026-11-08).
   const T = [Date.now()], lap = () => { T.push(Date.now()); const n = T.length - 1;
     return db.prepare("INSERT INTO bot_log (at, kind, msg) VALUES (?, 'match', ?)").bind(Date.now(), `step ${n} at ${((T[n] - T[0]) / 1000).toFixed(1)}s`).run().catch(() => {}); };
@@ -1019,7 +1022,7 @@ async function runMatchingInner(db, env) {
   try { await matchCols(db); } catch (e) {}
   /* Their swaps not yet warned are called off, and their unwarned 160s, so no
      partner buys packs for someone the bot can't reach. */
-  try { const out = new Set((((await db.prepare(DM403_OUT).bind(Date.now() - 86400000).all()).results) || []).map(r => r.key));
+  if (!late) try { const out = new Set((((await db.prepare(DM403_OUT).bind(Date.now() - 86400000).all()).results) || []).map(r => r.key));
     if (out.size) { const res = { n: 0, late: 0, soon: 0 };
       for (const m of (((await db.prepare(`SELECT * FROM swap_matches WHERE status='pending' AND warnA IS NULL AND warnB IS NULL AND dueAt > ?`).bind(Date.now() + 5 * 60000).all()).results) || [])) {
         const who = out.has(String(m.a).toLowerCase()) ? m.a : out.has(String(m.b).toLowerCase()) ? m.b : null;
@@ -1033,14 +1036,18 @@ async function runMatchingInner(db, env) {
       AND key NOT IN (SELECT key FROM restricted) AND key NOT IN (SELECT key FROM swap_block)
       AND LOWER(key) NOT IN (SELECT key FROM dm_403 WHERE n >= 3 AND last - first >= 600000 AND last > ${Date.now() - 86400000})
       AND LOWER(key) IN (SELECT key FROM push_subs)
-      AND confirmDay = '${confirmDayNow()}'`))   /* only confirmed members are matched (Dennis, 2026-11-29) */
+      AND confirmDay = '${confirmDayNow()}'${late ? ' AND lateOn=1' : ''}`))   /* only confirmed members are matched (Dennis, 2026-11-29) */
     .map(u => ({ ...u, nicheReq: parse(u.niche, {}) || {}, bl: new Set((parse(u.blist, []) || []).map(k => String(k).toLowerCase())), lock1: new Set(parse(u.lock1, []) || []), noSp: parse(u.noSp, {}) || {}, skip: parse(u.skipDay, {}) || {} }))
     .map(u => ({ ...u, sched: parse(u.sched, null), wants: parse(u.wants, []), keep: new Set(parse(u.keep, [])), touch: new Set(parse(u.touch, [])), slots: parse(u.slots, []),
                  passes: parse(u.passes, []), caps: parse(u.caps, {}) || {} }))
     // Only here for 160s: no swaps for them (their picks are ignored), and they sell.
     // ...but the players they had picked stay theirs: never sold in a 160 (Dennis, 2026-11-08).
     .map(u => u.only160 ? { ...u, wants: [], hold: new Set(u.wants), s160: 1, b160: 0 } : u)
-    .map(u => ({ ...u, sellHours: new Set(parse(u.sell160h, []).map(Number)) }));
+    // Only here to buy 160s (2026-12-25): their picks count for 160s, never for a swap.
+    .map(u => u.buyOnly && !u.only160 ? { ...u, b160: 1, noSwap: true, nicheReq: {} } : u)
+    .map(u => ({ ...u, sellHours: new Set(parse(u.sell160h, []).map(Number)) }))
+    .filter(u => !late || rankAt(u, late.due) >= 0 || (u.s160 && (u.sell160m === 'one' || u.sell160m === 'multi') && u.sellHours.has(new Date(late.due).getUTCHours())));
+  if (late && !users.some(u => u.key === late.me)) { const e = []; e.saved = []; e.saved160 = []; return e; }
   /* A member can be in any number of swaps a swap day, with anyone, the same
      partner again (even in the same hour) included. Each specific pass
      (player + season) a member gives goes out once a swap day: they hold one
@@ -1050,7 +1057,7 @@ async function runMatchingInner(db, env) {
   /* A pass set untouchable on Real since its swap was made: that swap is
      called off while it's still only scheduled (once warned, the late-change
      rule keeps it). */
-  try {
+  if (!late) try {
     // ...and the same for a pass they're now swapping for themselves.
     const un = new Map(users.map(u => [u.key, new Set([...u.passes.filter(p => p.untouchable && !u.touch.has(p.key)).map(p => p.key), ...u.wants])]).filter(([, v]) => v.size));
     if (un.size) {
@@ -1213,8 +1220,8 @@ async function runMatchingInner(db, env) {
      order: the tops of the hour from just after the next warning out to
      MATCH_AHEAD_MS. Each member's schedule says whether (and how high) they
      swap at each one. */
-  const dues = [];
-  for (let t = Math.floor((now + 30 * 60000) / 3600000) * 3600000 + 3600000; t - now <= MATCH_AHEAD_MS; t += 3600000) if (!noSwapHour(t)) dues.push(t);
+  const dues = late ? [late.due] : [];
+  if (!late) for (let t = Math.floor((now + 30 * 60000) / 3600000) * 3600000 + 3600000; t - now <= MATCH_AHEAD_MS; t += 3600000) if (!noSwapHour(t)) dues.push(t);
   /* Priority members (Dennis picks them on the Swaps page, 2026-11-05): every
      hour they pick counts as their 1st, and their pairs go ahead of everyone
      but Dennis's - so when two people want the same player, they get it. */
@@ -1242,7 +1249,8 @@ async function runMatchingInner(db, env) {
     return !!(A && B && ((A.bl && A.bl.has(String(B.key).toLowerCase())) || (B.bl && B.bl.has(String(A.key).toLowerCase())))); };
   for (let i = 0; i < users.length; i++) for (let j = i + 1; j < users.length; j++) {
     const A = users[i], B = users[j];
-    if (!A.wants.length || !B.wants.length) continue;
+    if (!A.wants.length || !B.wants.length || A.noSwap || B.noSwap) continue;
+    if (late && A.key !== late.me && B.key !== late.me) continue;
     if (blocked(A, B)) continue;
     const RA = ranks.get(A.key), RB = ranks.get(B.key);
     dues.forEach((due, k) => {
@@ -1250,6 +1258,11 @@ async function runMatchingInner(db, env) {
       cands.push({ A, B, slot: new Date(due).getUTCHours(), due, i, boss: Math.max(bossOf(A.key), bossOf(B.key)), rate: rs(A.key) + rs(B.key) + Math.random() * 1.2 });
     });
   }
+  // Late adds: at most LATE_MAX for anyone in an hour, so nobody gets a pile of packs to buy minutes before.
+  const lateN = new Map();
+  if (late) for (const r of (((await db.prepare(`SELECT a AS x, b AS y FROM swap_matches WHERE late=1 AND dueAt=?1 AND status NOT IN ('cancelled','cancelling','cleared')
+      UNION ALL SELECT buyer, seller FROM swap_160 WHERE late=1 AND dueAt=?1 AND status <> 'cancelled'`).bind(late.due).all()).results) || [])) { bump(lateN, r.x); bump(lateN, r.y); }
+  const lateOk = (a, b) => !late || ((lateN.get(a) || 0) < LATE_MAX && (lateN.get(b) || 0) < LATE_MAX), lateAdd = (a, b) => { if (late) { bump(lateN, a); bump(lateN, b); } };
   // Dennis (and priority members) first; then the soonest hour; then the better-rated pair.
   cands.sort((x, y) => (y.boss - x.boss) || x.due - y.due || (y.rate - x.rate) || x.i - y.i);
   for (const { A, B, slot, due } of cands) {
@@ -1257,7 +1270,7 @@ async function runMatchingInner(db, env) {
     if (!roomFor(A.key, d) || !roomFor(B.key, d)) continue;
     // The same two can swap again, even in the same hour, while each still has a pass the other wants.
     for (;;) {
-    if (!roomFor(A.key, d) || !roomFor(B.key, d)) break;
+    if (!roomFor(A.key, d) || !roomFor(B.key, d) || !lateOk(A.key, B.key)) break;
     // The best pair of picks that works both ways (earlier picks first). The
     // exact same pass both ways is no swap; the same player in two seasons is fine.
     const aOk = A.wants.filter(w => wantOn(A, w, d) && givesOne(B, w, d) && thinOk(B.key, w, due) && goalOk(A.key, w) && perDayOk(A.key, w, d)), bOk = B.wants.filter(w => wantOn(B, w, d) && givesOne(A, w, d) && thinOk(A.key, w, due) && goalOk(B.key, w) && perDayOk(B.key, w, d));
@@ -1270,7 +1283,7 @@ async function runMatchingInner(db, env) {
         pick = [aw, bw]; }
     if (!pick) break;
     const [aGets, bGets] = pick;
-    made.push({ a: A.key, b: B.key, aGets, bGets, slot, due });
+    made.push({ a: A.key, b: B.key, aGets, bGets, slot, due }); lateAdd(A.key, B.key);
     if (thin.has(aGets)) thinAdd(B.key, aGets, due); if (thin.has(bGets)) thinAdd(A.key, bGets, due);
     given.add(`${B.key}|${aGets}|${d}`); given.add(`${A.key}|${bGets}|${d}`);
     giveSeason(B.key, aGets, d); giveSeason(A.key, bGets, d);
@@ -1298,10 +1311,10 @@ async function runMatchingInner(db, env) {
           if ((got.get(b.key) || 0) >= MAX_160_HOUR) continue;
           for (const w of b.wants) {
             if (!wantOn(b, w, d) || !goalOk(b.key, w) || !perDayOk(b.key, w, d)) continue;
-            const can = S.filter(x => x.key !== b.key && !blocked(b, x) && !(x.lock1 && x.lock1.has(w)) && givesOne(x, w, d) && thinOk(x.key, w, due));
+            const can = S.filter(x => x.key !== b.key && (!late || b.key === late.me || x.key === late.me) && lateOk(b.key, x.key) && !blocked(b, x) && !(x.lock1 && x.lock1.has(w)) && givesOne(x, w, d) && thinOk(x.key, w, due));
             if (!can.length) continue;
             const sl = can.reduce((m, x) => (sold.get(x.key) || 0) < (sold.get(m.key) || 0) ? x : m, can[0]);
-            made160.push({ buyer: b.key, seller: sl.key, pass: w, slot, due });
+            made160.push({ buyer: b.key, seller: sl.key, pass: w, slot, due }); lateAdd(b.key, sl.key);
             given.add(`${sl.key}|${w}|${d}`); giveSeason(sl.key, w, d); if (thin.has(w)) thinAdd(sl.key, w, due);
             bump(recv, `${b.key}|${w}|${d}`); goalLeft.set(`${b.key}|${w}`, (goalLeft.get(`${b.key}|${w}`) ?? Infinity) - 1);
             bump(got, b.key); bump(sold, sl.key); any = true; break;
@@ -1318,7 +1331,7 @@ async function runMatchingInner(db, env) {
     /* Members only here to sell 160s can buy niche players too (a member,
        2026-11-13): they're available at the hours they sell 160s. */
     const helpers = users.filter(u => u.nicheIn), askers = users.filter(u => u.wants.some(w => u.nicheReq[w] && Number(u.nicheReq[w].n) > 0));
-    if (helpers.length && askers.length) {
+    if (!late && helpers.length && askers.length) {
       const past = ((await db.prepare("SELECT buyer, seller, pass, dueAt, createdAt FROM swap_160 WHERE kind='niche' AND status <> 'cancelled'").all()).results) || [];
       const asked = new Map(), usedBy = new Set(), hourOf = new Map(), dayOf = new Map(), pend = new Map();
       const lim = new Map(helpers.map(h => [h.key, nicheLim(h)]));
@@ -1363,22 +1376,94 @@ async function runMatchingInner(db, env) {
      people that I already did earlier" - members swapped them by hand). */
   const fresh = ((await db.prepare(`SELECT a, b, aGets, bGets, slot, createdAt, dueAt FROM swap_matches WHERE createdAt > ? AND (status IN ('pending','sending','warned','sent') OR (status IN ('cancelled','cancelling') AND note LIKE 'called off: the swap bot%' AND dueAt < ?))`).bind(Date.now() - 2 * 86400000, Date.now()).all()).results) || [];
   const seen = new Set(fresh.map(x => sig(x.a, x.b, x.aGets, x.bGets, swapDay(sideDue(x)))));
-  const ins = [];
+  const ins = [], saved = [], saved160 = [];
   for (const m of made) { const k = sig(m.a, m.b, m.aGets, m.bGets, swapDay(m.due)); if (seen.has(k)) continue; seen.add(k);
-    ins.push(db.prepare(`INSERT INTO swap_matches (a, b, aGets, bGets, slot, createdAt, status, dueAt) VALUES (?, ?, ?, ?, ?, ?, 'pending', ?)`).bind(m.a, m.b, m.aGets, m.bGets, m.slot, now, m.due)); }
+    // A late swap is told to both right away (lateSwaps), so it goes in as already warned: the :30 notification isn't sent for it, the :00 one is.
+    saved.push(m);
+    ins.push(late ? db.prepare(`INSERT INTO swap_matches (a, b, aGets, bGets, slot, createdAt, status, dueAt, warnA, warnB, late) VALUES (?, ?, ?, ?, ?, ?, 'warned', ?, ?, ?, 1)`).bind(m.a, m.b, m.aGets, m.bGets, m.slot, now, m.due, now, now)
+      : db.prepare(`INSERT INTO swap_matches (a, b, aGets, bGets, slot, createdAt, status, dueAt) VALUES (?, ?, ?, ?, ?, ?, 'pending', ?)`).bind(m.a, m.b, m.aGets, m.bGets, m.slot, now, m.due)); }
   for (let i = 0; i < ins.length; i += 50) await db.batch(ins.slice(i, i + 50));
   // The 160s: never the same buyer, seller and pass twice on one swap day.
   { const sig1 = (b, s0, p, d) => `${b}|${s0}|${p}|${d}`, seen1 = new Set(live160.filter(r => (r.status !== 'cancelled' || /^called off: the swap bot/.test(r.note || '')) && r.kind !== 'niche').map(r => sig1(r.buyer, r.seller, r.pass, swapDay(Number(r.dueAt)))));
     const ins1 = [];
     for (const m of made160) { const k = sig1(m.buyer, m.seller, m.pass, swapDay(m.due)); if (seen1.has(k)) continue; seen1.add(k);
-      ins1.push(db.prepare(`INSERT INTO swap_160 (buyer, seller, pass, slot, dueAt, createdAt, status) VALUES (?, ?, ?, ?, ?, ?, 'pending')`).bind(m.buyer, m.seller, m.pass, m.slot, m.due, now)); }
-    try { for (let i = 0; i < ins1.length; i += 50) await db.batch(ins1.slice(i, i + 50)); } catch (e) { await botFail(db, 'matching', `160s not saved: ${e.message}`); }
+      saved160.push(m);
+      ins1.push(late ? db.prepare(`INSERT INTO swap_160 (buyer, seller, pass, slot, dueAt, createdAt, status, warnS, warnB, late) VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?, 1)`).bind(m.buyer, m.seller, m.pass, m.slot, m.due, now, now, now)
+        : db.prepare(`INSERT INTO swap_160 (buyer, seller, pass, slot, dueAt, createdAt, status) VALUES (?, ?, ?, ?, ?, ?, 'pending')`).bind(m.buyer, m.seller, m.pass, m.slot, m.due, now)); }
+    try { for (let i = 0; i < ins1.length; i += 50) await db.batch(ins1.slice(i, i + 50)); } catch (e) { saved160.length = 0; await botFail(db, 'matching', `160s not saved: ${e.message}`); }
     made.n160 = ins1.length; }
   if (madeNiche.length) { try { const insN = madeNiche.map(m => db.prepare(`INSERT INTO swap_160 (buyer, seller, pass, slot, dueAt, createdAt, status, kind) VALUES (?, ?, ?, ?, ?, ?, 'pending', 'niche')`).bind(m.buyer, m.seller, m.pass, m.slot, m.due, now));
       for (let i = 0; i < insN.length; i += 50) await db.batch(insN.slice(i, i + 50)); made.nNiche = insN.length; } catch (e) { await botFail(db, 'matching', `niche not saved: ${e.message}`); } }
   await lap();   // 5: saved
   made.timing = `${made.n160 || 0} 160s, ${made.nNiche || 0} niche, members ${users.length}, goal scans ${freshAt.size} in ${freshMs}ms, read ${T[1] - T[0]}ms, plays ${T[2] - T[1]}ms, goals ${T[3] - T[2]}ms, pairing ${T[4] - T[3]}ms, save ${T[5] - T[4]}ms`;
+  made.saved = saved; made.saved160 = saved160;
   return made;
+}
+/* ---------- Late swaps (Dennis, 2026-12-25) ----------
+   Swaps for an hour are matched at :20. Members who opt in (lateOn) can still get swaps and 160s for the coming hour after
+   that: when one of them sets or confirms that hour (or taps Find late swaps), they're matched on the spot with others who
+   opted in and picked the same hour. The other side gets a notification at once; the member is taken to their swaps page.
+   Open from the end of the hour's own run until LATE_LEAD before the hour, so there is time to buy packs. */
+const LATE_MAX = 5, LATE_LEAD = 5 * 60000;
+export async function lateWindow(db, now = Date.now()) {
+  const due = Math.ceil((now + 1) / 3600000) * 3600000, mi = new Date(now).getUTCMinutes();
+  if (noSwapHour(due) || due - now < LATE_LEAD || mi < 20) return { due, open: false, why: mi < 20 ? 'early' : 'closed' };
+  // The hour's own run goes first (it starts at :20 and takes up to a minute or two).
+  if (mi < 28) { let done = null; try { done = await db.prepare('SELECT 1 AS x FROM swap_runs WHERE hour=?').bind(new Date(now).toISOString().slice(0, 13) + ':done').first(); } catch (e) {}
+    if (!done) return { due, open: false, why: 'matching' }; }
+  return { due, open: true };
+}
+export async function lateSwaps(env, db, me) {
+  await matchCols(db);
+  let hold = false; try { hold = !!(await env.RATEBOARD_KV.get('swaps_hold')) || !!(await env.RATEBOARD_KV.get('swaps_down')); } catch (e) { hold = true; }
+  const w = await lateWindow(db), u = await db.prepare('SELECT * FROM swap_users WHERE key=?').bind(me).first();
+  const out = { due: w.due, open: w.open && !hold, n: 0, buy160: 0, sell160: 0 };
+  if (!u || !u.lateOn) return { ...out, why: 'off' };
+  if (hold) return { ...out, why: 'down' };
+  if (!w.open) return { ...out, why: w.why };
+  const pu = { ...u, slots: parse(u.slots, []), sched: parse(u.sched, null) }, slot = new Date(w.due).getUTCHours();
+  const has = rankAt(pu, w.due) >= 0 || (u.s160 && ['one', 'multi'].includes(u.sell160m) && parse(u.sell160h, []).map(Number).includes(slot));
+  if (!has) return { ...out, why: 'hour' };
+  if (!isConfirmed(u, confirmDayNow())) return { ...out, why: 'confirm' };
+  const made = await runMatching(db, env, true, { due: w.due, me: u.key });
+  if (made.skipped) return { ...out, why: 'busy' };
+  const sw = made.saved || [], s1 = made.saved160 || [];
+  out.n = sw.length; out.buy160 = s1.filter(x => x.buyer === u.key).length; out.sell160 = s1.filter(x => x.seller === u.key).length;
+  if (!sw.length && !s1.length) return { ...out, why: 'none' };
+  out.url = `/hour?u=${encodeURIComponent(u.key)}&d=${w.due}&t=${await hourSig(env, u.key, w.due)}`;
+  await stat(db, 'late_swaps', sw.length); await stat(db, 'late_160s', s1.length);
+  // The other side of each: one notification a member, whatever they got.
+  const per = new Map(), g = k => per.get(k) || per.set(k, { sw: 0, buy: 0, sell: 0 }).get(k);
+  for (const m of sw) g(m.a === u.key ? m.b : m.a).sw++;
+  for (const m of s1) { if (m.buyer === u.key) g(m.seller).sell++; else g(m.buyer).buy++; }
+  out.told = 0;
+  for (const [k, c] of per) { try {
+    const o = await db.prepare('SELECT key, sched FROM swap_users WHERE key=?').bind(k).first(), tz = tzOf(o), at = hLabel(w.due, tz) + (tz ? '' : ' ET');
+    const pack = c.sw + c.sell, l = [c.sw ? `${c.sw} late swap${c.sw === 1 ? '' : 's'}` : '', c.sell ? `${c.sell} late 160${c.sell === 1 ? '' : 's'} to sell` : '', c.buy ? `${c.buy} late 160${c.buy === 1 ? '' : 's'} coming to you` : ''].filter(Boolean).join(', ');
+    const n = await pushTo(env, db, k, { title: `Late swap added for ${at}`, body: `You got ${l}. ${pack ? `Buy ${pack === 1 ? 'the pack' : `the ${pack} packs`} now and send offers at ${at}.` : `Send your offer${c.buy === 1 ? '' : 's'} at ${at}.`}`,
+      url: `/hour?u=${encodeURIComponent(k)}&d=${w.due}&t=${await hourSig(env, k, w.due)}`, tag: 'swap-late-' + Math.round(w.due / 60000) + '-' + Math.round(Date.now() / 1000), urgent: true });
+    await stat(db, n > 0 ? 'push_late' : 'push_none_late'); if (n > 0) out.told++; } catch (e) { try { await botFail(db, 'push_late', String(e.message || e)); } catch (e2) {} } }
+  return out;
+}
+/* Live swap demand (Dennis, 2026-12-25: survey request, 3 members): how many confirmed members are swapping, want 160s and
+   sell 160s at each of the next hours today. Counts only, no names; the same for everyone, kept a minute. */
+export async function swapDemand(env, db, now = Date.now()) {
+  const K = 'swap_demand_v1'; try { const c = JSON.parse((await env.RATEBOARD_KV.get(K)) || 'null'); if (c && now - c.at < 60000 && now >= c.at) return c; } catch (e) {}
+  await matchCols(db); await db.prepare(PUSH_DDL).run(); await db.prepare(RESTRICT_DDL).run(); await db.prepare(SBLOCK_DDL).run();
+  const day = confirmDayNow(now), first = Math.ceil((now + 1) / 3600000) * 3600000, hrs = [];
+  for (let t = first; t < first + 24 * 3600000 && hrs.length < 4; t += 3600000) if (!noSwapHour(t) && swapDay(t) === day) hrs.push({ due: t, swap: 0, buy: 0, sell: 0, late: 0 });
+  const us = ((await db.prepare(`SELECT key, wants, slots, sched, b160, s160, only160, buyOnly, sell160m, sell160h, lateOn, skipDay FROM swap_users WHERE active=1 AND passes IS NOT NULL AND confirmDay=?
+      AND LOWER(key) IN (SELECT key FROM push_subs) AND key NOT IN (SELECT key FROM restricted) AND key NOT IN (SELECT key FROM swap_block)`).bind(day).all()).results) || [];
+  const want = new Map();
+  for (const r of us) { const u = { ...r, slots: parse(r.slots, []), sched: parse(r.sched, null) }, sk = parse(r.skipDay, {}) || {}, w = u.only160 ? [] : parse(r.wants, []).slice(0, MAX_WANTS).filter(k => sk[k] !== day), sh = parse(r.sell160h, []).map(Number);
+    let here = false;
+    for (const h of hrs) { const on = rankAt(u, h.due) >= 0, sells = (u.s160 || u.only160) && (['one', 'multi'].includes(u.sell160m) ? sh.includes(new Date(h.due).getUTCHours()) : on);
+      if (on && w.length && !u.buyOnly) h.swap++; if (on && w.length && (u.b160 || u.buyOnly)) h.buy++; if (sells) h.sell++; if (u.lateOn && ((on && w.length) || sells)) h.late++; if (on && w.length) here = true; }
+    if (here) for (const k of w) want.set(k, (want.get(k) || 0) + 1); }
+  const top = [];
+  for (const [k, n] of [...want].filter(x => x[1] >= 2).sort((a, b) => b[1] - a[1]).slice(0, 5)) { const nm = await indexName(db, k, new Map()).catch(() => null); if (nm && !/^Player /.test(nm)) top.push({ name: nm, sport: String(k).split(':')[0], n }); }
+  const o = { at: now, day, hours: hrs, top }; try { await env.RATEBOARD_KV.put(K, JSON.stringify(o), { expirationTtl: 600 }); } catch (e) {}
+  return o;
 }
 
 /* ---------- Bot DMs ----------
@@ -2880,6 +2965,10 @@ async function matchCols(db) {
   // When a seller sells 160s: 'one' (one hour a day), 'swaps' (their swap hours), 'multi' (hours they pick); sell160h = those UTC hours.
   for (const c of ['sell160m', 'sell160h']) { try { await alterOnce(db, `ALTER TABLE swap_users ADD COLUMN ${c} TEXT`); } catch (e) {} }
   try { await alterOnce(db, T160_DDL); } catch (e) {}
+  /* 2026-12-25 (Dennis): lateOn = opted in to late swaps (matched after the hour locked); buyOnly = only here to buy 160s
+     (never put in a swap). late on a swap or 160 = it was added after the lock. */
+  for (const c of ['lateOn', 'buyOnly']) { try { await alterOnce(db, `ALTER TABLE swap_users ADD COLUMN ${c} INTEGER`); } catch (e) {} }
+  for (const t of ['swap_matches', 'swap_160']) { try { await alterOnce(db, `ALTER TABLE ${t} ADD COLUMN late INTEGER`); } catch (e) {} }
 }
 // Swaps a member has had for one player since a moment (made, not called off).
 async function usedFor(db, key, want, since) {
@@ -5656,7 +5745,7 @@ export async function swapAccess(env, request) {
 }
 // What a member (not an admin) may do: their own swap and nothing else, and
 // for OTD their own passes and games.
-const MEMBER_OPS = new Set(['savewants', 'confirm', 'recbuys', 'myhour', 'me', 'save', 'keep', 'touch', 'giveprefs', 'packstoday', 'scan', 'scanstatus', 'search', 'connect', 'whynot', 'hourcounts', 'wantcounts', 'ownercounts', 'usersearch', 'report', 'myswaps', 'dropwant', 'pause', 'endall', 'saveslots']);
+const MEMBER_OPS = new Set(['savewants', 'confirm', 'recbuys', 'myhour', 'me', 'save', 'keep', 'touch', 'giveprefs', 'packstoday', 'scan', 'scanstatus', 'search', 'connect', 'whynot', 'hourcounts', 'wantcounts', 'ownercounts', 'usersearch', 'report', 'myswaps', 'dropwant', 'pause', 'endall', 'saveslots', 'late']);
 const AI_OPS = new Set(['ai', 'aistats', 'aiwords', 'aifeedback', 'aiaccess', 'ailog']);
 const OTD_OPS = new Set(['me', 'scan', 'scanstatus', 'games', 'boostplan', 'search', 'otdpool']);
 // Open to every signed-in member: OTD's page, and the Rate Board's Exclude owned list (2026-11-25: members without Swaps got a 403 and "0 passes left out").
@@ -8591,6 +8680,7 @@ export async function whyNotFull(db, env, key) {
   if (!u.passes.length) out.why.push('Your passes have not been scanned (step 3).');
   if (!u.active) out.why.push('Your swap is not saved, or is paused - tap Save my swap.');
   if (u.only160) out.why.push('You chose "Only here to do 160s", so you are never put in swaps.');
+  if (u.buyOnly && !u.only160) out.why.push('You chose "Just buy 160s", so you only get 160s, never swaps.');
   // Their picks as the matcher sees them.
   const swappable = k => !/^(soccer|ufc):/.test(k) && !seasonOff(k);
   const owned = new Set(u.passes.filter(p => p.kind !== 'team').map(p => p.key));
@@ -8642,7 +8732,7 @@ export async function whyNotFull(db, env, key) {
     if (live || m.warnB || m.doneB) given.add(`${m.b}|${m.aGets}`);
     if (live || m.warnA || m.doneA) given.add(`${m.a}|${m.bGets}`);
   }
-  const others = (await pagedRows(db, `SELECT * FROM swap_users WHERE active=1 AND passes IS NOT NULL AND key<>? AND (only160 IS NULL OR only160=0)
+  const others = (await pagedRows(db, `SELECT * FROM swap_users WHERE active=1 AND passes IS NOT NULL AND key<>? AND (only160 IS NULL OR only160=0) AND (buyOnly IS NULL OR buyOnly=0)
       AND wants IS NOT NULL AND wants <> '[]' AND key NOT IN (SELECT key FROM restricted) AND key NOT IN (SELECT key FROM swap_block)
       AND LOWER(key) IN (SELECT key FROM push_subs)`, [key])).map(prep);
   let lowO = new Set(); try { lowO = await lowPlays(env, db, [...new Set(others.flatMap(o => o.wants.slice(0, MAX_WANTS)))]); } catch (e) {}
@@ -8974,7 +9064,7 @@ async function handle({ request, env, waitUntil }) {
       const recv = side === 'A' ? m.aGets : m.bGets, give = side === 'A' ? m.bGets : m.aGets;
       out.push({ id: m.id, partnerKey: side === 'A' ? m.b : m.a, status: m.status, partner: o && o.rsUser, partnerUrl: o ? profileUrl(o.rsUser, o.hashId) : null, comment: (o && o.comment) || null,
         receive: playerName(me, recv), receiveUrl: playerUrl(recv),
-        give: playerName(me, give), giveUrl: playerUrl(give), yourCard: me ? passUrl(me, give) : null, off: m.status === 'cancelling',
+        give: playerName(me, give), giveUrl: playerUrl(give), yourCard: me ? passUrl(me, give) : null, off: m.status === 'cancelling', late: m.late ? true : undefined,
         // Ticked by this member (older swaps, before per-side ticks: whoever ticked it).
         mDone: !!(m['mDone' + side] || (m.mDoneAt && m.mDoneA == null && m.mDoneB == null && String(m.mDoneBy || '').toLowerCase() === u.key.toLowerCase())) });
     }
@@ -8986,7 +9076,7 @@ async function handle({ request, env, waitUntil }) {
     // 160s this hour: packs they open for buyers (sell), and 160s they offer on (buy).
     const sell160 = [], buy160 = [], nicheBuy = [], nicheGet = [];
     try { for (const r of (((await db.prepare("SELECT * FROM swap_160 WHERE (buyer=? OR seller=?) AND dueAt=? AND status <> 'cancelled' ORDER BY id").bind(u.key, u.key, due).all()).results) || [])) {
-        const o = await mem(r.seller === u.key ? r.buyer : r.seller), x = { id: r.id, partnerKey: r.seller === u.key ? r.buyer : r.seller, user: o && o.rsUser, url: o ? profileUrl(o.rsUser, o.hashId) : null, player: playerName(me, r.pass), playerUrl: playerUrl(r.pass) };
+        const o = await mem(r.seller === u.key ? r.buyer : r.seller), x = { id: r.id, partnerKey: r.seller === u.key ? r.buyer : r.seller, user: o && o.rsUser, url: o ? profileUrl(o.rsUser, o.hashId) : null, player: playerName(me, r.pass), playerUrl: playerUrl(r.pass), late: r.late ? true : undefined };
         // Niche: the member asked buys the player and a pack; the one who asked pays full price.
         /* The member asked doesn't own the player, so his name and card come
            from the one who asked (2026-11-10: it showed "Player 8482116 2024"). */
@@ -9850,6 +9940,29 @@ async function handle({ request, env, waitUntil }) {
     if (request.method === 'POST') { if (!owner) return forbidden('Only Dennis can change this.');
       const b = await request.json().catch(() => ({})); if (b.share != null) { cfg.share = !!b.share; if (cfg.share) cfg.sharedAt = Date.now(); await env.RATEBOARD_KV.put('whatsnew_cfg_v1', JSON.stringify(cfg)); } }
     return json({ share: !!cfg.share, sharedAt: cfg.sharedAt || null, owner, open: owner || !!cfg.share });
+  }
+  if (op === 'swapdemand') { if (!acc.who) return json({ error: 'Sign in first.' }, 401); return json({ ...(await swapDemand(env, db)), mine: !!(acc.swaps || acc.admin) }); }
+  /* "Who should I grind next?" and Rax Wrapped (Dennis, 2026-12-25): his alone until he shows each one to members (the
+     switch on /wrapped). Both read the signed-in member's own last scan and nothing else. */
+  if (op === 'giftcfg' || op === 'grindnext' || op === 'wrapped') {
+    if (!acc.who) return json({ error: 'Sign in first.' }, 401);
+    let cfg = {}; try { cfg = JSON.parse((await env.RATEBOARD_KV.get('gift_cfg_v1')) || '{}') || {}; } catch (e) {}
+    const owner = String(acc.who).toLowerCase() === 'dennis';
+    if (op === 'giftcfg') {
+      if (request.method === 'POST') { if (!owner) return forbidden('Only Dennis can change this.'); const b = await request.json().catch(() => ({}));
+        for (const k of ['grind', 'wrapped']) if (b[k] != null) cfg[k] = !!b[k]; await env.RATEBOARD_KV.put('gift_cfg_v1', JSON.stringify(cfg)); }
+      return json({ owner, grind: owner || !!cfg.grind, wrapped: owner || !!cfg.wrapped, ...(owner ? { shared: { grind: !!cfg.grind, wrapped: !!cfg.wrapped } } : {}) });
+    }
+    if (!owner && !cfg[op === 'grindnext' ? 'grind' : 'wrapped']) return json({ open: false });
+    const fresh = url.searchParams.get('fresh') === '1';
+    if (url.searchParams.get('peek') !== '1' && !(await allow(url.origin, op + ':' + String(acc.who).toLowerCase(), fresh ? 6 : 30, 600))) return json({ error: 'Give it a few minutes and try again.' }, 429);
+    const ip = request.headers.get('cf-connecting-ip'), hdr = ip ? { 'cf-connecting-ip': ip } : {};
+    const gctx = { env, db, who: acc.who, swaps: async (o, params) => { const u = new URL('https://raxacademy.app/api/swaps'); u.searchParams.set('op', o); for (const [k, v] of Object.entries(params || {})) if (v != null && v !== '') u.searchParams.set(k, String(v));
+        const rq = new Request(u.toString(), { headers: hdr }); INTERNAL_AS.set(rq, acc.who); INTERNAL_TRUST.add(rq); const r = await onRequest({ request: rq, env, waitUntil }); try { return await r.json(); } catch (e) { return { error: 'bad reply' }; } },
+      rax: async (params) => { const u = new URL('https://raxacademy.app/api/rax'); for (const [k, v] of Object.entries(params || {})) if (v != null && v !== '') u.searchParams.set(k, String(v));
+        const R = await import('./rax.js'); const r = await R.onRequestGet({ request: new Request(u.toString(), { headers: hdr }), env, waitUntil, params: {} }); try { return await r.json(); } catch (e) { return { error: 'bad reply' }; } } };
+    try { const G = await import('../../lib/gifts.js'); return json({ open: true, ...(await (op === 'grindnext' ? G.grindNext : G.wrapped)(gctx, { fresh, peek: url.searchParams.get('peek') === '1' })) }); }
+    catch (e) { return json({ open: true, error: 'That hit an error - try again in a bit.' }, 500); }
   }
   if (op === 'supnudge') {
     if (!acc.who) return json({ error: 'Sign in first.' }, 401);
@@ -10832,7 +10945,7 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
   if (publicCall && !(await allow(url.origin, 'pub:' + op + ':' + (request.headers.get('cf-connecting-ip') || ''), op === 'otdpool' ? 240 : 120, 60))) return json({ error: 'Too many loads - wait a minute.' }, 429);
   /* What signed-out visitors can open, signed-in members can too (2026-12-17, @sofakingsunited: Projections added to
      Your account said "Your account does not have this" - only the Projections page itself passed page=boosts). */
-  const memberPub = !!acc.who && (PUBLIC_OPS.has(op) || op === 'supnudge' || op === 'supporterme' || AI_OPS.has(op));   // + any signed-in member's own support bar and badge; the AI ops check their own access list
+  const memberPub = !!acc.who && (PUBLIC_OPS.has(op) || op === 'supnudge' || op === 'supporterme' || op === 'swapdemand' || op === 'giftcfg' || op === 'grindnext' || op === 'wrapped' || AI_OPS.has(op));   // + any signed-in member's own support bar and badge; the AI ops check their own access list
   if (testCall || publicCall || g16Call || memberPub || INTERNAL_TRUST.has(request)) { /* allowed */ }
   else if (acc.busy && !boostCall && !packCall) return json({ error: 'The site is busy for a moment - trying again…', busy: true }, 503);
   else if (!acc.ok && !boostCall && !packCall && !publicCall) {
@@ -11169,6 +11282,18 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
     const hrs = hoursToday({ ...u, sched: sc }, start);
     try { await env.RATEBOARD_KV.delete('swap_hourcounts_v4'); } catch (e) {}   // the hour counts fill in as people confirm
     return json({ ok: true, day, times: hrs, active: confirmOn(day) });
+  }
+  /* Late swaps: { on } turns the opt-in on or off; { find: true } looks for some for the coming hour right now. */
+  if (op === 'late' && request.method === 'POST') {
+    await matchCols(db);
+    let b = {}; try { b = await request.json(); } catch (e) {}
+    const r = await db.prepare('SELECT lateOn FROM swap_users WHERE key=?').bind(me).first();
+    if (!r) return json({ error: 'Scan your passes first.' }, 400);
+    if (b.on != null) { await db.prepare('UPDATE swap_users SET lateOn=? WHERE key=?').bind(b.on ? 1 : 0, me).run(); try { await env.RATEBOARD_KV.delete('swap_demand_v1'); } catch (e) {} if (!b.on) return json({ ok: true, on: false }); }
+    if (!b.find) return json({ ok: true, on: b.on != null ? !!b.on : !!r.lateOn, ...(await lateWindow(db)) });
+    if (!(await allow(url.origin, 'late:' + me, 20, 3600))) return json({ error: 'You have looked a lot this hour - try again next hour.', on: b.on ? true : !!r.lateOn }, 429);
+    try { return json({ ok: true, on: b.on ? true : !!r.lateOn, ...(await lateSwaps(env, db, me)) }); }
+    catch (e) { await botFail(db, 'matching', `late: ${e.message}`); return json({ error: "Couldn't look for late swaps just now - try again in a minute." }, 500); }
   }
   if (op === 'myhour') {
     await matchCols(db);
@@ -11867,7 +11992,7 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
       keep: parse(u.keep, []), touch: parse(u.touch, []), slots: parse(u.slots, []), sched: parse(u.sched, null), passes: lite ? [] : parse(u.passes, []),
       // Rax earned per sport and season, added up from the passes (Dennis, 2026-11-27: shown on Boosts for the current season).
       earnedBy: lite ? (() => { const o = {}; try { for (const p of parse(u.passes, [])) { const e = Number(p.earned); if (!Number.isFinite(e) || e <= 0) continue; const k = `${p.sport}:${p.season}`; o[k] = Math.round(((o[k] || 0) + e) * 10) / 10; } } catch (e) {} return o; })() : undefined,
-      passCount: (() => { try { return parse(u.passes, []).length; } catch (e) { return 0; } })(), passSummary: lite ? passSummary(parse(u.passes, [])) : undefined, lowPlays: lowP, thinPlays: String(u && u.key || '').toLowerCase() === THIN_OWNER ? [...thinP] : undefined, scannedAt: u.scannedAt, active: !!u.active, comment: u.comment || '', goal: u.goal ?? null, dayCap: u.dayCap ?? null, caps: parse(u.caps, {}) || {}, b160: !!u.b160, s160: !!u.s160, only160: !!u.only160, nicheIn: !!u.nicheIn, niche: parse(u.niche, {}) || {}, nicheLim: nicheLim(u), blist: parse(u.blist, []) || [], lock1: parse(u.lock1, []) || [], packKeep: parse(u.packKeep, {}) || {}, noSp: Object.entries(parse(u.noSp, {}) || {}).filter(([, d]) => d === swapDay(Date.now())).map(([sp]) => sp), skipToday: Object.entries(parse(u.skipDay, {}) || {}).filter(([, d]) => d === swapDay(Date.now())).map(([k]) => k), sell160m: u.sell160m || null, sell160h: parse(u.sell160h, []) } : null, real: realN });
+      passCount: (() => { try { return parse(u.passes, []).length; } catch (e) { return 0; } })(), passSummary: lite ? passSummary(parse(u.passes, [])) : undefined, lowPlays: lowP, thinPlays: String(u && u.key || '').toLowerCase() === THIN_OWNER ? [...thinP] : undefined, scannedAt: u.scannedAt, active: !!u.active, comment: u.comment || '', goal: u.goal ?? null, dayCap: u.dayCap ?? null, caps: parse(u.caps, {}) || {}, b160: !!u.b160, s160: !!u.s160, only160: !!u.only160, lateOn: !!u.lateOn, buyOnly: !!u.buyOnly, nicheIn: !!u.nicheIn, niche: parse(u.niche, {}) || {}, nicheLim: nicheLim(u), blist: parse(u.blist, []) || [], lock1: parse(u.lock1, []) || [], packKeep: parse(u.packKeep, {}) || {}, noSp: Object.entries(parse(u.noSp, {}) || {}).filter(([, d]) => d === swapDay(Date.now())).map(([sp]) => sp), skipToday: Object.entries(parse(u.skipDay, {}) || {}).filter(([, d]) => d === swapDay(Date.now())).map(([k]) => k), sell160m: u.sell160m || null, sell160h: parse(u.sell160h, []) } : null, real: realN });
   }
 
   // A tick in the passes list saves at once: the passes they won't give.
@@ -11992,7 +12117,8 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
       .bind(me, rsUser, JSON.stringify(wants), JSON.stringify(keep), JSON.stringify(slots), Date.now(), comment.slice(0, 300), goal).run();
     await db.prepare('UPDATE swap_users SET dayCap=?, caps=?, sched=? WHERE key=?').bind(dayCap, JSON.stringify(caps), JSON.stringify(sched), me).run();
     // 160s: buy / sell / only here to sell 160s (then no swaps, so no picks needed).
-    { const only = b.only160 ? 1 : 0, sell = only || b.s160 ? 1 : 0, buy = !only && b.b160 ? 1 : 0;
+    { const only = b.only160 ? 1 : 0, buyOnly = !only && b.buyOnly ? 1 : 0, sell = only || b.s160 ? 1 : 0, buy = buyOnly || (!only && b.b160) ? 1 : 0;
+      if (buyOnly && !wants.length) return json({ error: 'Pick at least one player to buy 160s for (step 4).' }, 400);
       // Selling: one hour a day, the swap hours (only with players picked), or several hours.
       let sm = ['one', 'swaps', 'multi'].includes(b.sell160m) ? b.sell160m : 'one';
       if (sm === 'swaps' && (only || !wants.length)) sm = 'one';
@@ -12025,7 +12151,10 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
         if (!nIn) await db.prepare(`UPDATE swap_160 SET status='cancelled', note='called off: they stopped buying niche players' WHERE seller=? AND kind='niche' AND status='pending' AND warnS IS NULL AND warnB IS NULL`).bind(me).run().catch(() => {});
         for (const r of (((await db.prepare(`SELECT id, pass FROM swap_160 WHERE buyer=? AND kind='niche' AND status='pending' AND warnS IS NULL AND warnB IS NULL`).bind(me).all().catch(() => ({}))).results) || []))
           if (!nq[r.pass]) await db.prepare(`UPDATE swap_160 SET status='cancelled', note='called off: the niche request was removed' WHERE id=?`).bind(r.id).run().catch(() => {}); }
-      await db.prepare('UPDATE swap_users SET b160=?, s160=?, only160=?, sell160m=?, sell160h=? WHERE key=?').bind(buy, sell, only, sell ? sm : null, sell && sm !== 'swaps' ? JSON.stringify(sh) : null, me).run();
+      await db.prepare('UPDATE swap_users SET b160=?, s160=?, only160=?, buyOnly=?, sell160m=?, sell160h=? WHERE key=?').bind(buy, sell, only, buyOnly, sell ? sm : null, sell && sm !== 'swaps' ? JSON.stringify(sh) : null, me).run();
+      // Switched to only buying 160s: their swaps not yet warned come off (from 35 minutes out they stand, like any change).
+      if (buyOnly) { try { const r0 = { n: 0, late: 0, soon: 0 }; for (const m of (((await db.prepare(`SELECT * FROM swap_matches WHERE status='pending' AND warnA IS NULL AND warnB IS NULL AND dueAt > ? AND (a=? OR b=?)`).bind(Date.now(), me, me).all()).results) || []))
+        await callOff(db, m, `called off: @${me} is only buying 160s now`, r0); } catch (e) {} }
       // 160s not yet warned at an hour they no longer sell at come off.
       if (sell && sm !== 'swaps') { const keepH = new Set(sh);
         for (const r of (((await db.prepare(`SELECT id, dueAt FROM swap_160 WHERE seller=? AND kind IS NULL AND status='pending' AND warnS IS NULL AND warnB IS NULL`).bind(me).all()).results) || []))
