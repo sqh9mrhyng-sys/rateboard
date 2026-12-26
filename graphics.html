@@ -76,7 +76,7 @@
   .who{flex:1;min-width:0}
   .who .nm{font-family:var(--disp);font-size:19px;font-weight:700;letter-spacing:-.01em;text-decoration:none;display:inline-flex;align-items:center;gap:5px;max-width:100%}
   .who .nm:hover{color:var(--accent)} .who .nm svg{opacity:.5;flex:none}
-  .who .sub{color:var(--mute);font-size:13px;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .who .sub{color:var(--mute);font-size:13px;margin-top:1px;text-wrap:balance}
   .pill{flex:none;font-size:12px;font-weight:800;padding:4px 10px;border-radius:999px;display:inline-flex;align-items:center;gap:6px}
   .pill.on{background:color-mix(in srgb,var(--good) 15%,transparent);color:var(--good)} .pill.on::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
   .pill.off{color:var(--mute);border:1px solid var(--line)}
@@ -89,6 +89,23 @@
   .ctile .tc b{font-size:14.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .ctile .tc span{font-size:12.5px;font-weight:800;color:var(--accent);white-space:nowrap}
   .ctile .tn{font-size:12px;color:var(--mute);padding:0 2px}
+
+  /* Ratings (Dennis, 2026-12-26) */
+  .pill.back{color:var(--accent);border:1px solid color-mix(in srgb,var(--accent) 45%,var(--line))}
+  .stars{position:relative;display:inline-block;vertical-align:-2px;line-height:0;color:color-mix(in srgb,var(--mute) 45%,transparent)} .stars i{display:flex;gap:1px} .stars i+i{position:absolute;inset:0 auto 0 0;overflow:hidden;color:var(--accent)} .stars svg{width:15px;height:15px;display:block;flex:none}
+  .rt{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;margin:-4px 0 14px} .rt .rtb{border:0;background:none;padding:6px 0;cursor:pointer;display:inline-flex;align-items:center;gap:7px;font-weight:700;font-size:14px;min-height:36px} .rt .rtb u{text-decoration-color:var(--line);text-underline-offset:3px} .rt .rtb .none{color:var(--mute);font-weight:600}
+  .rt .btn{margin-left:auto}
+  .rvs{display:grid;gap:0} .rvsum{display:flex;gap:18px;align-items:center;margin:14px 0 6px;flex-wrap:wrap} .rvsum .big{font-family:var(--disp);font-size:44px;font-weight:800;line-height:1}
+  .bars{flex:1;min-width:170px;display:grid;gap:3px} .bars div{display:grid;grid-template-columns:12px 1fr 22px;gap:8px;align-items:center;font-size:12.5px;color:var(--mute);font-weight:700} .bars i{height:6px;border-radius:3px;background:var(--line);overflow:hidden;display:block} .bars i b{display:block;height:100%;background:var(--accent)}
+  .rv{display:grid;grid-template-columns:92px minmax(0,1fr);gap:14px;padding:16px 0;border-top:1px solid var(--line)} html body .rv.rv .ph.ph,html body .rf.rf .drop.drop{border-radius:12px!important} html body .rf.rf textarea.in.in{border-radius:14px!important} .rv .ph{border:1px solid var(--line);overflow:hidden;padding:0;cursor:zoom-in;height:116px;display:block;width:100%} .rv .ph img{width:100%;height:100%;object-fit:contain;display:block}
+  .rv .t{display:flex;justify-content:space-between;gap:8px;align-items:baseline;flex-wrap:wrap} .rv .t b{font-size:14.5px} .rv p{margin:6px 0;white-space:pre-wrap;overflow-wrap:anywhere} .rv .m{font-size:13px;color:var(--mute);display:grid;gap:1px} .rv .m b{color:var(--ink);font-weight:700}
+  .rv .do{display:flex;gap:14px;margin-top:6px} .lkb{border:0;background:none;padding:6px 0;color:var(--mute);font-weight:700;font-size:13px;cursor:pointer;text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--line);min-height:32px}
+  .rf{display:grid;gap:16px} .rf h2,.rvh{font-family:var(--disp);font-size:24px;letter-spacing:-.02em;margin:0;padding-right:44px;line-height:1.15} .rf .f>label,.rf .f>.l{display:block;font-weight:700;font-size:14px;margin:0 0 6px} .rf .two{display:grid;grid-template-columns:1fr 1fr;gap:10px} .rf .two>*{min-width:0}
+  .rf textarea.in{min-height:96px;resize:vertical;font-size:16px;line-height:1.4} .rf .in{font-size:16px;min-width:0} .rf input[type=datetime-local]{-webkit-appearance:none;appearance:none;min-height:44px}
+  .pick{display:flex;gap:4px} .pick button{border:0;background:none;padding:5px;cursor:pointer;color:var(--line);min-width:44px;min-height:44px;display:grid;place-items:center} .pick button.on{color:var(--accent)} .pick svg{width:32px;height:32px}
+  .drop{width:100%;border:1.5px dashed var(--line);border-radius:14px;background:none;min-height:120px;color:var(--mute);font-weight:700;cursor:pointer;display:grid;place-items:center;overflow:hidden;padding:8px} .drop img{max-height:220px;max-width:100%;display:block;border-radius:8px} .drop:hover{border-color:var(--accent)}
+  .cb{display:flex;gap:8px;align-items:center;font-size:14px;color:var(--mute);margin-top:8px;cursor:pointer} .cb input{width:18px;height:18px;accent-color:var(--accent)} .err{color:#ff9b94;font-weight:700;font-size:14px;margin:0} .err:empty{display:none} .tooks{color:var(--good);font-weight:700;font-size:13.5px;margin:8px 0 0} .tooks:empty{display:none}
+  @media(max-width:560px){ .rv{grid-template-columns:74px minmax(0,1fr);gap:12px} .rv .ph{height:96px} .rf .two{grid-template-columns:1fr} .rt .btn{margin-left:0} }
 
   /* Card look picker (rarity + background) */
   .look{display:grid;gap:10px}
@@ -128,7 +145,7 @@
   /* Full view + design editor (shared modal) */
   .lb{position:fixed;inset:0;z-index:9660;background:rgba(4,6,10,.88);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);display:flex;align-items:center;justify-content:center;padding:16px;animation:fade .2s both;overflow:auto}
   .lbin{position:relative;width:min(860px,100%);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:24px;padding:22px;animation:rise .3s var(--ease) both;margin:auto}
-  .lbin.one{grid-template-columns:1fr;width:min(420px,100%);padding-top:56px}
+  .lbin.one{grid-template-columns:1fr;width:min(420px,100%);padding-top:56px} .lbin.rev{display:block;width:min(620px,100%);padding-top:22px}
   .close{position:absolute;top:12px;right:12px;z-index:3;width:36px;height:36px;border-radius:50%;border:1px solid var(--line);background:var(--panel2);color:var(--ink);cursor:pointer;display:grid;place-items:center}
   .stage{position:relative;width:min(340px,100%);margin:0 auto}
   .nav{position:absolute;top:42%;width:36px;height:36px;border-radius:50%;border:1px solid rgba(255,255,255,.2);background:rgba(0,0,0,.5);color:#fff;display:grid;place-items:center;cursor:pointer;font-size:18px}
@@ -212,7 +229,7 @@
     .card{padding:12px} .tabs button{padding:8px 13px;font-size:14px}
     .imgs{grid-template-columns:repeat(3,minmax(0,1fr))} .steps{grid-template-columns:1fr}
     .lb{padding:10px} .ctile .tc b{font-size:13.5px}
-    .tools{flex-wrap:wrap} .search{flex-basis:100%} .tools .chip,#fsort{flex:1;justify-content:center}
+    .tools{flex-wrap:wrap} .search{flex-basis:100%} .tools .chip,#fsort{flex:1 1 0;min-width:0;justify-content:center} #fsort{flex-grow:1.5;padding-left:10px;padding-right:22px;text-overflow:ellipsis}
     .ctile .tc{flex-direction:column;gap:0} .ctile .tc span{font-size:12px}
   }
   @media(prefers-reduced-motion:reduce){ *{animation:none!important;transition:none!important} }
@@ -236,10 +253,11 @@
   <section id="vb" role="tabpanel">
     <div class="tools">
       <label class="search"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input class="in" id="q" type="search" placeholder="Search creators or styles" aria-label="Search creators or styles"></label>
-      <button class="chip" id="fopen" aria-pressed="false"><span class="dot"></span>Open</button>
-      <select class="in" id="fsort" aria-label="Sort"><option value="top">Top</option><option value="new">New</option><option value="low">Price</option></select>
+      <button class="chip" id="fopen" aria-pressed="false"><span class="dot"></span>Available</button>
+      <select class="in" id="fsort" aria-label="Sort"><option value="top">Best available</option><option value="rate">Top rated</option><option value="new">New</option><option value="low">Price</option></select>
       <button class="chip lk" id="flook" aria-label="Card look"><i id="flooki"></i><span>Look</span></button>
     </div>
+    <div class="rt" style="margin:0 0 16px"><span class="hint">Got a graphic from someone here? Tell others how it went.</span><button class="btn pri sm" type="button" data-rate="">Rate a graphic</button></div>
     <div class="cards" id="cards"></div>
   </section>
 
@@ -250,10 +268,10 @@
         <div class="sec">
           <h3>Profile</h3>
           <p class="hint">Members see your Real username with a link to message you.</p>
-          <div class="sw"><div><b>Open for orders</b><span>Shows the green Open badge.</span></div><button class="tg" id="popen" role="switch" aria-checked="true" aria-label="Open for orders"></button></div>
+          <div class="sw"><div><b>Open for orders</b><span>You show as available, during your hours if you set them.</span></div><button class="tg" id="popen" role="switch" aria-checked="true" aria-label="Open for orders"></button></div>
           <div class="sw"><div><b>Show me on Browse</b><span>Off takes your card down. Nothing is lost.</span></div><button class="tg" id="pshow" role="switch" aria-checked="true" aria-label="Show me on Browse"></button></div>
           <div class="avl"><select class="in" id="pfrom" aria-label="Available from"></select><span>to</span><select class="in" id="pto" aria-label="Available until"></select><span>ET</span></div>
-          <p class="hint" style="margin-top:6px;font-size:12.5px">Hours you're normally available to make graphics.</p>
+          <p class="hint" style="margin-top:6px;font-size:12.5px">Hours you're normally available to make graphics. Members see them in their own time, and people who are available now are listed first.</p>
         </div>
         <div class="sec">
           <h3>Styles</h3>
@@ -285,6 +303,7 @@
 </div>
 <div class="savebar" id="savebar" aria-live="polite"><span id="savemsg">Unsaved changes</span><button class="btn gh sm" id="undo">Discard</button><button class="btn pri sm" id="save">Save</button></div>
 <input type="file" id="file" accept="image/*" multiple hidden>
+<input type="file" id="rfile" accept="image/*" hidden>
 
 <script>
 const ls = { get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} } };
@@ -377,8 +396,29 @@ function lookPicker(el, cur, withPick, onPick) {
     if (v === null) return; onPick(v); lookPicker(el, v, withPick, onPick); };
 }
 
+/* ---------- Who's available (Dennis, 2026-12-26: "sorted go from who's available first then best ranking") ----------
+   2 = taking orders and inside the hours they set (or no hours set), 1 = taking orders but outside them, 0 = closed.
+   Hours are saved in Eastern time and shown in the viewer's own. */
+const H24 = t => { const m = String(t).match(/^(\d+) (AM|PM)$/); return m ? (+m[1] % 12) + (m[2] === 'PM' ? 12 : 0) : null; };
+const HL = h => ((h + 23) % 12 + 1) + (h < 12 ? ' AM' : ' PM');
+const etHour = () => Number(new Date().toLocaleString('en-US', { timeZone: 'America/New_York', hour: 'numeric', hourCycle: 'h23' })) % 24;
+function avail(c) {
+  const m = String(c.bio || '').match(/^(.+?) – (.+?) ET$/), a = m && H24(m[1]), b = m && H24(m[2]), now = etHour(), d = ((new Date().getHours() - now) % 24 + 24) % 24;
+  const has = a != null && b != null, loc = h => HL((h + d) % 24), inside = !has || a === b || (a < b ? now >= a && now < b : now >= a || now < b);
+  return { t: !c.open ? 0 : inside ? 2 : 1, hours: has ? (a === b ? 'Any time' : `${loc(a)} – ${loc(b)}`.replace(/ /g, '\u00a0')) : '', from: has ? loc(a) : '', to: has && a !== b ? loc(b) : '' };
+}
+const availPill = v => v.t === 2 ? '<span class="pill on">Available now</span>' : v.t === 1 ? `<span class="pill back">Back at ${v.from}</span>` : '<span class="pill off">Not taking orders</span>';
+const STAR = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="m12 2.6 2.9 6 6.5.9-4.7 4.6 1.1 6.5L12 17.5l-5.8 3.1 1.1-6.5L2.6 9.5l6.5-.9z"/></svg>';
+const stars = n => `<span class="stars" role="img" aria-label="${n} of 5 stars"><i>${STAR.repeat(5)}</i><i style="width:${Math.max(0, Math.min(5, n)) * 16 - .5}px">${STAR.repeat(5)}</i></span>`;
+const lasted = ms => { const m = Math.round(ms / 60000); if (m < 1) return 'under a minute'; if (m < 60) return m + ' min'; const h = Math.floor(m / 60), r = m % 60; if (h < 24) return h + ' hr' + (r ? ` ${r} min` : ''); const d = Math.floor(h / 24), hr = h % 24; return d + ' day' + (d === 1 ? '' : 's') + (hr ? ` ${hr} hr` : ''); };
+const when = t => new Date(t).toLocaleString('en-US', { month: 'short', day: 'numeric', ...(new Date(t).getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}), hour: 'numeric', minute: '2-digit' });
+const NORATE = 3.5;   // no reviews yet sits where everyone's rating starts from
+const byRate = (a, b) => ((b.rating ? b.rating.score : NORATE) - (a.rating ? a.rating.score : NORATE)) || ((b.rating ? b.rating.by : 0) - (a.rating ? a.rating.by : 0)) || (b.updatedAt - a.updatedAt);
+function rateRow(c) { const r = c.rating; if (c.own) return '';
+  return `<div class="rt"><button class="rtb" type="button" data-revs="${esc(c.user)}">${r ? `${stars(r.avg)}<b>${r.avg.toFixed(1)}</b><u>${r.n} review${r.n === 1 ? '' : 's'}</u>` : '<span class="none">No reviews yet</span>'}</button>${r && r.took != null ? `<span class="hint">Usually takes ${lasted(r.took)}</span>` : ''}${c.mine ? '' : `<button class="btn gh sm" type="button" data-rate="${esc(c.user)}">Rate</button>`}</div>`; }
+
 /* ---------- Browse ---------- */
-let ALL = [], ME = '', F = { q: '', open: false, sort: 'top', look: ls.get('rb_gfx_look') || '' };
+let DRAWN = '', ALL = [], ME = '', F = { q: '', open: false, sort: 'top', look: ls.get('rb_gfx_look') || '' };
 function tiles(c) {
   return `<div class="grid">` + c.styles.map((s, i) => `<button class="ctile" data-u="${esc(c.user)}" data-i="${i}" aria-label="${esc(s.name)} by ${esc(c.user)}">
     ${designCard(s, s.imgs[0], lookFor(c, s, s.imgs[0]))}
@@ -389,31 +429,33 @@ let FOLD = new Set(); try { FOLD = new Set(JSON.parse(ls.get('rb_gfx_fold') || '
 function card(c, i) {
   const fold = !c.own && FOLD.has(c.user);
   return `<article class="card${fold ? ' folded' : ''}" style="animation-delay:${Math.min(i, 8) * 50}ms"><div class="ch">
-    <div class="who"><a class="nm" href="${esc(c.link)}" target="_blank" rel="noopener">@${esc(c.user)}${ICON.out}</a><div class="sub">${c.bio ? 'Usually available ' + esc(c.bio) : c.styles.length + ' style' + (c.styles.length === 1 ? '' : 's')}</div></div>
-    ${c.open ? '<span class="pill on">Open</span>' : '<span class="pill off">Closed</span>'}${c.own ? '' : `<button class="ib fold" data-fold="${esc(c.user)}" aria-expanded="${!fold}" aria-label="${fold ? 'Show' : 'Hide'} @${esc(c.user)}'s styles">${fold ? ICON.down : ICON.up}</button>`}</div>
-    ${fold ? `<button class="foldln" data-fold="${esc(c.user)}">${c.styles.length} style${c.styles.length === 1 ? '' : 's'} hidden · show</button>` : tiles(c)}</article>`;
+    <div class="who"><a class="nm" href="${esc(c.link)}" target="_blank" rel="noopener">@${esc(c.user)}${ICON.out}</a><div class="sub">${avail(c).hours ? esc(avail(c).hours) + (/any/i.test(avail(c).hours) ? '' : ' your time') : c.styles.length + ' style' + (c.styles.length === 1 ? '' : 's')}</div></div>
+    ${availPill(avail(c))}${c.own ? '' : `<button class="ib fold" data-fold="${esc(c.user)}" aria-expanded="${!fold}" aria-label="${fold ? 'Show' : 'Hide'} @${esc(c.user)}'s styles">${fold ? ICON.down : ICON.up}</button>`}</div>
+    ${rateRow(c)}${fold ? `<button class="foldln" data-fold="${esc(c.user)}">${c.styles.length} style${c.styles.length === 1 ? '' : 's'} hidden · show</button>` : tiles(c)}</article>`;
 }
 function drawBrowse() {
   const q = F.q.trim().toLowerCase(), minOf = c => Math.min(...c.styles.map(s => !s.min && !s.max ? 1e9 : (s.min || s.max)));
-  let l = ALL.filter(c => (!F.open || c.open) && (!q || c.user.toLowerCase().includes(q) || c.styles.some(s => s.name.toLowerCase().includes(q))));
+  let l = ALL.filter(c => (!F.open || avail(c).t === 2) && (!q || c.user.toLowerCase().includes(q) || c.styles.some(s => s.name.toLowerCase().includes(q))));
   if (F.sort === 'new') l = l.slice().sort((a, b) => b.updatedAt - a.updatedAt);
   if (F.sort === 'low') l = l.slice().sort((a, b) => minOf(a) - minOf(b));
-  if (F.sort === 'top') l = l.slice().sort((a, b) => (b.open - a.open) || (b.styles.length - a.styles.length));
+  if (F.sort === 'top') l = l.slice().sort((a, b) => (avail(b).t - avail(a).t) || byRate(a, b));
+  if (F.sort === 'rate') l = l.slice().sort(byRate);
+  DRAWN = l.map(c => c.user + avail(c).t).join();
   $('#cards').innerHTML = l.length ? l.map(card).join('') : ALL.length ? `<div class="empty"><h3>No matches</h3>Try a different search.</div>`
     : `<div class="empty"><h3>No creators yet</h3><p>Be the first one members find.</p><button class="btn pri" id="bfirst">Set up your styles</button></div>`;
   const bf = $('#bfirst'); if (bf) bf.onclick = () => { ls.set('rb_gfx_hidec', '0'); applyHide(); setTab('c'); };
   $('#flooki').style.backgroundImage = `url(${LOOKURL(F.look || 'iconic:swirl')})`;
 }
 function drawStats() {
-  const st = ALL.reduce((n, c) => n + c.styles.length, 0), op = ALL.filter(c => c.open).length;
-  $('#stats').innerHTML = `<span><b>${ALL.length}</b> creator${ALL.length === 1 ? '' : 's'}</span><span><b>${st}</b> style${st === 1 ? '' : 's'}</span><span><b>${op}</b> open now</span>`;
+  const st = ALL.reduce((n, c) => n + c.styles.length, 0), op = ALL.filter(c => avail(c).t === 2).length;
+  $('#stats').innerHTML = `<span><b>${ALL.length}</b> creator${ALL.length === 1 ? '' : 's'}</span><span><b>${st}</b> style${st === 1 ? '' : 's'}</span><span><b>${op}</b> available now</span>`;
 }
 async function loadBrowse() {
   $('#cards').innerHTML = `<div class="card"><div class="ch"><div class="av shim"></div><div class="who"><div class="shim" style="height:16px;width:140px"></div></div></div><div class="grid">${'<div class="shim" style="aspect-ratio:684/900"></div>'.repeat(3)}</div></div>`;
   const j = await api('list');
   if (j.error === 'Not open yet.') { $('.tabbar').hidden = true; $('.tools').hidden = true; $('#stats').innerHTML = ''; $('#cards').innerHTML = `<div class="empty"><h3>Coming soon</h3><p>This page isn't open yet.</p><a class="btn pri" href="/">Go to Home</a></div>`; return; }
   if (j.error) { $('#cards').innerHTML = `<div class="empty"><h3>Couldn't load</h3>${esc(j.error)}</div>`; return; }
-  ALL = j.creators || []; ME = j.me || ''; drawStats(); drawBrowse();
+  ALL = j.creators || []; ME = j.me || ''; drawStats(); drawBrowse(); fromLink();
 }
 $('#q').addEventListener('input', e => { F.q = e.target.value; drawBrowse(); });
 $('#fopen').onclick = () => { F.open = !F.open; $('#fopen').setAttribute('aria-pressed', F.open); drawBrowse(); };
@@ -445,16 +487,80 @@ function openLB(c, si, ii) {
   const el = modal(`<div><div class="stage">${designCard(s, id, lookFor(c, s, id), false, true)}
         ${many ? `<button class="nav p" aria-label="Previous">${ICON.left}</button><button class="nav n" aria-label="Next">${ICON.right}</button>` : ''}</div>
       ${many ? `<div class="dots">${s.imgs.map((x, i) => `<button data-ii="${i}" aria-current="${i === LB.ii}" aria-label="Design ${i + 1}"></button>`).join('')}</div>` : ''}</div>
-    <div class="info"><div><h2>${esc(s.name)}</h2><div class="by">by <a href="${esc(c.link)}" target="_blank" rel="noopener">@${esc(c.user)}</a> · ${c.open ? 'taking orders' : 'not taking orders'}</div></div>
-      <div class="facts"><div><span>Price</span><b>${esc(price(s))}</b></div><div><span>Available</span><b>${esc(c.bio || 'Ask')}</b></div></div>
+    <div class="info"><div><h2>${esc(s.name)}</h2><div class="by">by <a href="${esc(c.link)}" target="_blank" rel="noopener">@${esc(c.user)}</a> · ${({ 2: 'available now', 1: 'back at ' + avail(c).from, 0: 'not taking orders' })[avail(c).t]}</div></div>
+      <div class="facts"><div><span>Price</span><b>${esc(price(s))}</b></div><div><span>Available</span><b>${esc(avail(c).hours || 'Ask')}</b></div></div>
       <a class="btn pri" href="${esc(c.link)}" target="_blank" rel="noopener">Message @${esc(c.user)} on Real ${ICON.out}</a>
+      ${rateRow(c)}
       ${c.styles.length > 1 ? `<div><span class="lab">More from @${esc(c.user)}</span><div class="others">${c.styles.map((x, i) => i === si ? '' : `<button class="btn gh sm" data-si="${i}">${esc(x.name)}</button>`).join('')}</div></div>` : ''}</div>`);
   el.onclick = e => { if (e.target === el || e.target.closest('.close')) return closeLB(); const d = e.target.closest('[data-ii]'); if (d) return openLB(c, si, +d.dataset.ii);
     const o = e.target.closest('[data-si]'); if (o) return openLB(c, +o.dataset.si); if (e.target.closest('.nav.p')) step(-1); if (e.target.closest('.nav.n')) step(1); };
 }
 function step(d) { const n = LB.c.styles[LB.si].imgs.length; openLB(LB.c, LB.si, (LB.ii + d + n) % n); }
-function closeLB() { const el = $('#lb'); if (el) el.remove(); const was = LB; LB = null; document.body.style.overflow = ''; if (was && was.edit) drawStyles(); }
-addEventListener('keydown', e => { if (!LB) return; if (e.key === 'Escape') return closeLB(); if (!LB.edit && e.key === 'ArrowLeft') step(-1); if (!LB.edit && e.key === 'ArrowRight') step(1); });
+function closeLB() { const el = $('#lb'); if (el) el.remove(); const was = LB; LB = null; document.body.style.overflow = ''; if (was && was.edit && !was.rev) drawStyles(); }
+addEventListener('keydown', e => { if (!LB) return; if (e.key === 'Escape') return LB.form ? null : closeLB(); if (!LB.edit && e.key === 'ArrowLeft') step(-1); if (!LB.edit && e.key === 'ArrowRight') step(1); });
+
+/* ---------- Reviews ---------- */
+let RV = null;   // { c, d } the reviews window
+function rvModal(html) { const el = modal(html); el.querySelector('.lbin').classList.add('rev'); LB = { edit: true, rev: true }; return el; }
+async function openRevs(user) {
+  const c = ALL.find(x => x.user === user); if (!c) return; let el = rvModal(`<h2 class="rvh">Reviews of @${esc(c.user)}</h2><p class="hint" style="margin-top:14px">Loading…</p>`); el.onclick = e => { if (e.target === el || e.target.closest('.close')) closeLB(); };
+  const d = await api('reviews&u=' + encodeURIComponent(c.user)); if (!document.body.contains(el)) return; if (d.error) { el.querySelector('.hint').textContent = d.error; return; } RV = { c, d }; drawRevs(el);
+}
+function drawRevs(el) { const { c, d } = RV, r = d.rating;
+  el.querySelector('.lbin').innerHTML = `<button class="close" aria-label="Close">${ICON.x}</button><h2 class="rvh">Reviews of @${esc(c.user)}</h2>
+    ${r ? `<div class="rvsum"><div><div class="big">${r.avg.toFixed(1)}</div>${stars(r.avg)}</div><div class="bars" aria-hidden="true">${[5, 4, 3, 2, 1].map(n => `<div>${n}<i><b style="width:${r.dist[n - 1] / r.by * 100}%"></b></i>${r.dist[n - 1] || ''}</div>`).join('')}</div></div>
+      <p class="hint">${r.by} member${r.by === 1 ? '' : 's'}${r.n > r.by ? `, ${r.n} graphics. Each member counts once` : ''}.${r.took != null ? ` Usually takes ${lasted(r.took)} (from ${r.tookN} with times).` : ''}</p>` : '<p class="hint" style="margin-top:14px">No reviews yet.</p>'}
+    ${d.isCreator ? '' : `<p><button class="btn pri sm" type="button" data-rate="${esc(c.user)}">Rate a graphic from @${esc(c.user)}</button></p>`}
+    <div class="rvs">${d.reviews.map(x => `<article class="rv" data-id="${x.id}"><button class="ph chk" type="button" data-big="${esc(x.img)}" aria-label="See the graphic bigger"><img loading="lazy" decoding="async" src="${IMG(x.img, 1)}" alt="Graphic by ${esc(c.user)}"></button>
+      <div><div class="t"><b>${x.by ? `<a href="https://www.realapp.com/u/${encodeURIComponent(x.by)}" target="_blank" rel="noopener" style="text-decoration:none">@${esc(x.by)}</a>` : 'A member'}${x.own ? ' (you)' : ''}</b>${stars(x.stars)}</div>
+        <p>${esc(x.text)}</p>
+        <div class="m">${x.asked ? `<span>Took <b>${lasted(x.got - x.asked)}</b></span><span>Asked ${when(x.asked)}, got it ${when(x.got)}</span>` : ''}<span>${x.style ? esc(x.style) + ' · ' : ''}Reviewed ${when(x.ts)}${x.edited ? ', changed ' + when(x.edited) : ''}</span></div>
+        <div class="do">${x.own ? '<button class="lkb" type="button" data-rved>Change</button>' : ''}${x.own || d.owner ? '<button class="lkb" type="button" data-rvdel>Delete</button>' : ''}${!x.own && d.me ? '<button class="lkb" type="button" data-rvrep>Report</button>' : ''}</div></div></article>`).join('')}</div>`;
+  el.onclick = async e => { if (e.target === el || e.target.closest('.close')) return closeLB();
+    const big = e.target.closest('[data-big]'); if (big) { const v = document.createElement('div'); v.className = 'lb'; v.style.zIndex = 9670; v.innerHTML = `<div class="lbin one chk" style="padding:14px;width:min(560px,100%)"><button class="close" aria-label="Close">${ICON.x}</button><img src="${IMG(big.dataset.big)}" alt="" style="width:100%;max-height:80vh;object-fit:contain">`; v.onclick = () => v.remove(); document.body.appendChild(v); return; }
+    const a = e.target.closest('.rv'), x = a && d.reviews.find(y => y.id === +a.dataset.id); if (!x) return;
+    if (e.target.closest('[data-rved]')) return openRate(c.user, x);
+    const del = e.target.closest('[data-rvdel]'); if (del) { if (!del.dataset.sure) { del.dataset.sure = 1; del.textContent = 'Tap again to delete'; setTimeout(() => { if (del.isConnected) { delete del.dataset.sure; del.textContent = 'Delete'; } }, 4000); return; }
+      del.disabled = true; const j = await api('delreview', { id: x.id }); if (j.error) { toast(j.error, true); del.disabled = false; return; } toast('Review deleted.'); await loadBrowse(); openRevs(c.user); return; }
+    const rp = e.target.closest('[data-rvrep]'); if (rp) { rp.closest('.do').innerHTML = `<form style="display:grid;gap:8px;width:100%"><input class="in" maxlength="500" placeholder="What's wrong with it?" aria-label="What's wrong with it?" style="font-size:16px"><button class="btn gh sm" style="justify-self:start">Send report</button></form>`; const f = a.querySelector('form'); f.querySelector('input').focus();
+      f.onsubmit = async ev => { ev.preventDefault(); const j = await api('reportreview', { id: x.id, why: f.querySelector('input').value }); if (j.error) { toast(j.error, true); return; } f.outerHTML = '<span class="hint">Reported. Dennis will look at it.</span>'; }; } };
+}
+const dt = t => { const d = new Date(t - new Date(t).getTimezoneOffset() * 60000); return d.toISOString().slice(0, 16); };
+let RIMG = null;
+function openRate(user, old) {
+  if (!tok()) { const el = rvModal(`<h2 class="rvh">Sign in to rate</h2><p class="hint" style="margin:12px 0 16px">Reviews come from Rax Academy members, so people know they're real.</p><a class="btn pri" href="/?next=/graphics">Sign in</a>`); el.onclick = e => { if (e.target === el || e.target.closest('.close')) closeLB(); }; return; }
+  RIMG = null; let st = old ? old.stars : 0; const list = ALL.filter(c => !c.mine).map(c => c.user).sort((a, b) => a.localeCompare(b));
+  const el = rvModal(`<form class="rf" novalidate><h2>${old ? 'Change your review' : user ? `Rate a graphic from @${esc(user)}` : 'Rate a graphic you got'}</h2>
+    ${user ? '' : `<div class="f"><label for="ru">Who made it?</label><select class="in" id="ru"><option value="">Pick a creator</option>${list.map(u => `<option>${esc(u)}</option>`).join('')}</select><p class="hint" style="margin-top:6px;font-size:13px">Only creators with a card on this page can be rated.</p></div>`}
+    <div class="f"><span class="l">The graphic you got</span><button class="drop chk" type="button" id="rdrop">${old ? `<img src="${IMG(old.img, 1)}" alt="Your graphic">` : 'Tap to add the image'}</button></div>
+    <div class="f"><span class="l" id="rsl">Your rating</span><div class="pick" id="rstars" role="radiogroup" aria-labelledby="rsl">${[1, 2, 3, 4, 5].map(n => `<button type="button" role="radio" data-n="${n}" aria-label="${n} star${n === 1 ? '' : 's'}">${STAR}</button>`).join('')}</div></div>
+    <div class="f" id="rsty" hidden><label for="rstyle">Which style? (optional)</label><select class="in" id="rstyle"></select></div>
+    <div class="f"><label for="rtext">How was it?</label><textarea class="in" id="rtext" maxlength="600" placeholder="What you asked for, how close it came, and how they were to deal with">${esc(old ? old.text : '')}</textarea></div>
+    <div class="f"><div class="two" id="rtimes"><div><label for="rask" class="l" style="font-weight:700;font-size:14px;display:block;margin-bottom:6px">When did you ask?</label><input class="in" type="datetime-local" id="rask" max="${dt(Date.now())}" value="${old && old.asked ? dt(old.asked) : ''}"></div><div><label for="rgot" class="l" style="font-weight:700;font-size:14px;display:block;margin-bottom:6px">When did you get it?</label><input class="in" type="datetime-local" id="rgot" max="${dt(Date.now())}" value="${old && old.got ? dt(old.got) : ''}"></div></div>
+      <p class="tooks" id="rtook"></p><label class="cb"><input type="checkbox" id="rno"${old && !old.asked ? ' checked' : ''}>I don't remember the times</label><p class="hint" style="font-size:13px;margin-top:4px">Your messages on Real show the exact times. They work out how long this creator takes, so please don't guess.</p></div>
+    <p class="err" id="rerr" role="alert"></p><button class="btn pri" id="rgo">${old ? 'Save changes' : 'Post review'}</button></form>`);
+  LB.form = true;
+  const q = i => el.querySelector(i), who = () => user || q('#ru').value, ms = i => { const v = q(i).value; return v ? new Date(v).getTime() : 0; };
+  const paint = () => { el.querySelectorAll('#rstars button').forEach(b => { b.classList.toggle('on', +b.dataset.n <= st); b.setAttribute('aria-checked', String(+b.dataset.n === st)); });
+    q('#rtimes').hidden = q('#rno').checked; const a = ms('#rask'), g = ms('#rgot'); q('#rtook').textContent = !q('#rno').checked && a && g && g >= a ? `Took ${lasted(g - a)}` : ''; };
+  const styles = () => { const c = ALL.find(x => x.user === who()), l = c ? c.styles.map(s => s.name) : []; if (old && old.style && !l.includes(old.style)) l.push(old.style); q('#rsty').hidden = !l.length; q('#rstyle').innerHTML = '<option value="">Something else</option>' + l.map(n => `<option${old && old.style === n ? ' selected' : ''}>${esc(n)}</option>`).join(''); };
+  paint(); styles(); if (q('#ru')) q('#ru').onchange = styles; el.oninput = paint; q('#rstars').onclick = e => { const b = e.target.closest('[data-n]'); if (b) { st = +b.dataset.n; paint(); } };
+  q('#rdrop').onclick = () => { const f = $('#rfile'); f.value = ''; f.onchange = async () => { const x = f.files[0]; if (!x) return; q('#rdrop').textContent = 'Reading the image…'; try { const b = await shrink(x); if (!b.main) throw 0; RIMG = { data: await b64(b.main), thumb: b.thumb ? await b64(b.thumb) : null }; q('#rdrop').innerHTML = `<img src="${RIMG.data}" alt="Your graphic">`; } catch (e2) { RIMG = null; q('#rdrop').textContent = "Couldn't read that image. Tap to try another."; } }; f.click(); };
+  // A half-written review isn't lost to a tap beside the window; only the X closes it.
+  el.onclick = e => { if (e.target.closest('.close')) closeLB(); };
+  q('form').onsubmit = async e => { e.preventDefault(); const bad = t => { q('#rerr').textContent = t; q('#rerr').scrollIntoView({ block: 'nearest' }); }; bad('');
+    if (!who()) return bad('Pick who made it.'); if (!old && !RIMG) return bad('Add the graphic you got.'); if (!st) return bad('Pick 1 to 5 stars.'); if (q('#rtext').value.trim().length < 10) return bad('Say how it was, in at least a few words.');
+    if (!q('#rno').checked && (!ms('#rask') || !ms('#rgot'))) return bad("Add both times, or tick that you don't remember.");
+    q('#rgo').disabled = true; q('#rgo').textContent = 'Posting…'; const u = who();
+    const j = await api('review', { ...(old ? { id: old.id } : {}), u, stars: st, text: q('#rtext').value, style: q('#rstyle').value, noTimes: q('#rno').checked, asked: ms('#rask'), got: ms('#rgot'), ...(RIMG || {}) });
+    if (j.error) { q('#rgo').disabled = false; q('#rgo').textContent = old ? 'Save changes' : 'Post review'; return bad(j.error); }
+    RIMG = null; toast(old ? 'Review changed.' : 'Posted. Thanks for rating.'); await loadBrowse(); openRevs(u); };
+}
+document.addEventListener('click', e => { const r = e.target.closest('[data-rate]'), v = e.target.closest('[data-revs]'); if (r) openRate(r.dataset.rate); else if (v) openRevs(v.dataset.revs); });
+// raxacademy.app/graphics?rate=name opens the form, ?reviews=name their reviews (once).
+let LINKED = false; function fromLink() { if (LINKED) return; LINKED = true; const p = new URLSearchParams(location.search), f = n => { const c = ALL.find(x => x.user.toLowerCase() === String(p.get(n) || '').replace(/^@/, '').toLowerCase()); return c && c.user; }; if (f('rate')) openRate(f('rate')); else if (f('reviews')) openRevs(f('reviews')); }
+// Someone's hours start or end while the page is open: the order follows.
+setInterval(() => { if (document.hidden || TAB !== 'b' || !ALL.length || F.sort !== 'top') return; const now = ALL.map(c => c.user + avail(c).t); if (DRAWN && now.some(k => !(',' + DRAWN + ',').includes(',' + k + ',')) && !F.q && !F.open) { drawStats(); drawBrowse(); } }, 60000);
 
 // Size and move a design in the circle: 50-150 %, shifted up to 60 % of the circle each way. Drag or nudge.
 function openSize(si, j) {

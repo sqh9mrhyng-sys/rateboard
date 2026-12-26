@@ -825,7 +825,7 @@ async function inboxItems(env, db, only) {
 function outcomeText(item, status) {
   const word = status === 'done' ? 'has been completed' : 'has been denied';
   if (item.src === 'feature') return `Your feature request "${String(item.title || '').slice(0, 120)}" ${word}.`;
-  if (XSRC.includes(item.src)) { const t = String(item.title || item.detail || ''); return `Your ${{ ai: 'Ask Rax Academy feedback', pred: 'Predictions request', contact: 'message', data: 'wrong-data report' }[item.src]} "${t.slice(0, 80)}${t.length > 80 ? '\u2026' : ''}" ${word}.`; }
+  if (XSRC.includes(item.src)) { const t = String(item.title || item.detail || ''); return `Your ${{ ai: 'Ask Rax Academy feedback', pred: 'Predictions request', contact: 'message', data: 'wrong-data report', gfx: 'report of a Graphics review' }[item.src]} "${t.slice(0, 80)}${t.length > 80 ? '\u2026' : ''}" ${word}.`; }
   if (item.target) return `Your report of @${item.target} ${word}.`;
   return `Your report "${String(item.detail || '').slice(0, 80)}${String(item.detail || '').length > 80 ? '…' : ''}" ${word}.`;
 }
@@ -11743,7 +11743,7 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
       const text = String(b.text || '').trim().slice(0, 1000);
       if (!text) return json({ error: 'Write a message first.' }, 400);
       if (!item.about) return json({ error: 'Nobody is named in this report.' }, 400);
-      const head = `This message is in reference to a ${item.src === 'swap' ? 'Swaps' : 'board'} report made about you`;
+      const head = `This message is in reference to a ${item.src === 'swap' ? 'Swaps' : item.src === 'gfx' ? 'Graphics review' : 'board'} report made about you`;
       out.dm = await adminDm(db, auth, item.about, `${head}\n-\n${text}`, `${item.src}:${item.id}:about`);
       return json(out);
     }
