@@ -1452,7 +1452,7 @@ export async function swapDemand(env, db, now = Date.now()) {
   await matchCols(db); await db.prepare(PUSH_DDL).run(); await db.prepare(RESTRICT_DDL).run(); await db.prepare(SBLOCK_DDL).run();
   const day = confirmDayNow(now), first = Math.ceil((now + 1) / 3600000) * 3600000, hrs = [];
   for (let t = first; t < first + 24 * 3600000 && hrs.length < 4; t += 3600000) if (!noSwapHour(t) && swapDay(t) === day) hrs.push({ due: t, swap: 0, buy: 0, sell: 0, late: 0 });
-  const us = ((await db.prepare(`SELECT key, wants, slots, sched, b160, s160, only160, buyOnly, sell160m, sell160h, lateOn, skipDay FROM swap_users WHERE active=1 AND passes IS NOT NULL AND confirmDay=?
+  const us = ((await db.prepare(`SELECT key, wants, slots, sched, b160, s160, only160, buyOnly, sell160m, sell160h, lateOn, skipDay FROM swap_users WHERE active=1 AND scannedAt > 0 AND confirmDay=?
       AND LOWER(key) IN (SELECT key FROM push_subs) AND key NOT IN (SELECT key FROM restricted) AND key NOT IN (SELECT key FROM swap_block)`).bind(day).all()).results) || [];
   const want = new Map();
   for (const r of us) { const u = { ...r, slots: parse(r.slots, []), sched: parse(r.sched, null) }, sk = parse(r.skipDay, {}) || {}, w = u.only160 ? [] : parse(r.wants, []).slice(0, MAX_WANTS).filter(k => sk[k] !== day), sh = parse(r.sell160h, []).map(Number);

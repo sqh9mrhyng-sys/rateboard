@@ -320,6 +320,14 @@ async function route(ctx) {
 const SEC_HEADERS = { 'x-frame-options': 'SAMEORIGIN', 'content-security-policy': "frame-ancestors 'self'", 'strict-transport-security': 'max-age=15552000',
   'x-content-type-options': 'nosniff', 'referrer-policy': 'strict-origin-when-cross-origin' };
 let inflight = 0, heavyWaiting = 0;
+/* A process that died left no reason in the log (2026-12-26: jobs, heavy and web ended with code 1 within minutes of each
+   other while the disk was busy). The reason is written now - the message and where in our code, never member details.
+   "database is locked" from a write nobody was waiting for used to end the whole process and every request in it; that one
+   write is lost and logged instead. Anything else still ends the process, as before. */
+const died = kind => e => { const busy = /SQLITE_BUSY|database is locked/i.test(`${e && e.code} ${e && e.message}`), at = String((e && e.stack) || '').split('\n').filter(l => /\/(functions|lib|server)\//.test(l)).slice(0, 3).map(l => l.trim().replace(/^at /, '').replace(/file:\/\/\S*\/(functions|lib|server)\//, '$1/')).join(' < ');
+  try { fs.appendFileSync(path.join(DATA, 'server-events.log'), `${new Date().toISOString()} ${ROLE} ${kind}${busy ? ' (kept running)' : ' - ending'}: ${String((e && (e.code || e.name)) || 'error')} ${busy ? 'database is locked' : String((e && e.message) || e).replace(/\s+/g, ' ').slice(0, 120)} | ${at.slice(0, 300)}\n`); } catch (x) {}
+  if (!busy) { console.error(kind, e); process.exit(1); } };
+process.on('unhandledRejection', died('unhandled rejection')); process.on('uncaughtException', died('uncaught error'));
 /* Out-of-memory trail (2026-12-20: the jobs process hit its heap limit every minute and died with no record of
    what was running). Requests in flight and the minute jobs still running (globalThis.__jobRun, set in rax.js)
    are written to server-events.log once the heap passes 600MB, at most every 20 seconds. Paths and job names only. */
@@ -404,6 +412,19 @@ const server = http.createServer(async (req, res) => {
     try { res.writeHead(500, { 'content-type': 'text/plain' }); res.end('Server error'); } catch (x) {}
   } finally { inflight--; }
 });
+/* What the disk is doing, for the two-minute line (2026-12-26): this process's reads and writes, how long everything waited on
+   the disk (Linux's own measure), the size of the database's unmerged writes, and the queries that took the most time. */
+let io0 = null; const diskUse = () => { const mb = v => Math.round(v / 1048576), out = [];
+  try { const o = Object.fromEntries(fs.readFileSync('/proc/self/io', 'utf8').trim().split('\n').map(l => l.split(': ')).map(([k, v]) => [k, Number(v)])); if (io0) out.push(`disk read ${mb(o.read_bytes - io0.read_bytes)}MB wrote ${mb(o.write_bytes - io0.write_bytes)}MB`); io0 = o; } catch (e) {}
+  try { out.push('disk wait ' + (/some avg10=\S+ avg60=(\S+)/.exec(fs.readFileSync('/proc/pressure/io', 'utf8')) || [])[1] + '%'); } catch (e) {}
+  try { out.push(`wal ${mb(fs.statSync(path.join(DATA, 'rateboard.db-wal')).size)}+${mb(fs.statSync(path.join(DATA, 'kv.db-wal')).size)}MB`); } catch (e) {}
+  try { out.push('db ' + env.RATEBOARD_DB.top(3)); } catch (e) {} return out.join(', '); };
+/* The members table keeps each member's whole pass list (hundreds of KB) in the middle of the row, so asking everyone's hours or
+   settings read every list: 328MB a time in a test the size of ours, several times a minute. This index holds the small columns, so those questions
+   read 0.1MB. Made once, by the jobs process. */
+if (ROLE === 'jobs' || ROLE === 'all') setTimeout(() => { try { const has = new Set(env.RATEBOARD_DB.raw.prepare('PRAGMA table_info(swap_users)').all().map(c => c.name)), cols = ['active', 'confirmDay', 'key', 'scannedAt', 'wants', 'slots', 'sched', 'skipDay', 'b160', 's160', 'only160', 'buyOnly', 'sell160m', 'sell160h', 'lateOn', 'hashId', 'rsUser']; if (!cols.every(c => has.has(c))) return;
+  if (env.RATEBOARD_DB.raw.prepare("SELECT 1 FROM sqlite_master WHERE type='index' AND name='swap_users_light'").get()) return; const t = Date.now(); env.RATEBOARD_DB.raw.exec(`CREATE INDEX IF NOT EXISTS swap_users_light ON swap_users (${cols.join(', ')})`);
+  fs.appendFileSync(path.join(DATA, 'server-events.log'), `${new Date().toISOString()} ${ROLE} made swap_users_light in ${Date.now() - t}ms\n`); } catch (e) { try { fs.appendFileSync(path.join(DATA, 'server-events.log'), `${new Date().toISOString()} ${ROLE} swap_users_light not made: ${String(e.message).slice(0, 80)}\n`); } catch (x) {} } }, 6000).unref();
 server.listen(PORT, '127.0.0.1', () => console.log(`Rax Academy (${ROLE}) on http://127.0.0.1:${PORT}`));
 /* The heavy process restarts itself once it holds over 1.5GB (2026-11-13: it
    grew to 3GB of the droplet's 4GB). It waits for a quiet moment, up to 2GB. */
@@ -412,7 +433,7 @@ if (ROLE === 'heavy') setInterval(() => { const mb = process.memoryUsage().rss /
 // Every 5 minutes each process notes its memory and load (2026-11-13), so a crash leaves a trail.
 let cpu0 = process.cpuUsage(), cpuT = Date.now();
 setInterval(async () => { try { const os = await import('node:os'); const c = process.cpuUsage(cpu0), pct = Math.round((c.user + c.system) / 1000 / (Date.now() - cpuT) * 100); cpu0 = process.cpuUsage(); cpuT = Date.now();
-  fs.appendFileSync(path.join(DATA, 'server-events.log'), `${new Date().toISOString()} ${ROLE} pid ${process.pid}: cpu ${pct}%, rss ${Math.round(process.memoryUsage().rss / 1048576)}MB, free ${Math.round(os.freemem() / 1048576)}MB, load ${os.loadavg()[0].toFixed(2)}, in flight ${inflight}\n`); } catch (e) {} }, 120000).unref();
+  fs.appendFileSync(path.join(DATA, 'server-events.log'), `${new Date().toISOString()} ${ROLE} pid ${process.pid}: cpu ${pct}%, rss ${Math.round(process.memoryUsage().rss / 1048576)}MB, free ${Math.round(os.freemem() / 1048576)}MB, load ${os.loadavg()[0].toFixed(2)}, in flight ${inflight}, ${diskUse()}\n`); } catch (e) {} }, Number(process.env.HEALTH_MS) || 120000).unref();
 
 /* The old cron Worker, every minute: it pokes the collectors on /api/rax
    (which also starts the swap DM and scan ticks). Its address is pointed here. */

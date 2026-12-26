@@ -102,7 +102,7 @@ function drawMock(look) {
     if (!j.mine) fetch('/api/swaps?op=lookcopy&id=' + encodeURIComponent(id), { method: 'POST', headers: tok() ? { 'x-rb-token': tok() } : {} }).catch(() => {});
     await window.rbKeepLook(look);
     window.rbApplyTheme && rbApplyTheme(look.theme || '', look.custom); window.rbApplyClouds && rbApplyClouds(look.clouds || null);
-    document.documentElement.classList.toggle('rb-still', !!look.still);
+    document.documentElement.classList.toggle('rb-still', rbStill(Object.assign(JSON.parse(localStorage.getItem('rb_ui_v1') || '{}') || {}, { still: !!look.still })));
     b.textContent = 'It\u2019s yours now \u2713';
     $('#msg').innerHTML = '<button class="btn" type="button" id="undo" style="width:100%">Undo - go back to my old UI</button>';
     $('#undo').onclick = async () => { let prev = null; try { prev = JSON.parse(localStorage.getItem('rb_ui_prev_v1') || 'null'); } catch (e) {}

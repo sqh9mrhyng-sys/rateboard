@@ -35,8 +35,13 @@
   if (tst && tst.look) p = Object.assign({}, p, { theme: tst.look.theme || '', custom: tst.look.custom, clouds: tst.look.clouds || null, still: !!tst.look.still });
   window.RB_UI_TEST = tst && tst.look ? tst : null;
   if (p.theme) window.rbApplyTheme(p.theme, p.custom);
-  /* Moving background (2026-12-17): on unless the member switched it off on Home's UI panel. */
-  if (p.still) document.documentElement.classList.add('rb-still');
+  /* Moving background (2026-12-17): on unless the member switched it off on Home's UI panel. On phones it is still
+     unless they turned it on there (Dennis, 2026-12-26: "extremely laggy since a few updates"): with every box frosted,
+     a phone has to blur the clouds again each time they move, even on a page nobody is touching. */
+  window.RB_PHONE = false; try { window.RB_PHONE = matchMedia('(pointer:coarse)').matches && Math.min(screen.width, screen.height) < 600; } catch (e) {}
+  window.rbStill = function (u) { return !!(u && u.still) || (window.RB_PHONE && !(u && u.phoneMove)); };
+  window.rbMoveSet = function (on) { return window.RB_PHONE ? (on ? { phoneMove: true, still: false } : { phoneMove: false }) : { still: !on }; };   // what the switch saves
+  if (window.rbStill(p)) document.documentElement.classList.add('rb-still');
 })();
 /* Background clouds (2026-12-18, Misc > Background). A member's own clouds replace the default ones: each has a spot on
    the screen (x, y in % of the screen), a size, a strength and a colour ('tile' / 'accent' follow the theme). The cloud

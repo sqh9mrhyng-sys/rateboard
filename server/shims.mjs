@@ -21,7 +21,10 @@ class Stmt {
     if (!st) { st = this.db.raw.prepare(this.sql); this.db._cache.set(this.sql, st); if (this.db._cache.size > 2000) this.db._cache.clear(); }
     return st;
   }
-  _all() {
+  // Time each query takes, added up by its text (values left out), for the server's two-minute line.
+  _t(f) { const t = performance.now(); try { return f(); } finally { const d = performance.now() - t; if (d > 2) { const T = this.db._time, c = T.get(this.sql); if (c) { c[0] += d; c[1]++; } else if (T.size < 500) T.set(this.sql, [d, 1]); } } }
+  _all() { return this._t(() => this._all0()); }
+  _all0() {
     const st = this._st();
     if (st.reader) return { results: st.all(...this.args), meta: { changes: 0 } };
     const r = st.run(...this.args);
@@ -30,7 +33,7 @@ class Stmt {
   async first(col) {
     const st = this._st();
     if (!st.reader) { this._all(); return null; }
-    const row = st.get(...this.args);
+    const row = this._t(() => st.get(...this.args));
     if (row == null) return null;
     return col ? row[col] : row;
   }
@@ -45,8 +48,9 @@ export class D1 {
     this.raw.pragma('journal_mode = WAL');
     this.raw.pragma('synchronous = NORMAL');
     this.raw.pragma('busy_timeout = 5000');
-    this._cache = new Map();
+    this._cache = new Map(); this._time = new Map();
   }
+  top(n) { const L = [...this._time].sort((a, b) => b[1][0] - a[1][0]).slice(0, n); this._time.clear(); return L.map(([q, [ms, k]]) => `${Math.round(ms)}ms/${k} ${q.replace(/'[^']*'/g, "'-'").replace(/\s+/g, ' ').replace(/SELECT .*? FROM/, 'SELECT FROM').slice(0, 70)}`).join(' ; ') || 'quiet'; }
   prepare(sql) { return new Stmt(this, sql); }
   async batch(stmts) {
     const out = [];

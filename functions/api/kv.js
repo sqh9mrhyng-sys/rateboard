@@ -793,7 +793,7 @@ export async function onRequestPost({ request, env, waitUntil }) {
       if (Array.isArray(s0.navOrder)) p.navOrder = s0.navOrder.filter(x => typeof x === 'string').slice(0, 40).map(x => x.slice(0, 40));
       if (Array.isArray(s0.hideReps)) p.hideReps = s0.hideReps.filter(x => typeof x === 'string').slice(-300).map(x => x.slice(0, 60));
       if (Array.isArray(s0.mine)) p.mine = s0.mine.filter(x => typeof x === 'string').slice(0, 150).map(x => x.slice(0, 80));   // Your account shortcuts (2026-12-14)
-      if (s0.compact != null) p.compact = !!s0.compact; if (s0.short != null) p.short = !!s0.short; if (s0.still != null) p.still = !!s0.still;   // moving background off (2026-12-17)
+      if (s0.compact != null) p.compact = !!s0.compact; if (s0.short != null) p.short = !!s0.short; if (s0.still != null) p.still = !!s0.still; if (s0.phoneMove != null) p.phoneMove = !!s0.phoneMove;   // moving background off (2026-12-17)
       /* Background clouds (2026-12-18, Misc > Background): a member's own clouds, texture and speed; null = default. */
       if (s0.clouds === null) delete p.clouds;
       else if (s0.clouds && typeof s0.clouds === 'object') { const cl = (a, lo, hi, d) => { const n = Number(a); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };

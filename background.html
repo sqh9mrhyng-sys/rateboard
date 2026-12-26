@@ -107,13 +107,13 @@ const pvStyle = document.createElement('style'); document.head.appendChild(pvSty
 function paint() {
   pvStyle.textContent = window.rbCloudCSS(C, '.pv');
   if (window.rbApplyClouds) window.rbApplyClouds(custom ? C : null);
-  $('#pv').classList.toggle('still', !!UI.still);
+  $('#pv').classList.toggle('still', rbStill(UI));
   const pv = $('#pv');
   pv.innerHTML = '<div class="box" style="top:10%"></div><div class="box" style="top:24%"></div><div class="box" style="top:38%"></div><div class="box" style="top:52%"></div>'
     + C.list.map((c, i) => `<div class="dot${i === sel ? ' on' : ''}" data-i="${i}" style="left:${Math.max(0, Math.min(100, c.x))}%;top:${Math.max(0, Math.min(100, c.y))}%;background:${show(c.c)}"><b>${i + 1}</b></div>`).join('');
   $('#tex').value = C.tex; $('#texv').textContent = Math.round(C.tex * 100) + '%';
   $('#sp').value = C.speed; $('#spv').textContent = C.speed + '×';
-  $('#move').checked = !UI.still;
+  $('#move').checked = !rbStill(UI);
   $('#presets').innerHTML = Object.keys(PRESETS).map(k => `<button class="chip" type="button" data-p="${k}">${k}</button>`).join('');
   drawList();
 }
@@ -151,8 +151,8 @@ $('#list').addEventListener('input', e => { const row = e.target.closest('.cl');
 $('#list').addEventListener('change', e => { if (e.target.dataset.own != null) drawList(); });
 $('#tex').oninput = e => { C.tex = Number(e.target.value); $('#texv').textContent = Math.round(C.tex * 100) + '%'; custom = true; pvStyle.textContent = window.rbCloudCSS(C, '.pv'); window.rbApplyClouds(C); changed(); };
 $('#sp').oninput = e => { C.speed = Number(e.target.value); $('#spv').textContent = C.speed + '×'; custom = true; pvStyle.textContent = window.rbCloudCSS(C, '.pv'); window.rbApplyClouds(C); changed(); };
-$('#move').onchange = e => { UI.still = !e.target.checked; ls.set('rb_ui_v1', JSON.stringify(UI)); document.documentElement.classList.toggle('rb-still', UI.still); $('#pv').classList.toggle('still', UI.still);
-  const t = tok(); if (t) fetch('/api/kv', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-rb-token': t }, body: JSON.stringify({ op: 'uiPrefs', set: { still: UI.still } }) }).catch(() => {}); };
+$('#move').onchange = e => { const set = rbMoveSet(e.target.checked); Object.assign(UI, set); ls.set('rb_ui_v1', JSON.stringify(UI)); document.documentElement.classList.toggle('rb-still', rbStill(UI)); $('#pv').classList.toggle('still', rbStill(UI));
+  const t = tok(); if (t) fetch('/api/kv', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-rb-token': t }, body: JSON.stringify({ op: 'uiPrefs', set }) }).catch(() => {}); };
 $('#add').onclick = () => { if (C.list.length >= 12) { $('#saved').textContent = '12 clouds at most.'; return; } C.list.push({ x: 50, y: 50, r: 60, a: .55, c: PALETTE[(C.list.length + 2) % PALETTE.length] }); sel = C.list.length - 1; paint(); changed(); };
 $('#reset').onclick = () => { C = DEF(); sel = 0; custom = false; paint(); clearTimeout(saveT); save().then(() => { $('#saved').textContent = 'Back to the default'; }); };
 $('#presets').addEventListener('click', e => { const b = e.target.closest('[data-p]'); if (!b) return; C = PRESETS[b.dataset.p](); sel = 0; custom = b.dataset.p !== 'Default'; paint(); if (custom) changed(); else { clearTimeout(saveT); save(); } });
