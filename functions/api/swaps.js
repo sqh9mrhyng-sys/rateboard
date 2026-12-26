@@ -759,18 +759,21 @@ async function indexNames(db, keys) {
     out.set(k, `${n || 'Player ' + id} ${LG[sp] || sp} ${se}`); }
   return out;
 }
+import { XSRC, extraItems, closeExtra, predReply, withPredReplies, adminMembers } from '../../lib/adminbox.js';
 const RPM_DDL = 'CREATE TABLE IF NOT EXISTS report_msgs (id INTEGER PRIMARY KEY AUTOINCREMENT, ref TEXT, who TEXT, text TEXT, ts INTEGER)';
 // Every report and feature request from the last 60 days, open or closed, for the Reports page.
-async function rpAll(env, db) {
+async function rpAll(env, db, opt = {}) {
   const out = [], since = Date.now() - 60 * 86400000, st = v => v === 'open' ? 'open' : v === 'declined' ? 'denied' : 'resolved';
   const KIND = { user: 'Wrong usage', refund: 'Called-off swap', problem: 'A problem' };
-  for (const r of ((await db.prepare('SELECT rowid AS id, ts, by_user, kind, target, detail, status, matchId FROM swap_reports WHERE ts > ? ORDER BY ts DESC LIMIT 600').bind(since).all()).results || []))
+  for (const r of ((await db.prepare("SELECT rowid AS id, ts, by_user, kind, target, detail, status, matchId FROM swap_reports WHERE ts > ? OR status='open' ORDER BY ts DESC LIMIT 600").bind(since).all()).results || []))
     out.push({ ref: 'swap:' + r.id, src: 'swap', id: String(r.id), ts: Number(r.ts), by: r.by_user, target: r.target || null, kind: 'Swaps · ' + (KIND[r.kind] || 'Report'), detail: r.detail || '', status: st(r.status || 'open'), matchId: r.matchId || null });
   try { const m = JSON.parse((await env.RATEBOARD_KV.get(BOARD_KV)) || '{}') || {};
-    for (const r of (m.reports || [])) if (Number(r.ts) > since) out.push({ ref: 'board:' + r.id, src: 'board', id: String(r.id), ts: Number(r.ts), by: r.by, target: r.target || null, kind: 'Board · Member report', detail: r.reason || '', status: st(r.status || 'open') }); } catch (e) {}
+    for (const r of (m.reports || [])) if (Number(r.ts) > since || r.status === 'open') out.push({ ref: 'board:' + r.id, src: 'board', id: String(r.id), ts: Number(r.ts), by: r.by, target: r.target || null, kind: 'Board · Member report', detail: r.reason || '', status: st(r.status || 'open') }); } catch (e) {}
   try { await db.prepare(`CREATE TABLE IF NOT EXISTS features (id TEXT PRIMARY KEY, ts INTEGER NOT NULL, by_user TEXT NOT NULL, kind TEXT, title TEXT NOT NULL, detail TEXT, status TEXT NOT NULL DEFAULT 'open')`).run();
-    for (const r of ((await db.prepare('SELECT id, ts, by_user, kind, title, detail, status FROM features WHERE ts > ? ORDER BY ts DESC LIMIT 600').bind(since).all()).results || []))
+    for (const r of ((await db.prepare("SELECT id, ts, by_user, kind, title, detail, status FROM features WHERE ts > ? OR status='open' ORDER BY ts DESC LIMIT 900").bind(since).all()).results || []))
       out.push({ ref: 'feature:' + r.id, src: 'feature', id: String(r.id), ts: Number(r.ts), by: r.by_user, target: null, kind: 'Feature request' + (r.kind ? ' · ' + r.kind : ''), title: r.title, detail: r.detail || '', status: r.status === 'open' ? 'open' : r.status === 'declined' ? 'denied' : 'resolved' }); } catch (e) {}
+  // Ask Rax Academy, Predictions, contact form and wrong-data reports (2026-12-26, lib/adminbox.js).
+  if (opt.extra) { try { out.push(...await extraItems(env, db, opt.extra)); } catch (e) {} }
   return out;
 }
 async function inboxItems(env, db, only) {
@@ -785,6 +788,7 @@ async function inboxItems(env, db, only) {
   try { await db.prepare(`CREATE TABLE IF NOT EXISTS features (id TEXT PRIMARY KEY, ts INTEGER NOT NULL, by_user TEXT NOT NULL, kind TEXT, title TEXT NOT NULL, detail TEXT, status TEXT NOT NULL DEFAULT 'open')`).run();
     for (const r of ((await db.prepare("SELECT id, ts, by_user, kind, title, detail FROM features WHERE status='open' ORDER BY ts DESC LIMIT 300").all()).results || []))
       out.push({ src: 'feature', id: String(r.id), ts: r.ts, by: r.by_user, target: null, kind: 'Feature request' + (r.kind ? ' · ' + r.kind : ''), title: r.title, detail: r.detail || '' }); } catch (e) {}
+  if (only && XSRC.includes(only.src)) out.push(...(await extraItems(env, db, { admin: true, src: only.src, id: only.id })).filter(x => x.status === 'open'));
   out.sort((a, b) => b.ts - a.ts);
   if (only) out = out.filter(x => x.src === only.src && x.id === String(only.id));
   const who = await whoMany(db, out.flatMap(x => [x.by, x.target]));
@@ -821,10 +825,12 @@ async function inboxItems(env, db, only) {
 function outcomeText(item, status) {
   const word = status === 'done' ? 'has been completed' : 'has been denied';
   if (item.src === 'feature') return `Your feature request "${String(item.title || '').slice(0, 120)}" ${word}.`;
+  if (XSRC.includes(item.src)) { const t = String(item.title || item.detail || ''); return `Your ${{ ai: 'Ask Rax Academy feedback', pred: 'Predictions request', contact: 'message', data: 'wrong-data report' }[item.src]} "${t.slice(0, 80)}${t.length > 80 ? '\u2026' : ''}" ${word}.`; }
   if (item.target) return `Your report of @${item.target} ${word}.`;
   return `Your report "${String(item.detail || '').slice(0, 80)}${String(item.detail || '').length > 80 ? '…' : ''}" ${word}.`;
 }
 async function closeItem(env, db, item, status) {
+  if (XSRC.includes(item.src)) return closeExtra(env, db, item, status);
   if (item.src === 'swap') {
     if (status === 'delete') await db.prepare('DELETE FROM swap_reports WHERE rowid=?').bind(Number(item.id)).run();
     else await db.prepare('UPDATE swap_reports SET status=? WHERE rowid=?').bind(status === 'done' ? 'closed' : 'declined', Number(item.id)).run();
@@ -10624,8 +10630,8 @@ async function handle({ request, env, waitUntil }) {
         const text = String(b.text || '').trim().slice(0, 2000); if (text.length < 3) return json({ error: 'Write a little more first.' }, 400);
         if (!(await allow(url.origin, 'aifb:' + meKey, 10, 3600))) return json({ error: 'Lots of feedback this hour - thank you! Try again later.' }, 429);
         const chat = Array.isArray(b.chat) ? b.chat.slice(-6).map(m => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: String(m.content || '').slice(0, 1200) })) : [];
-        await db.prepare('INSERT INTO ai_feedback (ts, who, text, chat) VALUES (?, ?, ?, ?)').bind(Date.now(), meKey, text, JSON.stringify(chat)).run();
-        if (!isOwner) { try { const { pushTo } = await import('../../lib/webpush.js'); await pushTo(env, db, 'dennis', { title: 'Ask Rax Academy feedback', body: `@${meKey}: ${text.slice(0, 140)}`, url: '/ai#feedback', tag: 'aifb' }); } catch (e) {} }
+        const ins = await db.prepare('INSERT INTO ai_feedback (ts, who, text, chat) VALUES (?, ?, ?, ?)').bind(Date.now(), meKey, text, JSON.stringify(chat)).run();
+        if (!isOwner) { try { const { pushTo } = await import('../../lib/webpush.js'); await pushTo(env, db, 'dennis', { title: 'Ask Rax Academy feedback', body: `@${meKey}: ${text.slice(0, 140)}`, url: '/admin#' + encodeURIComponent('ai:' + ((ins && ins.meta && ins.meta.last_row_id) || '')), tag: 'aifb' }); } catch (e) {} }
         return json({ ok: true });
       }
       if (!isOwner) return json({ error: 'Only Dennis can read feedback.' }, 403);
@@ -10904,10 +10910,10 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
     const ip = request.headers.get('cf-connecting-ip') || request.headers.get('x-forwarded-for') || '';
     if (!(await allow(url.origin, 'contact:' + ip, 3, 3600)) || !(await allow(url.origin, 'contact-all', 60, 86400))) return json({ error: 'Too many messages right now - try again later.' }, 429);
     await db.prepare('CREATE TABLE IF NOT EXISTS contact_msgs (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER, who TEXT, name TEXT, reply TEXT, topic TEXT, text TEXT)').run();
-    await db.prepare('INSERT INTO contact_msgs (ts, who, name, reply, topic, text) VALUES (?, ?, ?, ?, ?, ?)').bind(Date.now(), acc.who || null, name, reply, topic, text).run();
+    const ins = await db.prepare('INSERT INTO contact_msgs (ts, who, name, reply, topic, text) VALUES (?, ?, ?, ?, ?, ?)').bind(Date.now(), acc.who || null, name, reply, topic, text).run();
     const line = `Contact form (${topic})${name ? ' from ' + name : ''}${acc.who ? ' (signed in as @' + acc.who + ')' : ''}${reply ? ' - reply to: ' + reply : ''}: ${text}`;
     try { await db.prepare(NOTE_DDL).run(); await db.prepare('INSERT INTO user_notes (key, ts, kind, text) VALUES (?, ?, ?, ?)').bind('dennis', Date.now(), 'contact', line).run(); } catch (e) {}
-    try { await pushTo(env, db, 'dennis', { title: 'New contact message', body: line.slice(0, 180), url: '/notifications', tag: 'contact' }); } catch (e) {}
+    try { await pushTo(env, db, 'dennis', { title: 'New contact message', body: line.slice(0, 180), url: '/admin#' + encodeURIComponent('contact:' + ((ins && ins.meta && ins.meta.last_row_id) || '')), tag: 'contact' }); } catch (e) {}
     return json({ ok: true });
   }
   /* "Your account" page (2026-12-14): the member's own passes (from their last read) and their swap record. */
@@ -11070,7 +11076,7 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
     const who = acc.who ? String(acc.who).toLowerCase() : ''; if (!who) return json({ error: 'Sign in first.' }, 401);
     await db.prepare(RPM_DDL).run(); await db.prepare(SREPORT_DDL).run();
     try { await alterOnce(db, 'ALTER TABLE swap_reports ADD COLUMN matchId INTEGER'); } catch (e) {}
-    const all = await rpAll(env, db), mine = x => acc.admin || String(x.by || '').toLowerCase() === who || (x.byReal && x.byReal === who);
+    const all = await rpAll(env, db, { extra: acc.admin ? { admin: true } : { who } }), mine = x => acc.admin || String(x.by || '').toLowerCase() === who || (x.byReal && x.byReal === who);
     let rs = null; try { const u = await db.prepare('SELECT rsUser FROM swap_users WHERE key=?').bind(acc.who).first(); rs = u && u.rsUser ? String(u.rsUser).toLowerCase() : null; } catch (e) {}
     const can = x => acc.admin || String(x.by || '').toLowerCase() === who || (rs && String(x.by || '').toLowerCase() === rs);
     if (op === 'rplist') {
@@ -11087,7 +11093,16 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
         const theirs = acc.admin ? Number(c.lastM) || 0 : Number(c.lastD) || 0; x.unread = theirs > (Number(seen[x.ref]) || 0);
         const lm = lastM.get(x.ref); if (lm) x.lastMsg = { who: lm.who, text: String(lm.text || '').slice(0, 400), ts: lm.ts }; }
       list.sort((a, b) => (a.status === 'open' ? 0 : 1) - (b.status === 'open' ? 0 : 1) || b.last - a.last);
-      return json({ admin: !!acc.admin, items: list.slice(0, 400) });
+      // Whoever opens the admin page also gets what isn't a conversation: strike appeals, Swaps unban requests, held reports.
+      if (acc.admin && url.searchParams.get('hub') === '1') { await modReady(db); await db.prepare(APPEAL_DDL).run();
+        const appeals = ((await db.prepare("SELECT a.id, a.key, a.kind, a.n, a.text, a.ts, a.period, u.rsUser FROM mod_appeals a LEFT JOIN swap_users u ON u.key = a.key WHERE a.status='open' ORDER BY a.id DESC LIMIT 100").all()).results) || [];
+        const unban = ((await db.prepare("SELECT r.id, r.key, r.text, r.ts, u.rsUser FROM unban_requests r LEFT JOIN swap_users u ON u.key = r.key WHERE r.status='open' ORDER BY r.id DESC LIMIT 100").all()).results) || [];
+        let held = []; try { held = JSON.parse((await env.RATEBOARD_KV.get(MOD_HELD_KV)) || '[]') || []; } catch (e) {} const f = await kvObj(env, MOD_FORCE_KV);
+        let feeds = {}; try { feeds = JSON.parse((await env.RATEBOARD_KV.get('feedwatch_state')) || '{}') || {}; } catch (e) {}
+        return json({ admin: true, items: list.slice(0, 900).map(({ replies, chat, ...x }) => x), feeds: Object.keys(feeds),
+          mod: [...appeals.map(r => ({ t: 'appeal', id: r.id, by: r.rsUser || r.key, ts: Number(r.ts), text: r.text, kind: r.kind, n: r.n, when: modTime(r.period) })), ...unban.map(r => ({ t: 'unban', id: r.id, by: r.rsUser || r.key, ts: Number(r.ts), text: r.text })),
+            ...held.filter(h => !f[h.k]).map(h => ({ t: 'held', id: h.k, by: h.byName, about: h.tgtName, ts: Number(h.period) || 0, when: modTime(h.period), why: h.why }))] }); }
+      return json({ admin: !!acc.admin, items: list.slice(0, 400).map(({ replies, chat, ...x }) => x) });
     }
     const ref = String((request.method === 'POST' ? (await request.clone().json().catch(() => ({}))).ref : url.searchParams.get('ref')) || '');
     const item = all.find(x => x.ref === ref); if (!item || !can(item)) return json({ error: 'Report not found.' }, 404);
@@ -11099,14 +11114,20 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
       if (!text) return json({ error: 'Write a message first.' }, 400);
       if (!acc.admin && !(await allow(url.origin, 'rpsend:' + who, 20, 3600))) return json({ error: 'Too many messages - wait a bit.' }, 429);
       const from = acc.admin ? 'dennis' : who;
+      if (acc.admin && !item.by) return json({ error: 'They weren\'t signed in, so there\'s nobody to notify here - use the email they left.' }, 400);
+      if (acc.admin && item.src === 'pred') { try { await predReply(env, item.id, text); (item.replies = item.replies || []).push({ at: Date.now(), text }); } catch (e) {} }
       await db.prepare('INSERT INTO report_msgs (ref, who, text, ts) VALUES (?, ?, ?, ?)').bind(ref, from, text, Date.now()).run();
-      const to = acc.admin ? String(item.by || '').toLowerCase() : 'dennis', what = item.src === 'feature' ? 'feature request' : 'report';
-      if (to) pushTo(env, db, to, { title: acc.admin ? `Dennis replied: ${String(item.title || what).slice(0, 60)}` : `@${who} replied · ${item.title || item.kind}`.slice(0, 80), body: text.slice(0, 180), url: '/reports#' + encodeURIComponent(ref), tag: 'report-' + ref.replace(/[^a-z0-9]/gi, '') }).catch(() => {});
+      const to = acc.admin ? String(item.by || '').toLowerCase() : 'dennis', what = { feature: 'feature request', ai: 'Ask Rax Academy feedback', pred: 'Predictions request', contact: 'message' }[item.src] || 'report';
+      if (to) pushTo(env, db, to, { title: acc.admin ? `Dennis replied: ${String(item.title || what).slice(0, 60)}` : `@${who} replied · ${item.title || item.kind}`.slice(0, 80), body: text.slice(0, 180), url: (acc.admin ? '/reports#' : '/admin#') + encodeURIComponent(ref), tag: 'report-' + ref.replace(/[^a-z0-9]/gi, '') }).catch(() => {});
       // Names the request and opens its conversation when tapped (2026-12-17, @rhizostomae: "can't tell which request a message is even for").
       if (acc.admin && to) await addNote(db, to, 'reply|' + ref, `Reply to your ${what} "${String(item.title || item.kind || '').slice(0, 80)}": ${text}`).catch(() => {});
     }
-    const msgs = ((await db.prepare('SELECT id, who, text, ts FROM report_msgs WHERE ref=? ORDER BY ts, id').bind(ref).all()).results) || [];
-    return json({ item, msgs, admin: !!acc.admin });
+    const msgs = withPredReplies(item, ((await db.prepare('SELECT id, who, text, ts FROM report_msgs WHERE ref=? ORDER BY ts, id').bind(ref).all()).results) || []);
+    // The admin page opens an item with everything about it: both people, called-off swaps, board listings, the AI chat.
+    let info = null; if (acc.admin && url.searchParams.get('full') === '1') { try { const only = { src: item.src, id: item.id }; const x = (await inboxItems(env, db, only))[0] || (await extraItems(env, db, { admin: true, ...only }))[0];
+      if (x) info = { from: x.from || null, about: x.about || null, offs: x.offs || null, chat: x.chat || null, matchId: x.matchId || null }; } catch (e) {} }
+    const { replies: _r, chat: _c, ...it } = item;
+    return json({ item: it, msgs, admin: !!acc.admin, ...(info ? { info } : {}) });
   }
   /* Copy my swaps (Dennis, 2026-11-29): with no DMs, the member copies what the DM would have said for one swap
      hour and pastes it into any chat on Real, where the links open in the app. */
@@ -11689,6 +11710,10 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
   /* ---- Admin inbox ---- */
   if ((op === 'inbox' || op === 'inboxact') && !acc.admin) return forbidden('Admins only.');
   if (op === 'inbox') return json({ items: await inboxItems(env, db) });
+  if (op === 'admmembers') { if (!acc.admin) return forbidden('Admins only.'); return json({ rows: await adminMembers(env, db, url.searchParams.get('q') || '') }); }
+  // A phone error looked at and dealt with: gone from the list, back if it happens again on a later day.
+  if (op === 'jserrfix' && request.method === 'POST') { if (!acc.admin) return forbidden('Admins only.'); const b = await request.json().catch(() => ({}));
+    await db.prepare(JSERR_DDL).run(); await db.prepare("UPDATE js_errors SET fixed=? WHERE page=? AND msg=? AND (fixed IS NULL OR fixed='')").bind('Dennis', String(b.page || ''), String(b.msg || '')).run(); return json({ ok: true }); }
   if (op === 'automod') {   // the board's automatic moderation: what it did, and what it's watching
     if (!acc.admin) return forbidden('Admins only.');
     let log = []; try { log = JSON.parse((await env.RATEBOARD_KV.get(AM_LOG)) || '[]') || []; } catch (e) {}

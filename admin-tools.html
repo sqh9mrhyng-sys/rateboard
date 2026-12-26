@@ -1,0 +1,1493 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>All admin tools - Rax Academy</title>
+<!-- The full tool list (Dennis, 2026-12-26: /admin was remade with only what's needed; every older tool still works here). -->
+<style>
+  :root{--bg:#141925;--panel:#1d2433;--panel2:#232b3d;--line:#2c3549;--ink:#e9e7e1;--mute:#9aa3b5;--accent:#E8A33D;--ok:#5fbf7a;--bad:#e5484d;--warn:#f0b43a}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+  .wrap{max-width:980px;margin:0 auto;padding:16px}
+  header{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:12px}
+  h1{font-size:20px;margin:0;font-weight:800;margin-right:auto}
+  h2{font-size:16px;margin:0 0 8px}
+  a{color:var(--accent)}
+  .links a{font-size:13px;margin-left:10px}
+  .note{color:var(--mute);font-size:13px}
+  .tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;position:sticky;top:0;background:var(--bg);padding:6px 0;z-index:2}
+  .tabs button{flex:1 1 auto}
+  .tabs button[aria-pressed="true"]{background:var(--accent);color:#141925;border-color:var(--accent);font-weight:700}
+  section{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
+  input,button,select{font:inherit;padding:8px 10px;border-radius:9px;border:1px solid var(--line);background:var(--panel2);color:var(--ink)}
+  button{cursor:pointer}
+  button:disabled{opacity:.55;cursor:default}
+  button.sm{padding:4px 8px;font-size:13px}
+  button.danger{border-color:var(--bad);color:var(--bad)}
+  .bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0}
+  .bar input[type=search],.bar input.grow{flex:1 1 200px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px}
+  .card h3{margin:0 0 6px;font-size:14px;display:flex;align-items:center;gap:8px}
+  .dot{width:9px;height:9px;border-radius:50%;background:var(--mute);display:inline-block}
+  .dot.ok{background:var(--ok)} .dot.warn{background:var(--warn)} .dot.bad{background:var(--bad)}
+  .kv{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;font-size:13px}
+  .kv b{color:var(--mute);font-weight:500}
+  table{width:100%;border-collapse:collapse;font-size:13.5px}
+  th,td{text-align:left;padding:6px 5px;border-bottom:1px solid var(--line);vertical-align:middle}
+  th{color:var(--mute);font-weight:600;font-size:12px}
+  td input.rate{width:76px}
+  td input.link{width:100%;min-width:120px}
+  .scroll{overflow-x:auto}
+  .pill{display:inline-block;padding:1px 7px;border-radius:999px;font-size:11.5px;border:1px solid var(--line);color:var(--mute)}
+  .pill.on{border-color:var(--ok);color:var(--ok)}
+  .pill.off{border-color:var(--bad);color:var(--bad)}
+  pre{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px;overflow:auto;font-size:12px;max-height:40vh;white-space:pre-wrap;word-break:break-word}
+  .ms{font-variant-numeric:tabular-nums}
+  .seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;padding:2px;background:var(--panel2)}
+  .seg button{border:0;background:transparent;padding:6px 11px;border-radius:8px;font-size:13px;font-weight:600;color:var(--mute)}
+  .seg button[aria-pressed="true"]{background:var(--panel);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.35)}
+  .prk{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:10px 0 12px}
+  .prk div{border:1px solid var(--line);border-radius:10px;padding:9px 11px;background:var(--panel2)}
+  .prk b{display:block;font-size:18px;font-variant-numeric:tabular-nums} .prk i{font-style:normal;font-size:12px;color:var(--mute)}
+  .prt .r{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+  @media (max-width:600px){.prk{grid-template-columns:repeat(3,1fr);gap:6px}.prk div{padding:7px 8px}.prk b{font-size:15px}.prk i{font-size:11px;line-height:1.25;display:block}.pr-ctl .seg button{padding:6px 9px}}
+  .prl{display:flex;flex-direction:column;gap:8px}
+  .prc{border:1px solid var(--line);border-radius:12px;background:var(--panel2);padding:11px 12px;display:grid;grid-template-columns:28px 1fr auto;gap:2px 10px;align-items:center;cursor:pointer}
+  .prc:hover{border-color:color-mix(in srgb,var(--accent) 50%,var(--line))}
+  .prc .rk{grid-row:1/3;color:var(--mute);font-weight:700;font-variant-numeric:tabular-nums;text-align:center}
+  .prc .nm{font-weight:800;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .prc .nm a{color:var(--ink);text-decoration:none} .prc .nm a:hover{text-decoration:underline}
+  .prc .big{font-size:18px;font-weight:800;text-align:right;font-variant-numeric:tabular-nums}
+  .prc .st{grid-column:2/4;display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12.5px;color:var(--mute);font-variant-numeric:tabular-nums}
+  .prc .st b{color:var(--ink);font-weight:700}
+  .prc .vb{grid-column:2/4;justify-self:start;margin-top:6px;font-size:12.5px;padding:5px 10px}
+  .prsh{position:fixed;inset:0;z-index:9650;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center}
+  .prsh.hide{display:none}
+  .prsh-in{background:var(--panel);border:1px solid var(--line);border-radius:16px 16px 0 0;width:min(720px,100%);max-height:88dvh;display:flex;flex-direction:column;padding:14px 14px calc(14px + env(safe-area-inset-bottom));gap:10px}
+  @media (min-width:760px){.prsh{align-items:center}.prsh-in{border-radius:16px;max-height:82vh}}
+  .prsh-hd{display:flex;justify-content:space-between;gap:10px;align-items:flex-start} .prsh-hd h2{margin:0} .prsh-hd a{color:var(--ink)}
+  .psl{overflow-y:auto;display:flex;flex-direction:column;gap:6px;-webkit-overflow-scrolling:touch}
+  .pb{border:1px solid var(--line);border-radius:10px;padding:9px 11px;display:grid;grid-template-columns:1fr auto;gap:2px 10px;background:var(--panel2)}
+  .pb .g{font-weight:700;min-width:0} .pb .g small{color:var(--mute);font-weight:600;margin-right:6px}
+  .pb .r{text-align:right;font-weight:800;font-variant-numeric:tabular-nums}
+  .pb .m{grid-column:1/3;font-size:12.5px;color:var(--mute);display:flex;flex-wrap:wrap;gap:2px 10px;font-variant-numeric:tabular-nums}
+  .pb .tg{font-size:11px;font-weight:800;padding:1px 7px;border-radius:999px;border:1px solid currentColor}
+  .pos{color:var(--ok)} .neg{color:var(--bad)}
+  .ibx{border:1px solid var(--line);border-radius:12px;padding:12px;margin:0 0 12px;background:var(--panel2,#232b3d)}
+  .ibx .ih{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .ibx .tag{font-size:12px;font-weight:800;padding:2px 9px;border-radius:999px;border:1px solid currentColor}
+  .ibx .t-swap{color:var(--accent,#E8A33D)} .ibx .t-board{color:#6aa9ff} .ibx .t-feature{color:var(--ok,#5fbf7a)}
+  .ibx .ttl{font-weight:800;margin-top:8px}
+  .ibx blockquote{margin:8px 0 0;padding:8px 10px;border-left:3px solid var(--line);background:rgba(0,0,0,.15);border-radius:6px;white-space:pre-wrap}
+  .ibx .parties{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px;margin-top:10px}
+  .ibx .party{border:1px solid var(--line);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:6px;min-width:0}
+  .ibx .party .ph{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+  .ibx .party textarea{width:100%;min-height:50px;font:inherit;padding:7px;border-radius:8px;border:1px solid var(--line);background:var(--bg,#141925);color:inherit;box-sizing:border-box}
+  .ibx .party button{align-self:flex-start}
+  .ibx .tags{display:flex;gap:4px;flex-wrap:wrap}
+  .ibx .ev summary{cursor:pointer;font-size:13px}
+  .ibx .oa{display:flex;align-items:center;gap:8px} .ibx .ox{padding:1px 7px;line-height:1.3}
+  .ibx .off1{display:flex;justify-content:space-between;gap:8px;padding:4px 0;border-bottom:1px solid var(--line);font-size:13px}
+  .ibx .foot{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+  .ibx .foot .sep{width:1px;height:18px;background:var(--line);margin:0 2px}
+  .ibx .foot .nt{display:flex;align-items:center;gap:4px;margin-left:auto}
+  .ibx button.ok{border-color:var(--ok,#5fbf7a);color:var(--ok,#5fbf7a)} .ibx button.ghost{opacity:.7}
+  @media (max-width: 680px){ .ibx .parties{grid-template-columns:1fr} .ibx .foot .nt{margin-left:0;width:100%} }
+  .ib .who{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px;font-size:13px}
+  .ib textarea{width:100%;min-height:54px;margin-top:8px;font:inherit;padding:8px;border-radius:9px;border:1px solid var(--line);background:var(--panel2,#232b3d);color:inherit;box-sizing:border-box}
+  .ib .acts2{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+  .su1{cursor:pointer} .su1 .sum-m{margin-top:8px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;cursor:default} .su1 .sm1{padding:5px 0;border-bottom:1px solid var(--line)} .su1 .sm1:last-child{border:0}
+  .ucard{border-bottom:1px solid var(--line);padding:10px 2px}
+  .ucard .top{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
+  .ucard .top .acts{margin-left:auto;display:flex;gap:6px}
+  .ucard .acc{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+  .ucard .acc button{padding:4px 10px;border-radius:999px;font-size:12.5px;border:1px solid var(--line);background:none;color:var(--mute)}
+  .ucard .acc button.on{border-color:var(--ok);color:var(--ok);background:color-mix(in srgb,var(--ok) 12%,transparent)}
+  .ucard .acc button.fixed{opacity:.75;cursor:default}
+  .hide{display:none!important}
+  #toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--panel2);border:1px solid var(--line);padding:9px 14px;border-radius:10px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw}
+  #toast.show{opacity:1}
+  /* ===== 2026-11-30 redesign (Dennis: "clean it up heavily... I should be able to field any type of report") =====
+     Inbox first, with a "needs you" strip; one tab per job; calmer cards; DM-era tools folded away. */
+  .wrap{max-width:1040px;padding:6px 16px 60px}
+  header{margin:10px 0 14px} header h1{font-size:28px;letter-spacing:-.025em}
+  .tabs{position:sticky;top:calc(58px + var(--sat,0px));z-index:20;display:flex;gap:4px;flex-wrap:nowrap;overflow-x:auto;margin:0 0 16px;padding:4px;border-radius:14px;
+    background:color-mix(in srgb,var(--panel) 88%,transparent);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border:1px solid var(--line);scrollbar-width:none}
+  .tabs::-webkit-scrollbar{display:none}
+  .tabs button{flex:1 0 auto;display:inline-flex;align-items:center;justify-content:center;gap:7px;border:0;background:none;color:var(--mute);font-weight:700;font-size:14px;padding:10px 14px;border-radius:10px;white-space:nowrap}
+  .tabs button i{font-style:normal;opacity:.8}
+  .tabs button em{font-style:normal;font-size:11.5px;font-weight:800;min-width:20px;padding:1px 6px;border-radius:999px;background:var(--bad);color:#fff}
+  .tabs button em:empty{display:none}
+  .tabs button[aria-pressed="true"]{background:var(--panel2);color:var(--ink);box-shadow:0 2px 10px rgba(0,0,0,.3);border:0}
+  section{border-radius:16px;padding:18px;margin-bottom:14px;border-color:color-mix(in srgb,var(--line) 80%,transparent)}
+  section h2{font-size:17px;font-weight:800;letter-spacing:-.015em;margin:0 0 6px;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+  section h2 .note{font-weight:600;font-size:12.5px}
+  section h3{font-size:14px!important;font-weight:800;margin:16px 0 8px!important}
+  .note.sub{font-size:13px;line-height:1.5;margin:0 0 12px}
+  input,button,select{border-radius:10px;min-height:38px}
+  button.sm{min-height:32px;padding:5px 11px;border-radius:9px;font-weight:700}
+  button.danger{background:color-mix(in srgb,var(--bad) 10%,var(--panel2))}
+  .bar{gap:8px;margin:8px 0}
+  .card{border-radius:14px;padding:14px}
+  .grid{gap:12px}
+  /* What needs you */
+  .needs{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin:0 0 16px}
+  .nd{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:12px 14px;border-radius:14px;border:1px solid var(--line);background:var(--panel);text-align:left;min-height:0}
+  .nd b{font-size:24px;font-weight:850;letter-spacing:-.02em;line-height:1.1;color:var(--mute)}
+  .nd span{font-size:12px;font-weight:700;color:var(--mute)}
+  .nd.hot{border-color:color-mix(in srgb,var(--accent) 55%,transparent);background:color-mix(in srgb,var(--accent) 8%,var(--panel))}
+  .nd.hot b{color:var(--accent)}
+  .nd:hover{border-color:var(--accent)}
+  @media (max-width:760px){ .needs{grid-template-columns:repeat(3,1fr)} .nd b{font-size:20px} .tabs{top:54px} }
+  /* Report cards */
+  .ibx{border-radius:14px;padding:14px 16px;background:var(--panel2);border-color:color-mix(in srgb,var(--line) 85%,transparent)}
+  .ibx .tag{font-size:11px;letter-spacing:.04em;text-transform:uppercase}
+  .ibx blockquote{border-left-color:var(--accent);background:color-mix(in srgb,var(--bg) 60%,transparent);border-radius:8px}
+  .ibx .party{border-radius:12px;background:color-mix(in srgb,var(--bg) 35%,transparent)}
+  .ibx .foot button{min-height:34px}
+  .ucard{padding:12px 2px}
+  #ib-list > .note, #md-ap, #md-req, #md-held, #rp-data, #co-list{font-size:14px}
+  /* Folded DM-era tools */
+  details.legacy{margin-top:18px;border:1px dashed var(--line);border-radius:16px;padding:6px 14px}
+  details.legacy > summary{padding:10px 0;font-weight:800;color:var(--mute);list-style:none} details.legacy > summary::-webkit-details-marker{display:none}
+  details.legacy > summary::after{content:' ▾'} details.legacy[open] > summary::after{content:' ▴'}
+  details.legacy section{background:var(--bg)}
+  #toast{border-radius:999px!important;padding:10px 18px!important;font-weight:700;box-shadow:0 12px 30px rgba(0,0,0,.5)}
+  .ibx .ih{gap:8px 10px} .ibx .sub2{font-weight:700;font-size:13.5px}
+  .ibx .ih > .note:last-child{margin-left:auto;font-size:12.5px}
+  .ibx .party .msgopen{align-self:flex-start;background:none;border-color:var(--line);color:var(--ink)}
+  .ibx .msgbox{display:flex;flex-direction:column;gap:6px} .ibx .msgbox[hidden]{display:none}
+  .ibx .ev{font-size:13px}
+  .ibx .foot{gap:6px} .ibx .foot .sep{display:none}
+  @media (max-width:680px){ .ibx{padding:12px} .ibx .foot button{flex:1 1 calc(50% - 6px)} .ibx .foot .nt{order:-1;width:100%} .needs .nd{padding:10px 12px} .wrap{padding-left:12px;padding-right:12px} header h1{font-size:24px} }
+</style>
+<script src="/theme.js?v=6"></script>
+<script src="/nav.js?v=47"></script>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/img/favicon-48.png">
+<link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Rax Academy">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#141925">
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>All tools</h1><span class="note" id="hd-sum"></span><a href="/admin">&larr; Admin</a>
+    
+  </header>
+
+  <section id="lock" class="hide"><p id="lockmsg">Checking your sign-in…</p><p class="note"><a href="/?next=/admin-tools">Sign in</a> with an admin account.</p></section>
+
+  <div id="main" class="hide">
+    <nav class="tabs" role="tablist">
+      <button data-tab="reports" aria-pressed="true">Inbox<em id="tb-n"></em></button>
+      <button data-tab="users" aria-pressed="false">Members</button>
+      <button data-tab="swaps" aria-pressed="false">Swaps</button>
+      <button data-tab="offers" aria-pressed="false">Board offers</button>
+      <button data-tab="preds" aria-pressed="false">Predictions</button>
+      <button data-tab="status" aria-pressed="false">System</button>
+    </nav>
+    <div id="t-reports">
+      <div class="needs" id="needs" aria-label="What needs you">
+        <button class="nd" data-go="sec-inbox"><b id="nd-ib">–</b><span>Reports</span></button>
+        <button class="nd" data-go="sec-appeals"><b id="nd-ap">–</b><span>Appeals</span></button>
+        <button class="nd" data-go="sec-unban"><b id="nd-ub">–</b><span>Unban requests</span></button>
+        <button class="nd" data-go="sec-data"><b id="nd-dr">–</b><span>Data reports</span></button>
+        <button class="nd" data-go="sec-refund"><b id="nd-co">–</b><span>Refunds owed</span></button>
+        <button class="nd" data-go="sec-held"><b id="nd-hd">–</b><span>Held reports</span></button>
+      </div>
+<section id="sec-inbox"><h2>Reports &amp; requests <span class="note" id="ib-n"></span></h2><p class="note sub" style="margin:-2px 0 10px">Every swap report, board report and feature request. Reply to either side, mark refunds, restrict or ban, then complete or decline - the sender gets a notification. <a href="/reports" target="_blank" rel="noopener">Open the conversation view ↗</a></p>
+        <div class="bar"><select id="ib-f"><option value="">All</option><option value="swap">Swaps reports</option><option value="board">Board reports</option><option value="feature">Feature requests</option></select><button id="ib-load" class="sm">Refresh</button></div>
+        <div id="ib-list" class="note">Loading…</div></section>
+<section id="sec-appeals"><h2>Strike appeals <span class="note" id="ap-n"></span></h2><p class="note sub">Members asking you to remove a warning or strike. Accepting removes it; either way they're told.</p><div id="md-ap" class="note">Loading…</div></section>
+<section id="sec-unban"><h2>Unban requests</h2><p class="note sub">Members who lost Swaps after 3 strikes. Approving gives Swaps back and clears their record.</p><div id="md-req" class="note">Loading…</div></section>
+<section id="sec-refund"><h2>Refunds owed · called-off swaps <span class="note" id="co-n"></span></h2>
+        <p class="note" style="margin:0 0 8px">Last 30 days. "Told to buy" means they got the warning or contact DM, so they may have bought the pack. Send the rax on Real, then tap <b>Mark refunded</b> (tap again to undo). <span class="pill off">reported</span> = they've filed a called-off report for it.</p>
+        <div class="bar"><label class="note"><input type="checkbox" id="co-told" checked> only people told to buy</label><button id="co-load" class="sm">Refresh</button></div>
+        <div id="co-list" class="note">Loading…</div></section>
+<section id="sec-data"><h2>Data reports <span class="note" id="rp-dn"></span></h2><div id="rp-data" class="note">Loading…</div></section>
+<section id="sec-held"><h2>Held reports <span class="note">possible payback - not counted unless you say so</span></h2><div id="md-held" class="note">Loading…</div></section>
+    </div>
+    <div id="t-users" class="hide">
+<section>
+        <div class="bar">
+          <input type="search" id="us-q" placeholder="Search accounts" autocomplete="off">
+          <select id="us-f"><option value="">Everyone</option><option value="any">Has any access</option><option value="golfdata">Golf</option><option value="shiftdata">Rax shift / historical</option><option value="banned">Removed (site ban)</option><option value="blocked">Swaps taken / restricted</option><option value="nopass">Password reset</option></select>
+        </div>
+        <p class="note" id="us-count">Loading…</p>
+        <p class="note">Tap a pill to give or take that access. Lit pills are on.</p>
+        <div id="us-rows"></div>
+        <div class="bar"><button id="us-more" class="hide">Show more</button></div>
+      </section>
+<section id="sec-mod"><h2>Moderation <span class="note" id="md-n"></span></h2>
+<p class="note" style="margin:0 0 8px">Automatic, every 10 minutes: only a reporter's first report on someone counts, and only if they really had a swap or 160 together that wasn't called off. 1st counted report = warning; every report after = a strike, but all reports on one swap time make one strike. 3 strikes takes Swaps away (nothing else). Approving an unban gives Swaps back and clears their record.</p>
+        <div class="bar"><button id="md-load" class="sm">Refresh</button><button id="md-dry" class="sm">Preview a run</button><button id="md-run" class="sm">Run now</button><span class="note" id="md-msg"></span></div>
+        <h3 style="font-size:14px;margin:12px 0 6px">Find a member</h3>
+        <input id="md-q" placeholder="Search by username" autocomplete="off" style="width:100%;margin-bottom:6px"><div id="md-found" class="note"></div>
+        <h3 style="font-size:14px;margin:12px 0 6px">Can't send reports</h3><div id="md-norep" class="note">Loading…</div>
+        <h3 style="font-size:14px;margin:12px 0 6px">Can't rate</h3><div id="md-norate" class="note">Loading…</div>
+        <h3 style="font-size:14px;margin:12px 0 6px">Warnings &amp; strikes</h3><div id="md-list" class="note">Loading…</div></section>
+<section><h2>Push notifications <span class="note" id="pu-n"></span></h2>
+        <p class="note" style="margin:0 0 8px">Members with notifications on for at least one device, newest first.</p>
+        <div class="bar"><button id="pu-load" class="sm">Refresh</button><input id="pu-q" placeholder="Filter by username" autocomplete="off" style="flex:1"></div>
+        <div id="pu-list" class="note">Loading…</div></section>
+<section>
+        <h2>Real Pro check</h2>
+        <div class="bar"><input id="pp-user" placeholder="Real username" autocomplete="off" style="flex:0 1 180px"><button id="pp-go">Check profile</button><button id="pp-clear" title="Lets them run the Swaps Pro check again">Clear their Swaps Pro check</button><button id="pp-passes">Their saved passes</button><button id="pp-scan">Let them scan now</button><span class="note" id="pp-msg">Reads one profile on the bot account and shows what Real sends back.</span></div>
+        <div id="pp-hits" class="note"></div>
+        <details><summary class="note">Everything Real sent</summary><pre id="pp-raw" style="max-height:420px;overflow:auto;white-space:pre-wrap;font-size:11px"></pre></details>
+      </section>
+<section>
+        <h2>Named members</h2>
+        <div id="sw-named" class="note">Loading…</div>
+      </section>
+    </div>
+    <div id="t-swaps" class="hide">
+<section><h2>Confirm bypass <span class="note" id="cb-n"></span></h2>
+        <p class="note" style="margin:0 0 8px">These members count as confirmed every day - no confirm prompt, no reminders, and their swaps are never called off for not confirming.</p>
+        <div class="bar"><input id="cb-q" placeholder="Real username" autocomplete="off" style="flex:1"><button id="cb-add" class="sm">Add</button><span class="note" id="cb-m"></span></div>
+        <div id="cb-list" class="note">Loading…</div></section>
+<section><h2>Top swappers</h2>
+        <p class="note" style="margin:0 0 8px">Swaps that went out (messaged) and weren't called off, once their time has passed. 160s and niche buys aren't counted.</p>
+        <div class="bar"><select id="ts-days"><option value="0">All time</option><option value="30">Last 30 days</option><option value="7">Last 7 days</option><option value="1">Last 24 hours</option></select><button id="ts-load" class="sm">Refresh</button></div>
+        <div id="ts-list" class="note">Loading…</div></section>
+<section>
+        <h2>Swappers <span class="note" id="su-n"></span></h2>
+        <div class="bar"><input id="su-q" placeholder="Search username" autocomplete="off" style="flex:1 1 160px">
+          <select id="su-sort"><option value="open">Most open matches</option><option value="m14">Most matches (14 days)</option><option value="recent">Recently saved</option><option value="name">Username A-Z</option></select>
+          <label class="note"><input type="checkbox" id="su-act" checked> active only</label><button id="su-load" class="sm">Refresh</button></div>
+        <div id="su-list" class="note">Loading…</div>
+      </section>
+<section>
+        <h2>Who picked each hour <span class="note" id="hu-n"></span></h2>
+        <div class="bar"><button id="hu-load">Refresh</button><label class="note"><input type="checkbox" id="hu-empty"> show empty hours</label></div>
+        <div id="hu-list" class="note">Loading…</div>
+      </section>
+<section>
+        <h2>Pass scans</h2>
+        <div class="bar"><button id="sw-every">…</button><span class="note" id="sw-everymsg">How often members can scan their passes (Swaps and OTD). You're never limited.</span></div>
+      </section>
+<section>
+        <h2>Boosts injury list <span class="note">players who get no booster</span></h2>
+        <p class="note">ESPN's college injury lists are nearly empty, so Boosts reads this list too. Out, Doubtful or Suspension = no booster; Questionable = projection cut 5%. "Through" is the last day it counts (leave it empty to keep it until you remove it). A note with "season" in it also marks his card out for the season on Resell. Projections read this list too (FC's only injury source): "season" in the note = no more games; Out with a Through day = no games until then; Out with no day = none until you remove him.</p>
+        <div class="bar"><select id="bo-sp"><option value="ncaaf">CFB</option><option value="nfl">NFL</option><option value="ncaam">CBB</option><option value="soccer">FC</option></select><input id="bo-name" placeholder="Player name" autocomplete="off" style="flex:0 1 170px"><select id="bo-st"><option>Out</option><option>Doubtful</option><option>Questionable</option><option>Suspension</option></select><input id="bo-note" placeholder="Note (optional)" style="flex:0 1 170px"><input id="bo-until" type="date" title="Last day it counts"><button id="bo-add">Add</button><span class="note" id="bo-msg"></span></div>
+        <div id="bo-list" class="note">Loading…</div>
+      </section>
+<section hidden>
+        <h2>Matches</h2>
+        <div class="bar"><button id="sw-run">Run matching now</button><button id="sw-reload">Refresh</button><span class="note" id="sw-msg"></span></div>
+        <div class="scroll" id="sw-matches">Loading…</div>
+      </section>
+<section hidden>
+        <h2>Swap reports <span class="note" id="sr-n"></span></h2>
+        <div id="sr-list" class="note">Loading…</div>
+      </section>
+    </div>
+    <div id="t-offers" class="hide">
+<section>
+        <div class="bar">
+          <input type="search" id="of-q" placeholder="Player or member" autocomplete="off">
+          <select id="of-sport"><option value="">All sports</option></select>
+          <select id="of-sort"><option value="ts">Newest</option><option value="rate">Highest rate</option><option value="player">Player</option></select>
+          <button id="of-reload">Reload</button>
+        </div>
+        <p class="note" id="of-count">Loading…</p>
+        <div class="scroll"><table><thead><tr><th>Player</th><th>Sport</th><th>Member</th><th>Rate</th><th>Comment link</th><th></th></tr></thead><tbody id="of-rows"></tbody></table></div>
+        <div class="bar"><button id="of-more" class="hide">Show more</button></div>
+      </section>
+    </div>
+    <div id="t-preds" class="hide">
+      <section>
+        <h2>Predictions leaderboard <span class="note" id="pr-at"></span></h2>
+        <p class="note sub" style="margin:-2px 0 10px">Every member's "Bet placed" log, graded from Real's result. Only what members logged - not checked against Real.</p>
+        <div class="bar pr-ctl">
+          <div class="seg" id="pr-days"><button data-d="0" aria-pressed="true">All time</button><button data-d="30" aria-pressed="false">30 days</button><button data-d="7" aria-pressed="false">7 days</button></div>
+          <div class="seg" id="pr-dir"><button data-v="up" aria-pressed="true">Most up</button><button data-v="down" aria-pressed="false">Most down</button></div>
+          <input type="search" id="pr-q" placeholder="Find a member" class="grow">
+        </div>
+        <div class="prk" id="pr-tot"></div>
+        <div class="bar pr-sort"><label class="note" for="pr-sort">Sort by</label><select id="pr-sort">
+          <option value="profit">Up / down</option><option value="roi">ROI</option><option value="staked">Settled stake</option><option value="bets">Bets logged</option>
+          <option value="avgEv">Avg EV</option><option value="expProfit">Expected profit</option><option value="openStake">Open stake</option><option value="last">Last bet</option></select></div>
+        <div id="pr-rows" class="prl"><p class="note">Loading…</p></div>
+        <div class="bar"><button id="pr-more" class="hide">Show all</button></div>
+      </section>
+      <section><h2>By sport</h2><div id="pr-sp" class="note">Loading…</div></section>
+    </div>
+    <div id="pr-sheet" class="prsh hide" role="dialog" aria-modal="true" aria-labelledby="ps-h"><div class="prsh-in">
+      <div class="prsh-hd"><div><h2 id="ps-h"></h2><div class="note" id="ps-sub"></div></div><button id="ps-x" aria-label="Close">✕</button></div>
+      <div class="seg" id="ps-f"><button data-f="all" aria-pressed="true">All</button><button data-f="open" aria-pressed="false">Open</button><button data-f="won" aria-pressed="false">Won</button><button data-f="lost" aria-pressed="false">Lost</button></div>
+      <div id="ps-list" class="psl"></div>
+    </div></div>
+    <div id="t-status" class="hide">
+      <div class="bar"><button id="st-refresh">Refresh</button><span class="note" id="st-at"></span></div>
+      <div class="grid" id="st-grid"></div>
+<section style="margin-top:12px">
+        <h2>Speed check</h2>
+        <p class="note">Times the calls each page makes when it opens, so you can see exactly which one is slow.</p>
+        <div class="bar"><button id="sp-run">Run speed check</button></div>
+        <div id="sp-out"></div>
+      </section>
+<section style="margin-top:12px">
+        <h2>Members</h2>
+        <div class="grid" id="us-grid" style="grid-template-columns:repeat(auto-fill,minmax(160px,1fr))"><span class="note">Loading…</span></div>
+        <div class="scroll" id="us-days" style="margin-top:10px"></div>
+        <p class="note" id="us-note" style="margin-top:6px"></p>
+      </section>
+<section style="margin-top:12px">
+        <h2>Traffic &amp; sponsor</h2>
+        <p class="note">Page views are every page opened (crawlers and link previews left out), counted from Nov 8. The sponsor banner shows at the top of the pages ticked below, marked "Sponsored"; views and clicks are counted so you can show a sponsor real numbers.</p>
+        <div class="grid" id="tr-grid" style="grid-template-columns:repeat(auto-fill,minmax(160px,1fr))"><span class="note">Loading…</span></div>
+        <div class="scroll" id="tr-days" style="margin-top:10px"></div>
+        <h3 style="margin-top:14px">Sponsor banner</h3>
+        <div class="bar" style="flex-wrap:wrap;gap:8px">
+          <label><input type="checkbox" id="sp-on"> Live</label>
+          <input id="sp-name" placeholder="Sponsor name" style="flex:1 1 160px">
+          <input id="sp-text" placeholder="One line (optional)" style="flex:2 1 220px">
+          <input id="sp-cta" placeholder="Button (Learn more)" style="flex:0 1 140px">
+        </div>
+        <div class="bar" style="flex-wrap:wrap;gap:8px;margin-top:6px">
+          <input id="sp-url" placeholder="Link (https://...)" style="flex:2 1 220px">
+          <input id="sp-img" placeholder="Logo image link (https://..., optional)" style="flex:2 1 220px">
+          <label class="note">From <input type="date" id="sp-from"></label><label class="note">Through <input type="date" id="sp-until"></label>
+        </div>
+        <div class="bar" id="sp-pages" style="flex-wrap:wrap;gap:10px;margin-top:6px"></div>
+        <div class="bar" style="margin-top:6px"><button id="sp-save">Save</button><span class="note" id="sp-msg"></span></div>
+        <div class="scroll" id="sp-stats" style="margin-top:10px"></div>
+      </section>
+<section style="margin-top:12px">
+        <h2>Performance pull <span class="note" id="pp-sum"></span></h2>
+        <p class="note">The market account is pulling every season's performances (each game's card and Real's tags - the Tag finder uses them), NFL first, about 80 players a minute. Market data and board rates wait until it's all done, then it goes back to the market on its own.</p>
+        <div id="pp-list"><span class="note">Loading…</span></div>
+      </section>
+<section style="margin-top:12px">
+        <h2>Background jobs: daily budget</h2>
+        <p class="note">The market pull and collectors stop for the day once they reach this budget, which keeps them inside what the $5 plan includes. Counts reset at midnight UTC (4pm Alaska).</p>
+        <div class="bar"><button id="jb-load">Load</button></div>
+        <div class="scroll" id="jb-out"></div>
+      </section>
+<section style="margin-top:12px">
+        <h2>Database usage today</h2>
+        <p class="note">What Cloudflare bills for: rows read and rows written, by request, since midnight UTC. Rough cost: $1 per million rows written and $1 per billion read, past the monthly allowance (50M written, 25B read).</p>
+        <div class="bar"><button id="du-load">Load</button><button id="du-copy" class="hide">Copy</button></div>
+        <div class="scroll" id="du-out"></div>
+      </section>
+<section style="margin-top:12px">
+        <h2>Slow database calls</h2>
+        <p class="note">Every database call that took over 3 seconds or failed, newest first, with the request behind it.</p>
+        <div class="bar"><button id="ds-load">Load</button></div>
+        <div class="scroll" id="ds-out"></div>
+      </section>
+<section style="margin-top:12px">
+        <h2>Speed check</h2>
+        <p class="note">Times the calls each page makes when it opens, so you can see exactly which one is slow.</p>
+        <div class="bar"><button id="sp-run">Run speed check</button></div>
+        <div id="sp-out"></div>
+      </section>
+<section style="margin-top:12px">
+        <h2>Backup</h2>
+        <p class="note">Downloads everything that can't be pulled from Real again: accounts, offers, reports, feature requests, minimums and keep lists, and every access grant and Swaps record. It includes password fingerprints, so keep the file somewhere private.</p>
+        <div class="bar"><button id="bk-go">Download backup</button><span class="note" id="bk-msg"></span></div>
+      </section>
+<section style="margin-top:12px" hidden>
+        <h2>UFC market check</h2>
+        <p class="note">Asks Real (on the bot account) how many UFC listings it has under each season, and compares with what's stored.</p>
+        <div class="bar"><button id="ufc-run">Run UFC check</button><button id="ufc-copy" class="hide">Copy result</button></div>
+        <pre id="ufc-out" class="hide"></pre>
+      </section>
+<details class="legacy"><summary>Old DM tools <span class="note">swaps don't DM any more - kept for reference</span></summary>
+<section><h2>Why no swap DMs?</h2>
+        <p class="note" style="margin:0 0 8px">Type a member's name: their DM link, whether Real is blocking the bot, their notification settings, their last 3 days of swaps and the bot's log lines about them.</p>
+        <div class="bar"><input id="dd-who" placeholder="username" autocomplete="off" style="max-width:220px"><button id="dd-go" class="sm">Check</button></div>
+        <div id="dd-out" class="note"></div></section>
+<section><h2>Bot messages <span class="note" id="bm-n"></span></h2>
+        <p class="note" style="margin:0 0 8px">Everyone you've messaged through the bot. <b>Check replies</b> reads their chats on Real (up to 25). <b>Check</b> sends them "check", which puts the chat at the top of the bot's DMs so you can read the whole conversation there.</p>
+        <div class="bar"><button id="bm-load" class="sm">Load</button><button id="bm-check" class="sm">Check replies</button></div>
+        <div id="bm-list" class="note"></div></section>
+<section>
+        <h2>Bot (@rax.academy)</h2>
+        <div class="bar"><button id="sw-sync">Re-read chats &amp; requests</button><span class="note" id="sw-chats"></span></div>
+        <div class="bar"><input id="sw-user" placeholder="Real username" autocomplete="off" style="flex:0 1 180px"><input id="sw-text" class="grow" value="Swap bot test"><button id="sw-dm">Send DM</button></div>
+        <p class="note" id="sw-dmout"></p>
+      </section>
+<section>
+        <h2>Bot stats <span class="note">@rax.academy</span></h2>
+        <div class="bar"><button id="bs-load">Refresh</button><span class="note" id="bs-top"></span></div>
+        <div class="scroll" id="bs-days" class="note">Loading…</div>
+        <details style="margin-top:8px"><summary class="note">Failures (last 30)</summary><div id="bs-fails" class="note"></div></details>
+      </section>
+</details>
+    </div>
+  </div>
+</div>
+<div id="toast"></div>
+<script>
+(() => {
+  const real = window.fetch.bind(window);
+  window.fetch = (u, o = {}) => {
+    let t = ''; try{ t = localStorage.getItem('ratebrd_token_v1') || ''; }catch(e){}
+    if(t && typeof u === 'string' && u.startsWith('/api/')) o = Object.assign({}, o, { headers: Object.assign({}, o.headers || {}, { 'x-rb-token': t }) });
+    return real(u, o);
+  };
+})();
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const SPORT = {ncaam:'CBB',ncaaf:'CFB',nfl:'NFL',nba:'NBA',nhl:'NHL',mlb:'MLB',wnba:'WNBA',soccer:'FC',golf:'Golf',ufc:'UFC'};
+function toast(t){ const el = $('#toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('show'), 2600); }
+// Every call is timed and given a deadline, so one slow endpoint never
+// leaves a panel spinning forever.
+async function api(u, o = {}, ms = 25000){
+  const c = new AbortController(), t0 = performance.now();
+  const timer = setTimeout(() => c.abort(), ms);
+  try {
+    const r = await fetch(u, Object.assign({}, o, { signal: c.signal }));
+    const j = await r.json().catch(() => ({}));
+    if(!r.ok && !j.error) j.error = 'Error ' + r.status;
+    j.__ms = Math.round(performance.now() - t0);
+    return j;
+  } catch(e){
+    return { error: e.name === 'AbortError' ? `No answer after ${ms / 1000}s` : String(e.message || e), __ms: Math.round(performance.now() - t0) };
+  } finally { clearTimeout(timer); }
+}
+const post = (body) => api('/api/kv', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+const ago = t => { if(!t) return '—'; const s = (Date.now() - new Date(t).getTime()) / 1000;
+  return s < 90 ? `${Math.round(s)}s ago` : s < 5400 ? `${Math.round(s / 60)}m ago` : s < 172800 ? `${Math.round(s / 3600)}h ago` : `${Math.round(s / 86400)}d ago`; };
+const msTag = ms => `<span class="ms note">${ms >= 1000 ? (ms / 1000).toFixed(1) + 's' : ms + 'ms'}</span>`;
+
+/* ---------- tabs ---------- */
+const loaded = {};
+function show(tab){
+  document.querySelectorAll('.tabs button').forEach(b => b.setAttribute('aria-pressed', b.dataset.tab === tab ? 'true' : 'false'));
+  for(const t of ['status','offers','preds','users','swaps','reports']) $('#t-' + t).classList.toggle('hide', t !== tab);
+  try{ localStorage.setItem('rb_admin_tab2', tab); }catch(e){}
+  if(!loaded[tab]){ loaded[tab] = true; ({ status: () => { loadStatus(); loadBot(); }, offers: loadBoard, preds: loadPreds, users: () => { loadUsers(); loadMod(); loadNamed(); }, swaps: () => { loadSwappers(); loadEvery(); loadHourUsers(); loadTop(); }, reports: loadReports })[tab](); }
+}
+document.querySelector('.tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if(b) show(b.dataset.tab); });
+
+/* ---------- status ---------- */
+function card(id, title){ return `<div class="card" id="${id}"><h3><span class="dot"></span>${esc(title)} <span class="ms note" style="margin-left:auto"></span></h3><div class="body note">Loading…</div></div>`; }
+function fill(id, level, html, ms){
+  const el = $('#' + id); if(!el) return;
+  el.querySelector('.dot').className = 'dot ' + level;
+  el.querySelector('.ms').innerHTML = ms != null ? msTag(ms) : '';
+  el.querySelector('.body').innerHTML = html;
+}
+const kv = obj => '<div class="kv">' + Object.entries(obj).filter(([, v]) => v != null && v !== '').map(([k, v]) => `<b>${esc(k)}</b><span>${v}</span>`).join('') + '</div>';
+function loadMembers(){
+  api('/api/rax?userstats=1&t=' + Date.now()).then(j => {
+    if(j.error){ $('#us-grid').innerHTML = `<span class="note">${esc(j.error)}</span>`; return; }
+    const n = v => v == null ? '–' : Number(v).toLocaleString();
+    const tile = (k, v, sub) => `<div class="card ok"><div class="note" style="text-transform:uppercase;letter-spacing:.04em;font-size:11.5px">${k}</div><div style="font-size:24px;font-weight:800">${v}</div>${sub ? `<div class="note">${sub}</div>` : ''}</div>`;
+    $('#us-grid').innerHTML = tile('Active right now', n(j.activeNow), 'last 15 minutes · ' + n(j.activeHour) + ' in the last hour')
+      + tile('Active today', n(j.activeToday), 'since midnight ET')
+      + tile('Active this week', n(j.activeWeek), 'last 7 days')
+      + tile('Active this month', n(j.activeMonth), 'last 30 days')
+      + tile('Total members', n(j.total), n(j.banned) + ' removed')
+      + tile('New members', n(j.newToday) + ' today', n(j.newWeek) + ' this week · ' + n(j.newMonth) + ' this month')
+      + tile('Signed in', n(j.signinWeek) + ' this week', n(j.signinMonth) + ' this month (new sign-ins)');
+    // Only days since tracking began count toward averages; today is partial, so it's left out of them.
+    const all = (j.days || []).filter(x => !j.trackingSince || x.day >= j.trackingSince);
+    const full = all.slice(0, -1).filter(x => x.day !== j.trackingSince);   // the first day was tracked from partway through
+    const avg = a => a.length ? a.reduce((t, x) => t + x.active, 0) / a.length : null;
+    const sumN = a => a.reduce((t, x) => t + x.new, 0);
+    const pct = (a, b) => a != null && b ? `${a >= b ? '+' : ''}${Math.round((a / b - 1) * 100)}%` : '–';
+    const w1 = full.slice(-7), w0 = full.slice(-14, -7), m1 = full.slice(-30), m0 = full.slice(-60, -30);
+    const a1 = avg(w1), a0 = w0.length === 7 ? avg(w0) : null, b1 = avg(m1), b0 = m0.length >= 20 ? avg(m0) : null;
+    const nw1 = sumN(w1), nw0 = w0.length === 7 ? sumN(w0) : null;
+    $('#us-grid').innerHTML += tile('Daily average', a1 == null ? '–' : (Math.round(a1 * 10) / 10).toLocaleString(), 'last 7 full days · ' + (a0 == null ? 'no week before yet' : pct(a1, a0) + ' vs the week before (' + (Math.round(a0 * 10) / 10) + ')'))
+      + tile('30-day daily average', b1 == null ? '–' : (Math.round(b1 * 10) / 10).toLocaleString(), m1.length + ' days' + (b0 == null ? '' : ' · ' + pct(b1, b0) + ' vs the 30 before'))
+      + tile('New members a week', n(nw1), nw0 == null ? 'last 7 full days' : pct(nw1, nw0) + ' vs the week before (' + n(nw0) + ')')
+      + tile('Growth', j.total ? '+' + (Math.round(nw1 / Math.max(1, j.total - nw1) * 1000) / 10) + '%' : '–', 'members added in the last 7 days');
+    const d = all.slice(-30);
+    const max = Math.max(1, ...d.map(x => x.active));
+    $('#us-days').innerHTML = d.length ? '<table><thead><tr><th>Day</th><th>Active</th><th>New</th><th style="width:50%"></th></tr></thead><tbody>'
+      + d.slice().reverse().map(x => `<tr><td>${esc(x.day)}</td><td>${n(x.active)}</td><td>${n(x.new)}</td><td style="text-align:left"><div style="height:8px;border-radius:4px;background:var(--accent);width:${Math.round(x.active / max * 100)}%"></div></td></tr>`).join('')
+      + '</tbody></table>' : '';
+    $('#us-note').textContent = 'Active counts started being kept ' + (j.trackingSince || 'today') + ' - a member counts when they open the board, Market, Swaps, OTD or Boosts. Earlier days only show sign-ins.';
+  });
+}
+// The market account's performance pull (2026-11-09): one bar a season.
+async function loadPerfPull(){
+  let j = null; try{ const r = await fetch('/api/rax?collector=health&t=' + Date.now()); j = await r.json(); }catch(e){}
+  const p = j && (j.seasons || []).find(x => x.season === 'perfPull');
+  if(!p){ $('#pp-list').innerHTML = '<span class="note">Could not read it just now.</span>'; return; }
+  const L = { nfl: 'NFL', ncaaf: 'CFB', mlb: 'MLB', nba: 'NBA', wnba: 'WNBA', nhl: 'NHL' };
+  const ss = p.perfPull.seasons, done = ss.filter(x => x.done).length;
+  const cur = ss.find(x => !x.done);
+  $('#pp-sum').textContent = p.perfPull.allDone ? '· all done - the market account is back on the market' : `· ${done} of ${ss.length} seasons done` + (cur ? ` · now on ${L[cur.s.split(':')[0]] || cur.s} ${cur.s.split(':')[1]}` : '');
+  $('#pp-list').innerHTML = ss.map(x => { const [sp, se] = x.s.split(':'), pct = x.done ? 100 : x.total ? Math.min(99, Math.round(x.players / x.total * 100)) : 0;
+    return `<div style="display:grid;grid-template-columns:90px 1fr 130px;gap:8px;align-items:center;margin:4px 0;font-size:13px"><span>${esc(L[sp] || sp)} ${esc(se)}</span>
+      <span style="height:8px;border-radius:5px;background:var(--line);overflow:hidden"><span style="display:block;height:100%;width:${pct}%;background:${x.done ? '#5fbf7a' : '#E8A33D'}"></span></span>
+      <span class="note" style="text-align:right">${x.done ? 'done ✓' : x.total ? `${x.players.toLocaleString()} / ${x.total.toLocaleString()} · ${pct}%` : x === cur ? 'starting' : 'waiting'}</span></div>`; }).join('');
+}
+function loadStatus(){
+  $('#st-at').textContent = 'Checked ' + new Date().toLocaleTimeString();
+  loadMembers();
+  loadTraffic();
+  loadPerfPull();
+  $('#st-grid').innerHTML = card('c-db', 'Database') + card('c-collect', 'Game data collector')
+    + card('c-sweeps', 'Game data sweeps') + card('c-bot', 'Swap bot') + card('c-support', 'Support page') + card('c-jserr', 'Errors on phones');
+  // All at once; each card fills in as its own answer lands.
+  api('/api/rax?market=me&t=' + Date.now()).then(j => {
+    const lvl = j.error ? 'bad' : j.__ms > 4000 ? 'bad' : j.__ms > 1500 ? 'warn' : 'ok';
+    fill('c-db', lvl, j.error ? esc(j.error) : kv({ 'Response': j.__ms < 1500 ? 'healthy' : j.__ms < 4000 ? 'slow' : 'struggling', 'Small query': msTag(j.__ms) }), j.__ms);
+  });
+  if(0) api('/api/rax?market=status').then(j => {
+    if(j.error){ fill('c-market', 'bad', esc(j.error), j.__ms); return; }
+    const seasons = j.seasons || [];
+    const newest = seasons.filter(s => s.pulledAt).sort((a, b) => b.pulledAt.localeCompare(a.pulledAt))[0];
+    const errs = (j.log || []).filter(l => /err|fail|gave up/i.test(JSON.stringify(l))).length;
+    fill('c-market', errs ? 'warn' : 'ok', kv({
+      'Pulling now': esc(j.cur || j.current || '—'),
+      'So far': j.pulledSoFar != null ? Number(j.pulledSoFar).toLocaleString() + ' listings' : null,
+      'Round': j.round != null ? esc(j.round) : null,
+      'Last finished': newest ? `${esc(newest.job)} · ${ago(newest.pulledAt)}` : '—',
+      'Seasons pulled': `${seasons.filter(s => s.pulledAt).length} of ${seasons.length}`,
+      'Recent errors': errs || 'none'
+    }) + `<details><summary class="note">Raw</summary><pre>${esc(JSON.stringify(Object.fromEntries(Object.entries(j).filter(([k]) => k !== 'seasons')), null, 1)).slice(0, 4000)}</pre></details>`, j.__ms);
+  });
+  api('/api/rax?plays=progress').then(j => {
+    if(j.error){ fill('c-collect', 'bad', esc(j.error), j.__ms); return; }
+    const q = j.queue || [];
+    fill('c-collect', 'ok', kv({
+      'Working on': esc((j.working || []).join(', ') || 'rolling seasons only'),
+      'Seasons swept': `${q.filter(x => x.lapped).length} of ${q.length}`,
+      'Numbers from': j.at ? ago(j.at) : (j.preparing ? 'being prepared' : '—')
+    }), j.__ms);
+  });
+  api('/api/rax?queue=rescan').then(j => {
+    if(j.error){ fill('c-sweeps', 'bad', esc(j.error), j.__ms); return; }
+    fill('c-sweeps', 'ok', `<div class="note">Eastern now: ${esc(j.easternNow || '')} · sweeps at ${esc(j.sweepHourEastern)}am ET</div>`
+      + '<table><tr><th>Sport</th><th>Days</th><th>Last</th></tr>' + (j.schedule || []).map(x =>
+        `<tr><td>${esc(SPORT[x.sport] || x.sport)} ${esc(x.season)}</td><td>${esc(x.days)}${x.from ? ` <span class="note">from ${esc(x.from)}</span>` : ''}</td><td>${esc(x.lastRun || '—')}</td></tr>`).join('') + '</table>', j.__ms);
+  });
+  api('/api/swaps?op=supportviews').then(j => {
+    if(j.error){ fill('c-support', 'bad', esc(j.error), j.__ms); return; }
+    fill('c-support', 'ok', kv({ 'Accounts that viewed it': Number(j.accounts).toLocaleString(), 'Last 24 hours': j.acc24, 'Last 7 days': j.acc7, 'Signed-out devices': Number(j.guests).toLocaleString(), 'Total visits': Number(j.views).toLocaleString() })
+      + `<p style="margin:10px 0 4px"><b>Donations</b> <span class="note">${Number(j.donN || 0)} · $${Number(j.donTotal || 0).toFixed(2)} total (before Stripe's fee)</span></p>`
+      + (j.donations && j.donations.length ? `<table>${j.donations.map(d => `<tr><td>${d.user ? '@' + esc(d.user) : '<span class="note">no username</span>'}</td><td>$${Number(d.amt).toFixed(2)}</td><td>${ago(new Date(d.ts).toISOString())}</td></tr>`).join('')}</table>` : '<p class="note">None logged yet - donations show here once the Stripe webhook is set up (Data keys, bottom of Admin).</p>')
+      + `<p style="margin:10px 0 4px"><b>Reached the thank-you screen</b> <span class="note">${(j.thanks || []).length}${(j.thanks || []).length >= 25 ? '+' : ''}</span></p>`
+      + ((j.thanks || []).length ? `<table>${j.thanks.map(t => `<tr><td>${t.who ? '@' + esc(t.who) : '<span class="note">signed out</span>'}</td><td>${ago(new Date(t.ts).toISOString())}</td></tr>`).join('')}</table>` : '<p class="note">Nobody yet (counted from Dec 15, 6:35 AM).</p>')
+      + (j.recent && j.recent.length ? `<details><summary class="note">Latest accounts</summary><table>${j.recent.map(r => `<tr><td>@${esc(r.who)}</td><td>${ago(new Date(r.last).toISOString())}</td><td>${r.n}×</td></tr>`).join('')}</table></details>` : ''), j.__ms);
+  });
+  api('/api/swaps?op=jserrs').then(j => {
+    if(j.error){ fill('c-jserr', 'bad', esc(j.error), j.__ms); return; }
+    const r = j.rows || [], tot = r.reduce((a, x) => a + (x.n || 0), 0);
+    fill('c-jserr', r.length ? 'warn' : 'ok', `<p class="note" style="margin:0 0 6px">Script errors members' phones hit in the last 14 days - page, error and how often. No usernames. Claude checks these every other day and fixes the small ones.</p>`
+      + (r.length ? `<table><tr><th>Day</th><th>Page</th><th>Error</th><th>×</th></tr>${r.slice(0, 40).map(x => `<tr><td class="note">${esc(x.day.slice(5))}</td><td>${esc(x.page)}</td><td style="word-break:break-word">${esc(x.msg)}<div class="note">${esc(x.src || '')}${x.fixed ? ' · fixed: ' + esc(x.fixed) : ''}</div></td><td>${x.n}</td></tr>`).join('')}</table><p class="note">${tot} in all.</p>` : '<span class="note">No errors reported. </span>'), j.__ms);
+  });
+  api('/api/swaps?op=chats').then(j => {
+    if(j.error){ fill('c-bot', 'bad', esc(j.error), j.__ms); return; }
+    fill('c-bot', 'ok', kv({ 'Chats known': j.chatsKnown, 'New chats left today': `${j.newChatsLeftToday} of 5` }), j.__ms);
+  });
+}
+$('#st-refresh').addEventListener('click', loadStatus);
+async function loadSlow(){
+  $('#ds-out').innerHTML = '<span class="note">Loading…</span>';
+  const j = await api('/api/rax?dbslow=1', {}, 60000);
+  if(j.error){ $('#ds-out').textContent = j.error; return; }
+  const c = j.calls || [];
+  $('#ds-out').innerHTML = c.length ? '<table><tr><th>When</th><th>Time</th><th>Request</th><th>Query</th></tr>' + c.map(x =>
+    `<tr><td class="note">${esc(ago(x.at))}</td><td style="color:${x.err ? 'var(--bad)' : x.ms > 10000 ? 'var(--bad)' : 'var(--warn)'}">${(x.ms / 1000).toFixed(1)}s</td>
+     <td style="word-break:break-all">${esc(x.where)}</td><td class="note" style="word-break:break-word">${esc(x.sql)}${x.err ? `<div style="color:var(--bad)">${esc(x.err)}</div>` : ''}</td></tr>`).join('') + '</table>'
+    : '<span class="note">None recorded yet.</span>';
+}
+$('#ds-load').addEventListener('click', loadSlow);
+$('#jb-load').addEventListener('click', async () => {
+  $('#jb-out').innerHTML = '<span class="note">Loading…</span>';
+  const j = await api('/api/rax?jobuse=1', {}, 30000);
+  if(j.error){ $('#jb-out').textContent = j.error; return; }
+  const f = n => n >= 1e9 ? (n / 1e9).toFixed(2) + 'B' : n >= 1e6 ? (n / 1e6).toFixed(2) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'k' : String(n || 0);
+  const t = j.today || {}, cap = j.cap || {};
+  const pw = Math.min(100, Math.round((t.w || 0) / cap.w * 100)), pr = Math.min(100, Math.round((t.r || 0) / cap.r * 100));
+  // What a month at today's pace would cost past the plan (jobs only).
+  const mw = (t.w || 0) * 30, mr = (t.r || 0) * 30;
+  const est = Math.max(0, (mw - 50e6) / 1e6 * 1) + Math.max(0, (mr - 25e9) / 1e9 * 1);
+  $('#jb-out').innerHTML = `<div class="kv"><b>Written today</b><span>${f(t.w)} of ${f(cap.w)} (${pw}%)</span>
+    <b>Read today</b><span>${f(t.r)} of ${f(cap.r)} (${pr}%)</span>
+    <b>Job calls today</b><span>${t.n || 0}</span>
+    <b>A month at this pace</b><span>${f(mw)} written, ${f(mr)} read · ${est > 0 ? '<b style="color:var(--bad)">about $' + est.toFixed(2) + ' over the plan</b>' : '<b style="color:var(--ok)">inside the plan ($0 extra)</b>'}</span></div>`
+    + ((j.days || []).length ? '<table style="margin-top:8px"><tr><th>Day (UTC)</th><th>Written</th><th>Read</th><th>Calls</th></tr>' + j.days.map(d => `<tr><td>${esc(d.day)}</td><td>${f(d.w)}</td><td>${f(d.r)}</td><td>${d.n || 0}</td></tr>`).join('') + '</table>' : '');
+});
+$('#bk-go').addEventListener('click', async () => {
+  const b = $('#bk-go'); b.disabled = true; $('#bk-msg').textContent = 'Preparing…';
+  try {
+    const r = await fetch('/api/kv?export=1');
+    if(!r.ok) throw new Error('Error ' + r.status);
+    const blob = await r.blob();
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = `rateboard-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(a); a.click(); a.remove();
+    $('#bk-msg').textContent = `Saved (${(blob.size / 1024 / 1024).toFixed(1)} MB).`;
+  } catch(e){ $('#bk-msg').textContent = 'Could not download: ' + e.message; }
+  b.disabled = false;
+});
+let duText = '';
+$('#du-load').addEventListener('click', async () => {
+  $('#du-out').innerHTML = '<span class="note">Loading…</span>';
+  const j = await api('/api/rax?dbuse=', {}, 60000);
+  if(j.error){ $('#du-out').textContent = j.error; return; }
+  const rows = Object.entries(j.use || {}).map(([k, u]) => ({ k, ...u })).sort((a, b) => (b.w + b.r / 1000) - (a.w + a.r / 1000));
+  const tr = rows.reduce((a, x) => a + x.r, 0), tw = rows.reduce((a, x) => a + x.w, 0);
+  const f = n => n >= 1e9 ? (n / 1e9).toFixed(2) + 'B' : n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'k' : String(n);
+  duText = `Total read ${f(tr)}, written ${f(tw)}\n` + rows.map(x => `${x.k}\t${x.n}\tread ${f(x.r)}\twrite ${f(x.w)}`).join('\n');
+  $('#du-out').innerHTML = `<p><b>Read ${f(tr)}</b> · <b>Written ${f(tw)}</b> today</p>` + (rows.length ? '<table><tr><th>Request | statement</th><th>Calls</th><th>Read</th><th>Written</th></tr>'
+    + rows.slice(0, 60).map(x => `<tr><td style="word-break:break-word;font-size:12px">${esc(x.k)}</td><td>${f(x.n)}</td><td>${f(x.r)}</td><td>${f(x.w)}</td></tr>`).join('') + '</table>' : '<span class="note">Nothing recorded yet today.</span>');
+  $('#du-copy').classList.remove('hide');
+});
+$('#du-copy').addEventListener('click', async () => { try{ await navigator.clipboard.writeText(duText); toast('Copied.'); }catch(e){ toast('Could not copy.'); } });
+$('#ufc-run').addEventListener('click', async () => {
+  const b = $('#ufc-run'); b.disabled = true; $('#ufc-out').classList.remove('hide'); $('#ufc-out').textContent = 'Asking Real…';
+  const j = await api('/api/rax?market=ufcdiag', {}, 60000);
+  $('#ufc-out').textContent = JSON.stringify(j, null, 1);
+  $('#ufc-copy').classList.remove('hide'); b.disabled = false;
+});
+$('#ufc-copy').addEventListener('click', async () => {
+  try{ await navigator.clipboard.writeText($('#ufc-out').textContent); toast('Copied.'); }catch(e){ toast('Select the text and copy it.'); }
+});
+
+const SPEED = [
+  ['Board', '/api/kv?key=ratebrd_market_v1'],
+  ['Market · favorites', '/api/rax?market=favs'],
+  ['Market · NFL 26-27', '/api/rax?market=view&sport=nfl&season=2026'],
+  ['Market · queue', '/api/rax?market=status'],
+  ['Swaps · your swap', '/api/swaps?op=me'],
+  ['Swaps · matches', '/api/swaps?op=matches'],
+  ['OTD · your games', '/api/swaps?op=games'],
+  ['Pack data · NBA 25-26', '/api/rax?plays=board&seasons=nba:2026&min=0'],
+  ['Game data · seasons', '/api/rax?sport=ncaam&season=2026&gamelog=seasons']
+];
+$('#sp-run').addEventListener('click', async () => {
+  const b = $('#sp-run'); b.disabled = true;
+  $('#sp-out').innerHTML = '<table id="sp-t"><tr><th>Call</th><th>Time</th><th></th></tr>' + SPEED.map((s, i) => `<tr><td>${esc(s[0])}</td><td id="sp${i}" class="note">…</td><td id="spe${i}" class="note"></td></tr>`).join('') + '</table>';
+  // One after another, so they don't slow each other down and the numbers mean something.
+  for(let i = 0; i < SPEED.length; i++){
+    const j = await api(SPEED[i][1], {}, 60000);
+    const lvl = j.error ? 'var(--bad)' : j.__ms > 5000 ? 'var(--bad)' : j.__ms > 2000 ? 'var(--warn)' : 'var(--ok)';
+    $('#sp' + i).innerHTML = `<span style="color:${lvl}">${(j.__ms / 1000).toFixed(2)}s</span>`;
+    $('#spe' + i).textContent = j.error ? j.error : (j.snapshotAt ? 'saved copy' : j.cached ? 'cached' : '');
+  }
+  b.disabled = false;
+});
+
+/* ---------- board (offers + users share it) ---------- */
+let board = null, boardP = null;
+function getBoard(force){
+  if(board && !force) return Promise.resolve(board);
+  if(boardP && !force) return boardP;
+  boardP = api('/api/kv?key=ratebrd_market_v1').then(j => {
+    boardP = null;
+    if(j.error) throw new Error(j.error);
+    const v = typeof j.value === 'string' ? JSON.parse(j.value) : (j.value || {});
+    board = { offers: v.offers || [], users: v.users || {}, reports: v.reports || [],
+      lists: { gamedata: v.gamedata || [], packdata: v.packdata || [], golfdata: v.golfdata || [], shiftdata: v.shiftdata || [] } };
+    return board;
+  });
+  return boardP;
+}
+const nameOf = k => (board && board.users[k] && board.users[k].name) || k;
+
+/* ---------- offers ---------- */
+let ofShown = 100;
+async function loadBoard(force){
+  $('#of-count').textContent = 'Loading…';
+  try { await getBoard(force); } catch(e){ $('#of-count').textContent = 'Could not load the board: ' + e.message; return; }
+  const sports = [...new Set(board.offers.map(o => o.sport))].sort();
+  const sel = $('#of-sport'), cur = sel.value;
+  sel.innerHTML = '<option value="">All sports</option>' + sports.map(s => `<option value="${esc(s)}">${esc(SPORT[String(s).toLowerCase()] || s)}</option>`).join('');
+  sel.value = cur;
+  drawOffers();
+}
+function drawOffers(){
+  if(!board) return;
+  const q = $('#of-q').value.trim().toLowerCase(), sp = $('#of-sport').value, sort = $('#of-sort').value;
+  let list = board.offers.filter(o => (!sp || o.sport === sp)
+    && (!q || String(o.player).toLowerCase().includes(q) || String(o.user).toLowerCase().includes(q) || String(nameOf(o.user)).toLowerCase().includes(q)));
+  list.sort(sort === 'rate' ? (a, b) => b.rate - a.rate : sort === 'player' ? (a, b) => String(a.player).localeCompare(b.player) : (a, b) => (b.ts || 0) - (a.ts || 0));
+  $('#of-count').textContent = `${list.length.toLocaleString()} offers${list.length !== board.offers.length ? ` (of ${board.offers.length.toLocaleString()})` : ''}`;
+  $('#of-rows').innerHTML = list.slice(0, ofShown).map(o => `<tr data-id="${esc(o.id)}">
+    <td>${esc(o.player)}</td><td>${esc(SPORT[String(o.sport).toLowerCase()] || o.sport)}</td>
+    <td>${esc(nameOf(o.user))}<div class="note">${esc(ago(o.ts))}</div></td>
+    <td><input class="rate" type="number" step="any" min="0" value="${esc(o.rate)}"></td>
+    <td><input class="link" value="${esc(o.link || '')}" placeholder="—"></td>
+    <td style="white-space:nowrap"><button class="sm" data-act="save">Save</button> <button class="sm danger" data-act="del">Remove</button></td></tr>`).join('');
+  $('#of-more').classList.toggle('hide', list.length <= ofShown);
+}
+let ofT = null;
+$('#of-q').addEventListener('input', () => { clearTimeout(ofT); ofShown = 100; ofT = setTimeout(drawOffers, 150); });
+$('#of-sport').addEventListener('change', () => { ofShown = 100; drawOffers(); });
+$('#of-sort').addEventListener('change', drawOffers);
+$('#of-more').addEventListener('click', () => { ofShown += 200; drawOffers(); });
+$('#of-reload').addEventListener('click', () => loadBoard(true));
+$('#of-rows').addEventListener('click', async e => {
+  const b = e.target.closest('[data-act]'); if(!b) return;
+  const tr = b.closest('tr'), id = tr.dataset.id, o = board.offers.find(x => x.id === id);
+  if(b.dataset.act === 'del'){
+    // Two taps rather than a pop-up: first arms it, second removes.
+    if(b.dataset.armed !== '1'){ b.dataset.armed = '1'; b.textContent = 'Sure?'; setTimeout(() => { b.dataset.armed = ''; b.textContent = 'Remove'; }, 3000); return; }
+    b.disabled = true;
+    const j = await post({ op: 'removeOffer', id });
+    if(j.error){ toast(j.error); b.disabled = false; return; }
+    board.offers = board.offers.filter(x => x.id !== id); drawOffers(); toast('Removed.');
+  } else {
+    const rate = Number(tr.querySelector('.rate').value), link = tr.querySelector('.link').value.trim();
+    if(!(rate > 0)){ toast('Rate must be above 0.'); return; }
+    b.disabled = true;
+    const j = await post({ op: 'updateOffer', id, rate, link });
+    b.disabled = false;
+    if(j.error){ toast(j.error); return; }
+    if(o){ o.rate = rate; o.link = link; o.ts = Date.now(); }
+    toast('Saved.');
+  }
+});
+
+/* ---------- users ---------- */
+let usShown = 60, marketSet = new Set(), swapSet = new Set(), namedSwap = new Set(), otdSet = new Set(), blockSet = new Set(), restrictSet = new Set();
+const paintBlocks = j => { if(j && !j.error){ blockSet = new Set((j.swapBlocked || []).map(k => k.toLowerCase())); restrictSet = new Set((j.restricted || []).map(k => k.toLowerCase())); } };
+// Only the access that still gates something (2026-11-16: game data, pack data, swaps, OTD and market data are open or gone).
+const ACCESS = [['golfdata', 'Golf'], ['shiftdata', 'Rax shift / historical']];
+const has = (k, what) => {
+  if(['gamedata', 'packdata', 'golfdata', 'shiftdata'].includes(what)) return (board.lists[what] || []).map(x => String(x).toLowerCase()).includes(k.toLowerCase());
+  if(what === 'market') return marketSet.has(k);
+  if(what === 'swaps') return swapSet.has(k) || namedSwap.has(k);
+  if(what === 'otd') return otdSet.has(k);
+  return false;
+};
+async function loadUsers(){
+  $('#us-count').textContent = 'Loading…';
+  const [b, m, s, bl] = await Promise.all([getBoard(true).catch(e => ({ error: e.message })), api('/api/rax?market=access'), api('/api/swaps?op=access'), api('/api/swaps?op=blocks')]);
+  paintBlocks(bl);
+  if(b.error){ $('#us-count').textContent = 'Could not load accounts: ' + b.error; return; }
+  marketSet = new Set(((m && m.granted) || []).map(g => g.key));
+  swapSet = new Set(((s && s.granted) || []).map(g => g.key));
+  otdSet = new Set((s && s.otd) || []);
+  namedSwap = new Set(((s && s.named) || []).filter(x => x.account).map(x => x.account));
+  drawUsers();
+}
+function drawUsers(){
+  if(!board) return;
+  const q = $('#us-q').value.trim().toLowerCase(), f = $('#us-f').value;
+  const counts = {}; for(const o of board.offers) counts[o.user] = (counts[o.user] || 0) + 1;
+  let list = Object.entries(board.users).map(([k, u]) => ({ key: k, ...u, offers: counts[k] || 0 }))
+    .filter(u => (!q || u.key.toLowerCase().includes(q) || String(u.name || '').toLowerCase().includes(q))
+      && (!f || (f === 'banned' && u.banned) || (f === 'nopass' && !u.hasPass) || (f === 'blocked' && (blockSet.has(u.key.toLowerCase()) || restrictSet.has(u.key.toLowerCase())))
+          || (f === 'any' && ACCESS.some(([w]) => has(u.key, w))) || has(u.key, f)));
+  list.sort((a, b) => (b.created || 0) - (a.created || 0));
+  $('#us-count').textContent = `${list.length.toLocaleString()} accounts`;
+  $('#us-rows').innerHTML = list.slice(0, usShown).map(u => `<div class="ucard" data-k="${esc(u.key)}">
+      <div class="top"><b>${esc(u.name || u.key)}</b>${u.name && u.name !== u.key ? ` <span class="note">${esc(u.key)}</span>` : ''}
+        ${u.banned ? '<span class="pill off">removed</span>' : ''}${blockSet.has(u.key.toLowerCase()) ? '<span class="pill off">no swaps</span>' : ''}${restrictSet.has(u.key.toLowerCase()) ? '<span class="pill off">no posts/swaps (report)</span>' : ''}${!u.hasPass ? '<span class="pill">pw reset</span>' : ''}
+        <span class="note">joined ${u.created ? new Date(u.created).toLocaleDateString() : '—'} · ${u.offers} offers</span>
+        <span class="acts"><button class="sm" data-act="viewas">View as</button><button class="sm" data-act="reset">Reset pw</button>${restrictSet.has(u.key.toLowerCase()) ? '<button class="sm" data-act="unrestrict">Lift report restriction</button>' : ''}<button class="sm${blockSet.has(u.key.toLowerCase()) ? '' : ' danger'}" data-act="${blockSet.has(u.key.toLowerCase()) ? 'swapon' : 'swapoff'}">${blockSet.has(u.key.toLowerCase()) ? 'Give swaps back' : 'Take swaps'}</button><button class="sm danger" data-act="${u.banned ? 'unban' : 'ban'}">${u.banned ? 'Unban from site' : 'Ban from site'}</button></span></div>
+      <div class="acc">${ACCESS.map(([w, label]) => {
+        const named = w === 'swaps' && namedSwap.has(u.key);
+        return `<button data-acc="${w}" class="${has(u.key, w) ? 'on' : ''}${named ? ' fixed' : ''}" ${named ? 'title="On the named Swaps list"' : ''}>${has(u.key, w) ? '✓ ' : ''}${label}</button>`;
+      }).join('')}</div></div>`).join('');
+  $('#us-more').classList.toggle('hide', list.length <= usShown);
+}
+let usT = null;
+$('#us-q').addEventListener('input', () => { clearTimeout(usT); usShown = 60; usT = setTimeout(drawUsers, 150); });
+$('#us-f').addEventListener('change', () => { usShown = 60; drawUsers(); });
+$('#us-more').addEventListener('click', () => { usShown += 120; drawUsers(); });
+$('#us-rows').addEventListener('click', async e => {
+  const b = e.target.closest('[data-act],[data-acc]'); if(!b || b.classList.contains('fixed')) return;
+  const k = b.closest('.ucard').dataset.k;
+  b.disabled = true;
+  let j;
+  if(b.dataset.acc){
+    const w = b.dataset.acc, on = !has(k, w);
+    if(['gamedata', 'packdata', 'golfdata', 'shiftdata'].includes(w)){
+      j = await post({ op: 'setGrant', list: w, key: k, on });
+      if(!j.error){ const L = (board.lists[w] || []).filter(x => String(x).toLowerCase() !== k.toLowerCase()); if(on) L.push(k.toLowerCase()); board.lists[w] = L; }
+    } else if(w === 'market'){
+      j = await api(`/api/rax?market=${on ? 'grant' : 'revoke'}&key=${encodeURIComponent(k)}`);
+      if(!j.error) marketSet = new Set((j.granted || []).map(g => g.key));
+    } else {
+      j = await api(`/api/swaps?op=access&what=${w}&act=${on ? 'grant' : 'revoke'}&key=${encodeURIComponent(k)}`);
+      if(!j.error){ swapSet = new Set((j.granted || []).map(g => g.key)); otdSet = new Set(j.otd || []); }
+    }
+  } else {
+    const act = b.dataset.act;
+    /* View as (2026-11-10): open their account look-only. My own sign-in waits
+       in rb_viewas_back and the bar at the top of every page brings me back. */
+    if(act === 'viewas'){
+      const v = await post({ op: 'viewAs', key: k });
+      if(v.error){ toast(v.error); b.disabled = false; return; }
+      try{ const cur = JSON.parse(localStorage.getItem('ratebrd_device_v1') || 'null'), tok = localStorage.getItem('ratebrd_token_v1');
+        if(tok && !tok.startsWith('feedface0b5e')) localStorage.setItem('rb_viewas_back', JSON.stringify({ key: cur && cur.key, name: (cur && cur.name) || (cur && cur.key), token: tok }));
+        localStorage.setItem('ratebrd_token_v1', v.token); localStorage.setItem('ratebrd_device_v1', JSON.stringify({ key: v.key, name: v.name, ts: Date.now(), viewAs: 1 })); localStorage.setItem('ratebrd_session', v.key);
+      }catch(e2){ toast('Could not switch on this browser.'); b.disabled = false; return; }
+      location.href = '/'; return;
+    }
+    if(['ban', 'reset', 'swapoff'].includes(act) && b.dataset.armed !== '1'){
+      b.disabled = false; b.dataset.armed = '1'; const was = b.textContent; b.textContent = 'Sure?';
+      setTimeout(() => { b.dataset.armed = ''; b.textContent = was; }, 3000); return;
+    }
+    if(act === 'swapoff' || act === 'swapon' || act === 'unrestrict'){
+      j = await api(`/api/swaps?op=blocks&key=${encodeURIComponent(k)}&what=${act === 'unrestrict' ? 'restricted' : 'swaps'}&on=${act === 'swapoff' ? 1 : 0}`, { method: 'POST' });
+      paintBlocks(j);
+    } else if(act === 'ban' || act === 'unban'){
+      j = await post({ op: 'setBanned', key: k, banned: act === 'ban' });
+      if(!j.error){ board.users[k].banned = act === 'ban'; if(act === 'ban') board.offers = board.offers.filter(o => o.user !== k); }
+    } else if(act === 'reset'){
+      j = await post({ op: 'resetPass', key: k });
+      if(!j.error) board.users[k].hasPass = false;
+    }
+  }
+  if(j && j.error){ toast(j.error); b.disabled = false; return; }
+  toast({ swapoff: 'Swaps taken - their swaps still to come are called off.', swapon: 'Swaps given back - they can save a swap again.', unrestrict: 'Report restriction lifted.', unban: 'Unbanned from the site.', ban: 'Banned from the site.' }[b.dataset.act] || 'Done.'); drawUsers();
+});
+
+/* ---------- reports ---------- */
+/* ---------- inbox: reports + feature requests, answered through the bot ---------- */
+let ibItems = [];
+const chatPill = w => '';   // DMs are off (2026-11-29): every message goes to their Notifications page and phone
+const SRC_LBL = { swap: 'Swaps report', board: 'Board report', feature: 'Feature request' };
+const SPORT_LBL = { nba: 'NBA', ncaam: 'CBB', nfl: 'NFL', ncaaf: 'CFB', mlb: 'MLB', nhl: 'NHL', wnba: 'WNBA', soccer: 'FC', golf: 'Golf', ufc: 'UFC' };
+function party(role, w, fallback, action, extra){
+  const nm = (w && (w.rsUser || w.key)) || fallback || '?';
+  const open = !!(w && w.channelId);
+  return `<div class="party"><div class="ph"><span class="note">${role}</span><b><a href="https://www.realapp.com/u/${encodeURIComponent(nm)}" target="_blank" rel="noopener">@${esc(nm)}</a></b>${w && w.key && w.rsUser && w.rsUser.toLowerCase() !== String(w.key).toLowerCase() ? `<span class="note">board: ${esc(w.key)}</span>` : ''}${chatPill(w)}</div>
+    ${extra || ''}
+    <button class="sm msgopen" type="button" data-msg="${action}">Message @${esc(nm)}</button>
+    <div class="msgbox" data-box="${action}" hidden><textarea data-txt="${action}" placeholder="${action === 'reply' ? 'Goes into the report conversation - they get a notification and can reply' : 'They get a notification and it shows on their Notifications page'}"></textarea>
+    <button class="sm ok" data-a="${action}">Send</button></div></div>`;
+}
+// The called-off swaps a Swaps reporter was in, each with Mark refunded.
+function offsBox(x){
+  if(x.src !== 'swap' || !(x.offs || []).length) return x.src === 'swap' && x.matchId ? '<div class="note">Swap not found among their called-off swaps.</div>' : '';
+  const when = ms => new Date(ms).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  return `<details class="ev"${x.matchId ? ' open' : ''}><summary>In ${x.offs.length} called-off swap${x.offs.length === 1 ? '' : 's'} (30 days)</summary>${x.offs.map(o => `<div class="off1"><span>${o.reported ? '<b>▶ </b>' : ''}${esc(when(o.due))} · with ${esc(o.partner)} ${o.told ? '<span class="pill">told to buy</span>' : '<span class="pill">not told</span>'}<br><span class="note">bought <b>${esc(o.buys || '?')}</b> · was to get <b>${esc(o.gets || '?')}</b></span></span>
+    ${o.refunded ? '<span class="pill on">refunded</span>' : `<button class="sm ok" data-a="refunded" data-mid="${o.id}">Mark refunded</button>`}</div>`).join('')}</details>`;
+}
+function drawInbox(){
+  const f = $('#ib-f').value, list = ibItems.filter(x => !f || x.src === f);
+  const when = ts => ts ? new Date(ts).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
+  $('#ib-n').textContent = `(${ibItems.length} open)`;
+  $('#ib-list').innerHTML = list.map(x => { const ab = x.about, k = `${x.src}|${x.id}`, isRep = x.src !== 'feature';
+    let about = '';
+    if(x.target){
+      const tags = `${ab && ab.swapper ? '<span class="pill">swapper</span>' : ''}${ab && ab.restricted ? '<span class="pill off">no posts/swaps</span>' : ''}${ab && ab.banned ? '<span class="pill off">banned</span>' : ''}${ab && !ab.key ? '<span class="pill off">no board account found</span>' : ''}`;
+      const ev = x.src === 'swap'
+        ? (ab && ab.comment ? `<div class="ev"><a href="${esc(ab.comment)}" target="_blank" rel="noopener">Their swap comment ↗</a></div>` : '<div class="ev note">No swap comment saved.</div>')
+        : `<details class="ev"><summary>Their board comments (${(ab && ab.offers || []).length})</summary>${(ab && ab.offers || []).map(o => `<div class="off1"><span>${esc(SPORT_LBL[o.sport] || o.sport)} · <b>${esc(o.player)}</b> · ${esc(o.rate)}</span><span class="oa">${o.link ? `<a href="${esc(o.link)}" target="_blank" rel="noopener">comment ↗</a>` : '<span class="note">no link</span>'}<button class="sm danger ox" data-offx="${esc(o.id)}" title="Delete this listing from the board">✕</button></span></div>`).join('') || '<div class="note">No listings on the board.</div>'}</details>`;
+      about = party('Reported', ab, x.target, 'replyabout', (tags ? `<div class="tags">${tags}</div>` : '') + ev);
+    }
+    return `<div class="ibx" data-k="${esc(k)}">
+      <div class="ih"><span class="tag t-${x.src}">${SRC_LBL[x.src]}</span>${x.src === 'swap' ? `<span class="sub2">${x.kind === 'Swaps: problem' ? 'Problem' : x.kind === 'Swaps: called-off swap' ? 'Called-off swap · rax back' : 'Wrong usage'}</span>` : ''}<span class="note" style="margin-left:auto">${esc(when(x.ts))}</span></div>
+      ${x.title ? `<div class="ttl">${esc(x.title)}</div>` : ''}
+      ${x.detail ? `<blockquote>${esc(x.detail)}</blockquote>` : ''}
+      <div class="parties">${party(isRep ? 'Reported by' : 'From', x.from, x.by, 'reply', offsBox(x))}${about}</div>
+      <div class="foot"><button class="sm ok" data-a="done">${isRep ? 'Complete' : 'Completed'}</button><button class="sm danger" data-a="declined">Decline</button>
+        ${x.target ? `<span class="sep"></span><button class="sm danger" data-a="restrict" data-two="1">Take posts/swaps</button><button class="sm danger" data-a="ban" data-two="1">Ban from site</button>` : ''}
+        <span class="sep"></span><button class="sm ghost" data-a="delete" data-two="1" title="Remove it with no DM - for spam or duplicates">Delete</button>
+        <label class="note nt"><input type="checkbox" data-notify checked> Notify ${isRep ? 'the reporter' : 'them'}</label></div></div>`; }).join('') || '<span class="note">Nothing open.</span>';
+}
+async function loadInbox(){ $('#ib-list').textContent = 'Loading…'; const j = await api('/api/swaps?op=inbox'); if(j.error){ $('#ib-list').textContent = j.error; return; } ibItems = j.items || []; drawInbox(); }
+$('#ib-load').addEventListener('click', loadInbox);
+$('#ib-f').addEventListener('change', drawInbox);
+$('#ib-list').addEventListener('click', async e => {
+  // ✕ on a board listing: two taps, then it's removed from the board.
+  const ox = e.target.closest('[data-offx]');
+  if(ox){
+    if(ox.dataset.armed !== '1'){ ox.dataset.armed = '1'; ox.textContent = 'Delete?'; setTimeout(() => { ox.dataset.armed = ''; ox.textContent = '✕'; }, 4000); return; }
+    ox.disabled = true;
+    const j = await post({ op: 'removeOffer', id: ox.dataset.offx });
+    if(j.error){ toast(j.error); ox.disabled = false; return; }
+    const card = ox.closest('[data-k]'), [src, id] = card.dataset.k.split('|'), it = ibItems.find(x => x.src === src && x.id === id);
+    if(it && it.about && it.about.offers) it.about.offers = it.about.offers.filter(o => String(o.id) !== ox.dataset.offx);
+    const row = ox.closest('.off1'), sum = card.querySelector('.ev summary'); row.remove();
+    if(sum && it) sum.textContent = `Their board comments (${it.about.offers.length})`;
+    toast('Listing deleted from the board.'); return;
+  }
+  const mo = e.target.closest('[data-msg]');
+  if(mo){ const bx = mo.parentNode.querySelector(`[data-box="${mo.dataset.msg}"]`); bx.hidden = !bx.hidden; mo.hidden = !bx.hidden; if(!bx.hidden) bx.querySelector('textarea').focus(); return; }
+  const b = e.target.closest('[data-a]'); if(!b) return;
+  const card = b.closest('[data-k]'), [src, id] = card.dataset.k.split('|'), a = b.dataset.a;
+  // Delete, take posts/swaps and ban take two clicks.
+  if(b.dataset.two && b.dataset.armed !== '1'){ b.dataset.armed = '1'; const was = b.textContent; b.textContent = 'Click again to confirm';
+    setTimeout(() => { b.dataset.armed = ''; b.textContent = was; }, 4000); return; }
+  const ta = card.querySelector(`[data-txt="${a}"]`), text = ta ? ta.value.trim() : '', notify = card.querySelector('[data-notify]').checked;
+  if((a === 'reply' || a === 'replyabout') && !text){ toast('Write a message first.'); return; }
+  b.disabled = true;
+  /* A reply to the reporter goes into the report's conversation (2026-11-30), so they can answer it on Reports. */
+  if(a === 'reply'){ const r = await api('/api/swaps?op=rpsend', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ref: `${src}:${id}`, text }) });
+    b.disabled = false; if(r.error){ toast(r.error); return; } ta.value = ''; toast('Sent - they got a notification and can reply.'); return; }
+  const j = await api('/api/swaps?op=inboxact', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ src, id, action: a, text, notify, matchId: b.dataset.mid }) });
+  b.disabled = false;
+  if(j.error){ toast(j.error); return; }
+  const dm = j.dm ? (j.dm.sent ? ' · they were notified' : ' · not notified: ' + j.dm.why) : '';
+  if(a === 'replyabout'){ if(j.dm && j.dm.sent) ta.value = ''; toast(j.dm && j.dm.sent ? 'Sent - they got a notification.' : 'Not sent: ' + ((j.dm && j.dm.why) || '?')); return; }
+  ibItems = ibItems.filter(x => !(x.src === src && x.id === id)); drawInbox();
+  toast(({ done: 'Completed', declined: 'Declined', delete: 'Deleted', restrict: 'Posts and swaps taken away', ban: 'Banned from the site', refunded: 'Marked refunded, report completed' })[a] + dm);
+  if(a === 'refunded') loadCalledOff();
+});
+let coRows = [];
+function drawCalledOff(){
+  const only = $('#co-told').checked, when = ms => new Date(ms).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  const l = coRows.filter(r => !only || r.a.told || r.b.told);
+  $('#co-n').textContent = `(${l.length})`;
+  const side = (r, s, x) => `<div class="party" style="gap:4px"><div class="ph"><b><a href="https://www.realapp.com/u/${encodeURIComponent(x.rsUser)}" target="_blank" rel="noopener">@${esc(x.rsUser)}</a></b>${x.told ? '<span class="pill">told to buy</span>' : '<span class="pill">not told</span>'}${x.reported ? '<span class="pill off">reported</span>' : ''}</div>
+      <span class="note">bought <b>${esc(x.buys)}</b> for @${esc(s === 'A' ? r.b.rsUser : r.a.rsUser)}</span>
+      <button class="sm ${x.refunded ? '' : 'ok'}" data-co="${r.id}" data-side="${s}">${x.refunded ? 'Refunded ✓ (undo)' : 'Mark refunded'}</button></div>`;
+  $('#co-list').innerHTML = l.map(r => `<div class="ibx"><div class="ih"><span class="tag t-swap">Called off</span><b>${esc(when(r.due))}</b><span class="note" style="margin-left:auto">#${r.id}</span></div>
+      ${r.note ? `<div class="note" style="margin-top:4px">${esc(r.note)}</div>` : ''}
+      <div class="parties">${side(r, 'A', r.a)}${side(r, 'B', r.b)}</div></div>`).join('') || '<span class="note">No called-off swaps.</span>';
+}
+async function loadCalledOff(q){ const j = await api('/api/swaps?op=calledoff' + (q || '')); if(j.error){ $('#co-list').textContent = j.error; return; } coRows = j.rows || []; drawCalledOff(); }
+$('#co-load').addEventListener('click', () => loadCalledOff());
+$('#co-told').addEventListener('change', drawCalledOff);
+$('#co-list').addEventListener('click', e => { const b = e.target.closest('[data-co]'); if(!b) return; b.disabled = true; loadCalledOff(`&refund=${b.dataset.co}&side=${b.dataset.side}`); });
+async function loadBotMsgs(check){
+  $('#bm-list').textContent = check ? 'Reading their chats…' : 'Loading…';
+  const j = await api('/api/swaps?op=dmlog' + (check ? '&check=1' : ''), {}, 60000);
+  if(j.error){ $('#bm-list').textContent = j.error; return; }
+  const r = j.rows || [], when = ts => ts ? new Date(ts).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
+  $('#bm-n').textContent = r.length ? `(${r.length})` : '';
+  $('#bm-list').innerHTML = r.map(x => `<div class="ucard"><div class="top"><b><a href="https://www.realapp.com/u/${encodeURIComponent((x.rsUser || x.key))}" target="_blank" rel="noopener">@${esc((x.rsUser || x.key))}</a></b>
+      <span class="note">last sent ${esc(when(x.last))} · ${x.n} message${x.n === 1 ? '' : 's'}</span>
+      ${j.checked && !x.error ? (x.replied ? '<span class="pill on">replied</span>' : '<span class="pill">no reply yet</span>') : ''}${x.error ? `<span class="pill off">${esc(x.error)}</span>` : ''}
+      <span class="acts"><button class="sm" data-chk="${esc(x.rsUser || x.key)}">Check</button></span></div>
+      <div class="note" style="margin-top:4px">You: "${esc(String(x.lastText || '').slice(0, 160))}"</div>
+      ${x.lastTheirs ? `<div style="margin-top:4px">Them (${esc(when(x.lastTheirs.at))}): "${esc(x.lastTheirs.text)}"</div>` : ''}</div>`).join('') || 'No bot messages sent yet.';
+}
+$('#bm-load').addEventListener('click', () => loadBotMsgs(false));
+async function dmDiag(){
+  const who = $('#dd-who').value.trim(); if(!who) return; $('#dd-out').textContent = 'Checking…';
+  const j = await api('/api/swaps?op=dmdiag&who=' + encodeURIComponent(who));
+  if(j.error){ $('#dd-out').textContent = j.error; return; }
+  const t = ts => ts ? new Date(ts).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '-';
+  const yes = (ok, a, b) => `<span class="pill ${ok ? 'on' : 'off'}">${esc(ok ? a : b)}</span>`, p = j.push || {};
+  const pushLine = !p.on ? 'Swap notifications off - DMs always go.' : `Swap notifications on · warning DM ${p.dmWarn === false ? '<b>off</b>' : 'on'} · swap-time DM ${p.dmLive === false ? '<b>off</b>' : 'on'}${(p.dmWarn === false || p.dmLive === false) && !j.devices ? ' · <b>no device registered, so DMs still go</b>' : ''}`;
+  $('#dd-out').innerHTML = `<div class="ucard"><div class="top"><b>@${esc(j.rsUser || j.key)}</b>${yes(j.verified, 'verified', 'not verified')}${yes(j.chat, 'bot chat open', 'no bot chat')}${j.blocked ? yes(false, '', `Real blocked the bot ${j.blocked.n}x (last ${t(j.blocked.last)})`) : yes(true, 'not blocked', '')}${j.banned ? yes(false, '', 'banned') : ''}${j.active === 0 ? yes(false, '', 'not an active swapper') : ''}${j.restricted ? yes(false, '', 'restricted') : ''}</div>
+    <div style="margin-top:6px">${pushLine} · ${j.devices} device${j.devices === 1 ? '' : 's'} with notifications</div>
+    ${(j.why || []).length ? `<div style="margin-top:6px"><b>Why not matched:</b> ${j.why.map(esc).join(' · ')}</div>` : ''}
+    <div style="margin-top:8px"><b>Swaps, last 3 days</b>${(j.swaps || []).map(s => `<div>#${s.id} · ${esc(t(s.due))} · ${esc(s.status)} · warned ${esc(t(s.warned))} · live DM ${esc(t(s.live))}${s.note ? ' · ' + esc(s.note) : ''}</div>`).join('') || '<div>None.</div>'}</div>
+    <div style="margin-top:8px"><b>Bot log</b>${(j.log || []).map(l => `<div>${esc(t(l.at))} · ${esc(l.kind)} · ${esc(l.msg)}</div>`).join('') || '<div>Nothing about them.</div>'}</div></div>`;
+}
+$('#dd-go').addEventListener('click', dmDiag); $('#dd-who').addEventListener('keydown', e => { if(e.key === 'Enter') dmDiag(); });
+$('#bm-check').addEventListener('click', () => loadBotMsgs(true));
+$('#bm-list').addEventListener('click', async e => { const b = e.target.closest('[data-chk]'); if(!b) return; b.disabled = true;
+  const j = await api('/api/swaps?op=dmcheck', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ who: b.dataset.chk }) });
+  b.disabled = false; toast(j.error || (j.sent ? '"check" sent - the chat is at the top of the bot\'s DMs.' : 'Not sent: ' + j.why)); });
+
+/* ---------- top swappers ---------- */
+async function loadTop(){
+  $('#ts-list').textContent = 'Loading…';
+  const j = await api('/api/swaps?op=topswappers&days=' + $('#ts-days').value);
+  if(j.error){ $('#ts-list').textContent = j.error; return; }
+  $('#ts-list').innerHTML = j.rows.length ? '<ol style="margin:0;padding-left:22px">' + j.rows.slice(0, 15).map(r => `<li><b>@${esc(r.rsUser)}</b> - ${r.n.toLocaleString()} swap${r.n === 1 ? '' : 's'}</li>`).join('') + '</ol>' : 'No swaps yet.';
+}
+$('#ts-load').addEventListener('click', loadTop); $('#ts-days').addEventListener('change', loadTop);
+/* ---------- confirm bypass ---------- */
+function drawBypass(j){ const l = j.rows || []; $('#cb-n').textContent = l.length ? `${l.length}` : '';
+  $('#cb-list').innerHTML = l.length ? l.map(x => `<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)"><b>@${esc(x.u)}</b><button class="sm" data-cbdel="${esc(x.k)}">Remove</button></div>`).join('') : 'Nobody yet.'; }
+async function loadBypass(body){ const j = await api('/api/swaps?op=confbypass', body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : undefined);
+  $('#cb-m').textContent = j.error || ''; drawBypass(j); }
+$('#cb-add').addEventListener('click', () => { const v = $('#cb-q').value.trim(); if (!v) return; loadBypass({ add: v }); $('#cb-q').value = ''; });
+$('#cb-q').addEventListener('keydown', e => { if (e.key === 'Enter') $('#cb-add').click(); });
+$('#cb-list').addEventListener('click', e => { const b = e.target.closest('[data-cbdel]'); if (b) loadBypass({ del: b.dataset.cbdel }); });
+setTimeout(() => loadBypass(), 300);
+/* ---------- push notifications ---------- */
+let PU = [];
+const puAgo = t => { const m = Math.round((Date.now() - t) / 60000); return m < 60 ? m + 'm ago' : m < 2880 ? Math.round(m / 60) + 'h ago' : Math.round(m / 1440) + 'd ago'; };
+function drawPush(){
+  const q = $('#pu-q').value.trim().toLowerCase(), l = PU.filter(r => !q || String(r.who).toLowerCase().includes(q));
+  $('#pu-n').textContent = PU.length ? `${PU.length} member${PU.length === 1 ? '' : 's'} · ${PU.reduce((t, r) => t + r.devices, 0)} devices` : '';
+  $('#pu-list').innerHTML = l.length ? `<table style="width:100%;border-collapse:collapse;font-size:13px"><tr style="text-align:left;color:var(--mute)"><th>Member</th><th>Devices</th><th>Swaps</th><th>Boosts</th><th>Messages</th><th>On since</th></tr>`
+    + l.map(r => `<tr style="border-top:1px solid var(--line)"><td style="padding:6px 4px"><b>@${esc(r.who)}</b></td><td>${r.devices} <span class="note">${esc(r.kinds.join(', '))}</span></td><td>${r.swaps ? '✓' + (r.noDm ? ' <span class="note">no DMs</span>' : '') : '-'}</td><td>${r.boosts ? esc(r.boosts) : '-'}</td><td>${r.notes ? '✓' : '-'}</td><td class="note">${puAgo(r.first)}</td></tr>`).join('') + '</table>'
+    : PU.length ? 'No one matches.' : 'Nobody has turned notifications on yet.';
+}
+async function loadPush(){ const j = await api('/api/swaps?op=pushusers'); if (j.error) { $('#pu-list').textContent = j.error; return; } PU = j.rows || []; drawPush(); }
+$('#pu-load').addEventListener('click', loadPush); $('#pu-q').addEventListener('input', drawPush);
+setTimeout(loadPush, 300);
+/* ---------- moderation ---------- */
+/* Appeals and held reports (2026-11-16). */
+async function loadAppeals(){
+  const [a, h] = await Promise.all([api('/api/swaps?op=modappeals'), api('/api/swaps?op=modheld')]);
+  const ap = (a.rows || []), open = ap.filter(r => r.status === 'open');
+  $('#ap-n').textContent = open.length ? `${open.length} waiting` : '';
+  $('#md-ap').innerHTML = a.error ? esc(a.error) : ap.length ? ap.slice(0, 30).map(r => `<div style="padding:8px 0;border-bottom:1px solid var(--line)"><b>@${esc(r.rsUser || r.key)}</b> <span class="note">${r.kind === 'warn' ? 'warning' : 'strike ' + r.n} · ${esc(r.when)} · ${esc(r.status)}</span>
+      <div style="margin:4px 0;white-space:pre-wrap">${esc(r.text)}</div>${r.answer ? `<div class="note">Your answer: ${esc(r.answer)}</div>` : ''}
+      ${r.status === 'open' ? `<input data-apans="${r.id}" placeholder="Note to them (optional)" style="width:100%;margin:6px 0"><button class="sm" data-apok="${r.id}">Accept - remove it</button> <button class="sm" data-apno="${r.id}">Decline</button>` : ''}</div>`).join('') : 'None.';
+  $('#md-held').innerHTML = h.error ? esc(h.error) : (h.rows || []).length ? h.rows.map(r => `<div style="padding:6px 0;border-bottom:1px solid var(--line)"><b>@${esc(r.byName)}</b> reported <b>@${esc(r.tgtName)}</b> <span class="note">· swap ${esc(r.when)} · ${esc(r.why)}</span> <button class="sm" data-heldk="${esc(r.k)}">Count it anyway</button></div>`).join('') : 'None.';
+}
+$('#md-ap').addEventListener('click', async e => { const ok = e.target.closest('[data-apok]'), no = e.target.closest('[data-apno]'); const b = ok || no; if (!b) return;
+  const id = b.dataset.apok || b.dataset.apno, ans = (document.querySelector(`[data-apans="${id}"]`) || {}).value || ''; b.disabled = true;
+  await api('/api/swaps?op=modappeals', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: Number(id), approve: !!ok, answer: ans }) }); loadAppeals(); loadMod(); });
+$('#md-held').addEventListener('click', async e => { const b = e.target.closest('[data-heldk]'); if (!b) return; b.disabled = true;
+  await api('/api/swaps?op=modheld', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ k: b.dataset.heldk }) }); loadAppeals(); });
+async function loadMod(){
+  loadAppeals();
+  const j = await api('/api/swaps?op=modlist');
+  if(j.error){ $('#md-list').textContent = j.error; $('#md-req').textContent = ''; return; }
+  const ev = x => x.events.map(e => `${e.kind === 'warn' ? 'warning' : 'strike ' + e.n}: ${esc(e.when)}${e.reports > 1 ? ` (${e.reports} reports)` : ''}`).join(' · ');
+  $('#md-n').textContent = `${j.rows.filter(r => r.banned).length} banned · ${j.rows.length} with a record` + (j.last ? ` · last run ${new Date(j.last.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : '');
+  $('#md-req').innerHTML = j.requests.length ? j.requests.map(r => `<div style="padding:8px 0;border-bottom:1px solid var(--line)"><b>@${esc(r.rsUser)}</b> <span class="note">${new Date(r.ts).toLocaleString()}</span>
+      <div style="margin:4px 0;white-space:pre-wrap">${esc(r.text)}</div>${r.record ? `<div class="note">${ev(r.record)}</div>` : ''}
+      <input data-mdans="${r.id}" placeholder="Note to them (optional)" style="width:100%;margin:6px 0">
+      <button class="sm" data-mdok="${r.id}">Approve - give Swaps back</button> <button class="sm" data-mdno="${r.id}">Decline</button></div>`).join('') : 'None waiting.';
+  modRows = j.rows;
+  $('#md-norep').innerHTML = (j.noReport || []).length ? j.noReport.map(r => `<div style="padding:6px 0;border-bottom:1px solid var(--line)"><b>@${esc(r.rsUser)}</b> <span class="note">since ${new Date(r.at).toLocaleDateString()}</span> ${repBtn(r.rsUser, true)}</div>`).join('') : 'Nobody.';
+  $('#md-norate').innerHTML = (j.noRate || []).length ? j.noRate.map(r => `<div style="padding:6px 0;border-bottom:1px solid var(--line)"><b>@${esc(r.rsUser)}</b> <span class="note">since ${new Date(r.at).toLocaleDateString()}${r.why ? ' · ' + esc(r.why) : ''}</span> ${rateBtn(r.rsUser, true)}</div>`).join('') : 'Nobody.';
+  drawModList();
+}
+// Rating on / off for one member (Dennis, 2026-11-15).
+var rateBtn = (name, off) => `<button class="sm" data-ratename="${esc(name)}" data-rateblock="${off ? '0' : '1'}">${off ? 'Give back rating' : 'Take away rating'}</button>`;
+// Reporting on / off for one member (Dennis, 2026-11-15).
+var repBtn = (name, off) => `<button class="sm" data-repname="${esc(name)}" data-repblock="${off ? '0' : '1'}">${off ? 'Give back reporting' : 'Take away reporting'}</button>`;
+var modRows = [];
+function drawModList(){
+  const q = ($('#md-q').value || '').trim().replace(/^@/, '').toLowerCase();
+  const ev = x => x.events.map(e => `${e.kind === 'warn' ? 'warning' : 'strike ' + e.n}: ${esc(e.when)}${e.reports > 1 ? ` (${e.reports} reports)` : ''}`).join(' · ');
+  const rows = q ? modRows.filter(r => String(r.rsUser).toLowerCase().includes(q) || String(r.key).toLowerCase().includes(q)) : modRows;
+  $('#md-list').innerHTML = rows.length ? rows.map(r => `<div style="padding:6px 0;border-bottom:1px solid var(--line)"><b>@${esc(r.rsUser)}</b> ${r.banned ? '<span class="pill off">banned</span>' : `<span class="note">${r.strikes}/3 strikes</span>`}
+      ${r.banned ? `<button class="sm" data-mdkey="${esc(r.key)}">Unban</button>` : `<button class="sm" data-mdclear="${esc(r.key)}" data-mdname="${esc(r.rsUser)}">Clear strikes</button>`} ${repBtn(r.rsUser, r.noReport)} ${rateBtn(r.rsUser, r.noRate)}<div class="note">${ev(r)}</div></div>`).join('') : (q ? 'No one with warnings or strikes matches.' : 'Nobody yet.');
+}
+let mdQT = 0;
+$('#md-q').addEventListener('input', () => { drawModList(); clearTimeout(mdQT); mdQT = setTimeout(async () => {
+  const q = $('#md-q').value.trim();
+  if(q.replace(/^@/, '').length < 2){ $('#md-found').textContent = ''; return; }
+  const j = await api('/api/swaps?op=modlookup&q=' + encodeURIComponent(q));
+  if(q !== $('#md-q').value.trim()) return;
+  $('#md-found').innerHTML = j.error ? esc(j.error) : j.rows.length ? j.rows.map(r => `<div style="padding:6px 0;border-bottom:1px solid var(--line)"><b>@${esc(r.rsUser)}</b>${r.noReport ? ' <span class="pill off">can\'t report</span>' : ''}${r.noRate ? ' <span class="pill off">can\'t rate</span>' : ''} ${repBtn(r.rsUser, r.noReport)} ${rateBtn(r.rsUser, r.noRate)}</div>`).join('') : 'No member with that username.';
+}, 300); });
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-ratename]'); if(!b) return;
+  const block = b.dataset.rateblock === '1', name = b.dataset.ratename;
+  if(!confirm(block ? `Take away @${name}'s ability to rate? Their ratings stop counting.` : `Give @${name} rating back?`)) return;
+  b.disabled = true;
+  const j = await api('/api/swaps?op=rateblock', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ user: name, block }) });
+  $('#md-msg').textContent = j.error || (block ? `@${j.name} can no longer rate` + (j.dm ? ' - DM sent.' : ' - no chat with the bot, so no DM (it\'s on their Notifications page).') : `@${j.name} can rate again.`);
+  loadMod(); if($('#md-q').value.trim()) $('#md-q').dispatchEvent(new Event('input'));
+});
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-repname]'); if(!b) return;
+  const block = b.dataset.repblock === '1', name = b.dataset.repname;
+  if(!confirm(block ? `Take away @${name}'s ability to send reports? Reports they already sent stop counting.` : `Give @${name} reporting back?`)) return;
+  b.disabled = true;
+  const j = await api('/api/swaps?op=reportblock', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ user: name, block }) });
+  $('#md-msg').textContent = j.error || (block ? `@${j.name} can no longer send reports.` : `@${j.name} can send reports again.`);
+  loadMod(); if($('#md-q').value.trim()) $('#md-q').dispatchEvent(new Event('input'));
+});
+$('#md-load').addEventListener('click', loadMod);
+for(const [id, dry] of [['md-dry', true], ['md-run', false]]) $('#' + id).addEventListener('click', async () => {
+  if(!dry && !confirm('Count every report now and send the warnings / strikes / bans?')) return;
+  $('#md-msg').textContent = dry ? 'Looking…' : 'Running…';
+  const j = await api('/api/swaps?op=modrun' + (dry ? '&dry=1' : ''), { method: dry ? 'GET' : 'POST' });
+  $('#md-msg').textContent = j.error || `${j.reports} reports: ${j.counted} count, ${j.repeats} repeats, ${j.noSwap} no swap found, ${j.calledOff} called off, ${j.early} too early · new: ${j.warned} warnings, ${j.struck} strikes, ${j.banned} bans` + (dry ? ' (preview - nothing sent)' : ` · ${j.dms} DMs queued`);
+  if(!dry) loadMod();
+});
+document.addEventListener('click', async e => {
+  const ok = e.target.closest('[data-mdok]'), no = e.target.closest('[data-mdno]'), k = e.target.closest('[data-mdkey]'), cl = e.target.closest('[data-mdclear]');
+  // Clear a member's warnings and strikes (Dennis, 2026-11-13); reports from before now stop counting.
+  if(cl){ if(!confirm('Clear @' + cl.dataset.mdname + "'s warnings and strikes?")) return;
+    const j = await api('/api/swaps?op=modunban', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key: cl.dataset.mdclear, approve: true, clear: true }) });
+    $('#md-msg').textContent = j.error || 'Strikes cleared' + (j.dm ? ' - they were messaged.' : ' - no chat with the bot; it\'s on their Notifications page.'); loadMod(); return; }
+  if(!ok && !no && !k) return;
+  const id = (ok || no) && (ok || no).dataset[ok ? 'mdok' : 'mdno'];
+  if(k && !confirm('Give @' + k.dataset.mdkey + ' Swaps back and clear their record?')) return;
+  const body = k ? { key: k.dataset.mdkey, approve: true } : { id: Number(id), approve: !!ok, answer: (document.querySelector(`[data-mdans="${id}"]`) || {}).value || '' };
+  const j = await api('/api/swaps?op=modunban', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  $('#md-msg').textContent = j.error || (body.approve ? 'Swaps given back' : 'Declined') + (j.dm ? ' - they were messaged.' : ' - no chat with the bot, so no message.');
+  loadMod();
+});
+async function loadReports(){
+  loadInbox(); loadCalledOff(); loadBotMsgs(false); loadMod();
+  const d = await api('/api/kv?datareports=1');
+  const when = ts => ts ? new Date(ts).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
+  if(d.error) $('#rp-data').textContent = d.error;
+  else {
+    const list = d.reports || [];
+    $('#rp-dn').textContent = `(${list.length} open)`;
+    $('#rp-data').innerHTML = list.length ? list.map(x => `<div class="ucard"><div class="top"><b>${esc(x.player)}</b>
+      <span class="note">${esc(SPORT[String(x.sport || '').toLowerCase()] || x.sport || '')} · ${esc(x.field)}${x.value ? ` → ${esc(x.value)}` : ''} · from ${esc(x.by_user)} · ${esc(when(x.ts))}</span>
+      <span class="acts"><button class="sm" data-dr="${esc(x.id)}" data-st="fixed">Fixed</button><button class="sm danger" data-dr="${esc(x.id)}" data-st="dismissed">Dismiss</button></span></div>
+      ${x.note ? `<div style="margin-top:4px">${esc(x.note)}</div>` : ''}</div>`).join('') : '<span class="note">No open data reports.</span>';
+  }
+}
+$('#t-reports').addEventListener('click', async e => {
+  const b = e.target.closest('[data-close],[data-feat],[data-dr]'); if(!b) return;
+  b.disabled = true;
+  const j = b.dataset.close ? await post({ op: 'closeUserReport', id: b.dataset.close })
+    : b.dataset.feat ? await post({ op: 'resolveFeature', id: b.dataset.feat, status: b.dataset.st })
+    : await post({ op: 'resolveDataReport', id: b.dataset.dr, status: b.dataset.st });
+  if(j.error){ toast(j.error); b.disabled = false; return; }
+  b.closest('.ucard').remove(); toast('Done.');
+});
+
+/* ---------- swaps ---------- */
+$('#pp-passes').addEventListener('click', async () => {
+  const u = $('#pp-user').value.trim(); if(!u){ $('#pp-msg').textContent = 'Type a username.'; return; }
+  const j = await api('/api/swaps?op=passcounts&user=' + encodeURIComponent(u));
+  if(j.error){ $('#pp-msg').textContent = j.error; return; }
+  const when = t => t ? new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'never';
+  $('#pp-msg').textContent = `${j.key}: ${j.total} passes · Swaps scan ${when(j.scannedAt)} · Boosts scan ${when(j.boostScanAt)}`;
+  $('#pp-hits').innerHTML = j.counts.map(([k, n]) => `${esc(k)}: <b>${n}</b>`).join(' · ') || 'No passes saved.';
+});
+$('#pp-scan').addEventListener('click', async () => {
+  const u = $('#pp-user').value.trim(); if(!u){ $('#pp-msg').textContent = 'Type a username.'; return; }
+  const j = await api('/api/swaps?op=passcounts&clear=1&user=' + encodeURIComponent(u));
+  $('#pp-msg').textContent = j.error || `${j.key} can scan again right now (Swaps and Boosts).`;
+});
+let huData = null;
+const huSeason = k => { const [sp, se] = String(k || '').split(':'); return (SPORT[sp] || sp || '') + ' ' + (se || ''); };
+function drawHourUsers(){
+  if(!huData) return;
+  const off = -new Date().getTimezoneOffset() / 60, loc = h => ((h + off) % 24 + 24) % 24;
+  const lbl = h => `${(h % 12) || 12}${h < 12 ? 'am' : 'pm'}`;
+  const showEmpty = $('#hu-empty').checked;
+  const order = Array.from({ length: 24 }, (_, h) => h).sort((a, b) => loc(a) - loc(b));
+  $('#hu-n').textContent = `${huData.members} saved swapper${huData.members === 1 ? '' : 's'} · your time`;
+  $('#hu-list').innerHTML = order.filter(h => showEmpty || huData.hours[h].length).map(h => {
+    const l = huData.hours[h];
+    return `<details${l.length ? '' : ''}><summary><b>${lbl(loc(h))}</b> · ${l.length} user${l.length === 1 ? '' : 's'}`
+      + (l.length ? ` <span class="note">(${l.filter(x => x.rank === 1).length} primary)</span>` : '') + '</summary>'
+      + (l.map(x => `<div style="padding:3px 0 3px 14px">@${esc(x.rsUser)} <span class="note">· ${['1st', '2nd', '3rd'][x.rank - 1] || x.rank + 'th'}`
+        + `${x.want ? ' · wants ' + esc(x.wantName || 'player') + ' ' + esc(huSeason(x.want)) : ' · no pick'}</span></div>`).join('') || '<div class="note" style="padding-left:14px">Nobody.</div>')
+      + '</details>';
+  }).join('') || 'Nobody has picked an hour yet.';
+}
+async function loadHourUsers(){ const j = await api('/api/swaps?op=hourusers'); if(j.error){ $('#hu-list').textContent = j.error; return; } huData = j; drawHourUsers(); }
+$('#hu-load').addEventListener('click', loadHourUsers);
+$('#hu-empty').addEventListener('change', drawHourUsers);
+async function loadSwapReports(close){
+  const j = await api('/api/swaps?op=reports' + (close ? '&close=' + close : ''));
+  if(j.error){ $('#sr-list').textContent = j.error; return; }
+  const r = j.rows || [];
+  $('#sr-n').textContent = r.length ? `${r.length} open` : '';
+  $('#sr-list').innerHTML = r.map(x => `<div class="ucard" style="margin-bottom:8px"><div><b>${x.kind === 'user' ? 'Wrong usage' : 'Problem'}</b>`
+    + `${x.target ? ` · against <b>@${esc(x.target)}</b>` : ''} · from ${esc(x.by_user)} · ${new Date(x.ts).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</div>`
+    + `<div style="white-space:pre-wrap;margin:4px 0">${esc(x.detail)}</div><button data-srclose="${x.id}">Done</button></div>`).join('') || 'No open reports.';
+}
+$('#sr-list').addEventListener('click', e => { const b = e.target.closest('[data-srclose]'); if(b){ b.disabled = true; loadSwapReports(b.dataset.srclose); } });
+const BS_COLS = [['dm_warn','Warn DMs'],['dm_contact','Contact DMs'],['dm_follow','Follow-ups'],['dm_feedback','Feedback DMs'],['feedback_queued','Feedback queued'],['dm_cancel','Called-off notices'],['dm_retried','Parts re-sent'],['cancel_kept','Swaps called off'],['dm_reset','Reset replies'],['dm_rename','Username replies'],
+  ['fail','Failed'],['verify_try','Verify taps'],['verify_ok','Verified'],['pro_check','Pro checks'],['pro_yes','Pro yes'],['rename_ok','Username links'],
+  ['reset_ok','Password resets'],['report_user','Usage reports'],['report_problem','Problem reports'],['matches','Matches made'],['scan_ok','Clean scans'],['scan_partial','Scans with seasons kept'],['rescans','Daily rescans'],['rescan_fail','Rescans failed']];
+async function loadBot(){
+  const j = await api('/api/swaps?op=botstats');
+  if(j.error){ $('#bs-days').textContent = j.error; return; }
+  const dmSum = d => ['dm_warn','dm_contact','dm_follow','dm_reset','dm_rename','dm_feedback','dm_cancel'].reduce((a, k) => a + (d[k] || 0), 0);
+  const t = j.days[0] || {};
+  $('#bs-top').innerHTML = `Today: <b>${dmSum(t)}</b> DMs sent · <b>${t.fail || 0}</b> failed · <b>${j.chats}</b> verified chats · <b>${j.swappers}</b> active swappers · <b>${j.open}</b> open matches · <b>${j.errors}</b> errored · Pro ${j.proYes} yes / ${j.proNo} no · ${j.newChatsLeft} new chats left today`;
+  $('#bs-days').innerHTML = '<table><tr><th></th>' + j.days.map(d => `<th>${esc(d.day.slice(5))}</th>`).join('') + '</tr>'
+    + '<tr><td><b>DMs sent</b></td>' + j.days.map(d => `<td><b>${dmSum(d)}</b></td>`).join('') + '</tr>'
+    + BS_COLS.map(([k, l]) => `<tr><td>${l}</td>` + j.days.map(d => `<td>${d[k] || ''}</td>`).join('') + '</tr>').join('') + '</table>';
+  $('#bs-fails').innerHTML = (j.fails || []).map(f => `<div>${new Date(f.at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })} · <b>${esc(f.kind)}</b> · ${esc(f.msg)}</div>`).join('') || 'None.';
+}
+$('#bs-load').addEventListener('click', loadBot);
+$('#pp-clear').addEventListener('click', async () => {
+  const u = $('#pp-user').value.trim(); if(!u){ $('#pp-msg').textContent = 'Type a username.'; return; }
+  const j = await api('/api/swaps?op=proprobe&clear=1&user=' + encodeURIComponent(u));
+  $('#pp-msg').textContent = j.error || (j.cleared ? `${u} can run the Pro check again.` : `${u} hadn't run the Pro check.`);
+});
+$('#pp-go').addEventListener('click', async () => {
+  const u = $('#pp-user').value.trim(); if(!u){ $('#pp-msg').textContent = 'Type a username.'; return; }
+  $('#pp-go').disabled = true; $('#pp-msg').textContent = 'Checking…'; $('#pp-hits').innerHTML = ''; $('#pp-raw').textContent = '';
+  const j = await api('/api/swaps?op=proprobe&user=' + encodeURIComponent(u), {}, 40000);
+  $('#pp-go').disabled = false;
+  $('#pp-msg').textContent = j.error || (j.pro ? `${j.search.userName}: ${j.pro.isRealPro ? 'Real Pro (tier ' + (j.pro.realProTier ?? '?') + ')' : 'no Real Pro'}${j.pro.supporterTier != null ? ' · supporter tier ' + j.pro.supporterTier : ''}` : '');
+  const h = j.hits || [];
+  $('#pp-hits').innerHTML = h.length ? '<b>Fields that look like a plan or badge:</b><br>' + h.map(x => `${esc(x.src)} → <b>${esc(x.field)}</b> = ${esc(String(x.value))}`).join('<br>')
+    : (j.search ? 'No field with a name like pro, premium, subscription, plan, tier or badge.' : '');
+  $('#pp-raw').textContent = JSON.stringify(j, null, 2);
+});
+/* ---------- swappers: each user's picks, hours, limits and matches ---------- */
+let suData = [], suOpen = null;
+const suSeason = k => { const [sp, se] = String(k || '').split(':'); return (SPORT[sp] || sp || '') + ' ' + (se || ''); };
+const suHour = h => { const off = -new Date().getTimezoneOffset() / 60, l = ((h + off) % 24 + 24) % 24; return `${(l % 12) || 12}${l < 12 ? 'am' : 'pm'}`; };
+function drawSwappers(){
+  const q = $('#su-q').value.trim().toLowerCase().replace(/^@/, ''), act = $('#su-act').checked, so = $('#su-sort').value;
+  let l = suData.filter(u => (!act || u.active) && (!q || String(u.rsUser).toLowerCase().includes(q) || String(u.key).toLowerCase().includes(q)));
+  const by = { open: (a, b) => b.open - a.open || b.matches14 - a.matches14, m14: (a, b) => b.matches14 - a.matches14, recent: (a, b) => (b.updatedAt || 0) - (a.updatedAt || 0), name: (a, b) => String(a.rsUser).localeCompare(String(b.rsUser)) }[so];
+  l.sort(by);
+  $('#su-n').textContent = `(${l.length} of ${suData.length})`;
+  $('#su-list').innerHTML = l.map(u => {
+    const lim = [u.dayCap ? `${u.dayCap}/day total` : ''].concat(Object.entries(u.caps || {}).map(([k, c]) => { const p = u.picks.find(x => x.key === k); return `${(p && p.name) || 'player'}: ${[c.n ? c.n + ' total' : '', c.d ? c.d + '/day' : ''].filter(Boolean).join(', ')}`; })).filter(Boolean);
+    return `<div class="ucard su1" data-su="${esc(u.key)}"><div class="top"><b><a href="https://www.realapp.com/u/${encodeURIComponent(u.rsUser)}" target="_blank" rel="noopener">@${esc(u.rsUser)}</a></b>${u.rsUser.toLowerCase() !== String(u.key).toLowerCase() ? `<span class="note">board: ${esc(u.key)}</span>` : ''}
+        ${u.active ? '' : '<span class="pill">not saved</span>'}${u.restricted ? '<span class="pill off">no posts/swaps</span>' : ''}
+        <span class="note" style="margin-left:auto"><b>${u.open}</b> open · ${u.matches14} in 14 days</span></div>
+      <div style="margin-top:6px;display:flex;flex-wrap:wrap;gap:4px">${u.picks.map((p, i) => `<span class="pill">${i + 1}. ${esc(p.name || 'player')} · ${esc(suSeason(p.key))}${p.rating != null ? ` · <b>${esc(Math.round(p.rating * 10) / 10)}</b> rating${p.level ? ' (' + esc(p.level) + (p.progress ? ', ' + esc(p.progress) : '') + ')' : ''}` : ''}</span>`).join('')}</div>
+      <div class="note" style="margin-top:4px">${u.goal ? `Goal rating: <b>${esc(u.goal)}</b> · ` : ''}Scanned ${u.scannedAt ? esc(new Date(u.scannedAt).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })) : 'never'} · Hours: ${u.slots.map(suHour).join(', ') || 'none'}${lim.length ? ' · Scale: ' + esc(lim.join(' · ')) : ''}</div>
+      ${suOpen === u.key ? '<div class="sum-m" data-sm>Loading matches…</div>' : ''}</div>`; }).join('') || 'Nobody.';
+}
+async function loadSwappers(){ const j = await api('/api/swaps?op=swappers'); if(j.error){ $('#su-list').textContent = j.error; return; } suData = j.users || []; drawSwappers(); }
+async function openSwapper(k){
+  suOpen = suOpen === k ? null : k; drawSwappers(); if(!suOpen) return;
+  const j = await api('/api/swaps?op=swappers&user=' + encodeURIComponent(k)), box = document.querySelector(`[data-su="${CSS.escape(k)}"] [data-sm]`); if(!box) return;
+  if(j.error){ box.textContent = j.error; return; }
+  const when = ms => new Date(ms).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  const st = m => m.status === 'cancelled' ? '<span class="pill off">called off</span>' : m.followed ? '<span class="pill on">done</span>' : m.contacted ? '<span class="pill on">contacted</span>' : m.warned ? '<span class="pill">warned</span>' : '<span class="pill">scheduled</span>';
+  // Grouped by swap hour, each with a button to send them that hour's DMs again.
+  const byDue = new Map(); for (const m of (j.matches || [])) (byDue.get(m.due) || byDue.set(m.due, []).get(m.due)).push(m);
+  box.innerHTML = [...byDue].map(([due, ms]) => `<div class="sm1"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><b>${esc(when(due))}</b><span class="note">${ms.length} swap${ms.length === 1 ? '' : 's'}</span>
+      <button class="sm" data-resend="${due}" data-user="${esc(k)}" style="margin-left:auto">Resend this hour's DMs</button></div>`
+    + ms.map(m => `<div style="margin-top:4px">${st(m)} with <b>@${esc(m.partner)}</b> <span class="note">buys ${esc(m.give)} · gets ${esc(m.get)}${m.note ? ' · ' + esc(m.note) : ''}</span></div>`).join('') + '</div>').join('')
+    || '<span class="note">No matches in the last 14 days.</span>';
+}
+$('#su-list').addEventListener('click', async e => {
+  const rb = e.target.closest('[data-resend]');
+  if(rb){ // two taps, then the warning and contact for that hour go to them again
+    if(rb.dataset.armed !== '1'){ rb.dataset.armed = '1'; rb.textContent = 'Tap again to resend'; setTimeout(() => { rb.dataset.armed = ''; rb.textContent = "Resend this hour's DMs"; }, 4000); return; }
+    rb.disabled = true; rb.textContent = 'Sending…';
+    const j = await api('/api/swaps?op=resendhour', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ user: rb.dataset.user, due: Number(rb.dataset.resend) }) }, 90000);
+    rb.textContent = j.error ? j.error : `Sent ${j.sent} of ${j.messages} messages${j.queued ? ` (${j.queued} queued, going out shortly)` : ''}`; return;
+  }
+  const c = e.target.closest('[data-su]'); if(c && !e.target.closest('[data-sm]')) openSwapper(c.dataset.su); });
+['#su-q', '#su-sort', '#su-act'].forEach(id => $(id).addEventListener(id === '#su-q' ? 'input' : 'change', drawSwappers));
+$('#su-load').addEventListener('click', loadSwappers);
+function loadSwaps(){ loadSwappers(); loadNamed(); loadEvery(); loadBot(); loadHourUsers(); }   // matches and swap reports dropped (2026-11-16; reports are in the Inbox)
+const everyLbl = m => m === 15 ? 'every 15 minutes' : 'every hour';
+function drawEvery(m){ const b = $('#sw-every'); b.dataset.m = m;
+  b.textContent = m === 15 ? 'Members: every 15 min · switch to every hour' : 'Members: every hour · switch to 15 min'; }
+async function loadEvery(){ const j = await api('/api/swaps?op=scanevery'); if(j && j.every) drawEvery(j.every); }
+$('#sw-every').addEventListener('click', async () => {
+  const to = Number($('#sw-every').dataset.m) === 15 ? 60 : 15;
+  const j = await api('/api/swaps?op=scanevery&set=' + to);
+  if(j && j.every){ drawEvery(j.every); $('#sw-everymsg').textContent = `Members can now scan ${everyLbl(j.every)}.`; }
+  else $('#sw-everymsg').textContent = (j && j.error) || 'Could not change it.';
+});
+async function loadMatches(){
+  const j = await api('/api/swaps?op=matches');
+  if(j.error){ $('#sw-matches').textContent = j.error; return; }
+  const m = j.matches || [];
+  const hr = h => { const d = new Date(); d.setUTCHours(Number(h) || 0, 0, 0, 0); return d.toLocaleTimeString([], { hour: 'numeric' }); };
+  $('#sw-matches').innerHTML = m.length ? '<table><tr><th>Who</th><th>Gets</th><th>Hour</th><th>Status</th><th></th></tr>' + m.map(x =>
+    `<tr><td>${esc(x.aUser || x.a)} ↔ ${esc(x.bUser || x.b)}</td><td>${esc(x.aGetsName || x.aGets)} / ${esc(x.bGetsName || x.bGets)}</td>
+     <td>${esc(hr(x.slot))}</td><td>${esc(x.status)}${x.note ? `<div class="note">${esc(x.note)}</div>` : ''}</td>
+     <td>${x.status === 'pending' || x.status === 'warned' || x.status === 'error' ? `<button class="sm" data-send="${x.id}">Send now</button> ` : ''}<button class="sm" data-reset="${x.id}">Reset</button></td></tr>`).join('') + '</table>'
+    : '<span class="note">No matches yet. Only members who have connected with the bot are matched.</span>';
+}
+async function loadNamed(){
+  const j = await api('/api/swaps?op=access');
+  if(j.error){ $('#sw-named').textContent = j.error; return; }
+  const ok = (j.named || []).filter(x => x.account), miss = (j.named || []).filter(x => !x.account);
+  $('#sw-named').innerHTML = `<div>With a board account (${ok.length}): ${esc(ok.map(x => x.name).join(', ') || 'none')}</div>`
+    + `<div style="color:var(--bad);margin-top:4px">No board account under that name (${miss.length}): ${esc(miss.map(x => x.name).join(', ') || 'none')}</div>`
+    + '<div class="note" style="margin-top:4px">For those, find their account on the Users tab and tap Give under Swaps.</div>';
+}
+$('#sw-matches').addEventListener('click', async e => {
+  const rb = e.target.closest('[data-reset]');
+  if(rb){ rb.disabled = true; const j = await api('/api/swaps?op=resetmatch&id=' + rb.dataset.reset, { method: 'POST' });
+    $('#sw-msg').textContent = j.ok ? 'Back on schedule - its DMs go out again at the normal times.' : (j.error || 'Could not reset it.'); loadMatches(); return; }
+  const b = e.target.closest('[data-send]'); if(!b) return;
+  // Two taps, so it can't go out by accident.
+  if(b.dataset.armed !== '1'){ b.dataset.armed = '1'; b.textContent = 'Tap again to send ALL its DMs now'; setTimeout(() => { if(document.body.contains(b)){ b.dataset.armed = ''; b.textContent = 'Send now'; } }, 4000); return; }
+  b.disabled = true; b.textContent = 'Sending…';
+  const j = await api('/api/swaps?op=sendnow&id=' + b.dataset.send, { method: 'POST' });
+  $('#sw-msg').textContent = j.error || j.note || 'Sent.'; loadMatches();
+});
+$('#sw-run').addEventListener('click', async () => { const j = await api('/api/swaps?op=run'); $('#sw-msg').textContent = j.error || `${(j.made || []).length} new matches.`; loadMatches(); });
+$('#sw-reload').addEventListener('click', loadMatches);
+$('#sw-sync').addEventListener('click', async () => {
+  $('#sw-chats').textContent = 'Reading…';
+  const j = await api('/api/swaps?op=chats&sync=1');
+  $('#sw-chats').textContent = (j.error ? j.error + ' · ' : '') + `${j.chatsKnown ?? '?'} chats known`
+    + (j.requests ? ` · ${j.requests.requests} requests, accepted ${j.requests.accepted.length ? j.requests.accepted.join(', ') : 'none'}` : '')
+    + ` · ${j.newChatsLeftToday ?? '?'} new chats left today`;
+});
+$('#sw-dm').addEventListener('click', async () => {
+  const u = $('#sw-user').value.trim(); if(!u) return;
+  $('#sw-dmout').textContent = 'Sending…';
+  const j = await api(`/api/swaps?op=dmopen&user=${encodeURIComponent(u)}&text=${encodeURIComponent($('#sw-text').value)}`);
+  $('#sw-dmout').textContent = j.error ? j.error : `Sent to @${j.user} (chat ${j.channelId}).`;
+});
+
+/* ---------- start ---------- */
+(async () => {
+  let t = ''; try{ t = localStorage.getItem('ratebrd_token_v1') || ''; }catch(e){}
+  if(!t){ $('#lock').classList.remove('hide'); $('#lockmsg').textContent = "You're not signed in."; return; }
+  let j = await api('/api/rax?market=me');
+  for(let i = 0; i < 2 && !j.admin && !j.signedIn; i++){
+    await new Promise(r => setTimeout(r, 1200 * (i + 1)));
+    j = await api('/api/rax?market=me');
+  }
+  if(!j.admin){ $('#lock').classList.remove('hide'); $('#lockmsg').textContent = j.error || 'This page is for admins.'; return; }
+  $('#main').classList.remove('hide');
+  let tab = 'swaps'; try{ tab = localStorage.getItem('rb_admin_tab2') || 'swaps'; }catch(e){} if(location.hash.length > 1) tab = location.hash.slice(1);
+  show(['status','offers','preds','users','swaps','reports'].includes(tab) ? tab : 'reports');
+})();
+
+
+/* ---------- predictions leaderboard (2026-11-30) ---------- */
+const pr = { days: 0, dir: 'up', sort: 'profit', all: false, open: null, j: null };
+const prN = n => n == null ? '—' : Math.round(n).toLocaleString();
+const prS = n => n == null ? '—' : `<span class="${n > 0 ? 'pos' : n < 0 ? 'neg' : ''}">${n > 0 ? '+' : ''}${Math.round(n).toLocaleString()}</span>`;
+const prP = n => n == null ? '—' : `<span class="${n > 0 ? 'pos' : n < 0 ? 'neg' : ''}">${n > 0 ? '+' : ''}${n}%</span>`;
+const SPN = { nfl: 'NFL', ncaaf: 'CFB', nba: 'NBA', ncaam: 'CBB', nhl: 'NHL', ufc: 'UFC', soccer: 'FC', mlb: 'MLB' };
+async function loadPreds(){
+  $('#pr-at').textContent = 'Loading…';
+  const j = await api('/api/swaps?op=admpreds&days=' + pr.days, {}, 60000);
+  if(!j || j.error){ $('#pr-at').textContent = ''; $('#pr-rows').innerHTML = `<tr><td colspan="10" class="note">${esc((j && j.error) || 'Could not load.')}</td></tr>`; return; }
+  pr.j = j; $('#pr-at').textContent = `${j.members} members · ${ago(j.at)}`;
+  const t = j.tot;
+  $('#pr-tot').innerHTML = `<div><b>${prS(t.profit)}</b><i>net, all members (rax)</i></div><div><b>${prN(t.staked)}</b><i>settled stake</i></div>`
+    + `<div><b>${t.staked ? prP(Math.round(t.profit / t.staked * 1000) / 10) : '—'}</b><i>ROI</i></div><div><b><span class="pos">${t.up}</span> / <span class="neg">${t.down}</span></b><i>members up / down</i></div>`
+    + `<div><b>${prN(t.bets)}</b><i>bets logged</i></div><div><b>${prN(t.openStake)}</b><i>open (${prN(t.open)} bets)</i></div><div><b>${prN(j.alertsOn)}</b><i>alerts on</i></div>`;
+  const sp = Object.entries(j.sports).sort((a, b) => b[1].staked - a[1].staked);
+  $('#pr-sp').innerHTML = sp.length ? `<div class="scroll"><table class="prt"><thead><tr><th>Sport</th><th class="r">Settled bets</th><th class="r">Stake</th><th class="r">Members net</th><th class="r">ROI</th></tr></thead><tbody>`
+    + sp.map(([k, v]) => `<tr><td>${esc(SPN[k] || k.toUpperCase())}</td><td class="r">${prN(v.bets)}</td><td class="r">${prN(v.staked)}</td><td class="r">${prS(v.profit)}</td><td class="r">${v.staked ? prP(Math.round(v.profit / v.staked * 1000) / 10) : '—'}</td></tr>`).join('') + '</tbody></table></div>' : 'No settled bets in this period.';
+  drawPreds();
+}
+const prLink = w => `<a href="https://www.realapp.com/u/${encodeURIComponent(w)}" target="_blank" rel="noopener">@${esc(w)}</a>`;
+function drawPreds(){
+  const j = pr.j; if(!j) return;
+  const q = $('#pr-q').value.trim().toLowerCase().replace(/^@/, '');
+  const k = pr.sort, sgn = pr.dir === 'up' ? -1 : 1;
+  let rows = j.rows.filter(r => !q || r.who.includes(q));
+  rows.sort((a, b) => { const x = a[k] ?? -Infinity, y = b[k] ?? -Infinity; return (x - y) * sgn || (a.profit - b.profit) * sgn; });
+  if(k === 'profit' && pr.dir === 'down') rows = rows.filter(r => r.profit < 0);
+  const shown = pr.all || q ? rows : rows.slice(0, 50);
+  $('#pr-rows').innerHTML = shown.length ? shown.map((r, i) => `<div class="prc" data-w="${esc(r.who)}">
+      <span class="rk">${i + 1}</span><span class="nm">${prLink(r.who)}${r.alerts ? ' <span class="pill on">alerts</span>' : ''}</span><span class="big">${prS(r.profit)}</span>
+      <div class="st"><span>ROI <b>${prP(r.roi)}</b></span><span>Record <b>${r.won + r.lost ? `${r.won}-${r.lost}` : '—'}</b></span><span>Staked <b>${prN(r.staked)}</b></span>
+        <span>Avg EV <b>${r.avgEv == null ? '—' : prP(Math.round(r.avgEv * 10) / 10)}</b></span><span>Expected <b>${prS(r.expProfit)}</b></span>${r.open ? `<span>Open <b>${prN(r.openStake)}</b> (${r.open})</span>` : ''}<span>Last bet ${ago(r.last)}</span></div>
+      <button class="vb" data-v="${esc(r.who)}">View ${r.bets} bet${r.bets === 1 ? '' : 's'}</button></div>`).join('')
+    : `<p class="note">${q ? 'No member matches.' : pr.dir === 'down' ? 'Nobody is down in this period.' : 'No bets in this period.'}</p>`;
+  $('#pr-more').classList.toggle('hide', pr.all || !!q || rows.length <= 50);
+}
+const ps = { who: null, bets: [], f: 'all' };
+async function openBets(w){
+  ps.who = w; ps.f = 'all'; $('#ps-f').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.f === 'all')));
+  const r = pr.j && pr.j.rows.find(x => x.who === w);
+  $('#ps-h').innerHTML = prLink(w); $('#ps-sub').innerHTML = r ? `${prS(r.profit)} rax · ROI ${prP(r.roi)} · ${r.won}-${r.lost}` : '';
+  $('#ps-list').innerHTML = '<p class="note">Loading…</p>'; $('#pr-sheet').classList.remove('hide'); document.body.style.overflow = 'hidden';
+  const j = await api('/api/swaps?op=admpreduser&who=' + encodeURIComponent(w));
+  if(ps.who !== w) return;
+  if(!j || j.error){ $('#ps-list').innerHTML = `<p class="note">${esc((j && j.error) || 'Could not load.')}</p>`; return; }
+  ps.bets = j.bets || []; drawBets();
+}
+function drawBets(){
+  const from = pr.days ? Date.now() - pr.days * 86400000 : 0;
+  const l = ps.bets.filter(b => (Number(b.at) || 0) >= from && (ps.f === 'all' || (ps.f === 'open' ? !b.res : b.res === ps.f)));
+  const pc = v => v > 0 ? Math.round(v * 100) + '¢' : '—';
+  $('#ps-list').innerHTML = l.length ? l.map(b => {
+    const tg = b.res === 'won' ? '<span class="tg pos">Won</span>' : b.res === 'lost' ? '<span class="tg neg">Lost</span>' : '<span class="tg note">Open</span>';
+    return `<div class="pb"><div class="g"><small>${esc(SPN[b.sport] || String(b.sport || '').toUpperCase())}</small>${esc(b.side || '?')}</div><div class="r">${b.pl == null ? prN(b.amt) : prS(b.pl)}</div>
+      <div class="m">${tg}<span>${esc(b.game || '')}</span><span>${prN(b.amt)} at ${pc(b.price)}${b.legs > 1 ? ` (${b.legs} buys)` : ''}</span><span>pays ${prN(b.pays)}</span>${b.fair ? `<span>fair ${pc(b.fair)}</span>` : ''}${b.ev ? `<span>EV ${prP(Math.round(b.ev * 1000) / 10)}</span>` : ''}<span>${b.at ? new Date(b.at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : ''}</span></div></div>`; }).join('')
+    : '<p class="note">No bets here.</p>';
+}
+const closeBets = () => { ps.who = null; $('#pr-sheet').classList.add('hide'); document.body.style.overflow = ''; };
+$('#ps-x').addEventListener('click', closeBets);
+$('#pr-sheet').addEventListener('click', e => { if(e.target.id === 'pr-sheet') closeBets(); });
+document.addEventListener('keydown', e => { if(e.key === 'Escape' && ps.who) closeBets(); });
+$('#ps-f').addEventListener('click', e => { const b = e.target.closest('button'); if(!b) return; ps.f = b.dataset.f; $('#ps-f').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b))); drawBets(); });
+$('#pr-days').addEventListener('click', e => { const b = e.target.closest('button'); if(!b) return; pr.days = Number(b.dataset.d); $('#pr-days').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b))); loadPreds(); });
+$('#pr-dir').addEventListener('click', e => { const b = e.target.closest('button'); if(!b) return; pr.dir = b.dataset.v; $('#pr-dir').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b))); drawPreds(); });
+$('#pr-sort').addEventListener('change', e => { pr.sort = e.target.value; drawPreds(); });
+$('#pr-q').addEventListener('input', drawPreds);
+$('#pr-more').addEventListener('click', () => { pr.all = true; drawPreds(); });
+$('#pr-rows').addEventListener('click', e => { if(e.target.closest('a')) return; const c = e.target.closest('.prc'); if(c) openBets(c.dataset.w); });
+
+// Boosts injury list (hand-set; ESPN's college lists are nearly empty).
+let boData = null;
+function drawBoostOut(){
+  const sp = $('#bo-sp').value, rows = (boData && boData.sports[sp]) || [];
+  $('#bo-list').innerHTML = rows.length ? rows.map(r => `<div class="bar" style="margin-top:4px${r.expired ? ';opacity:.5' : ''}"><span><b>${esc(r.name)}</b> · ${esc(r.status)}${r.note ? ' · ' + esc(r.note) : ''} · ${r.until ? (r.expired ? 'ended ' : 'through ') + esc(r.until) : 'until removed'}</span><button data-borm="${esc(r.key)}" style="margin-left:auto">Remove</button></div>`).join('') : 'Nobody on the list for this sport.';
+}
+async function boostOut(body){
+  const j = body ? await api('/api/swaps?op=boostout', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }) : await api('/api/swaps?op=boostout');
+  if(j.error){ $('#bo-msg').textContent = j.error; return; }
+  boData = j; $('#bo-msg').textContent = ''; drawBoostOut();
+}
+$('#bo-sp').addEventListener('change', drawBoostOut);
+$('#bo-add').addEventListener('click', () => { const name = $('#bo-name').value.trim(); if(!name){ $('#bo-msg').textContent = 'Type a player name.'; return; }
+  boostOut({ sport: $('#bo-sp').value, name, status: $('#bo-st').value, note: $('#bo-note').value.trim(), until: $('#bo-until').value }).then(() => { $('#bo-name').value = ''; $('#bo-note').value = ''; }); });
+$('#bo-list').addEventListener('click', e => { const b = e.target.closest('[data-borm]'); if(b) boostOut({ sport: $('#bo-sp').value, remove: b.dataset.borm }); });
+boostOut();
+
+// Traffic & sponsor (2026-11-08).
+const SP_LBL = { board: 'Board', market: 'Market', swaps: 'Swaps', hour: 'Swap pages', otd: 'OTD', boosts: 'Boosts', projections: 'Projections', tags: 'Tags', home: 'Home', packs: 'Packs', predictions: 'Predictions', bulk: 'Bulk', drafts: 'Drafts', notifications: 'Notifications', graphics: 'Graphics', my: 'Your account', misc: 'Misc', golf2016: '2016 golf', owners: '1,000+ owners', top500: 'Top 500', movers: 'Movers', pricehist: 'Price history', polls: 'Polls', support: 'Support', leaders: 'Leaders', reports: 'Reports' };
+function loadTraffic(){
+  api('/api/sponsor?admin=1&t=' + Date.now()).then(j => {
+    if(j.error){ $('#tr-grid').innerHTML = `<span class="note">${esc(j.error)}</span>`; return; }
+    const n = v => v == null ? '–' : Number(v).toLocaleString();
+    const tile = (k, v, sub) => `<div class="card ok"><div class="note" style="text-transform:uppercase;letter-spacing:.04em;font-size:11.5px">${k}</div><div style="font-size:24px;font-weight:800">${v}</div>${sub ? `<div class="note">${sub}</div>` : ''}</div>`;
+    const byDay = {}, byPage = {};
+    for (const r of j.pageViews) { byDay[r.day] = (byDay[r.day] || 0) + r.n; if (r.day > new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10)) byPage[r.page] = (byPage[r.page] || 0) + r.n; }
+    const days = Object.keys(byDay).sort(), full = days.filter(d => d !== j.today);
+    const last7 = full.slice(-7), avg = last7.length ? last7.reduce((t, d) => t + byDay[d], 0) / last7.length : null;
+    const spv = j.sponsor.filter(x => x.kind === 'view').reduce((t, x) => t + x.n, 0), spc = j.sponsor.filter(x => x.kind === 'click').reduce((t, x) => t + x.n, 0);
+    $('#tr-grid').innerHTML = tile('Page views today', n(byDay[j.today] || 0), 'since midnight ET')
+      + tile('Page views a day', avg == null ? 'counting…' : n(Math.round(avg)), last7.length ? `average of ${last7.length} full day${last7.length === 1 ? '' : 's'} · about ${n(Math.round(avg * 30))} a month` : 'first full day tomorrow')
+      + tile('Top pages (7 days)', Object.entries(byPage).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([p, v]) => `${SP_LBL[p] || p} ${n(v)}`).join('<br>') || '–', '')
+      + tile('Sponsor', n(spv) + ' views', `${n(spc)} clicks${spv ? ' · ' + (Math.round(spc / spv * 1000) / 10) + '% click rate' : ''} (30 days)`);
+    $('#tr-days').innerHTML = days.length ? '<table><thead><tr><th>Day</th><th>Page views</th>' + j.pages.map(p => `<th>${SP_LBL[p]}</th>`).join('') + '</tr></thead><tbody>'
+      + days.slice().reverse().map(d => `<tr><td>${esc(d)}</td><td><b>${n(byDay[d])}</b></td>` + j.pages.map(p => `<td>${n((j.pageViews.find(r => r.day === d && r.page === p) || {}).n || 0)}</td>`).join('') + '</tr>').join('') + '</tbody></table>' : '';
+    const s = j.settings || {};
+    $('#sp-on').checked = !!s.on; $('#sp-name').value = s.name || ''; $('#sp-text').value = s.text || ''; $('#sp-cta').value = s.cta || ''; $('#sp-url').value = s.url || ''; $('#sp-img').value = s.img || '';
+    $('#sp-from').value = s.from || ''; $('#sp-until').value = s.until || '';
+    $('#sp-pages').innerHTML = '<span class="note">Pages:</span>' + j.pages.map(p => `<label><input type="checkbox" data-spp="${p}"${!(s.pages && s.pages.length) || s.pages.includes(p) ? ' checked' : ''}> ${SP_LBL[p]}</label>`).join('');
+    const sd = {}; for (const x of j.sponsor) { const k = x.day; sd[k] = sd[k] || { view: 0, click: 0 }; sd[k][x.kind] += x.n; }
+    const sdays = Object.keys(sd).sort().reverse();
+    $('#sp-stats').innerHTML = sdays.length ? '<table><thead><tr><th>Day</th><th>Banner views</th><th>Clicks</th><th>Click rate</th></tr></thead><tbody>' + sdays.map(d => `<tr><td>${esc(d)}</td><td>${n(sd[d].view)}</td><td>${n(sd[d].click)}</td><td>${sd[d].view ? (Math.round(sd[d].click / sd[d].view * 1000) / 10) + '%' : '–'}</td></tr>`).join('') + '</tbody></table>' : '<p class="note">No sponsor has run yet.</p>';
+  });
+}
+$('#sp-save').addEventListener('click', () => {
+  const body = { on: $('#sp-on').checked, name: $('#sp-name').value, text: $('#sp-text').value, cta: $('#sp-cta').value, url: $('#sp-url').value, img: $('#sp-img').value,
+    from: $('#sp-from').value, until: $('#sp-until').value, pages: [...document.querySelectorAll('[data-spp]')].filter(x => x.checked).map(x => x.dataset.spp) };
+  api('/api/sponsor', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then(j => {
+    $('#sp-msg').textContent = j.error ? j.error : (j.settings.on ? 'Saved - the banner is live (pages pick it up within a minute).' : 'Saved - the banner is off.'); if(!j.error) loadTraffic(); });
+});
+
+/* "What needs you" (2026-11-30): counts read off each queue as it draws; a tap scrolls to that queue. */
+(function(){
+  const n = (sel, q) => { const el = document.querySelector(sel); return el ? el.querySelectorAll(q).length : 0; };
+  const paint = () => {
+    const v = { ib: n('#ib-list', '.ibx'), ap: n('#md-ap', '[data-apok]'), ub: n('#md-req', '[data-mdok]'), dr: n('#rp-data', '[data-dr][data-st="fixed"]'), co: n('#co-list', '[data-co]'), hd: n('#md-held', '[data-heldk]') };
+    let tot = 0; for (const [k, x] of Object.entries(v)) { const b = document.getElementById('nd-' + k); if (!b) continue; b.textContent = x; b.parentNode.classList.toggle('hot', x > 0); if (k !== 'hd') tot += x; }
+    const t = document.getElementById('tb-n'); if (t) t.textContent = tot ? String(tot) : '';
+    const h = document.getElementById('hd-sum'); if (h) h.textContent = tot ? `${tot} waiting on you` : 'Nothing waiting';
+  };
+  const mo = new MutationObserver(() => { clearTimeout(paint.t); paint.t = setTimeout(paint, 120); });
+  for (const id of ['ib-list', 'md-ap', 'md-req', 'rp-data', 'co-list', 'md-held']) { const el = document.getElementById(id); if (el) mo.observe(el, { childList: true, subtree: true }); }
+  document.getElementById('needs').addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (!b) return; const t = document.getElementById(b.dataset.go); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+})();
+
+</script>
+<!-- Data keys (Dennis, 2026-12-14): paste a paid feed's key here; it's saved on the server only. -->
+<div id="dk" hidden style="max-width:760px;margin:24px auto;padding:16px;border:1px solid var(--line,#2c3549);border-radius:14px">
+  <b>Data keys</b> <span class="note" id="dk-st"></span>
+  <p class="note" style="margin:6px 0 10px">API-Football (FC lineups). Saved on the server only, never shown again.</p>
+  <div style="display:flex;gap:8px"><input id="dk-v" placeholder="API-Football key" autocomplete="off" style="flex:1;min-width:0"><button type="button" id="dk-go">Save</button></div>
+  <p class="note" id="dk-msg"></p>
+  <p class="note" style="margin:14px 0 10px">CollegeFootballData (free - college football headshots). <span id="dk-cst"></span></p>
+  <div style="display:flex;gap:8px"><input id="dk-cv" placeholder="CollegeFootballData key" autocomplete="off" style="flex:1;min-width:0"><button type="button" id="dk-cgo">Save</button></div>
+  <p class="note" id="dk-cmsg"></p>
+  <p class="note" style="margin:14px 0 10px">Stripe webhook signing secret (starts with whsec_) - donation alerts. <span id="dk-sst"></span></p>
+  <div style="display:flex;gap:8px"><input id="dk-sv" placeholder="whsec_…" autocomplete="off" style="flex:1;min-width:0"><button type="button" id="dk-sgo">Save</button></div>
+  <p class="note" id="dk-smsg"></p>
+  <p class="note" style="margin:14px 0 10px">Claude API key (starts with sk-ant-) - the site's AI helper. <span id="dk-ast"></span></p>
+  <div style="display:flex;gap:8px"><input id="dk-av" type="password" placeholder="sk-ant-…" autocomplete="off" style="flex:1;min-width:0"><button type="button" id="dk-ago">Save</button></div>
+  <p class="note" id="dk-amsg"></p>
+</div>
+<script>
+(async () => { let t = ''; try { t = localStorage.getItem('ratebrd_token_v1') || ''; } catch (e) {} if (!t) return;
+  const H = { 'x-rb-token': t }, st = await fetch('/api/swaps?op=datakey', { headers: H }).then(r => r.json()).catch(() => ({}));
+  if (st.error) return; const el = document.getElementById('dk'); el.hidden = false;
+  document.getElementById('dk-st').textContent = st.af ? '· API-Football key is set' : '· no API-Football key yet';
+  document.getElementById('dk-cst').textContent = st.cfbd ? '· key is set' : '· no key yet';
+  document.getElementById('dk-sst').textContent = st.stripewh ? '· secret is set' : '· not set yet';
+  document.getElementById('dk-ast').textContent = st.anthropic ? '· key is set' : '· not set yet';
+  document.getElementById('dk-ago').onclick = async () => { const v = document.getElementById('dk-av').value.trim(); if (!v) return;
+    document.getElementById('dk-amsg').textContent = 'Checking the key with Claude…';
+    const r = await fetch('/api/swaps?op=datakey', { method: 'POST', headers: { ...H, 'content-type': 'application/json' }, body: JSON.stringify({ name: 'anthropic', value: v }) }).then(r => r.json()).catch(() => ({ error: 'Could not reach the site.' }));
+    document.getElementById('dk-amsg').textContent = r.error || 'Saved - Claude accepted the key.'; if (!r.error) { document.getElementById('dk-av').value = ''; document.getElementById('dk-ast').textContent = '· key is set'; } };
+  document.getElementById('dk-sgo').onclick = async () => { const v = document.getElementById('dk-sv').value.trim(); if (!v) return;
+    const r = await fetch('/api/swaps?op=datakey', { method: 'POST', headers: { ...H, 'content-type': 'application/json' }, body: JSON.stringify({ name: 'stripewh', value: v }) }).then(r => r.json()).catch(() => ({ error: 'Could not reach the site.' }));
+    document.getElementById('dk-smsg').textContent = r.error || 'Saved - new donations will show on your Notifications page with a push.'; if (!r.error) { document.getElementById('dk-sv').value = ''; document.getElementById('dk-sst').textContent = '· secret is set'; } };
+  document.getElementById('dk-cgo').onclick = async () => { const v = document.getElementById('dk-cv').value.trim(); if (!v) return;
+    const r = await fetch('/api/swaps?op=datakey', { method: 'POST', headers: { ...H, 'content-type': 'application/json' }, body: JSON.stringify({ name: 'cfbd', value: v }) }).then(r => r.json()).catch(() => ({ error: 'Could not reach the site.' }));
+    document.getElementById('dk-cmsg').textContent = r.error || 'Saved - college football headshots fill in over the next few minutes.'; if (!r.error) { document.getElementById('dk-cv').value = ''; document.getElementById('dk-cst').textContent = '· key is set'; } };
+  document.getElementById('dk-go').onclick = async () => { const v = document.getElementById('dk-v').value.trim(); if (!v) return;
+    const r = await fetch('/api/swaps?op=datakey', { method: 'POST', headers: { ...H, 'content-type': 'application/json' }, body: JSON.stringify({ name: 'af', value: v }) }).then(r => r.json()).catch(() => ({ error: 'Could not reach the site.' }));
+    document.getElementById('dk-msg').textContent = r.error || `Saved - ${r.plan} plan, active until ${new Date(r.ends).toLocaleDateString()}.`; if (!r.error) { document.getElementById('dk-v').value = ''; document.getElementById('dk-st').textContent = '· API-Football key is set'; } };
+})();
+</script>
+</body>
+</html>
