@@ -10019,8 +10019,8 @@ async function handle({ request, env, waitUntil }) {
     const owner = String(acc.who).toLowerCase() === 'dennis';
     if (op === 'giftcfg') {
       if (request.method === 'POST') { if (!owner) return forbidden('Only Dennis can change this.'); const b = await request.json().catch(() => ({}));
-        for (const k of ['grind', 'wrapped']) if (b[k] != null) cfg[k] = !!b[k]; await env.RATEBOARD_KV.put('gift_cfg_v1', JSON.stringify(cfg)); }
-      return json({ owner, grind: owner || !!cfg.grind, wrapped: owner || !!cfg.wrapped, ...(owner ? { shared: { grind: !!cfg.grind, wrapped: !!cfg.wrapped } } : {}) });
+        for (const k of ['grind', 'wrapped', 'flow']) if (b[k] != null) cfg[k] = !!b[k]; await env.RATEBOARD_KV.put('gift_cfg_v1', JSON.stringify(cfg)); }
+      return json({ owner, grind: owner || !!cfg.grind, wrapped: owner || !!cfg.wrapped, flow: !!cfg.flow, ...(owner ? { shared: { grind: !!cfg.grind, wrapped: !!cfg.wrapped, flow: !!cfg.flow } } : {}) });   // flow: members get the one-shot film (wrapflow.js)
     }
     if (!owner && !cfg[op === 'grindnext' ? 'grind' : 'wrapped']) return json({ open: false });
     /* Dennis can open someone else's Wrapped (2026-12-25: "Add button for me only to manually check someone's"): u=<name>, his

@@ -56,7 +56,7 @@
   #end{position:absolute;z-index:7;left:22px;right:22px;bottom:max(20px,env(safe-area-inset-bottom));display:grid;grid-template-columns:1fr 1fr;gap:9px;transition:opacity .45s,transform .45s}#end.off{opacity:0;transform:translateY(24px);pointer-events:none}
   #end button{font:inherit;font-weight:800;font-size:16px;min-height:47px;border-radius:999px;border:2px solid #fff;background:rgba(34,20,130,.88);color:#fff;cursor:pointer}#end .p{background:#fff;color:#1a0b3d}#end p{grid-column:1/3;margin:0;min-height:1.4em;text-align:center;font-size:13.5px;font-weight:700;color:#fff}
 </style>
-<script src="/wrapped.js?v=4"></script>
+<script src="/wrapped.js?v=5"></script>
 <script src="/theme.js?v=6"></script>
 <script src="/nav.js?v=47"></script>
 <link rel="manifest" href="/manifest.webmanifest">
@@ -71,6 +71,9 @@
   <section class="own" id="own" hidden>
     <form class="r chk" id="chk"><input id="chku" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="40" placeholder="Username" aria-label="Whose Wrapped to check"><button type="submit" class="btn go">Check theirs</button></form>
     <p class="note" id="chkn">See someone else's Wrapped. Only you have this.</p>
+    <b>New version: one continuous shot</b>
+    <div class="r"><span id="flown">Everything turns into the next thing, no slides. Members still get the current one.</span><a class="btn go" id="flowb" href="/wrapped?film=new">Preview</a></div>
+    <div class="r" style="margin-bottom:16px"><span>Which one members get <span class="note" id="st-flow"></span></span><button type="button" class="btn" data-sh="flow"></button></div>
     <b>Show or hide for members</b>
     <div class="r"><span>Who should I grind next? <span class="note" id="st-grind"></span></span><button type="button" class="btn" data-sh="grind"></button></div>
     <div class="r"><span>Rax Wrapped <span class="note" id="st-wrapped"></span></span><button type="button" class="btn" data-sh="wrapped"></button></div>
@@ -86,28 +89,32 @@ const tok = (() => { try { return localStorage.getItem('ratebrd_token_v1') || ''
 const api = async (u, o = {}) => { try { return await (await fetch(u, { ...o, headers: { ...(o.headers || {}), ...(tok ? { 'x-rb-token': tok } : {}) } })).json(); } catch (e) { return { error: 'Could not reach the site - try again.' }; } };
 const CALM = matchMedia('(prefers-reduced-motion: reduce)').matches;
 /* ---- player: the clock for wrapped.js. st.i scene, st.t its time, st.tr time since the cut. ---- */
-let J = null, FM = null, st = null, last = 0, held = false, paused = false, raf = 0, slow = 0, DPR = Math.min(devicePixelRatio || 1, 2.5);
+let FLOW = false, J = null, FM = null, st = null, last = 0, held = false, paused = false, raf = 0, slow = 0, DPR = Math.min(devicePixelRatio || 1, 2.5);
 const stage = $('#stage'), ICON = p => p ? '<svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor"><path d="M5 3l12 7-12 7z"/></svg>' : '<svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor"><path d="M5 3h3.6v14H5zM11.4 3H15v14h-3.6z"/></svg>';
 // Real's own headshot by the key on the pass; ESPN's for a college player Real has none for (the same two the account page uses).
 const faceUrls = c => [c.av && `https://media.realapp.com/assets/players/default/large/${c.av}.webp`, c.av && `https://media.realapp.com/assets/players/default/medium/${c.av}.webp`, c.eh && `https://a.espncdn.com/i/headshots/college-football/players/full/${c.eh}.png`,
   c.logo, c.sp === 'ncaam' && !c.team && /^\d{6,8}$/.test(String(c.id)) && `https://a.espncdn.com/i/headshots/mens-college-basketball/players/full/${c.id}.png`];
 const box = () => { const w = innerWidth, h = innerHeight; if (w < 700) return [w, h]; const H = Math.min(h, 920); return [Math.min(w, H * .5625), H]; };
-function film(cb) { const [w, h] = $('#show').hidden ? box() : [stage.clientWidth, stage.clientHeight]; FM = RBFilm.make($('#film'), J, { w, h, dpr: DPR, urls: faceUrls, wait: 6000, pfp: PFP }); const F = FM; return new Promise(r => F.load(() => { if (GF.size) F.give(GF); F.tray(); r(); })); }
+function film(cb) { const [w, h] = $('#show').hidden ? box() : [stage.clientWidth, stage.clientHeight]; FM = RBFilm.make($('#film'), J, { w, h, dpr: DPR, urls: faceUrls, wait: 6000, pfp: PFP, flow: FLOW }); const F = FM; return new Promise(r => F.load(() => { if (GF.size) F.give(GF); F.tray(); r(); })); }
 /* Graphics, the same lookup and the same saved ones as "Load graphic" on Your account. Real redraws them now and then, so one with an old rarity is left out. */
 const GF = new Map(); let PFP = null;
 const findGraphic = async c => { let m = null; try { m = (JSON.parse(localStorage.getItem('rb_gimg_v2') || '{}') || {})[c.h]; } catch (e) {} if (m && m.img) return m.img; const j = await api('/api/swaps?op=passimg&fast=1&h=' + c.h); return j && j.img || null; };
 const calmT = i => { const s = FM.scenes[i]; return s.ms ? s.ms - 60 : 6000; };
 function paint() { FM.draw(CALM ? { i: st.i, t: calmT(st.i) } : st); }
-function marks() { if (FM.tray()) ready = null; const s = FM.scenes[st.i]; if (s.end) getBlob(); $('#pp').hidden = !s.ms || CALM; $('#say').textContent = s.say; document.querySelectorAll('#bars b').forEach((b, k) => { b.style.transform = `scaleX(${k < st.i ? 1 : 0})`; });
-  const e = $('#end'); if (!s.end) { e.classList.add('off'); e.hidden = true; } else { e.hidden = false; $('#msg').textContent = ''; setTimeout(() => { if (st && FM.scenes[st.i].end) e.classList.remove('off'); }, CALM ? 0 : 1500); } }
+function marks() { if (FM.tray()) ready = null; const s = FM.scenes[st.i]; if (s.end) getBlob(); $('#pp').hidden = !s.ms || CALM; $('#say').textContent = s.say; if (!FM.flow) document.querySelectorAll('#bars b').forEach((b, k) => { b.style.transform = `scaleX(${k < st.i ? 1 : 0})`; });
+  const e = $('#end'); if (!s.end) { e.classList.add('off'); e.hidden = true; } else { e.hidden = false; $('#msg').textContent = ''; setTimeout(() => { if (st && FM.scenes[st.i].end) e.classList.remove('off'); }, CALM ? 0 : FM.flow ? 2100 : 1500); } }
 const ink = () => { const s = FM.scenes[st.i], len = st.back ? 700 : FM.TRMS[s.tr] || 0, k = st.from != null && st.tr < len * .45 ? FM.scenes[st.from].k : s.k; if (ink.k !== k) stage.style.setProperty('--ck', ink.k = k); };
-function go(i) { if (i < 0) i = 0; if (i >= FM.scenes.length) return; st = { i, t: 0, tr: 0, from: st && st.i !== i ? st.i : null, ft: st ? st.t : 0, back: !!(st && i < st.i) }; if (CALM) st.from = null; marks(); ink(); if (CALM) paint(); }
+/* The one-shot film has no cuts to jump over: a tap runs the shot forward (or back) fast to the next chapter. */
+const clock = () => FM.flow[st.i] + st.t, setClock = T => { const n = FM.scenes.length; let i = n - 1; while (i > 0 && T < FM.flow[i]) i--; const ch = i !== st.i; st.i = i; st.t = T - FM.flow[i]; if (ch) { marks(); ink(); } };
+const seekTo = i => { const T = clock(), was = st.run ? st.run.b : T; st.run = { a: T, b: i <= 0 ? 0 : FM.flow[i] + 1250, t: 0 }; st.run.d = Math.min(1000, 420 + Math.abs(st.run.b - T) * .09); if (st.run.b === was) st.run.d = 200; };
+function go(i) { if (i < 0) i = 0; if (i >= FM.scenes.length) return; if (FM.flow && st && !CALM && !go.cut) { const cur = st.run ? st.run.g : st.i; i = i > st.i ? Math.min(FM.scenes.length - 1, Math.max(i, cur >= st.i && st.run ? cur + 1 : i)) : Math.max(0, Math.min(i, st.run && cur < st.i ? cur - 1 : i)); if (i === st.i) return; seekTo(i); st.run.g = i; return; } st = { i, t: 0, tr: 0, from: st && st.i !== i ? st.i : null, ft: st ? st.t : 0, back: !!(st && i < st.i) }; if (CALM) st.from = null; marks(); ink(); if (CALM) paint(); }
 function tick(now) { raf = requestAnimationFrame(tick); const dt = Math.min(50, now - last), was = now - last; last = now; if (held || paused || document.hidden || !st || CALM) return;
   // A phone that can't keep up gets a slightly softer picture instead of a stutter.
   slow = was > 26 ? slow + 1 : Math.max(0, slow - .25); if (slow > 40 && DPR > 1.25) { DPR = Math.max(1.25, DPR * .75); slow = -120; const c = $('#film'); const keep = st; film().then(() => { st = st || keep; }); return; }
+  if (FM.flow) { if (st.run) { const r = st.run; r.t += dt; const p = Math.min(1, r.t / r.d), q = p < .5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2; setClock(r.a + (r.b - r.a) * q); if (p >= 1) st.run = null; } else setClock(clock() + dt); paint(); const b1 = document.querySelector('#bars b'); if (b1) b1.style.transform = `scaleX(${Math.min(1, clock() / FM.flow[FM.scenes.length - 1])})`; return; }
   st.t += dt; st.tr += dt; st.ft += dt * .5; paint(); ink(); const s = FM.scenes[st.i]; if (!s.ms) return; const b = document.querySelectorAll('#bars b')[st.i]; if (b) b.style.transform = `scaleX(${Math.min(1, st.t / s.ms)})`; if (st.t >= s.ms) go(st.i + 1); }
 function setP(p) { paused = p; $('#pp').innerHTML = ICON(p); $('#pp').setAttribute('aria-label', p ? 'Play' : 'Pause'); }
-function openShow() { $('#show').hidden = false; if (!CALM) { $('#show').classList.add('in'); setTimeout(() => $('#show').classList.remove('in'), 600); } document.documentElement.style.overflow = 'hidden'; $('#bars').innerHTML = FM.scenes.map(() => '<i><b></b></i>').join(''); setP(false); st = null; go(0); last = performance.now(); cancelAnimationFrame(raf); raf = requestAnimationFrame(tick); stage.focus({ preventScroll: true }); }
+function openShow() { $('#show').hidden = false; if (!CALM) { $('#show').classList.add('in'); setTimeout(() => $('#show').classList.remove('in'), 600); } document.documentElement.style.overflow = 'hidden'; $('#bars').innerHTML = (FM.flow ? [1] : FM.scenes).map(() => '<i><b></b></i>').join(''); setP(false); st = null; go(0); last = performance.now(); cancelAnimationFrame(raf); raf = requestAnimationFrame(tick); stage.focus({ preventScroll: true }); }
 function closeShow() { cancelAnimationFrame(raf); $('#show').hidden = true; $('#end').hidden = true; document.documentElement.style.overflow = ''; st = null; $('#open').classList.remove('busy'); rip = null; t0 = performance.now() - 2500; startCover(); $('#open').focus({ preventScroll: true }); }
 let rz = 0; addEventListener('resize', () => { if (!J) return; clearTimeout(rz); rz = setTimeout(async () => { const k = st; await film(); if (k && !$('#show').hidden) { st = k; if (CALM) paint(); } else startCover(); }, 180); });
 let down = 0, dx = 0;
@@ -135,9 +142,10 @@ $('#open').onclick = async () => { const b = $('#open'); if (b.classList.contain
 /* ---- page ---- */
 let CFG = null;
 /* ?u=name: Dennis looking at someone else's (the server refuses anyone else). */
-const Q = new URLSearchParams(location.search), OTHER = (Q.get('u') || '').trim().replace(/^@/, '').slice(0, 40), UQ = OTHER ? '&u=' + encodeURIComponent(OTHER) : '', backLink = '<p><a class="btn" href="/wrapped">Back to mine</a></p>';
-$('#chk').addEventListener('submit', e => { e.preventDefault(); const v = $('#chku').value.trim().replace(/^@/, ''); if (v) location.href = '/wrapped?u=' + encodeURIComponent(v); });
-function own() { if (!CFG || !CFG.owner) return; $('#own').hidden = false; if (OTHER) $('#chkn').innerHTML = `You're checking @${esc(OTHER)}. <a href="/wrapped">Back to mine</a>`; for (const k of ['grind', 'wrapped']) { const on = CFG.shared[k]; $('#st-' + k).textContent = on ? 'members can see it' : 'hidden'; $(`[data-sh="${k}"]`).textContent = on ? 'Hide' : 'Show to members'; $(`[data-sh="${k}"]`).className = 'btn' + (on ? '' : ' go'); } }
+const Q = new URLSearchParams(location.search), FILM = Q.get('film'), OTHER = (Q.get('u') || '').trim().replace(/^@/, '').slice(0, 40), UQ = OTHER ? '&u=' + encodeURIComponent(OTHER) : '', backLink = '<p><a class="btn" href="/wrapped">Back to mine</a></p>';
+$('#chk').addEventListener('submit', e => { e.preventDefault(); const v = $('#chku').value.trim().replace(/^@/, ''); if (v) location.href = '/wrapped?u=' + encodeURIComponent(v) + (FILM ? '&film=' + encodeURIComponent(FILM) : ''); });
+function own() { if (!CFG || !CFG.owner) return; $('#own').hidden = false; if (OTHER) $('#chkn').innerHTML = `You're checking @${esc(OTHER)}. <a href="/wrapped">Back to mine</a>`; { const on = CFG.shared.flow; $('#st-flow').textContent = on ? 'the new one' : 'the current one'; $('[data-sh="flow"]').textContent = on ? 'Switch back' : 'Give them the new one'; $('#flown').textContent = `Everything turns into the next thing, no slides. ${on ? 'Members get this one now.' : 'Members still get the current one.'}`; const nw = FILM === 'new' || (!FILM && on), u = OTHER ? '&u=' + encodeURIComponent(OTHER) : ''; $('#flowb').textContent = nw ? 'See the old one' : 'Preview'; $('#flowb').href = '/wrapped?film=' + (nw ? 'old' : 'new') + u; }
+  for (const k of ['grind', 'wrapped']) { const on = CFG.shared[k]; $('#st-' + k).textContent = on ? 'members can see it' : 'hidden'; $(`[data-sh="${k}"]`).textContent = on ? 'Hide' : 'Show to members'; $(`[data-sh="${k}"]`).className = 'btn' + (on ? '' : ' go'); } }
 document.querySelectorAll('[data-sh]').forEach(b => b.addEventListener('click', async () => { b.disabled = true; const j = await api('/api/swaps?op=giftcfg', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ [b.dataset.sh]: !CFG.shared[b.dataset.sh] }) }); if (!j.error) CFG = j; b.disabled = false; own(); }));
 const state = h => { $('#scw').hidden = true; $('#state').hidden = false; $('#state').innerHTML = h; };
 (async () => {
@@ -146,6 +154,8 @@ const state = h => { $('#scw').hidden = true; $('#state').hidden = false; $('#st
   CFG = await api('/api/swaps?op=giftcfg'); if (CFG.owner) own();
   if (!CFG.error && !CFG.wrapped) return state('Nothing here yet. Check back soon.');
   if (OTHER && !CFG.owner) return location.replace('/wrapped');
+  // The one-shot film: for members once Dennis picks it, for him also with ?film=new (or old). If it can't load, the current one plays.
+  if (CFG.owner && FILM ? FILM === 'new' : CFG.flow) FLOW = await new Promise(r => { const s = document.createElement('script'); s.src = '/wrapflow.js?v=1'; s.onload = () => r(true); s.onerror = () => r(false); document.head.appendChild(s); });
   $('#scw').hidden = false; requestAnimationFrame(() => step(null, .2)); const SCAN = '/api/swaps?op=wrapscan' + UQ + (OTHER && Q.get('scan') === '1' ? '&now=1' : '');
   /* Their passes, read again from Real when the last scan is over an hour old. The server says when it's their turn (wait),
      and opens the last scan instead when Real is busy or the line is long. */
@@ -170,7 +180,7 @@ const state = h => { $('#scw').hidden = true; $('#state').hidden = false; $('#st
   if (OTHER) $('#when').innerHTML = `@${esc(j.name)}'s Wrapped, from their scan on ${SEEN}. <a href="/wrapped?u=${encodeURIComponent(OTHER)}&scan=1">Scan them now</a> or <a href="/wrapped">go back to yours</a>.`;
   else $('#when').textContent = `${sc && sc.kept === 'line' ? 'Lots of people are opening theirs right now, so this uses your scan from ' : sc && sc.kept ? 'Real was busy, so this uses your scan from ' : 'From your scan on '}${new Date(j.scannedAt).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}. Counts passes from this season only, because Real doesn't say which year an older pass earned its rax.`;
 })();
-window.RBW = { seek: s => { cancelAnimationFrame(raf); st = s; marks(); ink(); $('#end').classList.toggle('off', !FM.scenes[s.i].end); FM.draw(s); }, go, at: () => st && st.i, time: () => st && st.t, get n() { return FM.scenes.length; }, get ms() { return FM.scenes.map(s => s.ms); }, faces: () => FM.faces(), gfx: () => FM.gfx(), cover: (t, r) => { cancelAnimationFrame(craf); const c = $('#cov'); FM.cover(c, c.clientWidth, c.clientHeight, 1, t, r); }, open: openShow, stop: () => cancelAnimationFrame(raf) };   // for tests
+window.RBW = { flow: () => FM.flow, run: () => !!(st && st.run), seek: s => { cancelAnimationFrame(raf); st = s; marks(); ink(); $('#end').classList.toggle('off', !FM.scenes[s.i].end); FM.draw(s); }, go, at: () => st && st.i, time: () => st && st.t, get n() { return FM.scenes.length; }, get ms() { return FM.scenes.map(s => s.ms); }, faces: () => FM.faces(), gfx: () => FM.gfx(), cover: (t, r) => { cancelAnimationFrame(craf); const c = $('#cov'); FM.cover(c, c.clientWidth, c.clientHeight, 1, t, r); }, open: openShow, stop: () => cancelAnimationFrame(raf) };   // for tests
 }
 </script>
 <script src="/tabs.js?v=10" defer></script>
