@@ -64,7 +64,10 @@ s = await site({ me, other }); await s.env.RATEBOARD_KV.put('swaps_hold', '1'); 
 // Demand: counts only.
 s = await site({ me, other: { ...other, s160: 1, late: false }, b: { wants: [2], owns: [2], buyOnly: 1 }, off: { ...me, conf: false } }); const d = await S.swapDemand(s.env, s.db, T), h = d.hours[0];
 ok('demand counts', h.due === DUE && h.swap === 2 && h.buy === 1 && h.sell === 1 && h.late === 2, h); ok('demand has no usernames', !/"(me|other|off)"/.test(JSON.stringify(d)));
-// Wrapped sums.
-const w = G.wrapUp([{ name: 'A', sport: 'nfl', season: 2025, earned: 300, rating: 400, kind: 'player', cr: 5 }, { name: 'B', sport: 'nba', season: 2026, earned: 100, rating: 3500, kind: 'player', cr: 9 }, { name: 'T', sport: 'nfl', season: 2025, earned: 0, rating: 2, kind: 'team' }]);
-ok('wrapped', w.total === 400 && w.sports[0].sport === 'NFL' && w.sports[0].share === 75 && w.top.length === 2 && w.top[0].name === 'A' && w.best.name === 'B' && w.best.tier === 'Iconic' && w.teams === 1 && w.oldest.name === 'A', w);
+// Wrapped: only current-season passes, since only their running total is this season's.
+const w = G.wrapUp([{ name: 'A', sport: 'nfl', season: 2026, earned: 300, rating: 400, kind: 'player' }, { name: 'B', sport: 'golf', season: 2026, earned: 100.4, rating: 3500, kind: 'player' }, { name: 'Old', sport: 'nfl', season: 2025, earned: 9000, rating: 50 },
+  { name: 'NBA last year', sport: 'nba', season: 2026, earned: 5000 }, { name: 'U', sport: 'ufc', season: 2023, earned: 700 }, { name: 'T', sport: 'mlb', season: 2026, earned: 0, kind: 'team' }]);
+ok('wrapped: this season only', w.total === 400 && w.passes === 3 && w.held === 6 && w.sports.map(x => x.sport).join() === 'NFL,Golf' && w.sports[0].share === 75 && w.sports[0].best.name === 'A' && w.top.length === 2, w);
+ok('wrapped: nothing this season', G.wrapUp([{ name: 'Old', sport: 'nfl', season: 2024, earned: 5 }]).total === 0);
+const dd = G.daysUp(['2026-11-29', '2026-11-30', '2026-12-01', '2026-12-05', '2026-12-05'], '2026-11-11', '2026-12-25'); ok('days and longest run, across a month end', dd.n === 4 && dd.streak === 3, dd);
 console.log(`${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

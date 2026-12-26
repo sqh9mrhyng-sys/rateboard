@@ -5,24 +5,76 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Rax Wrapped - Rax Academy</title>
 <meta name="robots" content="noindex">
-<!-- Rax Wrapped (Dennis, 2026-12-25): one member's own passes on one card to share. Built in lib/gifts.js from their last scan;
-     drawn here on a canvas, so the picture they save is what they see. Dennis only until he shares it (the switch below). -->
+<!-- Rax Wrapped (Dennis, 2026-12-25): an animated story of one member's season, like a year-in-review. The numbers come from
+     lib/gifts.js (their own last scan, OTD breakdown, swaps, days on the site). A sealed pack opens into slides; each change of
+     slide is a rip. Every animation runs off one clock per slide (render(t)), so holding the screen really pauses it, and
+     "reduce motion" shows each slide finished. Dennis only until he shows it to members (the switch below).
+     Font: Archivo Black (SIL Open Font License), in /img. -->
 <style>
-  :root{--bg:#141925;--panel:#1d2433;--panel2:#232b3d;--line:#2c3549;--ink:#e9e7e1;--mute:#9aa3b5;--accent:#2ec4b6;--gold:#f2c94c}
+  @font-face{font-family:"Archivo Black";src:url(/img/archivo-black.woff2) format("woff2");font-display:swap}
+  @font-face{font-family:"Archivo Black";src:url(/img/archivo-black-ext.woff2) format("woff2");font-display:swap;unicode-range:U+0100-02BA,U+1E00-1E9F,U+1EF2-1EFF}
+  :root{--bg:#141925;--panel:#1d2433;--panel2:#232b3d;--line:#2c3549;--ink:#e9e7e1;--mute:#9aa3b5;--accent:#2ec4b6;--gold:#f2c94c;--disp:"Archivo Black",system-ui,-apple-system,"Segoe UI",sans-serif}
   *{box-sizing:border-box}
   body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
   .wrap{max-width:560px;margin:0 auto;padding:16px 16px 140px}
-  h1{font-size:28px;line-height:1.15;margin:6px 0 4px;font-weight:900}
   .note{color:var(--mute);font-size:13.5px;margin:4px 0}
   .btn{white-space:nowrap;flex:none;font:inherit;font-weight:800;font-size:15px;border-radius:999px;padding:11px 18px;min-height:44px;cursor:pointer;border:1px solid var(--line);background:var(--panel2);color:var(--ink);text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
   .btn.go{background:var(--accent);border-color:transparent;color:#0d1a1f}
-  .bar{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0 4px}
   .own{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px;margin:12px 0}
   .own .r{display:flex;gap:10px;align-items:center;justify-content:space-between;margin:8px 0 0}
-  canvas{display:block;width:100%;height:auto;border-radius:18px;margin:12px 0 0;background:#0b1a33}
   .state{padding:44px 16px;text-align:center;border:1px solid var(--line);border-radius:18px;background:var(--panel);margin:12px 0}
-  .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
   [hidden]{display:none!important}
+  .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+
+  /* The sealed pack */
+  .packbtn{display:block;width:min(70vw,290px);margin:26px auto 0;padding:0;border:0;background:none;color:#fff;cursor:pointer;font:inherit;-webkit-tap-highlight-color:transparent}
+  .pack{position:relative;aspect-ratio:29/41;filter:drop-shadow(0 18px 30px rgba(0,0,0,.45))}
+  .pack .f{position:absolute;inset:0;background:linear-gradient(90deg,#5b1fd0 0%,#8d4bff 20%,#c9a4ff 29%,#7b36f0 38%,#5a1ccc 60%,#a56bff 78%,#5b1fd0 100%);background-size:200% 100%;clip-path:var(--zz)}
+  .pack .f::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,rgba(255,255,255,.16) 0 2px,transparent 2px 7px) top/100% 9% no-repeat,repeating-linear-gradient(90deg,rgba(255,255,255,.16) 0 2px,transparent 2px 7px) bottom/100% 9% no-repeat}
+  .pack .tx{position:absolute;inset:13% 9% 12%;display:flex;flex-direction:column;justify-content:space-between;text-align:left;font-family:var(--disp);line-height:.92}
+  .pack .tx b{font-weight:400;font-size:min(12.6vw,52px);letter-spacing:-.045em}
+  .pack .tx span{font-size:min(4.6vw,19px);line-height:1.15;overflow-wrap:anywhere}
+  .pack.rip .top{transition:transform .55s cubic-bezier(.3,.7,.3,1),opacity .55s;transform:translate(26%,-60%) rotate(24deg);opacity:0}
+  .pack .top{clip-path:polygon(0 0,100% 0,100% 12%,94% 10%,88% 13%,81% 10.5%,74% 13%,67% 10%,60% 12.6%,53% 10.4%,46% 13%,39% 10%,32% 12.8%,25% 10.3%,18% 13%,11% 10.2%,5% 12.7%,0 10.5%)!important}
+  .pack .body{clip-path:polygon(0 10.5%,5% 12.7%,11% 10.2%,18% 13%,25% 10.3%,32% 12.8%,39% 10%,46% 13%,53% 10.4%,60% 12.6%,67% 10%,74% 13%,81% 10.5%,88% 13%,94% 10%,100% 12%,100% 98%,97.5% 100%,95% 98%,92.5% 100%,90% 98%,87.5% 100%,85% 98%,82.5% 100%,80% 98%,77.5% 100%,75% 98%,72.5% 100%,70% 98%,67.5% 100%,65% 98%,62.5% 100%,60% 98%,57.5% 100%,55% 98%,52.5% 100%,50% 98%,47.5% 100%,45% 98%,42.5% 100%,40% 98%,37.5% 100%,35% 98%,32.5% 100%,30% 98%,27.5% 100%,25% 98%,22.5% 100%,20% 98%,17.5% 100%,15% 98%,12.5% 100%,10% 98%,7.5% 100%,5% 98%,2.5% 100%,0 98%)!important}
+  .packbtn .cta{display:block;margin:20px 0 0;font-weight:800;font-size:17px;text-align:center}
+  @media (prefers-reduced-motion:no-preference){ .pack .f{animation:foil 6s linear infinite} .packbtn:not(.busy) .pack{animation:nudge 3.6s ease-in-out infinite} .packbtn.busy .pack{animation:shake .09s linear infinite}
+    @keyframes foil{to{background-position:-200% 0}} @keyframes nudge{0%,72%,100%{transform:rotate(0)}78%{transform:rotate(-3deg)}84%{transform:rotate(3deg)}90%{transform:rotate(-2deg)}95%{transform:rotate(1deg)}} @keyframes shake{0%{transform:translate(-2px,1px) rotate(-1deg)}100%{transform:translate(2px,-1px) rotate(1deg)}} }
+
+  /* The show. --u is 1/390 of the stage's width, so every slide keeps its layout at any size. */
+  #show{position:fixed;inset:0;z-index:2147483000;background:#08090d;display:flex;align-items:center;justify-content:center;touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+  #stage{position:relative;overflow:hidden;width:min(100vw,56.25dvh);height:100dvh;container-type:size}#stage,#stage:focus,#stage:focus-visible{outline:0!important;box-shadow:none!important}
+  @media (min-width:700px){ #stage{height:min(100dvh,900px);width:min(100vw,calc(min(100dvh,900px)*.5625));border-radius:22px} }
+  @media (max-width:699px){ #stage{width:100vw} }
+  .sl{--u:min(calc(100cqw/390),calc(100cqh/720));position:absolute;inset:0;background:var(--c);color:var(--k);overflow:hidden;font-size:calc(var(--u)*17);line-height:1.3}
+  .sl .bgc{position:absolute;left:0;top:0;width:calc(var(--u)*150);height:calc(var(--u)*210);border-radius:calc(var(--u)*16);background:var(--t);will-change:transform}
+  .sl .in{position:absolute;inset:0;padding:max(calc(var(--u)*74),calc(env(safe-area-inset-top) + 58px)) calc(var(--u)*26) max(calc(var(--u)*34),env(safe-area-inset-bottom));display:flex;flex-direction:column;justify-content:center;gap:calc(var(--u)*18)}
+  .sl h2,.sl .big,.sl .mid{font-family:var(--disp);font-weight:400;margin:0;letter-spacing:-.025em}
+  .sl h2{font-size:calc(var(--u)*39);line-height:1;text-wrap:balance}
+  .sl .big{font-size:calc(var(--u)*var(--fs,92));line-height:.9;font-variant-numeric:tabular-nums;letter-spacing:-.045em;white-space:nowrap}
+  .sl .mid{font-size:calc(var(--u)*24);line-height:1.05}
+  .sl p{margin:0;font-weight:650;max-width:30ch}
+  .m{overflow:hidden;padding:.06em 0 .1em}.m>*{display:block;will-change:transform}
+  .rows{display:grid;gap:calc(var(--u)*11)}
+  .bar{position:relative;height:calc(var(--u)*46);border-radius:calc(var(--u)*9)}
+  .bar i{position:absolute;inset:0;border-radius:inherit;background:var(--k);transform-origin:0 50%}
+  .bar .l{position:absolute;inset:0;display:flex;align-items:center;justify-content:space-between;padding:0 calc(var(--u)*13);font-family:var(--disp);font-size:calc(var(--u)*18);color:var(--k)}
+  .bar .l.over{color:var(--c)}
+  .row5{display:grid;grid-template-columns:calc(var(--u)*46) minmax(0,1fr) auto;align-items:center;gap:calc(var(--u)*10);font-size:calc(var(--u)*15)}
+  .row5 b{font-family:var(--disp);font-weight:400;font-size:calc(var(--u)*22);line-height:1.08;display:block;overflow-wrap:anywhere}.row5 .n{font-family:var(--disp);font-size:calc(var(--u)*38);line-height:1}.row5 .v{font-family:var(--disp);font-size:calc(var(--u)*19);font-variant-numeric:tabular-nums}
+  .rwc{position:relative;align-self:center;width:calc(var(--u)*222);height:calc(var(--u)*300);perspective:calc(var(--u)*900)}
+  .rwc .fl{position:absolute;inset:0;border-radius:calc(var(--u)*20);padding:calc(var(--u)*20);display:flex;flex-direction:column;justify-content:space-between;backface-visibility:hidden;-webkit-backface-visibility:hidden}
+  .rwc .fr{background:#fff;color:#1a0b3d}.rwc .bk{background:repeating-linear-gradient(45deg,#2a0e6b 0 calc(var(--u)*12),#371589 calc(var(--u)*12) calc(var(--u)*24));border:calc(var(--u)*7) solid #fff}
+  .rwc .nm{font-family:var(--disp);font-size:calc(var(--u)*var(--ns,33));line-height:.98;letter-spacing:-.03em;overflow-wrap:break-word}
+  .mon{display:grid;grid-template-columns:repeat(12,1fr);gap:calc(var(--u)*5);align-items:end;height:calc(var(--u)*150)}
+  .mon div{height:100%;display:flex;flex-direction:column;justify-content:flex-end;gap:calc(var(--u)*5);text-align:center;font-weight:800;font-size:calc(var(--u)*12)}.mon i{display:block;background:var(--k);border-radius:calc(var(--u)*4) calc(var(--u)*4) 0 0;transform-origin:50% 100%}
+  .swp{position:relative;height:calc(var(--u)*170)}.swp div{position:absolute;top:0;left:50%;width:calc(var(--u)*108);height:calc(var(--u)*152);margin-left:calc(var(--u)*-54);border-radius:calc(var(--u)*13);border:calc(var(--u)*6) solid var(--k)}
+  .dots{display:grid;grid-template-columns:repeat(9,1fr);gap:calc(var(--u)*7)}.dots i{aspect-ratio:1;border-radius:28%;background:color-mix(in srgb,var(--k) 16%,transparent);position:relative}.dots i b{position:absolute;inset:0;border-radius:inherit;background:var(--k)}
+  #bars{position:absolute;z-index:5;left:12px;right:12px;top:max(10px,env(safe-area-inset-top));display:flex;gap:4px;pointer-events:none}#bars i{flex:1;height:3.5px;border-radius:4px;background:rgba(0,0,0,.24);overflow:hidden;box-shadow:0 0 0 .5px rgba(255,255,255,.35)}#bars b{display:block;height:100%;background:#fff;transform-origin:0 50%;transform:scaleX(0)}
+  #ctl{position:absolute;z-index:6;right:8px;top:calc(max(10px,env(safe-area-inset-top)) + 8px);display:flex;gap:2px}#ctl button{width:44px;height:44px;border:0;background:none;color:var(--ck,#fff);cursor:pointer;display:grid;place-items:center;border-radius:50%}
+  #ctl button:focus-visible,.sl button:focus-visible,.packbtn:focus-visible{outline:3px solid #fff;outline-offset:2px;box-shadow:0 0 0 6px #000}
+  .end{display:grid;grid-template-columns:1fr 1fr;gap:10px;position:relative;z-index:7}.end button{font:inherit;font-weight:800;font-size:16px;min-height:48px;border-radius:999px;border:2px solid #fff;background:none;color:#fff;cursor:pointer}.end .p{background:#fff;color:#1a0b3d}.end .w{grid-column:1/3}
+  .shot{align-self:center;min-height:0;flex:0 1 auto;display:flex;justify-content:center}.shot canvas{display:block;height:min(calc(100cqh - var(--u)*345),calc(var(--u)*470));width:auto;border-radius:calc(var(--u)*12);box-shadow:0 14px 34px rgba(0,0,0,.4)}
 </style>
 <script src="/theme.js?v=6"></script>
 <script src="/nav.js?v=47"></script>
@@ -30,78 +82,160 @@
 </head>
 <body>
 <div class="wrap">
-  <h1>Your Rax Wrapped</h1>
-  <p class="note" id="sub">Everything your passes have made since you got them, from your last scan.</p>
+  <h1 class="sr">Rax Wrapped</h1>
   <section class="own" id="own" hidden>
     <b>Only you can see these until you show them</b>
     <div class="r"><span>Who should I grind next? <span class="note" id="st-grind"></span></span><button type="button" class="btn" data-sh="grind"></button></div>
     <div class="r"><span>Rax Wrapped <span class="note" id="st-wrapped"></span></span><button type="button" class="btn" data-sh="wrapped"></button></div>
   </section>
-  <div class="state" id="state" role="status">Putting your card together…</div>
-  <div id="res" hidden>
-    <canvas id="cv" width="1080" height="1440" role="img" aria-labelledby="alt"></canvas>
-    <p class="sr" id="alt"></p>
-    <div class="bar"><button type="button" class="btn go" id="share">Share</button><button type="button" class="btn" id="save">Save picture</button></div>
-    <p class="note" id="msg" role="status"></p>
-    <p class="note" id="when"></p>
-  </div>
+  <div class="state" id="state" role="status">Sealing your pack…</div>
+  <button type="button" class="packbtn" id="open" hidden><span class="pack" id="pack" style="display:block"><span class="f body"><span class="tx"><b>Rax<br>Wrapped</b><span id="pname"></span></span></span><span class="f top"></span></span><span class="cta">Tap to open</span></button>
+  <p class="note" id="when" style="text-align:center;margin:14px auto 0;max-width:44ch"></p>
 </div>
+<div id="show" hidden role="dialog" aria-modal="true" aria-label="Rax Wrapped"><div id="stage" tabindex="-1"><div id="bars" aria-hidden="true"></div><div id="ctl"><button type="button" id="pp" aria-label="Pause"></button><button type="button" id="cl" aria-label="Close"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M4 4l12 12M16 4L4 16"/></svg></button></div></div><p class="sr" id="say" aria-live="polite"></p></div>
 <script>
 {
 const $ = s => document.querySelector(s);
 const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const tok = (() => { try { return localStorage.getItem('ratebrd_token_v1') || ''; } catch (e) { return ''; } })();
 const api = async (u, o = {}) => { try { return await (await fetch(u, { ...o, headers: { ...(o.headers || {}), ...(tok ? { 'x-rb-token': tok } : {}) } })).json(); } catch (e) { return { error: 'Could not reach the site - try again.' }; } };
-const n = v => Number(v || 0).toLocaleString('en-US');
-const F = 'system-ui,-apple-system,"Segoe UI",Roboto,sans-serif';
-function draw(j) {
-  const c = $('#cv'), x = c.getContext('2d'), W = 1080, H = 1440, M = 76;
-  let g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#0a1530'); g.addColorStop(.55, '#123a63'); g.addColorStop(1, '#1b5a78'); x.fillStyle = g; x.fillRect(0, 0, W, H);
-  // Snow, the same every time (a fixed seed), thinner behind the words.
-  let sd = 5; const R = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
-  for (let i = 0; i < 150; i++) { const px = R() * W, py = R() * H, r = 1.5 + R() * R() * 8, edge = px < M || px > W - M || py < 60 || py > H - 90; x.globalAlpha = (edge ? .75 : .16) * (.5 + R() * .5); x.fillStyle = '#fff'; x.beginPath(); x.arc(px, py, r, 0, 7); x.fill(); }
-  x.globalAlpha = 1; x.textBaseline = 'alphabetic';
-  const T = (t, X, Y, s, w, col, al, max) => { x.font = `${w} ${s}px ${F}`; x.fillStyle = col; x.textAlign = al || 'left'; let v = String(t); if (max) { while (v.length > 2 && x.measureText(v).width > max) v = v.slice(0, -1); if (v !== String(t)) v = v.trimEnd() + '…'; } x.fillText(v, X, Y); return x.measureText(v).width; };
-  const ink = '#ffffff', soft = '#b9d3e6', gold = '#ffd35c';
-  T('Rax Wrapped', M, 128, 44, 800, ink); T('@' + j.name, W - M, 128, 38, 700, soft, 'right', 460);
-  let big = 210; x.font = `900 ${big}px ${F}`; while (x.measureText(n(j.total)).width > W - 2 * M && big > 90) { big -= 6; x.font = `900 ${big}px ${F}`; }
-  T(n(j.total), M - 6, 330, big, 900, gold);
-  T(`rax earned by the ${n(j.passes)} passes you hold`, M, 418, 38, 600, ink, 'left', W - 2 * M);
-  T('Top earners', M, 512, 36, 800, ink);
-  const top = j.top || [], mx = Math.max(1, ...top.map(t => t.earned)); let y = 572;
-  for (const t of top) { const v = `${n(t.earned)}`; x.font = `850 38px ${F}`; const vw = x.measureText(v).width;
-    T(v, W - M, y, 38, 850, ink, 'right'); const nw = T(t.name + (t.team ? ' (team)' : ''), M, y, 38, 750, ink, 'left', W - 2 * M - vw - 220); T(`${t.sport} ${String(t.season).replace(/^(20\d\d)-20(\d\d)$/, '$1-$2')}`, M + nw + 18, y, 28, 600, soft, 'left', 185);
-    x.fillStyle = 'rgba(255,255,255,.16)'; x.beginPath(); x.roundRect(M, y + 18, W - 2 * M, 12, 6); x.fill(); x.fillStyle = gold; x.beginPath(); x.roundRect(M, y + 18, Math.max(12, (W - 2 * M) * t.earned / mx), 12, 6); x.fill(); y += 92; }
-  // Up to four facts, two by two, on one hairline grid.
-  const s0 = (j.sports || [])[0], facts = [];
-  if (s0 && j.total > 0) facts.push(['Best sport', s0.sport, `${s0.share}% of your rax`]);
-  if (j.best) facts.push(['Highest rated', j.best.name, `${j.best.tier}, ${n(j.best.rating)} rating`]);
-  if (j.otd > 0) facts.push(['OTD', n(j.otd), 'rax a year to claim']);
-  if (j.swaps > 0) facts.push(['Swaps', n(j.swaps), 'through Rax Academy']);
-  if (facts.length < 4 && j.sports.length > 1) facts.push(['Collection', `${j.sports.length} sports`, `${n(j.players)} players, ${n(j.teams)} teams`]);
-  const y0 = 1050, cw = (W - 2 * M - 48) / 2;
-  facts.slice(0, 4).forEach((f, i) => { const X = M + (i % 2) * (cw + 48), Y = y0 + Math.floor(i / 2) * 156; x.fillStyle = 'rgba(255,255,255,.28)'; x.fillRect(X, Y - 18, cw, 2); T(f[0], X, Y + 26, 27, 600, soft); T(f[1], X, Y + 76, 46, 850, ink, 'left', cw); T(f[2], X, Y + 112, 28, 600, soft, 'left', cw); });
-  T('raxacademy.app', M, H - 56, 30, 700, ink); T('A fan site, not affiliated with Real Sports', W - M, H - 56, 24, 500, soft, 'right');
-  $('#alt').textContent = `Rax Wrapped for @${j.name}: ${n(j.total)} rax earned by ${n(j.passes)} passes. Top earners: ${top.map(t => `${t.name} ${t.sport} ${t.season}, ${n(t.earned)}`).join('; ')}. ${facts.slice(0, 4).map(f => f.join(' ')).join('. ')}.`;
+const n = v => Math.round(Number(v || 0)).toLocaleString('en-US'), pl = (v, w) => `${n(v)} ${w}${Number(v) === 1 ? '' : /s$/.test(w) ? 'es' : 's'}`;
+const CALM = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const MONTH = m => ({ Jan: 'January', Feb: 'February', Mar: 'March', Apr: 'April', Jun: 'June', Jul: 'July', Aug: 'August', Sep: 'September', Oct: 'October', Nov: 'November', Dec: 'December' })[m] || m;
+const dLbl = d => new Date(d + 'T12:00:00').toLocaleDateString([], { month: 'long', day: 'numeric' });
+
+/* ---- slides: { c background, k ink, t tint of the drifting cards, ms, html, say } ----
+   data-a="move,delay,length" is all the motion there is; see MOVES. */
+const cl = (x, a, b) => Math.min(b, Math.max(a, x)), out = p => 1 - Math.pow(1 - p, 4), back = p => 1 + 2.4 * Math.pow(p - 1, 3) + 1.4 * Math.pow(p - 1, 2);
+const MOVES = {
+  up: (e, p) => { e.style.transform = `translateY(${(1 - out(p)) * 108}%)`; },
+  fade: (e, p) => { e.style.opacity = out(p); e.style.transform = `translateY(${(1 - out(p)) * 14}px)`; },
+  pop: (e, p) => { e.style.opacity = cl(p * 4, 0, 1); e.style.transform = `scale(${p <= 0 ? .4 : .4 + .6 * back(p)})`; },
+  left: (e, p) => { e.style.opacity = cl(p * 3, 0, 1); e.style.transform = `translateX(${(1 - out(p)) * 60}%)`; },
+  wide: (e, p) => { e.style.transform = `scaleX(${out(p) * Number(e.dataset.w || 1)})`; },
+  clip: (e, p) => { e.style.clipPath = `inset(0 ${100 - out(p) * Number(e.dataset.w || 1) * 100}% 0 0)`; },
+  tall: (e, p) => { e.style.transform = `scaleY(${out(p)})`; },
+  dot: (e, p) => { e.style.transform = `scale(${p <= 0 ? 0 : back(p)})`; },
+  count: (e, p) => { e.textContent = n(Number(e.dataset.n) * (p >= 1 ? 1 : 1 - Math.pow(1 - p, 5))); },
+  flipB: (e, p) => { e.style.transform = `rotateY(${-out(p) * 180}deg) scale(${1 + Math.sin(p * Math.PI) * .08})`; },
+  flipF: (e, p) => { e.style.transform = `rotateY(${180 - out(p) * 180}deg) scale(${1 + Math.sin(p * Math.PI) * .08})`; },
+  swapL: (e, p) => { const q = p < .5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2; e.style.transform = `translateX(${-62 + q * 124}%) translateY(${-Math.sin(q * Math.PI) * 16}%) rotate(${-9 + q * 18}deg)`; e.style.zIndex = q < .5 ? 2 : 1; },
+  swapR: (e, p) => { const q = p < .5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2; e.style.transform = `translateX(${62 - q * 124}%) translateY(${Math.sin(q * Math.PI) * 16}%) rotate(${9 - q * 18}deg)`; }
+};
+const line = (t, d, cls = '') => `<div class="m"><span class="${cls}" data-a="up,${d},700">${t}</span></div>`;
+const fit = v => { const L = n(v).length; return L <= 3 ? 150 : L <= 5 ? 116 : L <= 6 ? 96 : L <= 7 ? 84 : 66; };
+const cnt = (v, d, ms = 1900) => `<div class="big" style="--fs:${fit(v)}" data-a="count,${d},${ms}" data-n="${v}" aria-hidden="true"></div>`;
+function build(j) {
+  const S = [], add = (c, k, t, ms, say, html) => S.push({ c, k, t, ms, say, html });
+  const sp = j.sports, top = j.top, s0 = sp[0], t0 = top[0], days = j.days, otd = j.otd, sw = j.swaps || {};
+  add('#ff8a1f', '#1d0d00', '#ff9d43', 6200, `This season your passes earned ${n(j.total)} rax.`,
+    `<h2>${line('This season,', 150)}${line('your passes earned', 280)}</h2>${cnt(j.total, 700, 2400)}<div class="mid" data-a="fade,1000,500">rax</div><p data-a="fade,3000,600">From the ${pl(j.passes, 'current-season pass')} you hold.</p>`);
+  if (sp.length > 1) { const L = sp.slice(0, 7);
+    add('#14b866', '#00210f', '#2bc679', 7000, `${s0.sport} earned the most, ${s0.share} percent. ${L.map(s => `${s.sport} ${n(s.rax)}`).join(', ')}.`,
+      `<h2>${line(`${esc(s0.sport)} did`, 150)}${line('the heavy lifting', 280)}</h2><div class="rows">${[...L].map((s, i) => { const w = Math.max(.02, s.rax / s0.rax), d = 900 + (L.length - 1 - i) * 230;
+        const l = `<span>${esc(s.sport)}</span><span>${n(s.rax)}</span>`; return `<div class="bar" data-a="fade,${d - 200},300"><span class="l">${l}</span><i data-a="wide,${d},1000" data-w="${w}"></i><span class="l over" data-a="clip,${d},1000" data-w="${w}">${l}</span></div>`; }).join('')}</div>
+      <p data-a="fade,${1500 + L.length * 230},600">${s0.share}% of your rax came from ${esc(s0.sport)}.</p>`); }
+  if (t0) { const L = String(t0.name).split(' ').reduce((a, w) => Math.max(a, w.length), 0);
+    add('#7a35f0', '#ffffff', '#8a4bf5', 6800, `Your top pass was ${t0.name}, ${t0.sport}, with ${n(t0.earned)} rax.`,
+      `<h2>${line('One pass beat', 150)}${line('all the others', 280)}</h2><div class="rwc"><div class="fl bk" data-a="flipB,1500,900"></div><div class="fl fr" data-a="flipF,1500,900"><span class="mid" style="font-size:calc(var(--u)*17)">${esc(t0.sport)}${t0.team ? ' team' : ''}</span><span class="nm" style="--ns:${L > 10 ? 25 : L > 8 ? 29 : 35}">${esc(t0.name)}</span><span><span class="mid" data-a="count,2100,1500" data-n="${t0.earned}"></span> <b>rax</b><br>${esc(t0.tier)}</span></div></div>
+      <p data-a="fade,3500,600">${Math.round(t0.earned / Math.max(1, j.total) * 100)}% of everything your passes made this season.</p>`); }
+  if (top.length > 2) add('#e5323d', '#ffffff', '#ee4a54', 7400, `Your top ${top.length}: ${top.map((t, i) => `${i + 1}, ${t.name}, ${n(t.earned)}`).join('. ')}.`,
+      `<h2>${line(`Your top ${top.length}`, 150)}</h2><div class="rows" style="gap:calc(var(--u)*19)">${top.map((t, i) => `<div class="row5" data-a="left,${700 + (top.length - 1 - i) * 520},620"><span class="n">${i + 1}</span><span><b>${esc(t.name)}</b>${esc(t.sport)}${t.team ? ' team' : ''}</span><span class="v">${n(t.earned)}</span></div>`).join('')}</div>`);
+  if (sp.length > 2) { const L = sp.slice(0, 7);
+    add('#1f63ff', '#ffffff', '#3a77ff', 7000, `Your best pass in every sport: ${L.map(s => `${s.sport}, ${s.best.name}`).join('; ')}.`,
+      `<h2>${line('Your best', 150)}${line('in every sport', 280)}</h2><div class="rows" style="gap:calc(var(--u)*17)">${L.map((s, i) => `<div class="row5" style="grid-template-columns:calc(var(--u)*70) minmax(0,1fr) auto" data-a="left,${700 + i * 260},600"><span class="mid" style="font-size:calc(var(--u)*19)">${esc(s.sport)}</span><span><b style="font-size:calc(var(--u)*18)">${esc(s.best.name)}</b></span><span class="v" style="font-size:calc(var(--u)*17)">${n(s.best.earned)}</span></div>`).join('')}</div>`); }
+  if (otd) { const M = otd.months || [], mx = Math.max(1, ...M.map(m => m.rax)), bm = M.reduce((a, m) => m.rax > a.rax ? m : a, M[0] || { rax: 0 });
+    add('#ffcf24', '#241a00', '#ffd94f', 8200, `Your On This Day passes are worth about ${n(otd.year)} rax over the next 12 months. Best month ${MONTH(bm.month)}.`,
+      `<h2>${line('Your OTD is worth', 150)}</h2>${cnt(otd.year, 500, 2200)}<div class="mid" data-a="fade,800,500">rax over the next 12 months</div>
+      <div class="mon" aria-hidden="true">${M.map((m, i) => `<div><i style="height:${Math.max(2, m.rax / mx * 86)}%;${m === bm ? '' : 'opacity:.55'}" data-a="tall,${2300 + i * 80},700"></i>${m.month[0]}</div>`).join('')}</div>
+      <p data-a="fade,3700,600">${esc(MONTH(bm.month))} is your best month at ${n(bm.rax)}.${otd.sports[0] ? ` ${esc(otd.sports[0].sport)} brings in the most.` : ''} ${otd.emptyDays ? `${pl(otd.emptyDays, 'day')} a year still ${otd.emptyDays === 1 ? 'has' : 'have'} no claim.` : 'Every day of the year has a claim.'}</p>`); }
+  if (sw.n > 0 || sw.s160 > 0) { const v = sw.n || sw.s160;
+    add('#00bfae', '#00211e', '#22cbbc', 6600, `You made ${pl(sw.n, 'swap')} on Rax Academy${sw.s160 ? ` and ${pl(sw.s160, '160')}` : ''}.`,
+      `<h2>${line('You made', 150)}</h2>${cnt(v, 400, 1800)}<div class="mid" data-a="fade,700,500">${sw.n ? (sw.n === 1 ? 'swap' : 'swaps') : (sw.s160 === 1 ? '160' : '160s')} on Rax Academy</div><div class="swp" aria-hidden="true"><div style="background:#fff" data-a="swapL,1200,1700"></div><div style="background:var(--c)" data-a="swapR,1200,1700"></div></div>
+      <p data-a="fade,3000,600">${sw.n && sw.s160 ? `Plus ${pl(sw.s160, '160')}. ` : ''}${sw.site > sw.n ? `Members have made ${n(sw.site)} swaps here in all.` : ''}</p>`); }
+  if (days && days.n) { const A = [], on = new Set(days.on); let d = new Date((days.since || days.on[0]) + 'T12:00:00Z'); const e = new Date(days.today + 'T12:00:00Z'); for (; d <= e; d = new Date(+d + 864e5)) A.push(d.toISOString().slice(0, 10));
+    const V = A.slice(-72), step = Math.min(38, 2200 / V.length);
+    add('#ff5aa8', '#2b0016', '#ff74b7', 7000, `You were on the site ${pl(days.n, 'day')}. Longest run ${pl(days.streak, 'day')} in a row.`,
+      `<h2>${line('You showed up', 150)}</h2>${cnt(days.n, 400, 2000)}<div class="mid" data-a="fade,700,500">${days.n === 1 ? 'day' : 'days'} on the site</div><div class="dots" aria-hidden="true">${V.map((x, i) => `<i>${on.has(x) ? `<b data-a="dot,${Math.round(900 + i * step)},420"></b>` : ''}</i>`).join('')}</div>
+      <p data-a="fade,3300,600">Longest run: ${pl(days.streak, 'day')} in a row. Counted since ${esc(dLbl(V[0]))}.</p>`); }
+  add('#1a0b3d', '#ffffff', '#24124f', 0, 'That is your season. Share or save your card.',
+    `<h2 style="text-align:center"><span class="m"><span data-a="up,100,700">That's a wrap, @${esc(j.name)}</span></span></h2><div class="shot" data-a="pop,450,800"><canvas id="cv" width="1080" height="1600" role="img" aria-label="Your Rax Wrapped card"></canvas></div><div class="end" data-a="fade,1100,500"><button type="button" class="p" id="share">Share</button><button type="button" id="save">Save picture</button><button type="button" class="w" id="again">Watch again</button></div><p id="msg" role="status" style="text-align:center;max-width:none;font-size:calc(var(--u)*14)"></p>`);
+  return S;
 }
-const blob = () => new Promise(r => $('#cv').toBlob(r, 'image/png'));
+
+/* ---- the card to share: the whole season on one torn-edge poster ---- */
+async function poster(j) {
+  try { await Promise.all([document.fonts.load('80px "Archivo Black"', 'Rax ć')]); } catch (e) {}
+  const c = $('#cv'); if (!c) return; const x = c.getContext('2d'), W = 1080, H = 1600, M = 84, D = '"Archivo Black",system-ui,sans-serif', B = 'system-ui,-apple-system,"Segoe UI",sans-serif';
+  x.fillStyle = '#ff8a1f'; x.fillRect(0, 0, W, H);
+  const zig = (y, h, col) => { x.fillStyle = col; x.beginPath(); x.moveTo(0, H); x.lineTo(0, y); for (let i = 0; i <= 18; i++) x.lineTo(i * W / 18, y + (i % 2 ? h : 0)); x.lineTo(W, H); x.fill(); };
+  zig(560, 34, '#1a0b3d'); zig(1108, 34, '#7a35f0');
+  const T = (t, X, Y, s, col, o = {}) => { x.fillStyle = col; x.textAlign = o.al || 'left'; let v = String(t), z = s; const F = () => { x.font = o.b ? `700 ${z}px ${B}` : `${z}px ${D}`; }; F(); while (o.max && z > s * .6 && x.measureText(v).width > o.max) { z -= 2; F(); } while (o.max && v.length > 3 && x.measureText(v).width > o.max) v = v.slice(0, -2).trimEnd() + '…'; x.fillText(v, X, Y); return x.measureText(v).width; };
+  T('Rax Wrapped', M, 142, 62, '#1d0d00'); T('@' + j.name, W - M, 142, 40, '#1d0d00', { al: 'right', b: 1, max: 380 });
+  T(n(j.total), M - 6, 390, 220, '#1d0d00', { max: W - 2 * M }); T('rax this season', M, 474, 54, '#1d0d00');
+  T('Top passes', M, 690, 40, '#ff8a1f'); let y = 760;
+  for (const t of j.top) { const vw = T(n(t.earned), W - M, y, 42, '#fff', { al: 'right' }); const nw = T(t.name, M, y, 42, '#fff', { max: W - 2 * M - vw - 150 }); T(t.sport, M + nw + 18, y, 30, '#b9a4e6', { b: 1 }); y += 68; }
+  const f = []; const s0 = j.sports[0]; if (s0) f.push([s0.sport, `top sport, ${s0.share}% of my rax`]); if (j.otd) f.push([n(j.otd.year), 'OTD rax a year']); if (j.swaps && j.swaps.n) f.push([n(j.swaps.n), 'swaps on the site']); if (j.days) f.push([n(j.days.n), j.days.n === 1 ? 'day on the site' : 'days on the site']);
+  f.slice(0, 4).forEach((a, i) => { const X = M + (i % 2) * 470, Y = 1262 + Math.floor(i / 2) * 158; T(a[0], X, Y, 76, '#fff', { max: 430 }); T(a[1], X, Y + 46, 31, '#e3d4ff', { b: 1, max: 430 }); });
+  T('raxacademy.app', M, H - 44, 32, '#fff'); T('Fan site, not affiliated with Real Sports', W - M, H - 44, 25, '#e3d4ff', { al: 'right', b: 1 });
+}
+
+/* ---- player ---- */
+let J = null, SL = [], at = -1, cur = null, t = 0, last = 0, held = false, paused = false, raf = 0, tear = null;
+const stage = $('#stage'), ICON = p => p ? '<svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor"><path d="M5 3l12 7-12 7z"/></svg>' : '<svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor"><path d="M5 3h3.6v14H5zM11.4 3H15v14h-3.6z"/></svg>';
+function render(o, ms) { for (const a of o.A) MOVES[a.m](a.e, CALM ? 1 : cl((ms - a.d) / a.l, 0, 1));
+  if (!CALM || !o.bgDone) { o.bg.forEach((b, i) => { const q = ms / 1000, s = o.seed + i * 1.7, X = [-80, 265, 95, -70, 290, 60, 250][i] + (s * 37) % 40, Y = [-40, 90, 250, 395, 455, 660, 770][i] + (s * 53) % 60; b.style.transform = `translate(calc(var(--u)*${(X + Math.sin(q * .35 + s) * 26).toFixed(2)}),calc(var(--u)*${(Y - q * 9 * (1 + i % 3 * .4)).toFixed(2)})) rotate(${(s * 40 + q * (i % 2 ? 7 : -6)).toFixed(2)}deg)`; }); o.bgDone = true; } }
+function zigClip(p) { const N = 12, y = 104 - p * 112, a = []; for (let i = 0; i <= N; i++) a.push(`${(i / N * 100).toFixed(2)}% ${(y + (i % 2 ? 4.5 : 0)).toFixed(2)}%`); return `polygon(${a.join(',')},100% 110%,0 110%)`; }
+function go(i, first) {
+  if (i < 0) i = 0; if (i >= SL.length) return;
+  const s = SL[i], el = document.createElement('div'); el.className = 'sl'; el.style.cssText = `--c:${s.c};--k:${s.k};--t:${s.t}`;
+  el.innerHTML = '<div class="bgc"></div>'.repeat(7) + `<div class="in">${s.html}</div>`; stage.insertBefore(el, $('#bars'));
+  const o = { el, seed: 3 + i * 5.3, bg: [...el.querySelectorAll('.bgc')], A: [...el.querySelectorAll('[data-a]')].map(e => { const [m, d, l] = e.dataset.a.split(','); return { e, m, d: +d, l: +l }; }) };
+  const old = cur; if (tear) { tear.old.el.remove(); tear.el.style.clipPath = ''; tear = null; }
+  cur = o; at = i; t = 0; render(o, 0); $('#say').textContent = s.say; $('#ctl').style.setProperty('--ck', s.k); $('#pp').hidden = !s.ms || CALM;
+  document.querySelectorAll('#bars b').forEach((b, k) => { b.style.transform = `scaleX(${k < i ? 1 : 0})`; });
+  if (old) { if (CALM) old.el.remove(); else { tear = { old, el, t: 0 }; el.style.clipPath = zigClip(0); } }
+  if (i === SL.length - 1) { poster(J); const say = m => { $('#msg').textContent = m; }, blob = () => new Promise(r => $('#cv').toBlob(r, 'image/png'));
+    $('#share').onclick = async () => { const f = new File([await blob()], 'rax-wrapped.png', { type: 'image/png' }); if (navigator.canShare && navigator.canShare({ files: [f] })) { try { await navigator.share({ files: [f] }); } catch (e) {} } else say("This browser can't share pictures. Tap Save picture instead."); };
+    $('#save').onclick = async () => { const u = URL.createObjectURL(await blob()), a = document.createElement('a'); a.href = u; a.download = 'rax-wrapped.png'; a.click(); setTimeout(() => URL.revokeObjectURL(u), 9000); say('Saved. If nothing downloaded, press and hold the picture.'); };
+    $('#again').onclick = () => go(0); }
+}
+function tick(now) { raf = requestAnimationFrame(tick); const dt = Math.min(64, now - last); last = now; if (held || paused || document.hidden || !cur) return;
+  if (tear) { tear.t += dt; const p = cl(tear.t / 560, 0, 1); tear.el.style.clipPath = p < 1 ? zigClip(p < .5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2) : ''; if (p >= 1) { tear.old.el.remove(); tear = null; } }
+  t += dt; render(cur, t - (at ? 260 : 0)); const s = SL[at]; if (!s.ms || CALM) return;
+  const b = document.querySelectorAll('#bars b')[at]; if (b) b.style.transform = `scaleX(${cl(t / s.ms, 0, 1)})`; if (t >= s.ms) go(at + 1); }
+function setP(p) { paused = p; $('#pp').innerHTML = ICON(p); $('#pp').setAttribute('aria-label', p ? 'Play' : 'Pause'); }
+function openShow() { $('#show').hidden = false; document.documentElement.style.overflow = 'hidden'; $('#bars').innerHTML = SL.map(() => '<i><b></b></i>').join(''); setP(false); go(0, true); last = performance.now(); cancelAnimationFrame(raf); raf = requestAnimationFrame(tick); stage.focus({ preventScroll: true }); }
+function closeShow() { cancelAnimationFrame(raf); $('#show').hidden = true; document.documentElement.style.overflow = ''; stage.querySelectorAll('.sl').forEach(e => e.remove()); cur = null; tear = null; at = -1; $('#pack').classList.remove('rip'); $('#open').classList.remove('busy'); $('#open').focus({ preventScroll: true }); }
+let down = 0, dx = 0;
+stage.addEventListener('pointerdown', e => { if (e.target.closest('button')) return; down = performance.now(); dx = e.clientX; held = true; });
+const lift = e => { if (!down) return; const ms = performance.now() - down, r = stage.getBoundingClientRect(), mv = e.clientX - dx; down = 0; held = false; if (e.type === 'pointercancel') return;
+  if (Math.abs(mv) > 45) return go(mv < 0 ? at + 1 : at - 1); if (ms < 280 && !e.target.closest('canvas')) go((e.clientX - r.left) / r.width < .3 ? at - 1 : at + 1); };
+stage.addEventListener('pointerup', lift); addEventListener('pointercancel', lift); addEventListener('blur', () => { held = false; down = 0; });
+stage.addEventListener('contextmenu', e => { if (!e.target.closest('canvas')) e.preventDefault(); });
+$('#cl').onclick = closeShow; $('#pp').onclick = () => setP(!paused);
+document.addEventListener('keydown', e => { if ($('#show').hidden) return; const on = document.activeElement && document.activeElement.closest('button');
+  if (e.key === 'Escape') closeShow(); else if (e.key === 'ArrowRight') go(at + 1); else if (e.key === 'ArrowLeft') go(at - 1); else if (e.key === ' ' && !on) { e.preventDefault(); setP(!paused); }
+  else if (e.key === 'Tab') { const F = [...stage.querySelectorAll('button')].filter(b => !b.hidden && b.offsetParent), k = F.indexOf(document.activeElement); e.preventDefault(); if (F.length) F[(k + (e.shiftKey ? -1 : 1) + F.length) % F.length].focus(); } });
+$('#open').onclick = () => { if ($('#open').classList.contains('busy')) return; if (CALM) return openShow(); $('#open').classList.add('busy'); setTimeout(() => $('#pack').classList.add('rip'), 420); setTimeout(openShow, 900); };
+
+/* ---- page ---- */
 let CFG = null;
 function own() { if (!CFG || !CFG.owner) return; $('#own').hidden = false; for (const k of ['grind', 'wrapped']) { const on = CFG.shared[k]; $('#st-' + k).textContent = on ? 'members can see it' : 'hidden'; $(`[data-sh="${k}"]`).textContent = on ? 'Hide' : 'Show to members'; $(`[data-sh="${k}"]`).className = 'btn' + (on ? '' : ' go'); } }
 document.querySelectorAll('[data-sh]').forEach(b => b.addEventListener('click', async () => { b.disabled = true; const j = await api('/api/swaps?op=giftcfg', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ [b.dataset.sh]: !CFG.shared[b.dataset.sh] }) }); if (!j.error) CFG = j; b.disabled = false; own(); }));
 const state = h => { $('#state').hidden = false; $('#state').innerHTML = h; };
 (async () => {
-  if (!tok) return state('<b>Sign in to see yours</b><p class="note">It\'s made from your own passes.</p><a class="btn go" href="/?next=/wrapped">Sign in</a>');
+  if (!tok) return state('<b>Sign in to open yours</b><p class="note">It\'s made from your own passes.</p><a class="btn go" href="/?next=/wrapped">Sign in</a>');
   CFG = await api('/api/swaps?op=giftcfg'); if (CFG.owner) own();
   const j = await api('/api/swaps?op=wrapped');
   if (j.open === false) return state('Nothing here yet. Check back soon.');
-  if (j.scan === 'missing') return state('<b>Scan your account first</b><p class="note">Your card is made from the passes in your scan.</p><a class="btn go" href="/my">Scan my account</a>');
-  if (j.error || !j.passes) return state(esc(j.error || 'No passes found in your last scan.') + '<p><button type="button" class="btn" onclick="location.reload()">Try again</button></p>');
-  $('#state').hidden = true; $('#res').hidden = false; draw(j);
-  $('#when').textContent = `From your scan on ${new Date(j.scannedAt).toLocaleDateString([], { month: 'short', day: 'numeric' })}. Only you can see this page; your card is shared only if you share the picture.`;
-  $('#share').addEventListener('click', async () => { const f = new File([await blob()], 'rax-wrapped.png', { type: 'image/png' });
-    if (navigator.canShare && navigator.canShare({ files: [f] })) { try { await navigator.share({ files: [f] }); } catch (e) {} } else $('#msg').textContent = 'This browser can\'t share pictures. Tap Save picture instead.'; });
-  $('#save').addEventListener('click', async () => { const u = URL.createObjectURL(await blob()), a = document.createElement('a'); a.href = u; a.download = 'rax-wrapped.png'; a.click(); setTimeout(() => URL.revokeObjectURL(u), 9000); $('#msg').textContent = 'Saved. If nothing downloaded, press and hold the picture.'; });
+  if (j.scan === 'missing') return state('<b>Scan your account first</b><p class="note">Your pack is made from the passes in your scan.</p><a class="btn go" href="/my">Scan my account</a>');
+  if (j.error) return state(esc(j.error) + '<p><button type="button" class="btn" onclick="location.reload()">Try again</button></p>');
+  if (!(j.total > 0)) return state('<b>No rax from current-season passes yet</b><p class="note">Wrapped counts passes from the seasons being played now. Once one of yours earns, scan again and come back.</p><a class="btn go" href="/my">Scan my account</a>');
+  J = j; SL = build(j); $('#state').hidden = true; $('#open').hidden = false; $('#pname').textContent = '@' + j.name;
+  $('#when').textContent = `From your scan on ${new Date(j.scannedAt).toLocaleDateString([], { month: 'short', day: 'numeric' })}. Counts passes from this season only, because Real doesn't say which year an older pass earned its rax.`;
 })();
+window.RBW = { seek: (i, ms) => { cancelAnimationFrame(raf); if (i !== at) go(i); if (tear) { tear.old.el.remove(); tear.el.style.clipPath = ''; tear = null; } t = ms; render(cur, ms); }, go, get n() { return SL.length; }, open: openShow };   // for tests
 }
 </script>
 <script src="/tabs.js?v=10" defer></script>

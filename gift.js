@@ -60,7 +60,7 @@
     if (d.length) document.addEventListener('visibilitychange', function () { if (!document.hidden) d.forEach(demand); });
     if (g.length || w.length) api('/api/swaps?op=giftcfg').then(function (c) { if (!c || c.error) return; var s = c.shared || {};
       if (c.grind) g.forEach(function (el) { grind(el, c.owner && !s.grind); });
-      if (c.wrapped) w.forEach(function (el) { el.innerHTML = '<div class="gft">' + pv(c.owner && !s.wrapped) + '<div class="gfh"><div><h2>Your Rax Wrapped</h2><p class="gfs">Your best passes, top sport and OTD rax on one card to share.</p></div><a class="b go" href="/wrapped">Open it</a></div></div>'; }); });
+      if (c.wrapped) w.forEach(function (el) { el.innerHTML = '<div class="gft">' + pv(c.owner && !s.wrapped) + '<div class="gfh"><div><h2>Your Rax Wrapped</h2><p class="gfs">Your season as a story: top passes, best sport, OTD, swaps and days on the site.</p></div><a class="b go" href="/wrapped">Open it</a></div></div>'; }); });
   }
   window.RBGift = { demand: demand };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
