@@ -3391,7 +3391,7 @@ async function newScanJob(env, db, me, over, u, opts) {
       steps = SCAN_STEPS.filter(([sp, se]) => had.has(`${sp}:${se}`) || current.has(`${sp}:${se}`)); full = false;
     }
   } catch (e) {}
-  const job = { rsUser, hashId, passes: [], errors: [], at: Date.now(), idx: 0, failed: [], ri: 0, still: [], steps, full, self: !over };
+  const job = { rsUser, hashId, passes: [], errors: [], at: Date.now(), idx: 0, failed: [], ri: 0, still: [], steps, full, self: !over, ...(opts && opts.oneOnly ? { oneOnly: 1 } : {}) };
   await db.prepare('INSERT INTO scan_jobs (key, body, at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET body=excluded.body, at=excluded.at, busy=NULL').bind(me, JSON.stringify(job), Date.now()).run();
   return job;
 }
@@ -3445,8 +3445,8 @@ async function scanWork(env, db, me, job, auth) {
   if (job.idx === 0 && !job.oneTried) {
     job.oneTried = 1;
     try {
-      const tok = pickTok(), tq = Date.now();
-      const res = await fetch(`https://web.realapp.com/userpasses/${encodeURIComponent(job.hashId)}/passes`, { headers: rsHeaders(tok) });
+      const tok = job.oneOnly && auth ? auth : pickTok(), tq = Date.now();
+      const res = await fetch(`https://web.realapp.com/userpasses/${encodeURIComponent(job.hashId)}/passes`, { headers: rsHeaders(tok), ...(job.oneOnly ? { signal: AbortSignal.timeout(20000) } : {}) });
       job.calls = (job.calls || 0) + 1; job.callMs = (job.callMs || 0) + (Date.now() - tq);
       if (res.status === 429) TOK_COOL.set(tok, Date.now() + 3 * 60000);
       if (!res.ok) throw new Error(`Real ${res.status}`);
@@ -3464,6 +3464,9 @@ async function scanWork(env, db, me, job, auth) {
       if (before > 20 && got.length < before * 0.9) throw new Error(`one call found ${got.length}, last scan ${before}`);
       job.passes = got; job.idx = SCAN_STEPS.length; job.one = 1; job.full = true; job.steps = null;
     } catch (e) { job.oneErr = String(e.message || e).slice(0, 100); }
+    /* Rax Wrapped's scan (2026-12-25, up to 1,500 people in one evening) is this one call or nothing: the season by
+       season way is 76 calls a person, so when Real says no here the last scan simply stays. */
+    if (job.oneOnly && !job.one) { try { await db.prepare('DELETE FROM scan_jobs WHERE key=?').bind(me).run(); } catch (e) {} return { done: true, failed: true, limited: /Real 429/.test(job.oneErr || ''), job: { self: false } }; }
   }
   while (job.idx < STEPS.length && budget()) {
     const step = STEPS[job.idx++];
@@ -6168,6 +6171,63 @@ export async function otdSeason(env, db, sp, se, force) {
   } catch (e) { return (c && c.games) || {}; }
   try { await env.RATEBOARD_KV.put(key, JSON.stringify({ at: Date.now(), games })); } catch (e) {}
   return games;
+}
+
+/* Rax Wrapped's OTD games (2026-12-25). otdSeason reads a whole season's saved list for each season a member holds (up to
+   76, megabytes each), fine for one page at a time but not for 1,500 people in an evening. Here each season is read once per
+   process and kept packed: two numbers a game (day of the year, rax). Same games, same numbers. A finished season stays;
+   a live one is read again after an hour. Nothing is saved per member and nobody is added to the OTD rebuild list. */
+const MMDD = (() => { const a = []; for (let d = new Date(Date.UTC(2024, 0, 1)); d.getUTCFullYear() === 2024; d = new Date(+d + 86400000)) a.push(d.toISOString().slice(5, 10)); return a; })(), MMDD_AT = new Map(MMDD.map((k, i) => [k, i]));
+const SEASON_PACK = new Map(); let packLine = Promise.resolve();   // one season is opened at a time: each is megabytes while it's being read
+async function seasonPack(env, db, sp, se) {
+  const k = `${sp}:${se}`, c = SEASON_PACK.get(k); if (c && (c.busy || !OTD_LIVE.has(k) || Date.now() - c.at < 3600000)) return c.busy || c.m;
+  const busy = packLine.catch(() => {}).then(async () => { const g = await otdSeason(env, db, sp, se), m = new Map(); let n = 0;
+    for (const id in g) { const L = g[id], f = new Float64Array(L.length * 2); let j = 0; for (const [d, r] of L) { const i = MMDD_AT.get(d); if (i == null) continue; f[j++] = i; f[j++] = r; } m.set(Number(id), j === f.length ? f : f.slice(0, j)); if (++n % 400 === 0) await new Promise(r => setImmediate(r)); }
+    return m; }); packLine = busy;
+  SEASON_PACK.set(k, { at: Date.now(), busy, m: c && c.m });
+  try { const m = await busy; if (m.size) SEASON_PACK.set(k, { at: Date.now(), m }); else SEASON_PACK.delete(k); return m; } catch (e) { SEASON_PACK.delete(k); throw e; }
+}
+export async function otdGamesLite(env, db, passes) {
+  const games = {}, by = new Map(), teams = [];
+  for (const p of passes) { if (p.kind === 'team') teams.push(p); else { const k = `${p.sport}|${p.season}`; if (!by.has(k)) by.set(k, []); by.get(k).push(Number(p.id)); } }
+  if (teams.length) { await db.prepare(OTD_TEAM_DDL).run(); const want = [], seen = new Set();
+    for (const t of teams) { const k = `${t.sport}:${t.season}:${t.id}`; if (seen.has(k)) continue; seen.add(k);
+      const r = await db.prepare('SELECT days FROM swap_teamrax WHERE sport=? AND season=? AND teamId=?').bind(t.sport, Number(t.season), Number(t.id)).first(); if (!r) { want.push(k); continue; }
+      const d = parse(r.days, []); if (d.length) games[t.key] = d; }
+    if (want.length) { try { const Q = JSON.parse((await env.RATEBOARD_KV.get('otd_team_queue_v1')) || '[]') || [], S = new Set(Q), n = S.size; want.forEach(w => S.add(w)); if (S.size > n) await env.RATEBOARD_KV.put('otd_team_queue_v1', JSON.stringify([...S].slice(-3000))); } catch (e) {} } }
+  for (const [k, ids] of by) { const [sp, se] = k.split('|'), m = await seasonPack(env, db, sp, Number(se)); for (const id of ids) { const f = m.get(id); if (!f || !f.length) continue; const L = []; for (let i = 0; i < f.length; i += 2) L.push([MMDD[f[i]], f[i + 1]]); games[`${sp}:${se}:${id}`] = L; } }
+  return games;
+}
+// ESPN photos for college players Real has none for, remembered so a popular player is looked up once.
+const CFB_FACE = new Map();
+async function cfbFacesFor(env, db, list) { const miss = list.filter(x => !CFB_FACE.has(x.id)); if (miss.length) { if (CFB_FACE.size > 4000) CFB_FACE.clear(); let r = {}; try { r = await cfbHeadsFor(env, db, miss); } catch (e) {} for (const x of miss) CFB_FACE.set(x.id, r[x.id] || null); } return CFB_FACE; }
+/* Wrapped scans go to Real one every half second at most, in the order people opened the page. Each person gets a time
+   and the page comes back at that time, so a long line doesn't mean everyone asking over and over. */
+const WRAP_GAP = 500;
+async function wrapSlot(db, me, now) {
+  await db.prepare('CREATE TABLE IF NOT EXISTS wrap_line (key TEXT PRIMARY KEY, slot INTEGER)').run();
+  await db.prepare('DELETE FROM wrap_line WHERE slot < ?').bind(now - 120000).run();
+  const c = await db.prepare('SELECT slot FROM wrap_line WHERE key=?').bind(me).first(); if (c) return Number(c.slot);
+  await db.prepare('INSERT INTO wrap_line (key, slot) SELECT ?, MAX(?, COALESCE((SELECT MAX(slot) FROM wrap_line), 0) + ?) WHERE true ON CONFLICT(key) DO NOTHING').bind(me, now, WRAP_GAP).run();
+  return Number((await db.prepare('SELECT slot FROM wrap_line WHERE key=?').bind(me).first() || {}).slot) || now;
+}
+export async function wrapScan(env, db, me, admin) {
+  await scanTables(db);
+  const now = Date.now(), u = await db.prepare('SELECT rsUser, hashId, scannedAt, LENGTH(passes) AS len FROM swap_users WHERE key=?').bind(me).first();
+  const at = Number(u && u.scannedAt) || 0, have = at > 0 && Number(u.len) > 2, keep = why => ({ done: true, kept: why, scannedAt: at });
+  if (have && now - at < (admin ? 1 : await scanEvery(env)) * 60000) return { done: true, recent: true, scannedAt: at };
+  const running = await loadJob(db, me); if (running && !running.oneOnly) return have ? keep('running') : { wait: 3000 };
+  const rest = Number(await env.RATEBOARD_KV.get('wrapscan_rest').catch(() => 0)) || 0;
+  if (rest > now) return have ? keep('busy') : { wait: Math.min(30000, rest - now + 500), busy: true };
+  const slot = await wrapSlot(db, me, now);
+  if (have && slot - now > 20000) { await db.prepare('DELETE FROM wrap_line WHERE key=?').bind(me).run(); return keep('line'); }   // a long line: their last scan opens now
+  if (slot > now + 150) return { wait: slot - now, position: Math.ceil((slot - now) / WRAP_GAP) };
+  const job = running || await newScanJob(env, db, me, null, u, { full: true, oneOnly: true });
+  if (job.error) return have ? keep('error') : { error: job.error, link: job.status === 404 };
+  const r = await scanWork(env, db, me, job, swapToken(env));
+  if (r.busy) return { wait: 1500 };
+  if (r.failed) { if (r.limited) { try { await env.RATEBOARD_KV.put('wrapscan_rest', String(Date.now() + 90000), { expirationTtl: 600 }); } catch (e) {} } return have ? keep('busy') : { wait: r.limited ? 30000 : 5000, busy: true }; }
+  return { done: true, scannedAt: r.scannedAt, passes: (r.passes || []).length };
 }
 
 /* Boosts: current season and the one before, per sport (Real's numbering). */
@@ -9947,7 +10007,7 @@ async function handle({ request, env, waitUntil }) {
   if (op === 'swapdemand') { if (!acc.who) return json({ error: 'Sign in first.' }, 401); return json({ ...(await swapDemand(env, db)), mine: !!(acc.swaps || acc.admin) }); }
   /* "Who should I grind next?" and Rax Wrapped (Dennis, 2026-12-25): his alone until he shows each one to members (the
      switch on /wrapped). Both read the signed-in member's own last scan and nothing else. */
-  if (op === 'giftcfg' || op === 'grindnext' || op === 'wrapped') {
+  if (op === 'giftcfg' || op === 'grindnext' || op === 'wrapped' || op === 'wrapscan') {
     if (!acc.who) return json({ error: 'Sign in first.' }, 401);
     let cfg = {}; try { cfg = JSON.parse((await env.RATEBOARD_KV.get('gift_cfg_v1')) || '{}') || {}; } catch (e) {}
     const owner = String(acc.who).toLowerCase() === 'dennis';
@@ -9957,10 +10017,12 @@ async function handle({ request, env, waitUntil }) {
       return json({ owner, grind: owner || !!cfg.grind, wrapped: owner || !!cfg.wrapped, ...(owner ? { shared: { grind: !!cfg.grind, wrapped: !!cfg.wrapped } } : {}) });
     }
     if (!owner && !cfg[op === 'grindnext' ? 'grind' : 'wrapped']) return json({ open: false });
+    if (op === 'wrapscan') { if (!(await allow(url.origin, 'wrapscan:' + String(acc.who).toLowerCase(), 40, 600))) return json({ error: 'Give it a few minutes and try again.' }, 429); try { return json(await wrapScan(env, db, acc.who, !!acc.admin)); } catch (e) { return json({ error: 'That hit an error - try again in a bit.' }, 500); } }
     const fresh = url.searchParams.get('fresh') === '1';
     if (url.searchParams.get('peek') !== '1' && !(await allow(url.origin, op + ':' + String(acc.who).toLowerCase(), fresh ? 6 : 30, 600))) return json({ error: 'Give it a few minutes and try again.' }, 429);
     const ip = request.headers.get('cf-connecting-ip'), hdr = ip ? { 'cf-connecting-ip': ip } : {};
-    const gctx = { env, db, who: acc.who, routeId, logo: p => teamLogoUrl(p) || proLogo(p), swaps: async (o, params) => { const u = new URL('https://raxacademy.app/api/swaps'); u.searchParams.set('op', o); for (const [k, v] of Object.entries(params || {})) if (v != null && v !== '') u.searchParams.set(k, String(v));
+    const gctx = { env, db, who: acc.who, routeId, logo: p => teamLogoUrl(p) || proLogo(p), heads: list => cfbFacesFor(env, db, list), swaps: async (o, params) => { if (op === 'wrapped' && o === 'games') { const u = await db.prepare('SELECT passes FROM swap_users WHERE key=?').bind(acc.who).first(), passes = parse(u && u.passes, []); return { passes, games: await otdGamesLite(env, db, passes) }; }
+        const u = new URL('https://raxacademy.app/api/swaps'); u.searchParams.set('op', o); for (const [k, v] of Object.entries(params || {})) if (v != null && v !== '') u.searchParams.set(k, String(v));
         const rq = new Request(u.toString(), { headers: hdr }); INTERNAL_AS.set(rq, acc.who); INTERNAL_TRUST.add(rq); const r = await onRequest({ request: rq, env, waitUntil }); try { return await r.json(); } catch (e) { return { error: 'bad reply' }; } },
       rax: async (params) => { const u = new URL('https://raxacademy.app/api/rax'); for (const [k, v] of Object.entries(params || {})) if (v != null && v !== '') u.searchParams.set(k, String(v));
         const R = await import('./rax.js'); const r = await R.onRequestGet({ request: new Request(u.toString(), { headers: hdr }), env, waitUntil, params: {} }); try { return await r.json(); } catch (e) { return { error: 'bad reply' }; } } };
@@ -10722,14 +10784,18 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
      preview image (media.realapp.com/assets/metaimage/...). Read only when someone taps a pass, kept 6 hours. */
   if (op === 'passimg') {
     if (!acc.who) return json({ error: 'Sign in first.' }, 401);
-    const h = String(url.searchParams.get('h') || ''); if (!/^[A-Za-z0-9]{8,20}$/.test(h)) return json({ error: 'bad pass' }, 400);
-    const K = 'passimg_v1_' + h; try { const c = JSON.parse((await env.RATEBOARD_KV.get(K)) || 'null'); if (c && Date.now() - c.at < 20 * 3600000) return json({ img: c.img, lm: c.lm || null }); } catch (e) {}
-    if (!(await allow(url.origin, 'passimg:' + String(acc.who).toLowerCase(), 60, 600)) || !(await allow(url.origin, 'passimg-all', 300, 600))) return json({ error: 'Wait a minute.' }, 429);
-    let img = null; try { const r = await fetch('https://www.realapp.com/' + h, { headers: { 'user-agent': 'Mozilla/5.0 (compatible; RaxAcademy/1.0; +https://raxacademy.app)' }, signal: AbortSignal.timeout(10000) });
+    const h = String(url.searchParams.get('h') || ''), fast = url.searchParams.get('fast') === '1'; if (!/^[A-Za-z0-9]{8,20}$/.test(h)) return json({ error: 'bad pass' }, 400);   // fast (Wrapped): skip asking when the picture was drawn
+    const K = 'passimg_v1_' + h; try { const c = JSON.parse((await env.RATEBOARD_KV.get(K)) || 'null'); if (c && Date.now() - c.at < 20 * 3600000 && !(c.noLm && !fast)) return json({ img: c.img, lm: c.lm || null }); } catch (e) {}
+    // Real's site saying no rests every lookup for 10 minutes; Wrapped then shows the drawn card (2026-12-25).
+    if (Number(await env.RATEBOARD_KV.get('passimg_rest').catch(() => 0)) > Date.now()) return json({ error: 'Wait a minute.' }, 429);
+    if (!(await allow(url.origin, 'passimg:' + String(acc.who).toLowerCase(), 60, 600)) || !(await allow(url.origin, 'passimg-all', 600, 600))) return json({ error: 'Wait a minute.' }, 429);
+    let img = null, read = false; try { const r = await fetch('https://www.realapp.com/' + h, { headers: { 'user-agent': 'Mozilla/5.0 (compatible; RaxAcademy/1.0; +https://raxacademy.app)' }, signal: AbortSignal.timeout(10000) });
+      if (r.status === 429 || r.status === 403) await env.RATEBOARD_KV.put('passimg_rest', String(Date.now() + 600000), { expirationTtl: 1200 }); read = r.ok || r.status === 404;
       const t = await r.text(); const m = /property="og:image" content="(https:\/\/media\.realapp\.com\/assets\/metaimage\/[^"]+)"/.exec(t); if (m) img = m[1]; } catch (e) {}
     // Real draws this picture once and redraws it only now and then, so it can be weeks old: say when it was drawn.
-    let lm = null; if (img) try { const r = await fetch(img, { method: 'HEAD', signal: AbortSignal.timeout(6000) }); lm = Date.parse(r.headers.get('last-modified') || '') || null; } catch (e) {}
-    try { await env.RATEBOARD_KV.put(K, JSON.stringify({ at: Date.now(), img, lm }), { expirationTtl: 86400 }); } catch (e) {}
+    if (!img && !read) return json({ error: 'Try later.' }, 502);   // not an answer about this pass, so not kept
+    let lm = null; if (img && !fast) try { const r = await fetch(img, { method: 'HEAD', signal: AbortSignal.timeout(6000) }); lm = Date.parse(r.headers.get('last-modified') || '') || null; } catch (e) {}
+    try { await env.RATEBOARD_KV.put(K, JSON.stringify({ at: Date.now(), img, lm, ...(fast && img ? { noLm: 1 } : {}) }), { expirationTtl: 86400 }); } catch (e) {}
     return json({ img, lm });
   }
   /* Who opens the Support page (2026-12-15): each signed-in account once (first and last visit, how many times),
@@ -10948,7 +11014,7 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
   if (publicCall && !(await allow(url.origin, 'pub:' + op + ':' + (request.headers.get('cf-connecting-ip') || ''), op === 'otdpool' ? 240 : 120, 60))) return json({ error: 'Too many loads - wait a minute.' }, 429);
   /* What signed-out visitors can open, signed-in members can too (2026-12-17, @sofakingsunited: Projections added to
      Your account said "Your account does not have this" - only the Projections page itself passed page=boosts). */
-  const memberPub = !!acc.who && (PUBLIC_OPS.has(op) || op === 'supnudge' || op === 'supporterme' || op === 'swapdemand' || op === 'giftcfg' || op === 'grindnext' || op === 'wrapped' || AI_OPS.has(op));   // + any signed-in member's own support bar and badge; the AI ops check their own access list
+  const memberPub = !!acc.who && (PUBLIC_OPS.has(op) || op === 'supnudge' || op === 'supporterme' || op === 'swapdemand' || op === 'giftcfg' || op === 'grindnext' || op === 'wrapped' || op === 'wrapscan' || AI_OPS.has(op));   // + any signed-in member's own support bar and badge; the AI ops check their own access list
   if (testCall || publicCall || g16Call || memberPub || INTERNAL_TRUST.has(request)) { /* allowed */ }
   else if (acc.busy && !boostCall && !packCall) return json({ error: 'The site is busy for a moment - trying again…', busy: true }, 503);
   else if (!acc.ok && !boostCall && !packCall && !publicCall) {

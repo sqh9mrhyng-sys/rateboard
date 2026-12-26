@@ -32,6 +32,15 @@
   #cov{position:absolute;inset:0;width:100%;height:100%;display:block}
   .packbtn .cta{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);display:block;background:#fff;color:#2a1068;font-weight:800;font-size:18px;line-height:1;padding:17px 30px;border-radius:999px;white-space:nowrap;box-shadow:0 8px 24px rgba(10,2,40,.45);transition:opacity .2s,transform .2s}
   .packbtn.busy .cta{opacity:0;transform:translate(-50%,14px)}
+  /* "Scanning account" (Dennis, 2026-12-25): a small window while the passes are read and the top 3 graphics load. */
+  .scw{position:relative;margin:max(12px,calc((100dvh - 214px - 400px)/2)) auto 0;width:min(100%,318px);padding:26px 22px 24px;border-radius:26px;overflow:hidden;text-align:center;color:#fff;background:linear-gradient(170deg,#2a1470,#5a1f8e 60%,#17093f);box-shadow:0 18px 50px rgba(0,0,0,.4)}
+  .scw .sc{position:relative;width:132px;height:174px;margin:0 auto 20px;border-radius:12px;overflow:hidden;background:url(/img/card-iconic-swirl.webp) center/112% 112%;box-shadow:0 12px 30px rgba(5,2,30,.5),inset 0 0 0 2px rgba(255,255,255,.35);display:grid;place-items:center}
+  .scw .sc svg{width:66px;height:66px;color:#fff}
+  .scw .sc::after{content:"";position:absolute;left:0;right:0;top:0;height:46px;background:linear-gradient(180deg,rgba(255,255,255,0),rgba(255,255,255,.55));border-bottom:3px solid #fff;box-shadow:0 6px 18px rgba(255,255,255,.5);transform:translateY(64px)}
+  .scw b{display:block;font-family:var(--disp);font-weight:400;font-size:25px;line-height:1.1;letter-spacing:-.02em}
+  .scw p{margin:8px 0 16px;font-size:14.5px;line-height:1.35;min-height:2.7em;opacity:.95}
+  .scw .pb{height:7px;border-radius:9px;background:rgba(255,255,255,.2);overflow:hidden}.scw .pb i{display:block;height:100%;width:100%;background:#fff;border-radius:9px;transform-origin:0 50%;transform:scaleX(.06);transition:transform .7s cubic-bezier(.2,.7,.2,1)}
+  @media (prefers-reduced-motion:no-preference){ .scw .sc::after{animation:sweep 1.7s cubic-bezier(.45,0,.55,1) infinite alternate} @keyframes sweep{from{transform:translateY(-46px)}to{transform:translateY(172px)}} }
   #when{margin:12px 4px 0;color:var(--ink);opacity:.82}
   @keyframes iris{from{clip-path:circle(8% at 50% 48%)}to{clip-path:circle(120% at 50% 48%)}} #show.in{animation:iris .5s cubic-bezier(.3,.7,.2,1)}
 
@@ -46,7 +55,7 @@
   #end{position:absolute;z-index:7;left:22px;right:22px;bottom:max(20px,env(safe-area-inset-bottom));display:grid;grid-template-columns:1fr 1fr;gap:9px;transition:opacity .45s,transform .45s}#end.off{opacity:0;transform:translateY(24px);pointer-events:none}
   #end button{font:inherit;font-weight:800;font-size:16px;min-height:47px;border-radius:999px;border:2px solid #fff;background:rgba(34,20,130,.88);color:#fff;cursor:pointer}#end .p{background:#fff;color:#1a0b3d}#end p{grid-column:1/3;margin:0;min-height:1.4em;text-align:center;font-size:13.5px;font-weight:700;color:#fff}
 </style>
-<script src="/wrapped.js?v=2"></script>
+<script src="/wrapped.js?v=3"></script>
 <script src="/theme.js?v=6"></script>
 <script src="/nav.js?v=47"></script>
 <link rel="manifest" href="/manifest.webmanifest">
@@ -54,7 +63,8 @@
 <body>
 <div class="wrap">
   <h1 class="sr">Rax Wrapped</h1>
-  <div class="state" id="state" role="status">Sealing your pack…</div>
+  <div class="state" id="state" role="status" hidden></div>
+  <div class="scw" id="scw" hidden><div class="sc" aria-hidden="true"><svg viewBox="0 0 24 24"><defs><mask id="rxm"><circle cx="12" cy="12" r="10" fill="#fff"/><g stroke="#000" stroke-width="1.5" fill="none"><path d="M5.59 8.3H21.4"/><path d="M18.41 8.3 10.56 21.89"/><path d="M12 19.4 4.15 5.81"/></g></mask></defs><circle cx="12" cy="12" r="10" fill="currentColor" mask="url(#rxm)"/></svg></div><b>Scanning account</b><p id="scp" role="status">Reading your passes</p><div class="pb" aria-hidden="true"><i id="scb"></i></div></div>
   <button type="button" class="packbtn" id="open" aria-label="Open your Rax Wrapped" hidden><canvas id="cov" aria-hidden="true"></canvas><span class="cta">Open your pack</span></button>
   <p class="note" id="when"></p>
   <section class="own" id="own" hidden>
@@ -78,13 +88,11 @@ const stage = $('#stage'), ICON = p => p ? '<svg width="20" height="20" viewBox=
 // Real's own headshot by the key on the pass; ESPN's for a college player Real has none for (the same two the account page uses).
 const faceUrls = c => [c.av && `https://media.realapp.com/assets/players/default/large/${c.av}.webp`, c.av && `https://media.realapp.com/assets/players/default/medium/${c.av}.webp`, c.eh && `https://a.espncdn.com/i/headshots/college-football/players/full/${c.eh}.png`,
   c.logo, c.sp === 'ncaam' && !c.team && /^\d{6,8}$/.test(String(c.id)) && `https://a.espncdn.com/i/headshots/mens-college-basketball/players/full/${c.id}.png`];
-async function findFaces(j) { const all = [...(j.top || []), ...(j.sports || []).map(s => s.best), ...(j.more || [])].filter(c => !c.team && !c.av && c.id), by = {}; for (const c of all) (by[c.sp] = by[c.sp] || []).push(c);
-  await Promise.all(Object.entries(by).map(async ([sp, L]) => { const r = await api(`/api/swaps?op=avatars&sport=${sp}&ids=${L.map(c => c.id).join(',')}${sp === 'ncaaf' ? '&names=' + encodeURIComponent(L.map(c => c.name).join('|')) : ''}`); if (!r || r.error) return; for (const c of L) { if (r.av && r.av[c.id]) c.av = r.av[c.id]; else if (r.eh && r.eh[c.id]) c.eh = r.eh[c.id]; } })); }
 const box = () => { const w = innerWidth, h = innerHeight; if (w < 700) return [w, h]; const H = Math.min(h, 920); return [Math.min(w, H * .5625), H]; };
 function film(cb) { const [w, h] = $('#show').hidden ? box() : [stage.clientWidth, stage.clientHeight]; FM = RBFilm.make($('#film'), J, { w, h, dpr: DPR, urls: faceUrls, wait: 6000, pfp: PFP }); const F = FM; return new Promise(r => F.load(() => { if (GF.size) F.give(GF); F.tray(); r(); })); }
 /* Graphics, the same lookup and the same saved ones as "Load graphic" on Your account. Real redraws them now and then, so one with an old rarity is left out. */
 const GF = new Map(); let PFP = null;
-const findGraphic = async c => { let m = null; try { m = (JSON.parse(localStorage.getItem('rb_gimg_v2') || '{}') || {})[c.h]; } catch (e) {} if (m && m.img && (!m.lm || Date.now() - m.lm < 3 * 864e5)) return m.img; const j = await api('/api/swaps?op=passimg&h=' + c.h); return j && j.img || null; };
+const findGraphic = async c => { let m = null; try { m = (JSON.parse(localStorage.getItem('rb_gimg_v2') || '{}') || {})[c.h]; } catch (e) {} if (m && m.img) return m.img; const j = await api('/api/swaps?op=passimg&fast=1&h=' + c.h); return j && j.img || null; };
 const calmT = i => { const s = FM.scenes[i]; return s.ms ? s.ms - 60 : 6000; };
 function paint() { FM.draw(CALM ? { i: st.i, t: calmT(st.i) } : st); }
 function marks() { if (FM.tray()) ready = null; const s = FM.scenes[st.i]; if (s.end) getBlob(); $('#pp').hidden = !s.ms || CALM; $('#say').textContent = s.say; document.querySelectorAll('#bars b').forEach((b, k) => { b.style.transform = `scaleX(${k < st.i ? 1 : 0})`; });
@@ -125,19 +133,31 @@ $('#open').onclick = async () => { const b = $('#open'); if (b.classList.contain
 let CFG = null;
 function own() { if (!CFG || !CFG.owner) return; $('#own').hidden = false; for (const k of ['grind', 'wrapped']) { const on = CFG.shared[k]; $('#st-' + k).textContent = on ? 'members can see it' : 'hidden'; $(`[data-sh="${k}"]`).textContent = on ? 'Hide' : 'Show to members'; $(`[data-sh="${k}"]`).className = 'btn' + (on ? '' : ' go'); } }
 document.querySelectorAll('[data-sh]').forEach(b => b.addEventListener('click', async () => { b.disabled = true; const j = await api('/api/swaps?op=giftcfg', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ [b.dataset.sh]: !CFG.shared[b.dataset.sh] }) }); if (!j.error) CFG = j; b.disabled = false; own(); }));
-const state = h => { $('#state').hidden = false; $('#state').innerHTML = h; };
+const state = h => { $('#scw').hidden = true; $('#state').hidden = false; $('#state').innerHTML = h; };
 (async () => {
   if (!tok) return state('<b>Sign in to open yours</b><p class="note">It\'s made from your own passes.</p><a class="btn go" href="/?next=/wrapped">Sign in</a>');
+  const T0 = performance.now(), step = (t, p) => { if (t != null) $('#scp').textContent = t; $('#scb').style.transform = `scaleX(${p})`; };
   CFG = await api('/api/swaps?op=giftcfg'); if (CFG.owner) own();
-  const j = await api('/api/swaps?op=wrapped');
+  if (!CFG.error && !CFG.wrapped) return state('Nothing here yet. Check back soon.');
+  $('#scw').hidden = false; requestAnimationFrame(() => step(null, .2));
+  /* Their passes, read again from Real when the last scan is over an hour old. The server says when it's their turn (wait),
+     and opens the last scan instead when Real is busy or the line is long. */
+  let sc = null, no = 0; for (let i = 0; i < 90; i++) { sc = await api('/api/swaps?op=wrapscan'); if (!sc || sc.wait == null || (sc.busy && ++no > 4)) break; const s = Math.ceil(sc.wait / 1000);
+    step(sc.busy ? 'Real is busy. Trying again shortly.' : sc.position > 4 ? `You're number ${sc.position} in line, about ${s < 60 ? s + ' seconds' : Math.ceil(s / 60) + ' minutes'}` : 'Reading your passes', .2); await nap(Math.min(60000, sc.wait + Math.random() * 120)); }
+  if (sc && sc.link) return state(esc(sc.error) + '<p><a class="btn go" href="/username">Link my Real username</a></p>');
+  if (sc && sc.wait != null) return state('Real is busy right now, so your passes could not be read. Try again in a few minutes.<p><button type="button" class="btn" onclick="location.reload()">Try again</button></p>');
+  step('Adding up your season', .5);
+  let j = null; for (let i = 0; i < 6; i++) { j = await api('/api/swaps?op=wrapped'); if (!j || !j.error || j.open === false) break; await nap(2500); }
   if (j.open === false) return state('Nothing here yet. Check back soon.');
-  if (j.scan === 'missing') return state('<b>Scan your account first</b><p class="note">Your pack is made from the passes in your scan.</p><a class="btn go" href="/my">Scan my account</a>');
+  if (j.scan === 'missing') return state(sc && sc.error ? esc(sc.error) + '<p><button type="button" class="btn" onclick="location.reload()">Try again</button></p>' : '<b>No passes found on your Real account</b><p class="note">Open a pack on Real, then come back.</p>');
   if (j.error) return state(esc(j.error) + '<p><button type="button" class="btn" onclick="location.reload()">Try again</button></p>');
-  if (!(j.total > 0)) return state('<b>No rax from current-season passes yet</b><p class="note">Wrapped counts passes from the seasons being played now. Once one of yours earns, scan again and come back.</p><a class="btn go" href="/my">Scan my account</a>');
-  J = j; state('Loading your players…'); await Promise.all([findFaces(j), document.fonts.load('80px "Archivo Black"', 'Rax 0ć').catch(() => 0)]); PFP = await new Promise(r => { let u = ''; try { u = JSON.parse(localStorage.getItem('rb_pfp:' + j.name) || '""'); } catch (e) {} if (!/^data:image\//.test(u)) return r(null); const im = new Image(); im.onload = () => r(im); im.onerror = () => r(null); im.src = u; });
-  await film(); $('#state').hidden = true; $('#open').hidden = false; t0 = performance.now(); startCover();
-  gfxDone = FM.graphics(findGraphic, (k, im) => GF.set(k, im)); setTimeout(() => FM.warm(), 900);
-  $('#when').textContent = `From your scan on ${new Date(j.scannedAt).toLocaleDateString([], { month: 'short', day: 'numeric' })}. Counts passes from this season only, because Real doesn't say which year an older pass earned its rax.`;
+  if (!(j.total > 0)) return state('<b>No rax from current-season passes yet</b><p class="note">Wrapped counts passes from the seasons being played now. Once one of yours earns, come back and open your pack.</p>');
+  J = j; step(`${Number(j.held || 0).toLocaleString('en-US')} passes read. Getting your top 3 cards`, .75); await document.fonts.load('80px "Archivo Black"', 'Rax 0ć').catch(() => 0);
+  PFP = await new Promise(r => { let u = ''; try { u = JSON.parse(localStorage.getItem('rb_pfp:' + j.name) || '""'); } catch (e) {} if (!/^data:image\//.test(u)) return r(null); const im = new Image(); im.onload = () => r(im); im.onerror = () => r(null); im.src = u; });
+  await film(); step(null, .86);
+  gfxDone = FM.graphics(findGraphic, (k, im) => GF.set(k, im)); await Promise.race([gfxDone, nap(9000)]); FM.tray(); step(null, 1); await nap(Math.max(350, 1800 - (performance.now() - T0)));
+  $('#scw').hidden = true; $('#open').hidden = false; t0 = performance.now(); startCover(); setTimeout(() => FM.warm(), 900);
+  $('#when').textContent = `${sc && sc.kept === 'line' ? 'Lots of people are opening theirs right now, so this uses your scan from ' : sc && sc.kept ? 'Real was busy, so this uses your scan from ' : 'From your scan on '}${new Date(j.scannedAt).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}. Counts passes from this season only, because Real doesn't say which year an older pass earned its rax.`;
 })();
 window.RBW = { seek: s => { cancelAnimationFrame(raf); st = s; marks(); ink(); $('#end').classList.toggle('off', !FM.scenes[s.i].end); FM.draw(s); }, go, at: () => st && st.i, time: () => st && st.t, get n() { return FM.scenes.length; }, get ms() { return FM.scenes.map(s => s.ms); }, faces: () => FM.faces(), gfx: () => FM.gfx(), cover: (t, r) => { cancelAnimationFrame(craf); const c = $('#cov'); FM.cover(c, c.clientWidth, c.clientHeight, 1, t, r); }, open: openShow, stop: () => cancelAnimationFrame(raf) };   // for tests
 }
