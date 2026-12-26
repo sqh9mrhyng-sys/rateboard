@@ -2613,6 +2613,9 @@ function teamLogoUrl(p) {
   if ((p.sport === 'ncaaf' || p.sport === 'ncaam') && p.av) return `https://media.realapp.com/assets/teams/default/large/${p.av}.webp`;
   return undefined;
 }
+// Pro teams' league logo by team code, as Your account shows it (LOGO_AL in my.html).
+const PRO_LOGO = { nba: { GSW: 'gs', NYK: 'ny', SAS: 'sa', NOP: 'no', UTA: 'utah', WAS: 'wsh', BRK: 'bkn' }, nfl: { WAS: 'wsh', JAC: 'jax', LA: 'lar' }, mlb: { CWS: 'chw', WSN: 'wsh', WAS: 'wsh', KCR: 'kc', SDP: 'sd', SFG: 'sf', TBR: 'tb', AZ: 'ari', ATH: 'oak' }, nhl: { LAK: 'la', NJD: 'nj', SJS: 'sj', TBL: 'tb', UTA: 'utah' }, wnba: { LVA: 'lv', NYL: 'ny', GSV: 'gs' } };
+function proLogo(p) { const al = PRO_LOGO[p.sport], k = String(p.tk || '').toUpperCase(); return al && /^[A-Z]{2,4}$/.test(k) ? `https://a.espncdn.com/i/teamlogos/${p.sport}/500/${(al[k] || k).toLowerCase()}.png` : undefined; }
 /* College football headshots (2026-12-15): Real has no photo for many CFB players, and its CFB player numbers aren't
    ESPN's. CollegeFootballData's roster carries each player's ESPN number, so one roster read a day (with the free key
    saved on Admin) gives name -> ESPN number, and ESPN's public headshot by that. Names that two players share are left out. */
@@ -9957,7 +9960,7 @@ async function handle({ request, env, waitUntil }) {
     const fresh = url.searchParams.get('fresh') === '1';
     if (url.searchParams.get('peek') !== '1' && !(await allow(url.origin, op + ':' + String(acc.who).toLowerCase(), fresh ? 6 : 30, 600))) return json({ error: 'Give it a few minutes and try again.' }, 429);
     const ip = request.headers.get('cf-connecting-ip'), hdr = ip ? { 'cf-connecting-ip': ip } : {};
-    const gctx = { env, db, who: acc.who, swaps: async (o, params) => { const u = new URL('https://raxacademy.app/api/swaps'); u.searchParams.set('op', o); for (const [k, v] of Object.entries(params || {})) if (v != null && v !== '') u.searchParams.set(k, String(v));
+    const gctx = { env, db, who: acc.who, routeId, logo: p => teamLogoUrl(p) || proLogo(p), swaps: async (o, params) => { const u = new URL('https://raxacademy.app/api/swaps'); u.searchParams.set('op', o); for (const [k, v] of Object.entries(params || {})) if (v != null && v !== '') u.searchParams.set(k, String(v));
         const rq = new Request(u.toString(), { headers: hdr }); INTERNAL_AS.set(rq, acc.who); INTERNAL_TRUST.add(rq); const r = await onRequest({ request: rq, env, waitUntil }); try { return await r.json(); } catch (e) { return { error: 'bad reply' }; } },
       rax: async (params) => { const u = new URL('https://raxacademy.app/api/rax'); for (const [k, v] of Object.entries(params || {})) if (v != null && v !== '') u.searchParams.set(k, String(v));
         const R = await import('./rax.js'); const r = await R.onRequestGet({ request: new Request(u.toString(), { headers: hdr }), env, waitUntil, params: {} }); try { return await r.json(); } catch (e) { return { error: 'bad reply' }; } } };

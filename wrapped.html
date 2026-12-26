@@ -26,20 +26,14 @@
   [hidden]{display:none!important}
   .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 
-  /* The sealed pack */
-  .packbtn{display:block;width:min(70vw,290px);margin:26px auto 0;padding:0;border:0;background:none;color:#fff;cursor:pointer;font:inherit;-webkit-tap-highlight-color:transparent}
-  .pack{position:relative;aspect-ratio:29/41;filter:drop-shadow(0 18px 30px rgba(0,0,0,.45))}
-  .pack .f{position:absolute;inset:0;background:linear-gradient(90deg,#5b1fd0 0%,#8d4bff 20%,#c9a4ff 29%,#7b36f0 38%,#5a1ccc 60%,#a56bff 78%,#5b1fd0 100%);background-size:200% 100%;clip-path:var(--zz)}
-  .pack .f::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,rgba(255,255,255,.16) 0 2px,transparent 2px 7px) top/100% 9% no-repeat,repeating-linear-gradient(90deg,rgba(255,255,255,.16) 0 2px,transparent 2px 7px) bottom/100% 9% no-repeat}
-  .pack .tx{position:absolute;inset:13% 9% 12%;display:flex;flex-direction:column;justify-content:space-between;text-align:left;font-family:var(--disp);line-height:.92}
-  .pack .tx b{font-weight:400;font-size:min(12.6vw,52px);letter-spacing:-.045em}
-  .pack .tx span{font-size:min(4.6vw,19px);line-height:1.15;overflow-wrap:anywhere}
-  .pack.rip .top{transition:transform .55s cubic-bezier(.3,.7,.3,1),opacity .55s;transform:translate(26%,-60%) rotate(24deg);opacity:0}
-  .pack .top{clip-path:polygon(0 0,100% 0,100% 12%,94% 10%,88% 13%,81% 10.5%,74% 13%,67% 10%,60% 12.6%,53% 10.4%,46% 13%,39% 10%,32% 12.8%,25% 10.3%,18% 13%,11% 10.2%,5% 12.7%,0 10.5%)!important}
-  .pack .body{clip-path:polygon(0 10.5%,5% 12.7%,11% 10.2%,18% 13%,25% 10.3%,32% 12.8%,39% 10%,46% 13%,53% 10.4%,60% 12.6%,67% 10%,74% 13%,81% 10.5%,88% 13%,94% 10%,100% 12%,100% 98%,97.5% 100%,95% 98%,92.5% 100%,90% 98%,87.5% 100%,85% 98%,82.5% 100%,80% 98%,77.5% 100%,75% 98%,72.5% 100%,70% 98%,67.5% 100%,65% 98%,62.5% 100%,60% 98%,57.5% 100%,55% 98%,52.5% 100%,50% 98%,47.5% 100%,45% 98%,42.5% 100%,40% 98%,37.5% 100%,35% 98%,32.5% 100%,30% 98%,27.5% 100%,25% 98%,22.5% 100%,20% 98%,17.5% 100%,15% 98%,12.5% 100%,10% 98%,7.5% 100%,5% 98%,2.5% 100%,0 98%)!important}
-  .packbtn .cta{display:block;margin:20px 0 0;font-weight:800;font-size:17px;text-align:center}
-  @media (prefers-reduced-motion:no-preference){ .pack .f{animation:foil 6s linear infinite} .packbtn:not(.busy) .pack{animation:nudge 3.6s ease-in-out infinite} .packbtn.busy .pack{animation:shake .09s linear infinite}
-    @keyframes foil{to{background-position:-200% 0}} @keyframes nudge{0%,72%,100%{transform:rotate(0)}78%{transform:rotate(-3deg)}84%{transform:rotate(3deg)}90%{transform:rotate(-2deg)}95%{transform:rotate(1deg)}} @keyframes shake{0%{transform:translate(-2px,1px) rotate(-1deg)}100%{transform:translate(2px,-1px) rotate(1deg)}} }
+/* The start page: one canvas (cover() in wrapped.js) that is also the button. */
+  .packbtn{position:relative;display:block;width:100%;height:clamp(470px,calc(100dvh - 214px),680px);margin:12px 0 0;padding:0;border:0!important;border-radius:26px!important;overflow:hidden;background:#2a1470!important;cursor:pointer;font:inherit;-webkit-tap-highlight-color:transparent;isolation:isolate;box-shadow:0 18px 50px rgba(0,0,0,.4)!important}
+  html body #open.packbtn{border-radius:26px!important}
+  #cov{position:absolute;inset:0;width:100%;height:100%;display:block}
+  .packbtn .cta{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);display:block;background:#fff;color:#2a1068;font-weight:800;font-size:18px;line-height:1;padding:17px 30px;border-radius:999px;white-space:nowrap;box-shadow:0 8px 24px rgba(10,2,40,.45);transition:opacity .2s,transform .2s}
+  .packbtn.busy .cta{opacity:0;transform:translate(-50%,14px)}
+  #when{margin:12px 4px 0;color:var(--ink);opacity:.82}
+  @keyframes iris{from{clip-path:circle(8% at 50% 48%)}to{clip-path:circle(120% at 50% 48%)}} #show.in{animation:iris .5s cubic-bezier(.3,.7,.2,1)}
 
   /* The show: one canvas (wrapped.js), with the page's own buttons on top. */
   #show{position:fixed;inset:0;z-index:2147483000;background:#08090d;display:flex;align-items:center;justify-content:center;touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
@@ -52,7 +46,7 @@
   #end{position:absolute;z-index:7;left:22px;right:22px;bottom:max(20px,env(safe-area-inset-bottom));display:grid;grid-template-columns:1fr 1fr;gap:9px;transition:opacity .45s,transform .45s}#end.off{opacity:0;transform:translateY(24px);pointer-events:none}
   #end button{font:inherit;font-weight:800;font-size:16px;min-height:47px;border-radius:999px;border:2px solid #fff;background:rgba(34,20,130,.88);color:#fff;cursor:pointer}#end .p{background:#fff;color:#1a0b3d}#end p{grid-column:1/3;margin:0;min-height:1.4em;text-align:center;font-size:13.5px;font-weight:700;color:#fff}
 </style>
-<script src="/wrapped.js?v=1"></script>
+<script src="/wrapped.js?v=2"></script>
 <script src="/theme.js?v=6"></script>
 <script src="/nav.js?v=47"></script>
 <link rel="manifest" href="/manifest.webmanifest">
@@ -60,14 +54,14 @@
 <body>
 <div class="wrap">
   <h1 class="sr">Rax Wrapped</h1>
+  <div class="state" id="state" role="status">Sealing your pack…</div>
+  <button type="button" class="packbtn" id="open" aria-label="Open your Rax Wrapped" hidden><canvas id="cov" aria-hidden="true"></canvas><span class="cta">Open your pack</span></button>
+  <p class="note" id="when"></p>
   <section class="own" id="own" hidden>
     <b>Only you can see these until you show them</b>
     <div class="r"><span>Who should I grind next? <span class="note" id="st-grind"></span></span><button type="button" class="btn" data-sh="grind"></button></div>
     <div class="r"><span>Rax Wrapped <span class="note" id="st-wrapped"></span></span><button type="button" class="btn" data-sh="wrapped"></button></div>
   </section>
-  <div class="state" id="state" role="status">Sealing your pack…</div>
-  <button type="button" class="packbtn" id="open" hidden><span class="pack" id="pack" style="display:block"><span class="f body"><span class="tx"><b>Rax<br>Wrapped</b><span id="pname"></span></span></span><span class="f top"></span></span><span class="cta">Tap to open</span></button>
-  <p class="note" id="when" style="text-align:center;margin:14px auto 0;max-width:44ch"></p>
 </div>
 <div id="show" hidden role="dialog" aria-modal="true" aria-label="Rax Wrapped"><div id="stage" tabindex="-1"><canvas id="film" aria-hidden="true"></canvas><div id="bars" aria-hidden="true"></div><div id="ctl"><button type="button" id="pp" aria-label="Pause"></button><button type="button" id="cl" aria-label="Close"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M4 4l12 12M16 4L4 16"/></svg></button></div>
 <div id="end" class="off" hidden><button type="button" class="p" id="share">Share</button><button type="button" id="save">Save picture</button><button type="button" id="again" style="grid-column:1/3">Watch again</button><p id="msg" role="status"></p></div></div><p class="sr" id="say" aria-live="polite"></p></div>
@@ -83,14 +77,17 @@ let J = null, FM = null, st = null, last = 0, held = false, paused = false, raf 
 const stage = $('#stage'), ICON = p => p ? '<svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor"><path d="M5 3l12 7-12 7z"/></svg>' : '<svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor"><path d="M5 3h3.6v14H5zM11.4 3H15v14h-3.6z"/></svg>';
 // Real's own headshot by the key on the pass; ESPN's for a college player Real has none for (the same two the account page uses).
 const faceUrls = c => [c.av && `https://media.realapp.com/assets/players/default/large/${c.av}.webp`, c.av && `https://media.realapp.com/assets/players/default/medium/${c.av}.webp`, c.eh && `https://a.espncdn.com/i/headshots/college-football/players/full/${c.eh}.png`,
-  c.sp === 'ncaam' && /^\d{6,8}$/.test(String(c.id)) && `https://a.espncdn.com/i/headshots/mens-college-basketball/players/full/${c.id}.png`];
+  c.logo, c.sp === 'ncaam' && !c.team && /^\d{6,8}$/.test(String(c.id)) && `https://a.espncdn.com/i/headshots/mens-college-basketball/players/full/${c.id}.png`];
 async function findFaces(j) { const all = [...(j.top || []), ...(j.sports || []).map(s => s.best), ...(j.more || [])].filter(c => !c.team && !c.av && c.id), by = {}; for (const c of all) (by[c.sp] = by[c.sp] || []).push(c);
   await Promise.all(Object.entries(by).map(async ([sp, L]) => { const r = await api(`/api/swaps?op=avatars&sport=${sp}&ids=${L.map(c => c.id).join(',')}${sp === 'ncaaf' ? '&names=' + encodeURIComponent(L.map(c => c.name).join('|')) : ''}`); if (!r || r.error) return; for (const c of L) { if (r.av && r.av[c.id]) c.av = r.av[c.id]; else if (r.eh && r.eh[c.id]) c.eh = r.eh[c.id]; } })); }
 const box = () => { const w = innerWidth, h = innerHeight; if (w < 700) return [w, h]; const H = Math.min(h, 920); return [Math.min(w, H * .5625), H]; };
-function film(cb) { const [w, h] = $('#show').hidden ? box() : [stage.clientWidth, stage.clientHeight]; FM = RBFilm.make($('#film'), J, { w, h, dpr: DPR, urls: faceUrls, wait: 6000 }); return new Promise(r => FM.load(r)); }
+function film(cb) { const [w, h] = $('#show').hidden ? box() : [stage.clientWidth, stage.clientHeight]; FM = RBFilm.make($('#film'), J, { w, h, dpr: DPR, urls: faceUrls, wait: 6000, pfp: PFP }); const F = FM; return new Promise(r => F.load(() => { if (GF.size) F.give(GF); F.tray(); r(); })); }
+/* Graphics, the same lookup and the same saved ones as "Load graphic" on Your account. Real redraws them now and then, so one with an old rarity is left out. */
+const GF = new Map(); let PFP = null;
+const findGraphic = async c => { let m = null; try { m = (JSON.parse(localStorage.getItem('rb_gimg_v2') || '{}') || {})[c.h]; } catch (e) {} if (m && m.img && (!m.lm || Date.now() - m.lm < 3 * 864e5)) return m.img; const j = await api('/api/swaps?op=passimg&h=' + c.h); return j && j.img || null; };
 const calmT = i => { const s = FM.scenes[i]; return s.ms ? s.ms - 60 : 6000; };
 function paint() { FM.draw(CALM ? { i: st.i, t: calmT(st.i) } : st); }
-function marks() { const s = FM.scenes[st.i]; $('#pp').hidden = !s.ms || CALM; $('#say').textContent = s.say; document.querySelectorAll('#bars b').forEach((b, k) => { b.style.transform = `scaleX(${k < st.i ? 1 : 0})`; });
+function marks() { if (FM.tray()) ready = null; const s = FM.scenes[st.i]; if (s.end) getBlob(); $('#pp').hidden = !s.ms || CALM; $('#say').textContent = s.say; document.querySelectorAll('#bars b').forEach((b, k) => { b.style.transform = `scaleX(${k < st.i ? 1 : 0})`; });
   const e = $('#end'); if (!s.end) { e.classList.add('off'); e.hidden = true; } else { e.hidden = false; $('#msg').textContent = ''; setTimeout(() => { if (st && FM.scenes[st.i].end) e.classList.remove('off'); }, CALM ? 0 : 1500); } }
 const ink = () => { const s = FM.scenes[st.i], len = st.back ? 700 : FM.TRMS[s.tr] || 0, k = st.from != null && st.tr < len * .45 ? FM.scenes[st.from].k : s.k; if (ink.k !== k) stage.style.setProperty('--ck', ink.k = k); };
 function go(i) { if (i < 0) i = 0; if (i >= FM.scenes.length) return; st = { i, t: 0, tr: 0, from: st && st.i !== i ? st.i : null, ft: st ? st.t : 0, back: !!(st && i < st.i) }; if (CALM) st.from = null; marks(); ink(); if (CALM) paint(); }
@@ -99,9 +96,9 @@ function tick(now) { raf = requestAnimationFrame(tick); const dt = Math.min(50, 
   slow = was > 26 ? slow + 1 : Math.max(0, slow - .25); if (slow > 40 && DPR > 1.25) { DPR = Math.max(1.25, DPR * .75); slow = -120; const c = $('#film'); const keep = st; film().then(() => { st = st || keep; }); return; }
   st.t += dt; st.tr += dt; st.ft += dt * .5; paint(); ink(); const s = FM.scenes[st.i]; if (!s.ms) return; const b = document.querySelectorAll('#bars b')[st.i]; if (b) b.style.transform = `scaleX(${Math.min(1, st.t / s.ms)})`; if (st.t >= s.ms) go(st.i + 1); }
 function setP(p) { paused = p; $('#pp').innerHTML = ICON(p); $('#pp').setAttribute('aria-label', p ? 'Play' : 'Pause'); }
-function openShow() { $('#show').hidden = false; document.documentElement.style.overflow = 'hidden'; $('#bars').innerHTML = FM.scenes.map(() => '<i><b></b></i>').join(''); setP(false); st = null; go(0); last = performance.now(); cancelAnimationFrame(raf); raf = requestAnimationFrame(tick); stage.focus({ preventScroll: true }); }
-function closeShow() { cancelAnimationFrame(raf); $('#show').hidden = true; $('#end').hidden = true; document.documentElement.style.overflow = ''; st = null; $('#pack').classList.remove('rip'); $('#open').classList.remove('busy'); $('#open').focus({ preventScroll: true }); }
-let rz = 0; addEventListener('resize', () => { if (!J) return; clearTimeout(rz); rz = setTimeout(async () => { const k = st; await film(); if (k && !$('#show').hidden) { st = k; if (CALM) paint(); } }, 180); });
+function openShow() { $('#show').hidden = false; if (!CALM) { $('#show').classList.add('in'); setTimeout(() => $('#show').classList.remove('in'), 600); } document.documentElement.style.overflow = 'hidden'; $('#bars').innerHTML = FM.scenes.map(() => '<i><b></b></i>').join(''); setP(false); st = null; go(0); last = performance.now(); cancelAnimationFrame(raf); raf = requestAnimationFrame(tick); stage.focus({ preventScroll: true }); }
+function closeShow() { cancelAnimationFrame(raf); $('#show').hidden = true; $('#end').hidden = true; document.documentElement.style.overflow = ''; st = null; $('#open').classList.remove('busy'); rip = null; t0 = performance.now() - 2500; startCover(); $('#open').focus({ preventScroll: true }); }
+let rz = 0; addEventListener('resize', () => { if (!J) return; clearTimeout(rz); rz = setTimeout(async () => { const k = st; await film(); if (k && !$('#show').hidden) { st = k; if (CALM) paint(); } else startCover(); }, 180); });
 let down = 0, dx = 0;
 stage.addEventListener('pointerdown', e => { if (e.target.closest('button')) return; down = performance.now(); dx = e.clientX; held = true; });
 const lift = e => { if (!down) return; const ms = performance.now() - down, r = stage.getBoundingClientRect(), mv = e.clientX - dx; down = 0; held = false; last = performance.now(); if (e.type === 'pointercancel') return;
@@ -117,7 +114,12 @@ const getBlob = () => ready || (ready = blob().catch(() => null));
 $('#share').onclick = async () => { const b = await getBlob(); if (!b) return say('The picture could not be made. Take a screenshot instead.'); const f = new File([b], 'rax-wrapped.png', { type: 'image/png' }); if (navigator.canShare && navigator.canShare({ files: [f] })) { try { await navigator.share({ files: [f] }); } catch (e) {} } else say("This browser can't share pictures. Tap Save picture instead."); };
 $('#save').onclick = async () => { const b = await getBlob(); if (!b) return say('The picture could not be made. Take a screenshot instead.'); const u = URL.createObjectURL(b), a = document.createElement('a'); a.href = u; a.download = 'rax-wrapped.png'; a.click(); setTimeout(() => URL.revokeObjectURL(u), 9000); say('Saved to your downloads.'); };
 $('#again').onclick = () => { st = null; go(0); };
-$('#open').onclick = () => { if ($('#open').classList.contains('busy')) return; if (CALM) return openShow(); $('#open').classList.add('busy'); setTimeout(() => $('#pack').classList.add('rip'), 420); setTimeout(openShow, 860); };
+/* The start page's clock. */
+let rip = null, t0 = 0, craf = 0, gfxDone = Promise.resolve();
+function drawCover(now) { const c = $('#cov'); if (!c.clientWidth) return; FM.cover(c, c.clientWidth, c.clientHeight, Math.min(devicePixelRatio || 1, 2.5), CALM ? 4000 : now - t0, rip == null ? null : now - rip); }
+function startCover() { cancelAnimationFrame(craf); if (CALM) return drawCover(0); const f = now => { if (!$('#show').hidden) return; craf = requestAnimationFrame(f); if (!document.hidden) drawCover(now); }; craf = requestAnimationFrame(f); }
+const nap = ms => new Promise(r => setTimeout(r, ms));
+$('#open').onclick = async () => { const b = $('#open'); if (b.classList.contains('busy')) return; b.classList.add('busy'); await Promise.race([gfxDone, nap(CALM ? 1500 : 1800)]); FM.tray(); if (CALM) return openShow(); rip = performance.now(); setTimeout(openShow, 1120); };
 
 /* ---- page ---- */
 let CFG = null;
@@ -132,10 +134,12 @@ const state = h => { $('#state').hidden = false; $('#state').innerHTML = h; };
   if (j.scan === 'missing') return state('<b>Scan your account first</b><p class="note">Your pack is made from the passes in your scan.</p><a class="btn go" href="/my">Scan my account</a>');
   if (j.error) return state(esc(j.error) + '<p><button type="button" class="btn" onclick="location.reload()">Try again</button></p>');
   if (!(j.total > 0)) return state('<b>No rax from current-season passes yet</b><p class="note">Wrapped counts passes from the seasons being played now. Once one of yours earns, scan again and come back.</p><a class="btn go" href="/my">Scan my account</a>');
-  J = j; state('Loading your players…'); await Promise.all([findFaces(j), document.fonts.load('80px "Archivo Black"', 'Rax 0ć').catch(() => 0)]); await film(); getBlob(); $('#state').hidden = true; $('#open').hidden = false; $('#pname').textContent = '@' + j.name;
+  J = j; state('Loading your players…'); await Promise.all([findFaces(j), document.fonts.load('80px "Archivo Black"', 'Rax 0ć').catch(() => 0)]); PFP = await new Promise(r => { let u = ''; try { u = JSON.parse(localStorage.getItem('rb_pfp:' + j.name) || '""'); } catch (e) {} if (!/^data:image\//.test(u)) return r(null); const im = new Image(); im.onload = () => r(im); im.onerror = () => r(null); im.src = u; });
+  await film(); $('#state').hidden = true; $('#open').hidden = false; t0 = performance.now(); startCover();
+  gfxDone = FM.graphics(findGraphic, (k, im) => GF.set(k, im)); setTimeout(() => FM.warm(), 900);
   $('#when').textContent = `From your scan on ${new Date(j.scannedAt).toLocaleDateString([], { month: 'short', day: 'numeric' })}. Counts passes from this season only, because Real doesn't say which year an older pass earned its rax.`;
 })();
-window.RBW = { seek: s => { cancelAnimationFrame(raf); st = s; marks(); ink(); $('#end').classList.toggle('off', !FM.scenes[s.i].end); FM.draw(s); }, go, at: () => st && st.i, time: () => st && st.t, get n() { return FM.scenes.length; }, get ms() { return FM.scenes.map(s => s.ms); }, faces: () => FM.faces(), open: openShow, stop: () => cancelAnimationFrame(raf) };   // for tests
+window.RBW = { seek: s => { cancelAnimationFrame(raf); st = s; marks(); ink(); $('#end').classList.toggle('off', !FM.scenes[s.i].end); FM.draw(s); }, go, at: () => st && st.i, time: () => st && st.t, get n() { return FM.scenes.length; }, get ms() { return FM.scenes.map(s => s.ms); }, faces: () => FM.faces(), gfx: () => FM.gfx(), cover: (t, r) => { cancelAnimationFrame(craf); const c = $('#cov'); FM.cover(c, c.clientWidth, c.clientHeight, 1, t, r); }, open: openShow, stop: () => cancelAnimationFrame(raf) };   // for tests
 }
 </script>
 <script src="/tabs.js?v=10" defer></script>
