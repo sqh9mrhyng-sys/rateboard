@@ -25,4 +25,7 @@ mode = '429'; await new Promise(x => setTimeout(x, 600)); r = await S.wrapScan(e
 await add('new2', 0, 0); r = await S.wrapScan(env, db, 'new2', false); ck('nobody asks again while Real rests', r.busy && r.wait > 0 && calls.length === 4, r);
 await env.RATEBOARD_KV.delete('wrapscan_rest'); mode = 'ok'; await db.prepare('INSERT INTO wrap_line VALUES (?,?)').bind('zz', Date.now() + 60000).run(); await add('late2', now - 9e7, 10); r = await S.wrapScan(env, db, 'late2', false); ck('long line: last scan now', r.kept === 'line' && calls.length === 4, r);
 r = await S.wrapScan(env, db, 'new2', false); ck('long line, never scanned: a place in line', r.wait > 60000 && r.position > 100, r);
+// Dennis scanning someone else: their passes are read, their Board offers stay up (self is off).
+await db.prepare('DELETE FROM wrap_line').run(); await add('quiet', now - 9e7, 10); { const n0 = calls.length; let self = null; const P0 = db.prepare.bind(db); db.prepare = q => { const st = P0(q); if (/INSERT INTO scan_jobs/.test(q)) { const b = st.bind.bind(st); st.bind = (...v) => { self = JSON.parse(v[1]).self; return b(...v); }; } return st; };
+  r = await S.wrapScan(env, db, 'quiet', true, true); db.prepare = P0; ck('quiet scan', r.done && r.passes === 30 && calls.length === n0 + 1 && self === false, [r, self]); }
 console.log(`${pass} passed, ${fail} failed`); fs.rmSync(dir, { recursive: true, force: true }); process.exit(fail ? 1 : 0);

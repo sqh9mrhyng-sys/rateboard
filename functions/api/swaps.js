@@ -3391,7 +3391,7 @@ async function newScanJob(env, db, me, over, u, opts) {
       steps = SCAN_STEPS.filter(([sp, se]) => had.has(`${sp}:${se}`) || current.has(`${sp}:${se}`)); full = false;
     }
   } catch (e) {}
-  const job = { rsUser, hashId, passes: [], errors: [], at: Date.now(), idx: 0, failed: [], ri: 0, still: [], steps, full, self: !over, ...(opts && opts.oneOnly ? { oneOnly: 1 } : {}) };
+  const job = { rsUser, hashId, passes: [], errors: [], at: Date.now(), idx: 0, failed: [], ri: 0, still: [], steps, full, self: !over && !(opts && opts.quiet), ...(opts && opts.oneOnly ? { oneOnly: 1 } : {}) };
   await db.prepare('INSERT INTO scan_jobs (key, body, at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET body=excluded.body, at=excluded.at, busy=NULL').bind(me, JSON.stringify(job), Date.now()).run();
   return job;
 }
@@ -6211,7 +6211,7 @@ async function wrapSlot(db, me, now) {
   await db.prepare('INSERT INTO wrap_line (key, slot) SELECT ?, MAX(?, COALESCE((SELECT MAX(slot) FROM wrap_line), 0) + ?) WHERE true ON CONFLICT(key) DO NOTHING').bind(me, now, WRAP_GAP).run();
   return Number((await db.prepare('SELECT slot FROM wrap_line WHERE key=?').bind(me).first() || {}).slot) || now;
 }
-export async function wrapScan(env, db, me, admin) {
+export async function wrapScan(env, db, me, admin, quiet) {
   await scanTables(db);
   const now = Date.now(), u = await db.prepare('SELECT rsUser, hashId, scannedAt, LENGTH(passes) AS len FROM swap_users WHERE key=?').bind(me).first();
   const at = Number(u && u.scannedAt) || 0, have = at > 0 && Number(u.len) > 2, keep = why => ({ done: true, kept: why, scannedAt: at });
@@ -6222,7 +6222,7 @@ export async function wrapScan(env, db, me, admin) {
   const slot = await wrapSlot(db, me, now);
   if (have && slot - now > 20000) { await db.prepare('DELETE FROM wrap_line WHERE key=?').bind(me).run(); return keep('line'); }   // a long line: their last scan opens now
   if (slot > now + 150) return { wait: slot - now, position: Math.ceil((slot - now) / WRAP_GAP) };
-  const job = running || await newScanJob(env, db, me, null, u, { full: true, oneOnly: true });
+  const job = running || await newScanJob(env, db, me, null, u, { full: true, oneOnly: true, quiet });
   if (job.error) return have ? keep('error') : { error: job.error, link: job.status === 404 };
   const r = await scanWork(env, db, me, job, swapToken(env));
   if (r.busy) return { wait: 1500 };
@@ -10017,11 +10017,19 @@ async function handle({ request, env, waitUntil }) {
       return json({ owner, grind: owner || !!cfg.grind, wrapped: owner || !!cfg.wrapped, ...(owner ? { shared: { grind: !!cfg.grind, wrapped: !!cfg.wrapped } } : {}) });
     }
     if (!owner && !cfg[op === 'grindnext' ? 'grind' : 'wrapped']) return json({ open: false });
-    if (op === 'wrapscan') { if (!(await allow(url.origin, 'wrapscan:' + String(acc.who).toLowerCase(), 40, 600))) return json({ error: 'Give it a few minutes and try again.' }, 429); try { return json(await wrapScan(env, db, acc.who, !!acc.admin)); } catch (e) { return json({ error: 'That hit an error - try again in a bit.' }, 500); } }
+    /* Dennis can open someone else's Wrapped (2026-12-25: "Add button for me only to manually check someone's"): u=<name>, his
+       sign-in only. It shows their last scan and changes nothing of theirs. A new scan (now=1, or when they never scanned)
+       leaves their Board offers alone and sends no messages. */
+    let target = acc.who; const uq = op === 'wrapped' || op === 'wrapscan' ? String(url.searchParams.get('u') || '').trim().replace(/^@/, '').toLowerCase().slice(0, 40) : '';
+    if (uq) { if (!owner) return forbidden('Only Dennis can do this.');
+      const r = await db.prepare('SELECT key FROM users WHERE LOWER(key)=?1 OR LOWER(name)=?1 OR LOWER(rsName)=?1 ORDER BY (LOWER(key)=?1) DESC, (LOWER(rsName)=?1) DESC LIMIT 1').bind(uq).first().catch(() => null) || await db.prepare('SELECT key FROM swap_users WHERE LOWER(key)=?1 OR LOWER(rsUser)=?1 ORDER BY (LOWER(key)=?1) DESC LIMIT 1').bind(uq).first().catch(() => null);
+      if (!r) return json({ error: `No one called ${uq} has an account on the site.` }); target = r.key;
+      if (op === 'wrapscan' && url.searchParams.get('now') !== '1') { const s = await db.prepare('SELECT scannedAt, LENGTH(passes) AS len FROM swap_users WHERE key=?').bind(target).first().catch(() => null); if (s && Number(s.scannedAt) > 0 && Number(s.len) > 2) return json({ done: true, recent: true, scannedAt: Number(s.scannedAt) }); } }
+    if (op === 'wrapscan') { if (!(await allow(url.origin, 'wrapscan:' + String(acc.who).toLowerCase(), owner ? 120 : 40, 600))) return json({ error: 'Give it a few minutes and try again.' }, 429); try { return json(await wrapScan(env, db, target, !!acc.admin, !!uq)); } catch (e) { return json({ error: 'That hit an error - try again in a bit.' }, 500); } }
     const fresh = url.searchParams.get('fresh') === '1';
-    if (url.searchParams.get('peek') !== '1' && !(await allow(url.origin, op + ':' + String(acc.who).toLowerCase(), fresh ? 6 : 30, 600))) return json({ error: 'Give it a few minutes and try again.' }, 429);
+    if (url.searchParams.get('peek') !== '1' && !(await allow(url.origin, op + ':' + String(acc.who).toLowerCase(), fresh ? 6 : owner ? 120 : 30, 600))) return json({ error: 'Give it a few minutes and try again.' }, 429);
     const ip = request.headers.get('cf-connecting-ip'), hdr = ip ? { 'cf-connecting-ip': ip } : {};
-    const gctx = { env, db, who: acc.who, routeId, logo: p => teamLogoUrl(p) || proLogo(p), heads: list => cfbFacesFor(env, db, list), swaps: async (o, params) => { if (op === 'wrapped' && o === 'games') { const u = await db.prepare('SELECT passes FROM swap_users WHERE key=?').bind(acc.who).first(), passes = parse(u && u.passes, []); return { passes, games: await otdGamesLite(env, db, passes) }; }
+    const gctx = { env, db, who: target, routeId, logo: p => teamLogoUrl(p) || proLogo(p), heads: list => cfbFacesFor(env, db, list), swaps: async (o, params) => { if (op === 'wrapped' && o === 'games') { const u = await db.prepare('SELECT passes FROM swap_users WHERE key=?').bind(target).first(), passes = parse(u && u.passes, []); return { passes, games: await otdGamesLite(env, db, passes) }; }
         const u = new URL('https://raxacademy.app/api/swaps'); u.searchParams.set('op', o); for (const [k, v] of Object.entries(params || {})) if (v != null && v !== '') u.searchParams.set(k, String(v));
         const rq = new Request(u.toString(), { headers: hdr }); INTERNAL_AS.set(rq, acc.who); INTERNAL_TRUST.add(rq); const r = await onRequest({ request: rq, env, waitUntil }); try { return await r.json(); } catch (e) { return { error: 'bad reply' }; } },
       rax: async (params) => { const u = new URL('https://raxacademy.app/api/rax'); for (const [k, v] of Object.entries(params || {})) if (v != null && v !== '') u.searchParams.set(k, String(v));
