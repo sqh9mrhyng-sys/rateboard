@@ -5457,6 +5457,15 @@ export async function swapTick(env) {
       await env.RATEBOARD_KV.put('swaps_hold', JSON.stringify(hold));
       return null; }
   } catch (e) {}
+  /* Once (Dennis, 2026-12-26 4:14pm AK, "Yes"): everyone whose 3pm AK swap the shutdown bug called off hears about it. One
+     notification each, at :41-:49 so it isn't on top of the :30 and :00 ones, and never after 8pm AK. The marker stays for good. */
+  try { const n0 = Date.now(), mm = new Date(n0).getUTCMinutes(); if (n0 < Date.UTC(2026, 11, 27, 5) && mm >= 41 && mm <= 49 && !(await env.RATEBOARD_KV.get('swap_sorry_1226'))) {
+    await env.RATEBOARD_KV.put('swap_sorry_1226', JSON.stringify({ at: n0, running: 1 }));
+    const l = ((await db.prepare("SELECT a, b FROM swap_matches WHERE dueAt=? AND status='cancelled' AND note='called off: swaps are down while an issue is fixed'").bind(Date.UTC(2026, 11, 27)).all()).results) || [];
+    const who = [...new Set(l.flatMap(r => [r.a, r.b]).filter(Boolean).map(k => String(k).toLowerCase()))]; let sent = 0;
+    for (const k of who) { try { if (await pushTo(env, db, k, { title: 'Your 7 PM ET swaps were called off', body: 'It was a bug, sorry. If you bought packs, keep the cards. You can still be matched tonight if you have later hours set.', url: '/swaps', tag: 'swap-sorry' }) > 0) sent++; } catch (e) {} }
+    await env.RATEBOARD_KV.put('swap_sorry_1226', JSON.stringify({ at: n0, swaps: l.length, people: who.length, sent }));
+    try { await db.prepare("INSERT INTO bot_log (at, kind, msg) VALUES (?, 'match', ?)").bind(Date.now(), `sorry note for the 7 PM ET swaps: ${who.length} people, ${sent} reached`).run(); } catch (e) {} } } catch (e) {}
   try { await confirmBypass(env, db); } catch (e) {}
   // Once an hour at :20 (before the :30 warnings). The claim is a database row (instant everywhere), not KV,
   // so two ticks can never both run matching in the same hour.
