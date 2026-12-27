@@ -5408,59 +5408,25 @@ export async function swapTick(env) {
   const db = env.RATEBOARD_DB, auth = swapToken(env);
   if (!db || !auth) return null;
   await ready(db);
-  /* Leave the old ones (Dennis, 2026-11-19 07:27 AK: "the old times shouldn't be sent anymore just leave them"):
-     once, every swap / 160 already due or due within 35 min that never fully went is called off, and every queued
-     DM retry is dropped, so nothing from the bot-down hours goes out late. */
-  try { if (!(await env.RATEBOARD_KV.get('stale_clear_1119'))) { await env.RATEBOARD_KV.put('stale_clear_1119', String(Date.now()), { expirationTtl: 30 * 86400 });
-    const cut = Date.now() + 35 * 60000, note = 'called off: the swap bot was down - not sent late';
-    const a = await db.prepare(`UPDATE swap_matches SET status='cancelled', note=? WHERE status IN ('pending','warned','sending') AND dueAt <= ?`).bind(note, cut).run();
-    const b = await db.prepare(`UPDATE swap_160 SET status='cancelled', note=? WHERE status IN ('pending','warned','sending') AND dueAt <= ?`).bind(note, cut).run().catch(() => null);
-    let q = null; try { await db.prepare(DMQ_DDL).run(); q = await db.prepare('DELETE FROM dm_retry').run(); } catch (e) {}
-    await env.RATEBOARD_KV.put('stale_clear_1119_n', JSON.stringify({ at: Date.now(), m: (a.meta || {}).changes || 0, s: ((b || {}).meta || {}).changes || 0, q: ((q || {}).meta || {}).changes || 0 }), { expirationTtl: 30 * 86400 }); } } catch (e) {}
-  /* Fix (2026-11-19 09:06 AK, pollo: all-time swap counts fell): the late-DM clear-out also hit old, finished swaps -
-     they sit as 'warned'/'sending' once their DMs went - so the leaderboards lost them. Every one due before the
-     outage that had a DM go out is put back as 'sent' (sent is never messaged again); unmessaged ones stay off. */
-  try { if (!(await env.RATEBOARD_KV.get('stale_undo_1119'))) { await env.RATEBOARD_KV.put('stale_undo_1119', String(Date.now()), { expirationTtl: 30 * 86400 });
-    const cut = Date.UTC(2026, 10, 19, 11, 55), nt = 'called off: the swap bot was down - not sent late';
-    const a = await db.prepare(`UPDATE swap_matches SET status='sent', note=NULL WHERE note=? AND status='cancelled' AND dueAt < ? AND (warnA IS NOT NULL OR warnB IS NOT NULL OR doneA IS NOT NULL OR doneB IS NOT NULL)`).bind(nt, cut).run();
-    const b = await db.prepare(`UPDATE swap_160 SET status='sent', note=NULL WHERE note=? AND status='cancelled' AND dueAt < ? AND (warnS IS NOT NULL OR warnB IS NOT NULL)`).bind(nt, cut).run().catch(() => null);
-    const left = await db.prepare(`SELECT COUNT(*) AS n FROM swap_matches WHERE note=? AND dueAt < ?`).bind(nt, cut).first();
-    await env.RATEBOARD_KV.put('stale_undo_1119_n', JSON.stringify({ at: Date.now(), m: (a.meta || {}).changes || 0, s: ((b || {}).meta || {}).changes || 0, stillOff: left ? left.n : null }), { expirationTtl: 30 * 86400 }); } } catch (e) { try { await env.RATEBOARD_KV.put('stale_undo_1119_n', JSON.stringify({ err: String(e.message || e).slice(0, 160) }), { expirationTtl: 86400 }); } catch (x) {} }
-  /* One-off (2026-11-19 11:03 AK): swaps still ahead today where someone would give a pass they already gave by hand
-     during the bot outage (swaps due before the 8am hold) are called off. Same for 160s they'd sell. */
-  try { if (!(await env.RATEBOARD_KV.get('outgive_clear_1119'))) { await env.RATEBOARD_KV.put('outgive_clear_1119', String(Date.now()), { expirationTtl: 30 * 86400 });
-    const n0 = Date.now(), END = Date.UTC(2026, 10, 19, 16, 30), since = n0 - 30 * 3600000, blk = new Set();
-    for (const x of (((await db.prepare("SELECT a, b, aGets, bGets, slot, createdAt, dueAt FROM swap_matches WHERE status IN ('cancelled','cancelling') AND note LIKE 'called off: the swap bot%' AND dueAt > ? AND dueAt < ?").bind(since, END).all()).results) || [])) {
-      const d = swapDay(sideDue(x)); blk.add(`${x.b}|${x.aGets}|${d}`); blk.add(`${x.a}|${x.bGets}|${d}`); }
-    try { for (const x of (((await db.prepare("SELECT seller, pass, dueAt FROM swap_160 WHERE status='cancelled' AND note LIKE 'called off: the swap bot%' AND dueAt > ? AND dueAt < ?").bind(since, END).all()).results) || [])) blk.add(`${x.seller}|${x.pass}|${swapDay(Number(x.dueAt))}`); } catch (e) {}
-    let off = 0, off1 = 0;
-    for (const x of (((await db.prepare("SELECT id, a, b, aGets, bGets, slot, createdAt, dueAt FROM swap_matches WHERE status='pending' AND warnA IS NULL AND warnB IS NULL AND dueAt > ?").bind(n0 + 30 * 60000).all()).results) || [])) {
-      const d = swapDay(sideDue(x)), who = blk.has(`${x.b}|${x.aGets}|${d}`) ? x.b : blk.has(`${x.a}|${x.bGets}|${d}`) ? x.a : null;
-      if (who) { await db.prepare("UPDATE swap_matches SET status='cancelled', note=? WHERE id=? AND status='pending'").bind(`called off: @${who} already gave that pass today`, x.id).run(); off++; } }
-    try { for (const x of (((await db.prepare("SELECT id, seller, pass, dueAt FROM swap_160 WHERE status='pending' AND warnS IS NULL AND warnB IS NULL AND dueAt > ?").bind(n0 + 30 * 60000).all()).results) || []))
-      if (blk.has(`${x.seller}|${x.pass}|${swapDay(Number(x.dueAt))}`)) { await db.prepare("UPDATE swap_160 SET status='cancelled', note=? WHERE id=? AND status='pending'").bind(`called off: @${x.seller} already gave that pass today`, x.id).run(); off1++; } } catch (e) {}
-    await env.RATEBOARD_KV.put('outgive_clear_1119_n', JSON.stringify({ at: Date.now(), blocked: blk.size, off, off160: off1 }), { expirationTtl: 30 * 86400 }); } } catch (e) { try { await env.RATEBOARD_KV.put('outgive_clear_1119_n', JSON.stringify({ err: String(e.message || e).slice(0, 160) }), { expirationTtl: 86400 }); } catch (x) {} }
-  /* One-off (2026-11-19 08:35 AK): today's swaps after the bot came back that repeat a swap from the bot-down hours
-     (same two members, same cards, same swap day) are called off - those were done by hand. Same for 160s. */
-  try { if (!(await env.RATEBOARD_KV.get('repeat_clear_1119'))) { await env.RATEBOARD_KV.put('repeat_clear_1119', String(Date.now()), { expirationTtl: 30 * 86400 });
-    const n0 = Date.now(), since = n0 - 30 * 3600000;
-    const down = ((await db.prepare("SELECT a, b, aGets, bGets, slot, createdAt, dueAt FROM swap_matches WHERE status IN ('cancelled','cancelling') AND note LIKE 'called off: the swap bot%' AND dueAt > ? AND dueAt < ?").bind(since, n0).all()).results) || [];
-    const sg = (x, d) => x.a < x.b ? `${x.a}|${x.b}|${x.aGets}|${x.bGets}|${d}` : `${x.b}|${x.a}|${x.bGets}|${x.aGets}|${d}`;
-    const had = new Set(down.map(x => sg(x, swapDay(sideDue(x)))));
-    const up = ((await db.prepare("SELECT id, a, b, aGets, bGets, slot, createdAt, dueAt FROM swap_matches WHERE status IN ('pending','warned') AND dueAt >= ?").bind(n0 - 10 * 60000).all()).results) || [];
-    let off = 0; for (const x of up) if (had.has(sg(x, swapDay(sideDue(x))))) { await db.prepare("UPDATE swap_matches SET status='cancelled', note='called off: you already did this swap earlier today' WHERE id=? AND status IN ('pending','warned')").bind(x.id).run(); off++; }
-    let off1 = 0; try { const d1 = ((await db.prepare("SELECT buyer, seller, pass, dueAt FROM swap_160 WHERE status='cancelled' AND note LIKE 'called off: the swap bot%' AND dueAt > ? AND dueAt < ?").bind(since, n0).all()).results) || [];
-      const h1 = new Set(d1.map(x => `${x.buyer}|${x.seller}|${x.pass}|${swapDay(Number(x.dueAt))}`));
-      const u1 = ((await db.prepare("SELECT id, buyer, seller, pass, dueAt FROM swap_160 WHERE status IN ('pending','warned') AND dueAt >= ? AND (kind IS NULL OR kind <> 'niche')").bind(n0 - 10 * 60000).all()).results) || [];
-      for (const x of u1) if (h1.has(`${x.buyer}|${x.seller}|${x.pass}|${swapDay(Number(x.dueAt))}`)) { await db.prepare("UPDATE swap_160 SET status='cancelled', note='called off: you already did this earlier today' WHERE id=? AND status IN ('pending','warned')").bind(x.id).run(); off1++; } } catch (e) {}
-    await env.RATEBOARD_KV.put('repeat_clear_1119_n', JSON.stringify({ at: Date.now(), down: down.length, off, off160: off1 }), { expirationTtl: 30 * 86400 }); } } catch (e) { try { await env.RATEBOARD_KV.put('repeat_clear_1119_n', JSON.stringify({ err: String(e.message || e).slice(0, 120) }), { expirationTtl: 86400 }); } catch (x) {} }
+  /* 2026-12-26: one-time steps from November kept their "already done" marker for only 30 days, so they ran a second time:
+     the Nov 19 clean-up and hold on Dec 19, and "swaps down by hand" (Nov 26) today at 2:47pm AK, which called off every
+     swap ahead. Those steps are gone. RULE: a marker that means "this ran once" never gets an expirationTtl.
+     This puts back what they did, once: the hold and notice come off, swaps and 160s still ahead go back on, and finished
+     swaps the clean-up marked cancelled (Nov 20 to Dec 19, a message had gone out) count again. */
+  try { if (!(await env.RATEBOARD_KV.get('oneoff_undo_1226'))) { const n0 = Date.now(), out = { at: n0 };
+    const h0 = JSON.parse((await env.RATEBOARD_KV.get('swaps_hold')) || 'null'); if (h0 && h0.manual) { out.off = h0.off || 0; out.off160 = h0.off160 || 0; out.since = h0.at; await env.RATEBOARD_KV.delete('swaps_hold'); } await env.RATEBOARD_KV.delete('swaps_down'); DM_STOP = !!(await env.RATEBOARD_KV.get('swaps_hold'));
+    const nt = 'called off: swaps are down while an issue is fixed', old = 'called off: the swap bot was down - not sent late', from = Date.UTC(2026, 10, 20), to = Date.UTC(2026, 11, 21), ch = r => ((r || {}).meta || {}).changes || 0;
+    out.back = ch(await db.prepare("UPDATE swap_matches SET note=NULL, status=CASE WHEN warnA IS NULL AND warnB IS NULL THEN 'pending' ELSE 'warned' END WHERE status='cancelled' AND note=? AND dueAt > ?").bind(nt, n0 + 60000).run());
+    out.back160 = ch(await db.prepare("UPDATE swap_160 SET note=NULL, status=CASE WHEN warnS IS NULL AND warnB IS NULL THEN 'pending' ELSE 'warned' END WHERE status='cancelled' AND note=? AND dueAt > ?").bind(nt, n0 + 60000).run().catch(() => null));
+    out.counted = ch(await db.prepare("UPDATE swap_matches SET note=NULL, status='sent' WHERE status='cancelled' AND note=? AND dueAt >= ? AND dueAt < ? AND (warnA IS NOT NULL OR warnB IS NOT NULL OR doneA IS NOT NULL OR doneB IS NOT NULL)").bind(old, from, to).run());
+    out.counted160 = ch(await db.prepare("UPDATE swap_160 SET note=NULL, status='sent' WHERE status='cancelled' AND note=? AND dueAt >= ? AND dueAt < ? AND (warnS IS NOT NULL OR warnB IS NOT NULL)").bind(old, from, to).run().catch(() => null));
+    await env.RATEBOARD_KV.put('oneoff_undo_1226', JSON.stringify(out));
+    try { await db.prepare("INSERT INTO bot_log (at, kind, msg) VALUES (?, 'match', ?)").bind(Date.now(), `hold lifted: an old one-time step had run again. Put back ${out.back} swaps and ${out.back160} 160s still ahead; ${out.counted} finished swaps and ${out.counted160} 160s count again`).run(); } catch (e) {} console.log('[swaps] one-off undo ' + JSON.stringify(out)); } } catch (e) { console.log('[swaps] one-off undo failed ' + String(e.message || e).slice(0, 160)); }
   /* Bot down hold (Dennis, 2026-11-19 07:21 AK: "Stop all swaps for 8am until fixed" - Real rejects the bot's login).
      While held: no matching, no DMs, and every swap and 160 still ahead is called off. It lifts by itself as soon
      as the server has a different RS_SWAP_TOKEN (he puts a fresh one in .env and restarts). */
   try {
     let h = 0; for (const c of String(auth)) h = (h * 31 + c.charCodeAt(0)) | 0; const tok = (h >>> 0).toString(36);
-    if (!(await env.RATEBOARD_KV.get('swaps_hold_set_1119'))) { await env.RATEBOARD_KV.put('swaps_hold_set_1119', '1', { expirationTtl: 30 * 86400 });
-      await env.RATEBOARD_KV.put('swaps_hold', JSON.stringify({ at: Date.now(), tok, why: 'swap bot is logged out' })); }
     /* New bot account (Dennis, 2026-11-27: the bot moves to @rax.academy, the old bot does Bulk). The old bot's
        chats can't be used by the new one, so when the bot's token changes they're set aside (swap_dm_oldbot) and
        everyone verifies again by DMing the new bot #packswap - until then they aren't matched. */
@@ -5476,35 +5442,6 @@ export async function swapTick(env) {
         try { await env.RATEBOARD_KV.put('grpdm_stop', 'bot switched', { expirationTtl: 30 * 86400 }); } catch (e) {}   // giveaway sending was the old bot's chats; the Saturday check still runs
         await env.RATEBOARD_KV.put('bot_switch_1127', JSON.stringify({ at: Date.now(), setAside: n && n.n }), { expirationTtl: 30 * 86400 });
         await db.prepare("INSERT INTO bot_log (at, kind, msg) VALUES (?, 'match', ?)").bind(Date.now(), `new bot account: ${n && n.n} old chats set aside, everyone verifies again`).run().catch(() => {}); } }
-    /* Swaps down by hand (Dennis, 2026-11-26 2:47pm AK: "feature is down, issue getting resolved"). A manual hold
-       never lifts by itself - only when he says it's fixed (swaps_hold and swaps_down deleted). */
-    if (!(await env.RATEBOARD_KV.get('swaps_down_set_1126'))) { await env.RATEBOARD_KV.put('swaps_down_set_1126', '1', { expirationTtl: 30 * 86400 });
-      await env.RATEBOARD_KV.put('swaps_hold', JSON.stringify({ at: Date.now(), tok, manual: true, why: 'swaps down by Dennis' }));
-      await env.RATEBOARD_KV.put('swaps_down', JSON.stringify({ at: Date.now(), msg: 'Feature is down, issue getting resolved. We\u2019ll post in the big group when it\u2019s fixed.' })); }
-    // Swaps back on (Dennis, 2026-11-27 3:39am AK): the hand hold and its "feature is down" notice come off, once.
-    if (!(await env.RATEBOARD_KV.get('swaps_down_lift_1127'))) { await env.RATEBOARD_KV.put('swaps_down_lift_1127', '1', { expirationTtl: 30 * 86400 });
-      const h0 = JSON.parse((await env.RATEBOARD_KV.get('swaps_hold')) || 'null'); if (h0 && h0.manual) await env.RATEBOARD_KV.delete('swaps_hold');
-      await env.RATEBOARD_KV.delete('swaps_down'); await db.prepare("INSERT INTO bot_log (at, kind, msg) VALUES (?, 'match', ?)").bind(Date.now(), 'hand hold lifted: swaps back on for verified members').run().catch(() => {}); }
-    // Down again by hand (Dennis, 2026-11-27 7:19am AK): same hold and notice; lifted only when he says.
-    if (!(await env.RATEBOARD_KV.get('swaps_down_set_1127b'))) { await env.RATEBOARD_KV.put('swaps_down_set_1127b', '1', { expirationTtl: 30 * 86400 });
-      await env.RATEBOARD_KV.put('swaps_hold', JSON.stringify({ at: Date.now(), tok, manual: true, why: 'swaps down by Dennis' }));
-      await env.RATEBOARD_KV.put('swaps_down', JSON.stringify({ at: Date.now(), msg: 'Feature is down, issue getting resolved. We\u2019ll post in the big group when it\u2019s fixed.' })); }
-    // Notice off (Dennis, 2026-11-29 1:47pm AK: remove "Feature is down..."). Only the notice: the hand hold stays, and the wall page still covers Swaps.
-    if (!(await env.RATEBOARD_KV.get('swaps_down_off_1129'))) { await env.RATEBOARD_KV.put('swaps_down_off_1129', '1', { expirationTtl: 30 * 86400 }); await env.RATEBOARD_KV.delete('swaps_down'); }
-    /* Swaps back (Dennis, 2026-11-29 1:53pm AK), once: the hand hold comes off; every swap, 160 and niche buy still
-       scheduled is cleared (no notifications for that); everyone's confirmation for today is cleared so nobody is
-       set until they confirm; then one notification to everyone with notifications on, in his words. */
-    if (!(await env.RATEBOARD_KV.get('swaps_back_1129'))) { await env.RATEBOARD_KV.put('swaps_back_1129', JSON.stringify({ at: Date.now(), running: 1 }), { expirationTtl: 30 * 86400 });
-      const out = { at: Date.now() };
-      try { await env.RATEBOARD_KV.delete('swaps_hold'); await env.RATEBOARD_KV.delete('swaps_down'); await env.RATEBOARD_KV.delete('swap_hourcounts_v3'); await env.RATEBOARD_KV.delete('swap_hourcounts_v4'); } catch (e) {}
-      try { const a = await db.prepare("UPDATE swap_matches SET status='cleared', note='cleared: swaps relaunched 2026-11-29' WHERE status IN ('pending','warned')").run(); out.matches = a.meta && a.meta.changes; } catch (e) { out.mErr = String(e.message).slice(0, 80); }
-      try { const b = await db.prepare("UPDATE swap_160 SET status='cancelled', note='cleared: swaps relaunched 2026-11-29' WHERE status IN ('pending','warned')").run(); out.s160 = b.meta && b.meta.changes; } catch (e) {}
-      try { const c = await db.prepare('UPDATE swap_users SET confirmDay=NULL WHERE confirmDay IS NOT NULL').run(); out.unconfirmed = c.meta && c.meta.changes; } catch (e) {}
-      try { await db.prepare("INSERT INTO bot_log (at, kind, msg) VALUES (?, 'match', ?)").bind(Date.now(), 'swaps back: hold lifted, schedule cleared, everyone confirms again').run(); } catch (e) {}
-      let keys = []; try { keys = (((await db.prepare('SELECT DISTINCT LOWER(key) AS k FROM push_subs').all()).results) || []).map(r => r.k).filter(Boolean); } catch (e) {}
-      out.people = keys.length; out.sent = 0;
-      for (const k of keys) { try { await pushTo(env, db, k, { title: 'Swaps are back! 🎉', body: 'Make sure yours are locked in now', url: '/swaps', tag: 'swapsback' }); out.sent++; } catch (e) {} }
-      out.done = 1; await env.RATEBOARD_KV.put('swaps_back_1129', JSON.stringify(out), { expirationTtl: 30 * 86400 }); }
     const hold = JSON.parse((await env.RATEBOARD_KV.get('swaps_hold')) || 'null');
     if (hold && !hold.manual && hold.tok !== tok) { await env.RATEBOARD_KV.delete('swaps_hold'); await env.RATEBOARD_KV.put('swaps_hold_lifted', String(Date.now()), { expirationTtl: 30 * 86400 }); await db.prepare("INSERT INTO bot_log (at, kind, msg) VALUES (?, 'match', ?)").bind(Date.now(), 'hold lifted: new bot token').run().catch(() => {}); }
     else if (hold && !hold.manual && hold.probe && hold.probe.ok >= 2) { await env.RATEBOARD_KV.delete('swaps_hold'); await env.RATEBOARD_KV.put('swaps_hold_lifted', String(Date.now()), { expirationTtl: 30 * 86400 });
@@ -5521,11 +5458,6 @@ export async function swapTick(env) {
       return null; }
   } catch (e) {}
   try { await confirmBypass(env, db); } catch (e) {}
-  /* Joke over (Dennis, 2026-11-17 21:36 AK): put back, once, the swaps and 160s it called off that are still ahead. */
-  try { if (!(await env.RATEBOARD_KV.get('joke_restore_1117'))) { await env.RATEBOARD_KV.put('joke_restore_1117', String(Date.now()), { expirationTtl: 7 * 86400 });
-    const a = await db.prepare("UPDATE swap_matches SET status='pending', note=NULL WHERE note='called off: no swaps tonight until 5am Alaska' AND status IN ('cancelling','cancelled') AND warnA IS NULL AND warnB IS NULL AND dueAt > ?").bind(Date.now() + 2 * 60000).run();
-    const b = await db.prepare("UPDATE swap_160 SET status='pending', note=NULL WHERE note='no swaps tonight until 5am Alaska' AND status='cancelled' AND warnS IS NULL AND warnB IS NULL AND dueAt > ?").bind(Date.now() + 2 * 60000).run();
-    await env.RATEBOARD_KV.put('joke_restore_1117', JSON.stringify({ at: Date.now(), m: (a.meta || {}).changes || 0, s: (b.meta || {}).changes || 0 }), { expirationTtl: 7 * 86400 }); } } catch (e) {}
   // Once an hour at :20 (before the :30 warnings). The claim is a database row (instant everywhere), not KV,
   // so two ticks can never both run matching in the same hour.
   const hour = new Date().toISOString().slice(0, 13);
@@ -6905,7 +6837,6 @@ const BOOST_OUT_SEED = { ncaaf: [
 async function boostOutList(env) {
   let kv = null; try { kv = JSON.parse((await env.RATEBOARD_KV.get(BOOST_OUT_KEY)) || 'null'); } catch (e) {}
   // One-off (2026-11-26): Gibbs was marked out by an accidental tap on Boosts. Take him off once.
-  try { if (kv && kv.nfl && !(await env.RATEBOARD_KV.get('boostout_fix_gibbs_1126'))) { const k = boostName('Jahmyr Gibbs'); if (kv.nfl[k] && /Boosts/.test(kv.nfl[k].note || '')) { delete kv.nfl[k]; await env.RATEBOARD_KV.put(BOOST_OUT_KEY, JSON.stringify(kv)); await env.RATEBOARD_KV.put('proj_force_v1_nfl', String(Date.now()), { expirationTtl: 7 * 86400 }); await env.RATEBOARD_KV.delete('boosttop_v11_' + etDay(Date.now())).catch(() => {}); } await env.RATEBOARD_KV.put('boostout_fix_gibbs_1126', '1', { expirationTtl: 7 * 86400 }); } } catch (e) {}
   if (!kv) { kv = {}; for (const [sp, rows] of Object.entries(BOOST_OUT_SEED)) { kv[sp] = {}; for (const [name, status, note, until] of rows) kv[sp][boostName(name)] = { name, status, note, until, at: Date.parse('2026-11-07T06:00:00Z') }; } }
   return kv;
 }
@@ -10019,8 +9950,8 @@ async function handle({ request, env, waitUntil }) {
     const owner = String(acc.who).toLowerCase() === 'dennis';
     if (op === 'giftcfg') {
       if (request.method === 'POST') { if (!owner) return forbidden('Only Dennis can change this.'); const b = await request.json().catch(() => ({}));
-        for (const k of ['grind', 'wrapped', 'flow']) if (b[k] != null) cfg[k] = !!b[k]; await env.RATEBOARD_KV.put('gift_cfg_v1', JSON.stringify(cfg)); }
-      return json({ owner, grind: owner || !!cfg.grind, wrapped: owner || !!cfg.wrapped, flow: !!cfg.flow, ...(owner ? { shared: { grind: !!cfg.grind, wrapped: !!cfg.wrapped, flow: !!cfg.flow } } : {}) });   // flow: members get the one-shot film (wrapflow.js)
+        for (const k of ['grind', 'wrapped', 'flow']) if (b[k] != null) cfg[k] = !!b[k]; if (typeof b.songIg === 'string') cfg.songIg = b.songIg.trim().replace(/^@|^https?:\/\/(www\.)?instagram\.com\/|[/?].*$/gi, '').replace(/[^\w.]/g, '').slice(0, 30); await env.RATEBOARD_KV.put('gift_cfg_v1', JSON.stringify(cfg)); }
+      return json({ owner, grind: owner || !!cfg.grind, wrapped: owner || !!cfg.wrapped, flow: !!cfg.flow, ...(owner ? { shared: { grind: !!cfg.grind, wrapped: !!cfg.wrapped, flow: !!cfg.flow }, song: { title: 'The Lightning Thief', by: 'Misc', bpm: 100, ig: cfg.songIg || '', links: [['Spotify', 'https://open.spotify.com/artist/4BFh4sekOEayodHxHFap1Q'], ['Apple Music', 'https://music.apple.com/us/artist/misc/1743454487'], ['TikTok', 'https://www.tiktok.com/@misc9000']] } } : {}) });   // flow: members get the one-shot film (wrapflow.js)
     }
     if (!owner && !cfg[op === 'grindnext' ? 'grind' : 'wrapped']) return json({ open: false });
     /* Dennis can open someone else's Wrapped (2026-12-25: "Add button for me only to manually check someone's"): u=<name>, his

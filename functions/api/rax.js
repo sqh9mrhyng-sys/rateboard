@@ -1222,11 +1222,6 @@ async function predReal(env) {
     try { await env.RATEBOARD_KV.delete('diag_dhcount_1125'); } catch (e) {}
     try { await env.RATEBOARD_KV.delete('diag_drai_1125'); await env.RATEBOARD_KV.delete('diag_drai2_1125'); } catch (e) {}
     try { await env.RATEBOARD_KV.delete('diag_exo_1125'); } catch (e) {}
-    /* One-off (Dennis, 2026-11-25 08:33 AK: "Kane is injured"): ESPN still lists him Active (hamstring - Bayern say he's
-       out for the time being), so he goes on the FC hand list; Dennis takes him off in Admin when he's back. */
-    try { if (!(await env.RATEBOARD_KV.get('kane_out_1125'))) { const K = 'boostout_v1'; const all = JSON.parse((await env.RATEBOARD_KV.get(K)) || '{}') || {};
-      all.soccer = all.soccer || {}; all.soccer.harrykane = { name: 'Harry Kane', status: 'Out', note: 'Hamstring - Bayern: out for the time being', until: '', at: Date.now() };
-      await env.RATEBOARD_KV.put(K, JSON.stringify(all)); await env.RATEBOARD_KV.put('kane_out_1125', '1', { expirationTtl: 30 * 86400 }); } } catch (e) {}
     try { await predSlipFit(env); } catch (e) {}
     // Nothing open to bet on (only locked markets left): one read a minute is enough.
     if (!out.games.some(g => !g.locked && !g.ended)) break;
@@ -1361,7 +1356,6 @@ async function predBuildTick(env, out) {
   if (!cfg.alerts || !(cfg.unit > 0)) return;
   const GOOD = cfg.minEv || 0.06;
   // One-time (2026-11-17): forget the sides flagged during the live flood so real pregame value alerts again.
-  try { if (!(await env.RATEBOARD_KV.get('pred_alert_reset_1117'))) { await env.RATEBOARD_KV.delete('pred_alert_state_v1'); await env.RATEBOARD_KV.put('pred_alert_reset_1117', '1', { expirationTtl: 7 * 86400 }); } } catch (e) {}
   let bets = [], port = {}, st = {};
   try { bets = JSON.parse((await env.RATEBOARD_KV.get('pred_bets_v1_' + who)) || '[]') || []; port = JSON.parse((await env.RATEBOARD_KV.get('pred_port_v1')) || '{}') || {}; st = JSON.parse((await env.RATEBOARD_KV.get('pred_alert_state_v1')) || '{}') || {}; } catch (e) {}
   const now = Date.now(), db = env.RATEBOARD_DB; let ch = false;
@@ -10001,22 +9995,6 @@ async function golfHoleLane(ctx) {
   const env = new Proxy(env0, { get: (t, k) => k === 'RS_AUTH_TOKEN' ? alt : t[k] }), o = new URL(ctx.request.url).origin;
   const call = async q => { const r = await handleGet({ request: new Request(`${o}/api/rax?${q}`), env, waitUntil: ctx.waitUntil }); const t = await r.text(); try { return JSON.parse(t); } catch (e) { return null; } };
   const out = {};
-  // One-off (2026-12-05): projections built again now that a missing season schedule is pieced together from the game log.
-  try { if (!(await env0.RATEBOARD_KV.get('projforce_1209'))) { await env0.RATEBOARD_KV.put('proj_force_v1_ncaaf', String(Date.now())); await env0.RATEBOARD_KV.put('projforce_1209', '1', { expirationTtl: 7 * 86400 }); } } catch (e) {}
-  try { if (!(await env0.RATEBOARD_KV.get('projforce_1205'))) { for (const sp of ['nba', 'nhl', 'ncaam', 'nfl', 'ncaaf']) await env0.RATEBOARD_KV.put(`proj_force_v1_${sp}`, String(Date.now())); await env0.RATEBOARD_KV.put('projforce_1205', '1', { expirationTtl: 7 * 86400 }); } } catch (e) {}
-  // One-off (2026-12-04): golf play values stored negative (bogeys and worse) made positive, like the cards.
-  try { if (!(await env0.RATEBOARD_KV.get('golf_abs_1204'))) { const db = env0.RATEBOARD_DB;
-      const r = await db.prepare("UPDATE plays SET value = ABS(value) WHERE sport='golf' AND value < 0").run();
-      try { await db.prepare('UPDATE g16_cards SET value = ABS(value) WHERE value < 0').run(); await db.prepare('UPDATE g16_packs SET total = (SELECT ROUND(SUM(ABS(value)), 2) FROM g16_cards c WHERE c.packId = g16_packs.packId) WHERE readAt IS NOT NULL').run(); } catch (e) {}
-      await db.prepare("UPDATE pack_snap SET at = 0 WHERE sport='golf'").run();
-      out.abs = (r.meta && r.meta.changes) || 0; await env0.RATEBOARD_KV.put('golf_abs_1204', '1', { expirationTtl: 30 * 86400 }); } } catch (e) { out.absErr = String(e.message || e).slice(0, 200); }
-  // One-off (2026-12-04): plays already read from a tournament still being played are taken out.
-  try { if (!(await env0.RATEBOARD_KV.get('golflive_clean_1204'))) { const db = env0.RATEBOARD_DB;
-      const rs = (await db.prepare("SELECT gameId AS g, MIN(day) AS d FROM gamelog WHERE sport='golf' AND season=2026 GROUP BY gameId").all()).results || [];
-      const live = rs.filter(x => x.d && Date.parse(String(x.d).slice(0, 10) + 'T00:00:00Z') + 5 * 86400000 >= Date.now()).map(x => Number(x.g));
-      let del = 0; for (const g of live) { const r = await db.prepare("DELETE FROM plays WHERE sport='golf' AND gameId=?").bind(g).run(); del += (r.meta && r.meta.changes) || 0; }
-      if (del) await db.prepare("UPDATE pack_snap SET at = 0 WHERE sport='golf' AND season=2026").run();
-      out.clean = { live, del }; await env0.RATEBOARD_KV.put('golflive_clean_1204', '1', { expirationTtl: 30 * 86400 }); } } catch (e) { out.cleanErr = String(e.message || e).slice(0, 200); }
   try { if (!(await env0.RATEBOARD_KV.get('golflane_seed'))) { out.seed = await call('plays=tagseed&sport=golf'); await env0.RATEBOARD_KV.put('golflane_seed', '1', { expirationTtl: 86400 }); } } catch (e) {}
   const n = (Number(await env0.RATEBOARD_KV.get('golflane_n').catch(() => 0)) || 0) + 1;
   try { await env0.RATEBOARD_KV.put('golflane_n', String(n)); } catch (e) {}
@@ -10063,27 +10041,6 @@ async function gapPush(ctx) {
      done it stops for good (botlane_done_1130). */
   const env0 = ctx.env, alt = env0.RS_SWAP_TOKEN || null;
   if (!alt) return;
-  /* One-off (2026-11-30): NFL players whose last logged game is 9+ days old (Bucs stopped at Nov 8, Hurts at Oct 11)
-     go back in line on this lane - box scores and rax both - so Boosts see their recent games. */
-  try { if (!(await env0.RATEBOARD_KV.get('nfl_restale_1130'))) { await env0.RATEBOARD_KV.put('nfl_restale_1130', String(Date.now()), { expirationTtl: 30 * 86400 });
-    const cut = new Date(Date.now() - 9 * 86400000).toISOString().slice(0, 10);
-    const ids = (((await env0.RATEBOARD_DB.prepare("SELECT playerId FROM gamelog WHERE sport='nfl' AND season=2026 GROUP BY playerId HAVING MAX(day) < ?").bind(cut).all()).results) || []).map(r => String(r.playerId));
-    let n = 0;
-    for (const k of ['gamelog_done_nfl_2026', 'gamelog_rax_nfl_2026']) { const o = JSON.parse((await env0.RATEBOARD_KV.get(k)) || 'null'); if (!o || !o.done) continue;
-      for (const id of ids) if (o.done[id] != null) { delete o.done[id]; n++; } await env0.RATEBOARD_KV.put(k, JSON.stringify(o)); }
-    await env0.RATEBOARD_KV.delete('botlane_done_1130');
-    await env0.RATEBOARD_KV.put('nfl_restale_1130_n', JSON.stringify({ at: Date.now(), players: ids.length, cleared: n }), { expirationTtl: 14 * 86400 });
-  } } catch (e) { try { await env0.RATEBOARD_KV.put('nfl_restale_1130_n', JSON.stringify({ err: String(e.message || e) })); } catch (e2) {} }
-  // Same for NBA (2026-11-30): players whose last logged game is 4+ days old go back in line.
-  try { if (!(await env0.RATEBOARD_KV.get('nba_restale_1130'))) { await env0.RATEBOARD_KV.put('nba_restale_1130', String(Date.now()), { expirationTtl: 30 * 86400 });
-    const cut = new Date(Date.now() - 4 * 86400000).toISOString().slice(0, 10), from = new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10);
-    const ids = (((await env0.RATEBOARD_DB.prepare("SELECT playerId FROM gamelog WHERE sport='nba' AND season=2027 GROUP BY playerId HAVING MAX(day) < ? AND MAX(day) >= ?").bind(cut, from).all()).results) || []).map(r => String(r.playerId));
-    let n = 0;
-    for (const k of ['gamelog_done_nba_2027', 'gamelog_rax_nba_2027']) { const o = JSON.parse((await env0.RATEBOARD_KV.get(k)) || 'null'); if (!o || !o.done) continue;
-      for (const id of ids) if (o.done[id] != null) { delete o.done[id]; n++; } await env0.RATEBOARD_KV.put(k, JSON.stringify(o)); }
-    await env0.RATEBOARD_KV.delete('botlane_done_1130');
-    await env0.RATEBOARD_KV.put('nba_restale_1130_n', JSON.stringify({ at: Date.now(), players: ids.length, cleared: n }), { expirationTtl: 14 * 86400 });
-  } } catch (e) { try { await env0.RATEBOARD_KV.put('nba_restale_1130_n', JSON.stringify({ err: String(e.message || e) })); } catch (e2) {} }
   try { if (await env0.RATEBOARD_KV.get('botlane_done_1130')) return; if (Number(await env0.RATEBOARD_KV.get('botlane_hold')) > Date.now()) return; } catch (e) { return; }
   const kvj = async k => { try { return JSON.parse((await env0.RATEBOARD_KV.get(k)) || 'null'); } catch (e) { return null; } };
   let job = null, phase = null;
@@ -10665,7 +10622,6 @@ export async function onRequestGet(ctx) {
     __wu('nicheNudge', nicheNudge(env).catch(() => {}));
     __wu('otdReminders', otdReminders(env).catch(() => {}));   // OTD claim reminders (2026-11-27)
     __wu('predFairAcc', predFairAcc(env).catch(() => {}));   // ONE-OFF: how accurate our fair % is (2026-11-27)
-    __wu('job@10421', (async () => { if (await env.RATEBOARD_KV.get('projgk_1127')) return; await env.RATEBOARD_KV.put('projgk_1127', '1', { expirationTtl: 30 * 86400 }); await env.RATEBOARD_KV.put('proj_force_v1_soccer', String(Date.now()), { expirationTtl: 7 * 86400 }); })().catch(() => {}));   // ONE-OFF: rebuild FC projections with goalkeepers   // Bulk player alerts (2026-11-27)   // swap comments at pack reset (2026-11-27)   // the board's comment checks (2026-11-27)
     __wu('grpDmTick', grpDmTick(env).catch(() => {}));   // group giveaway DM (2026-11-26, ends Saturday)
     ctx.waitUntil(env.RATEBOARD_KV.delete('diag_bulkalone2_1126').catch(() => {}));
     ctx.waitUntil(env.RATEBOARD_KV.delete('diag_bulktimes_1126').catch(() => {}));
