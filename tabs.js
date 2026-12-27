@@ -116,3 +116,26 @@
     try { new MutationObserver(function (ms) { for (var i = 0; i < ms.length; i++) if (ms[i].addedNodes.length || ms[i].type === 'characterData') { soon(); return; } }).observe(document.body, { childList: true, subtree: true, characterData: true }); } catch (e) {} }); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else go();
 })();
+
+/* The bar in the middle of the screen (Dennis, 2026-12-26, iPhone, /graphics): after the keyboard closes, iPhones can go on
+   laying the page out as if it were still open, so everything pinned to the screen (this bar, the clouds) stops a keyboard's
+   height too high. Once nobody is typing any more, the page is laid out again: a 1px scroll and back, the bar redrawn, and if
+   the screen still measures short, the viewport tag is set again, which makes the phone measure from scratch. */
+(function () {
+  if (window.rbSettle || !window.matchMedia || !matchMedia('(pointer:coarse)').matches) return;
+  var typing = function () { var a = document.activeElement; return !!(a && (a.isContentEditable || /^(TEXTAREA|SELECT)$/.test(a.tagName) || a.tagName === 'INPUT' && !/^(checkbox|radio|button|submit|range|file|color)$/i.test(a.type))); };
+  var most = {}, tall = function () { return Math.round(window.visualViewport ? Math.min(innerHeight, visualViewport.height * visualViewport.scale) : innerHeight); };
+  var note = function () { if (!typing()) most[innerWidth] = Math.max(most[innerWidth] || 0, tall()); };
+  var poll = 0, open = false;
+  window.rbSettle = function () {
+    if (typing()) return; var y = scrollY, x = scrollX, b = document.querySelector('.rbtab');
+    scrollTo(x, y + 1); scrollTo(x, Math.max(0, y - 1)); scrollTo(x, y);
+    if (b) { b.style.display = 'none'; void b.offsetHeight; b.style.display = ''; }
+    setTimeout(function () { if (typing() || tall() > (most[innerWidth] || 0) - 120) return; var m = document.querySelector('meta[name=viewport]'); if (!m) return; var c = m.content;
+      m.content = c.replace(/,?\s*viewport-fit=cover/, '') + ',height=' + most[innerWidth]; requestAnimationFrame(function () { m.content = c; scrollTo(x, y); }); }, 350); };
+  var done = function () { clearInterval(poll); poll = 0; open = false; setTimeout(window.rbSettle, 120); setTimeout(window.rbSettle, 700); };
+  addEventListener('focusin', function () { if (!typing() || open) return; open = true; poll = setInterval(function () { if (!typing()) done(); }, 300); });   // polled: a box closed with the cursor still in it sends no focusout
+  addEventListener('pageshow', function () { note(); setTimeout(window.rbSettle, 400); });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) setTimeout(window.rbSettle, 400); });
+  addEventListener('resize', note); addEventListener('orientationchange', function () { most = {}; setTimeout(note, 600); }); note();
+})();

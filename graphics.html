@@ -91,6 +91,8 @@
   .ctile .tn{font-size:12px;color:var(--mute);padding:0 2px}
 
   /* Ratings (Dennis, 2026-12-26) */
+  .rmv{color:var(--bad,#ff6b6b)} .rmv.sure{background:var(--bad,#ff6b6b);color:#1a0d0d;border-color:transparent}
+  .offl{margin:18px 0 0;padding:14px 16px;border:1px solid var(--line);border-radius:18px;background:var(--panel)} .offl h3{margin:0 0 4px;font-size:16px} .offl .r{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 0;border-top:1px solid var(--line)} .offl .r:first-of-type{margin-top:10px}
   .pill.back{color:var(--accent);border:1px solid color-mix(in srgb,var(--accent) 45%,var(--line))}
   .stars{position:relative;display:inline-block;vertical-align:-2px;line-height:0;color:color-mix(in srgb,var(--mute) 45%,transparent)} .stars i{display:flex;gap:1px} .stars i+i{position:absolute;inset:0 auto 0 0;overflow:hidden;color:var(--accent)} .stars svg{width:15px;height:15px;display:block;flex:none}
   .rt{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;margin:-4px 0 14px} .rt .rtb{border:0;background:none;padding:6px 0;cursor:pointer;display:inline-flex;align-items:center;gap:7px;font-weight:700;font-size:14px;min-height:36px} .rt .rtb u{text-decoration-color:var(--line);text-underline-offset:3px} .rt .rtb .none{color:var(--mute);font-weight:600}
@@ -415,7 +417,7 @@ const when = t => new Date(t).toLocaleString('en-US', { month: 'short', day: 'nu
 const NORATE = 3.5;   // no reviews yet sits where everyone's rating starts from
 const byRate = (a, b) => ((b.rating ? b.rating.score : NORATE) - (a.rating ? a.rating.score : NORATE)) || ((b.rating ? b.rating.by : 0) - (a.rating ? a.rating.by : 0)) || (b.updatedAt - a.updatedAt);
 function rateRow(c) { const r = c.rating; if (c.own) return '';
-  return `<div class="rt"><button class="rtb" type="button" data-revs="${esc(c.user)}">${r ? `${stars(r.avg)}<b>${r.avg.toFixed(1)}</b><u>${r.n} review${r.n === 1 ? '' : 's'}</u>` : '<span class="none">No reviews yet</span>'}</button>${r && r.took != null ? `<span class="hint">Usually takes ${lasted(r.took)}</span>` : ''}${c.mine ? '' : `<button class="btn gh sm" type="button" data-rate="${esc(c.user)}">Rate</button>`}</div>`; }
+  return `<div class="rt"><button class="rtb" type="button" data-revs="${esc(c.user)}">${r ? `${stars(r.avg)}<b>${r.avg.toFixed(1)}</b><u>${r.n} review${r.n === 1 ? '' : 's'}</u>` : '<span class="none">No reviews yet</span>'}</button>${r && r.took != null ? `<span class="hint">Usually takes ${lasted(r.took)}</span>` : ''}${c.mine ? '' : `<button class="btn gh sm" type="button" data-rate="${esc(c.user)}">Rate</button>`}${c.key && !c.own ? `<button class="btn gh sm rmv" type="button" data-rmv="${esc(c.key)}">Remove</button>` : ''}</div>`; }
 
 /* ---------- Browse ---------- */
 let DRAWN = '', ALL = [], ME = '', F = { q: '', open: false, sort: 'top', look: ls.get('rb_gfx_look') || '' };
@@ -450,12 +452,20 @@ function drawStats() {
   const st = ALL.reduce((n, c) => n + c.styles.length, 0), op = ALL.filter(c => avail(c).t === 2).length;
   $('#stats').innerHTML = `<span><b>${ALL.length}</b> creator${ALL.length === 1 ? '' : 's'}</span><span><b>${st}</b> style${st === 1 ? '' : 's'}</span><span><b>${op}</b> available now</span>`;
 }
+/* Dennis only: take a creator off the page, and put them back (2026-12-26). Their styles and reviews are kept. */
+let OFF = [];
+function drawOff() { let el = $('#offl'); if (!OFF.length) { if (el) el.remove(); return; } if (!el) { el = document.createElement('div'); el.id = 'offl'; el.className = 'offl'; $('#cards').after(el); }
+  el.innerHTML = `<h3>Removed creators</h3><p class="hint" style="margin:0">Only you can see this. They can't put themselves back.</p>${OFF.map(o => `<div class="r"><span>@${esc(o.user)}</span><button class="btn gh sm" type="button" data-back="${esc(o.key)}">Put back</button></div>`).join('')}`; }
+document.addEventListener('click', async e => { const r = e.target.closest('[data-rmv]'), k = e.target.closest('[data-back]'), b = r || k; if (!b || b.disabled) return;
+  if (r && !r.classList.contains('sure')) { r.classList.add('sure'); r.style.minWidth = r.offsetWidth + 'px'; r.textContent = 'Sure?'; setTimeout(() => { if (r.isConnected && !r.disabled) { r.classList.remove('sure'); r.textContent = 'Remove'; } }, 4000); return; }
+  b.disabled = true; const j = await api('remove', { key: r ? r.dataset.rmv : k.dataset.back, off: !!r }); if (j.error) { b.disabled = false; toast(j.error, true); return; }
+  const y = scrollY; const n = await api('list'); if (!n.error) { ALL = n.creators || []; OFF = n.off || []; drawStats(); drawBrowse(); drawOff(); scrollTo(0, y); } toast(r ? 'Removed. Put them back at the bottom of the page.' : 'They\'re back on the page.'); });
 async function loadBrowse() {
   $('#cards').innerHTML = `<div class="card"><div class="ch"><div class="av shim"></div><div class="who"><div class="shim" style="height:16px;width:140px"></div></div></div><div class="grid">${'<div class="shim" style="aspect-ratio:684/900"></div>'.repeat(3)}</div></div>`;
   const j = await api('list');
   if (j.error === 'Not open yet.') { $('.tabbar').hidden = true; $('.tools').hidden = true; $('#stats').innerHTML = ''; $('#cards').innerHTML = `<div class="empty"><h3>Coming soon</h3><p>This page isn't open yet.</p><a class="btn pri" href="/">Go to Home</a></div>`; return; }
   if (j.error) { $('#cards').innerHTML = `<div class="empty"><h3>Couldn't load</h3>${esc(j.error)}</div>`; return; }
-  ALL = j.creators || []; ME = j.me || ''; drawStats(); drawBrowse(); fromLink();
+  ALL = j.creators || []; ME = j.me || ''; OFF = j.off || []; drawOff(); drawStats(); drawBrowse(); fromLink();
 }
 $('#q').addEventListener('input', e => { F.q = e.target.value; drawBrowse(); });
 $('#fopen').onclick = () => { F.open = !F.open; $('#fopen').setAttribute('aria-pressed', F.open); drawBrowse(); };
@@ -496,7 +506,7 @@ function openLB(c, si, ii) {
     const o = e.target.closest('[data-si]'); if (o) return openLB(c, +o.dataset.si); if (e.target.closest('.nav.p')) step(-1); if (e.target.closest('.nav.n')) step(1); };
 }
 function step(d) { const n = LB.c.styles[LB.si].imgs.length; openLB(LB.c, LB.si, (LB.ii + d + n) % n); }
-function closeLB() { const el = $('#lb'); if (el) el.remove(); const was = LB; LB = null; document.body.style.overflow = ''; if (was && was.edit && !was.rev) drawStyles(); }
+function closeLB() { const el = $('#lb'); if (el && el.contains(document.activeElement)) document.activeElement.blur(); if (el) el.remove(); const was = LB; LB = null; document.body.style.overflow = ''; if (was && was.edit && !was.rev) drawStyles(); }
 addEventListener('keydown', e => { if (!LB) return; if (e.key === 'Escape') return LB.form ? null : closeLB(); if (!LB.edit && e.key === 'ArrowLeft') step(-1); if (!LB.edit && e.key === 'ArrowRight') step(1); });
 
 /* ---------- Reviews ---------- */
@@ -647,6 +657,7 @@ async function loadMine() {
   S = clean(j.styles || []); const b = blank(); S.push(b); OPEN.add(b.id);
   if ((j.noThumb || []).length) setTimeout(() => backfillThumbs(j.noThumb), 1500);
   SAVED = snap(); drawProfile(); drawStyles();
+  if (j.removed && !$('#offme')) { const w = document.createElement('p'); w.id = 'offme'; w.className = 'offl'; w.style.margin = '0 0 14px'; w.textContent = 'Your page was taken off Graphics, so members can\'t see it. Message Dennis if you think that\'s a mistake.'; $('#vc').prepend(w); }
 }
 const UPV = {};
 $('#styles').addEventListener('input', e => { const k = e.target.dataset.k, st = e.target.closest('[data-s]'); if (!k || !st) return;

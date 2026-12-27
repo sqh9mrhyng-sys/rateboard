@@ -12,6 +12,7 @@
 //   POST /api/gfx?op=review          leave one, or change yours {id}   {u, stars, text, style, asked, got, noTimes, data, thumb}
 //   POST /api/gfx?op=delreview       {id} yours (or any, for Dennis)
 //   POST /api/gfx?op=reportreview    {id, why} goes to Dennis's admin inbox
+//   POST /api/gfx?op=remove          {key, off} Dennis only: takes a creator off Browse (off:false puts them back)
 //   GET  /api/gfx?img=<id>           an image (public, cached for good - ids never change)
 //
 // Images live on the server's disk (DATA_DIR/gfx), never in the database. Limits: 1.5 MB an image,
@@ -31,6 +32,8 @@ const DDL = [
 let ready = false;
 async function prep(db) { if (ready) return; for (const d of [...DDL, ...RV_DDL]) await db.prepare(d).run();
   try { await db.prepare('ALTER TABLE gfx_creators ADD COLUMN bg TEXT').run(); } catch (e) {}   // card background (2026-11-19)
+  // Taken off by Dennis (2026-12-26). Apart from `hidden`, which is the creator's own switch: saving never clears this.
+  try { await db.prepare('ALTER TABLE gfx_creators ADD COLUMN removed INTEGER').run(); } catch (e) {}
   ready = true; }
 // Card looks: rarity:background (2026-11-19). Old saves were the background alone (Iconic).
 const LOOKS = { iconic: ['swirl', 'bolt', 'hex', 'shards', 'rings', 'camo', 'stripes', 'dots'], mystic: ['camo', 'stripes', 'dots', 'rings', 'hex', 'bolt'], legendary: ['camo', 'stripes', 'dots', 'rings', 'shards', 'hex'] };
@@ -70,7 +73,7 @@ async function realNames(db) {
   return rs;
 }
 // A creator on Browse by the name shown there (or their site name).
-async function creatorKey(db, rs, u) { if (!u) return null; const l = ((await db.prepare('SELECT key FROM gfx_creators WHERE COALESCE(hidden,0)=0').all()).results || []).map(r => r.key);
+async function creatorKey(db, rs, u) { if (!u) return null; const l = ((await db.prepare('SELECT key FROM gfx_creators WHERE COALESCE(hidden,0)=0 AND COALESCE(removed,0)=0').all()).results || []).map(r => r.key);
   return l.find(k => String(nameOf(rs, k)).toLowerCase() === u) || l.find(k => String(k).toLowerCase() === u) || null; }
 const nameOf = (rs, k) => rs[String(k).toLowerCase()] || k;
 const drop = id => { try { fs.unlinkSync(path.join(DIR, id)); } catch (e) {} fs.rmSync(path.join(DIR, id + '_t'), { force: true }); };
@@ -96,15 +99,17 @@ export async function onRequest(ctx) {
   else if (!me) return json({ error: 'Sign in first.' }, 401);
 
   if (op === 'list') {
-    const rows = ((await db.prepare('SELECT key, link, bio, open, unit, bg, styles, updatedAt FROM gfx_creators WHERE COALESCE(hidden,0)=0').all()).results) || [];
+    const rows = ((await db.prepare('SELECT key, link, bio, open, unit, bg, styles, updatedAt FROM gfx_creators WHERE COALESCE(hidden,0)=0 AND COALESCE(removed,0)=0').all()).results) || [];
     const rs = await realNames(db);
     const rv = new Map(); for (const r of ((await db.prepare('SELECT creator, who, stars, asked, got FROM gfx_reviews').all()).results || [])) (rv.get(r.creator) || rv.set(r.creator, []).get(r.creator)).push(r);
+    const boss = ADMINS.includes(String(me || '').toLowerCase());
     const creators = rows.map(r => { let st = []; try { st = JSON.parse(r.styles || '[]') || []; } catch (e) {}
       // Every style with a design, in the creator's order (6 limit removed 2026-11-20).
       st = st.filter(s => s.imgs && s.imgs.length).slice(0, MAX_STYLES);
       const name = rs[String(r.key).toLowerCase()] || r.key;
-      return { user: name, link: 'https://www.realapp.com/u/' + encodeURIComponent(name), bio: r.bio || '', open: !!r.open, unit: 'rax', bg: look(r.bg), styles: st, updatedAt: r.updatedAt, rating: ratingOf(rv.get(r.key) || []), mine: me === r.key || undefined }; })
+      return { user: name, link: 'https://www.realapp.com/u/' + encodeURIComponent(name), bio: r.bio || '', open: !!r.open, unit: 'rax', bg: look(r.bg), styles: st, updatedAt: r.updatedAt, rating: ratingOf(rv.get(r.key) || []), mine: me === r.key || undefined, ...(boss ? { key: r.key } : {}) }; })
       .filter(c => c.styles.length).sort((a, b) => (b.open - a.open) || (b.updatedAt - a.updatedAt));
+    if (boss) { const off = ((await db.prepare('SELECT key, removed FROM gfx_creators WHERE COALESCE(removed,0)>0 ORDER BY removed DESC').all()).results) || []; return json({ creators, me, boss: true, off: off.map(r => ({ key: r.key, user: nameOf(rs, r.key), at: Number(r.removed) })) }); }
     return json({ creators, me });
   }
   if (op === 'reviews') {
@@ -114,15 +119,20 @@ export async function onRequest(ctx) {
       reviews: rows.map(r => ({ id: r.id, by: me ? nameOf(rs, r.who) : null, own: r.who === me || undefined, stars: r.stars, text: r.text, style: r.style, img: r.img, asked: r.asked, got: r.got, ts: r.ts, edited: r.edited })) });
   }
   if (op === 'mine') {
-    const r = await db.prepare('SELECT link, bio, open, hidden, unit, bg, styles FROM gfx_creators WHERE key=?').bind(me).first();
+    const r = await db.prepare('SELECT link, bio, open, hidden, unit, bg, styles, removed FROM gfx_creators WHERE key=?').bind(me).first();
     const imgs = ((await db.prepare('SELECT id FROM gfx_imgs WHERE key=? ORDER BY at').bind(me).all()).results || []).map(x => x.id);
     let styles = []; try { styles = JSON.parse((r && r.styles) || '[]') || []; } catch (e) {}
-    return json({ me, profile: r ? { link: r.link || '', bio: r.bio || '', open: !!r.open, hidden: !!r.hidden, unit: r.unit || 'rax', bg: look(r.bg) } : null, styles, imgs,
+    return json({ me, removed: r && Number(r.removed) > 0 || undefined, profile: r ? { link: r.link || '', bio: r.bio || '', open: !!r.open, hidden: !!r.hidden, unit: r.unit || 'rax', bg: look(r.bg) } : null, styles, imgs,
       noThumb: imgs.filter(id => !fs.existsSync(path.join(DIR, id + '_t'))) });
   }
   if (request.method !== 'POST') return json({ error: 'POST only.' }, 405);
   let b = {}; try { b = await request.json(); } catch (e) { return json({ error: 'Bad request.' }, 400); }
 
+  if (op === 'remove') {
+    if (!ADMINS.includes(String(me).toLowerCase())) return json({ error: 'Only Dennis can do this.' }, 403);
+    const k = str(b.key, 60), r = await db.prepare('SELECT key FROM gfx_creators WHERE key=?').bind(k).first(); if (!r) return json({ error: 'That creator is gone.' }, 404);
+    await db.prepare('UPDATE gfx_creators SET removed=? WHERE key=?').bind(b.off === false ? 0 : Date.now(), r.key).run(); return json({ ok: true });
+  }
   if (op === 'review') {
     if (!(await allow(url.origin, 'gfxrv:' + me, 12, 3600))) return json({ error: 'That\'s a lot of reviews this hour - try again later.' }, 429);
     const c = cleanReview(b); if (c.error) return json({ error: c.error }, 400); const v = c.v, now = Date.now();
