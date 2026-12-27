@@ -6153,7 +6153,9 @@ export async function wrapScan(env, db, me, admin, quiet) {
   await scanTables(db);
   const now = Date.now(), u = await db.prepare('SELECT rsUser, hashId, scannedAt, LENGTH(passes) AS len FROM swap_users WHERE key=?').bind(me).first();
   const at = Number(u && u.scannedAt) || 0, have = at > 0 && Number(u.len) > 2, keep = why => ({ done: true, kept: why, scannedAt: at });
-  if (have && now - at < (admin ? 1 : await scanEvery(env)) * 60000) return { done: true, recent: true, scannedAt: at };
+  /* One read from Real a day for each account (Dennis, 2026-12-26: "only auto scan people's accounts once a day then cache it"):
+     any scan since midnight ET counts, his too. `quiet` is him tapping "Scan them now" on someone else's. */
+  if (have && (quiet ? now - at < 60000 : etDay(at) === etDay(now))) return { done: true, recent: true, scannedAt: at };
   const running = await loadJob(db, me); if (running && !running.oneOnly) return have ? keep('running') : { wait: 3000 };
   const rest = Number(await env.RATEBOARD_KV.get('wrapscan_rest').catch(() => 0)) || 0;
   if (rest > now) return have ? keep('busy') : { wait: Math.min(30000, rest - now + 500), busy: true };

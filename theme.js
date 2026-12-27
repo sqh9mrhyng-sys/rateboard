@@ -42,6 +42,23 @@
   window.rbStill = function (u) { return !!(u && u.still) || (window.RB_PHONE && !(u && u.phoneMove)); };
   window.rbMoveSet = function (on) { return window.RB_PHONE ? (on ? { phoneMove: true, still: false } : { phoneMove: false }) : { still: !on }; };   // what the switch saves
   if (window.rbStill(p)) document.documentElement.classList.add('rb-still');
+  /* Light look for phones that can't keep up (2026-12-26, grilupi74: still laggy with the clouds off). The frosted boxes were
+     the cost: each one blurs what is behind it again on every frame of a scroll. A phone that keeps dropping to under 20
+     frames a second while scrolling, or has 3 GB of memory or less, gets solid boxes and no cloud texture, kept for 30 days.
+     Everyone else sees no change. */
+  var LK = 'rb_lite_v1', H = document.documentElement, lite = false; try { lite = Number(localStorage.getItem(LK)) > Date.now(); } catch (e) {}
+  if (window.RB_PHONE && navigator.deviceMemory && navigator.deviceMemory <= 3) lite = true;
+  window.rbLite = function (on) { try { on ? localStorage.setItem(LK, String(Date.now() + 30 * 86400000)) : localStorage.removeItem(LK); } catch (e) {} H.classList.toggle('rb-lite', !!on); };
+  var sty = document.createElement('style'); sty.textContent = 'html.rb-lite *,html.rb-lite *::before,html.rb-lite *::after{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}'
+    + 'html.rb-lite.glass-on{--g-bg:color-mix(in srgb,var(--panel,#1e2432) 90%,transparent)}html.rb-lite.glass-on body::after{display:none!important}html.rb-lite.glass-on body::before{animation:none!important;will-change:auto}'
+    + 'html.rb-lite.glass-on .rbnav-top,html.rb-lite.glass-on .rbnav-m,html.rb-lite .rbtab.rbtab{background:var(--panel,#1e2432)!important}html.rb-lite #rbsat{background:color-mix(in srgb,var(--bg,#141925) 88%,transparent)}'
+    + 'html.rb-lite.glass-on body section,html.rb-lite.glass-on body .card,html.rb-lite.glass-on body .tile{box-shadow:none!important}';
+  (document.head || H).appendChild(sty);
+  if (lite) H.classList.add('rb-lite');
+  else if (window.RB_PHONE && window.requestAnimationFrame) { var bad = 0, on = false, end = 0, last = 0, n = 0, slow = 0, from = Date.now();
+    var f = function (t) { if (last) { n++; if (t - last > 50) slow++; } last = t; if (Date.now() < end) return requestAnimationFrame(f); on = false; if (n >= 8 && slow / n > .35) bad++; else if (n >= 20) bad = Math.max(0, bad - 1); if (bad >= 3) { removeEventListener('scroll', s); window.rbLite(true); } };
+    var s = function () { if (Date.now() - from < 4000 || document.hidden) return; end = Date.now() + 180; if (!on) { on = true; last = 0; n = 0; slow = 0; requestAnimationFrame(f); } };
+    addEventListener('scroll', s, { passive: true }); }
 })();
 /* Background clouds (2026-12-18, Misc > Background). A member's own clouds replace the default ones: each has a spot on
    the screen (x, y in % of the screen), a size, a strength and a colour ('tile' / 'accent' follow the theme). The cloud
