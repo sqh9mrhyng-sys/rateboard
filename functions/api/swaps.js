@@ -9955,6 +9955,17 @@ async function handle({ request, env, waitUntil }) {
   if (op === 'swapdemand') { if (!acc.who) return json({ error: 'Sign in first.' }, 401); return json({ ...(await swapDemand(env, db)), mine: !!(acc.swaps || acc.admin) }); }
   /* "Who should I grind next?" and Rax Wrapped (Dennis, 2026-12-25): his alone until he shows each one to members (the
      switch on /wrapped). Both read the signed-in member's own last scan and nothing else. */
+  /* The Wrapped song's links: who saw the credit and who tapped which one (Dennis, 2026-12-27: "are we able to track how many
+     people click his socials?"). One row per member and link; only the counts go out, and only to him. */
+  if (op === 'songclick') {
+    if (!acc.who) return json({ error: 'Sign in first.' }, 401); if (request.method !== 'POST') return json({ error: 'POST only.' }, 405);
+    const b = await request.json().catch(() => ({})), k = String((b || {}).k || ''), who = String(acc.who).toLowerCase(), n0 = Date.now(); if (!['seen', 'spotify', 'apple', 'tiktok', 'instagram'].includes(k)) return json({ error: 'No such link.' }, 400);
+    if (who === 'dennis') return json({ ok: true, own: true });
+    let c0 = {}; try { c0 = JSON.parse((await env.RATEBOARD_KV.get('gift_cfg_v1')) || '{}') || {}; } catch (e) {} if (!c0.wrapped) return json({ ok: true, open: false });
+    await db.prepare('CREATE TABLE IF NOT EXISTS song_clicks (song TEXT, k TEXT, who TEXT, n INTEGER, first INTEGER, last INTEGER, PRIMARY KEY (song, k, who))').run();
+    await db.prepare('INSERT INTO song_clicks (song, k, who, n, first, last) VALUES (?1, ?2, ?3, 1, ?4, ?4) ON CONFLICT(song, k, who) DO UPDATE SET n = n + 1, last = ?4 WHERE ?4 - last > 3000').bind('lightning-thief', k, who, n0).run();
+    return json({ ok: true });
+  }
   if (op === 'giftcfg' || op === 'grindnext' || op === 'wrapped' || op === 'wrapscan') {
     if (!acc.who) return json({ error: 'Sign in first.' }, 401);
     let cfg = {}; try { cfg = JSON.parse((await env.RATEBOARD_KV.get('gift_cfg_v1')) || '{}') || {}; } catch (e) {}
@@ -9962,7 +9973,8 @@ async function handle({ request, env, waitUntil }) {
     if (op === 'giftcfg') {
       if (request.method === 'POST') { if (!owner) return forbidden('Only Dennis can change this.'); const b = await request.json().catch(() => ({}));
         for (const k of ['grind', 'wrapped', 'flow']) if (b[k] != null) cfg[k] = !!b[k]; if (typeof b.songIg === 'string') cfg.songIg = b.songIg.trim().replace(/^@|^https?:\/\/(www\.)?instagram\.com\/|[/?].*$/gi, '').replace(/[^\w.]/g, '').slice(0, 30); await env.RATEBOARD_KV.put('gift_cfg_v1', JSON.stringify(cfg)); }
-      return json({ owner, grind: owner || !!cfg.grind, wrapped: owner || !!cfg.wrapped, flow: !!cfg.flow, ...(owner ? { shared: { grind: !!cfg.grind, wrapped: !!cfg.wrapped, flow: !!cfg.flow }, song: { title: 'The Lightning Thief', by: 'Misc', bpm: 100, ig: cfg.songIg || '', links: [['Spotify', 'https://open.spotify.com/artist/4BFh4sekOEayodHxHFap1Q'], ['Apple Music', 'https://music.apple.com/us/artist/misc/1743454487'], ['TikTok', 'https://www.tiktok.com/@misc9000']] } } : {}) });   // flow: members get the one-shot film (wrapflow.js)
+      const clicks = {}; if (owner) try { for (const r of ((await db.prepare("SELECT k, COUNT(*) AS p, SUM(n) AS n FROM song_clicks WHERE song='lightning-thief' GROUP BY k").all()).results) || []) clicks[r.k] = { people: Number(r.p), taps: Number(r.n) }; } catch (e) {}
+      return json({ owner, grind: owner || !!cfg.grind, wrapped: owner || !!cfg.wrapped, flow: !!cfg.flow, ...(owner ? { shared: { grind: !!cfg.grind, wrapped: !!cfg.wrapped, flow: !!cfg.flow }, song: { title: 'The Lightning Thief', by: 'Misc', bpm: 100, clicks, ig: cfg.songIg || '', links: [['Spotify', 'https://open.spotify.com/artist/4BFh4sekOEayodHxHFap1Q'], ['Apple Music', 'https://music.apple.com/us/artist/misc/1743454487'], ['TikTok', 'https://www.tiktok.com/@misc9000']] } } : {}) });   // flow: members get the one-shot film (wrapflow.js)
     }
     if (!owner && !cfg[op === 'grindnext' ? 'grind' : 'wrapped']) return json({ open: false });
     /* Dennis can open someone else's Wrapped (2026-12-25: "Add button for me only to manually check someone's"): u=<name>, his
@@ -10970,7 +10982,7 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
   if (publicCall && !(await allow(url.origin, 'pub:' + op + ':' + (request.headers.get('cf-connecting-ip') || ''), op === 'otdpool' ? 240 : 120, 60))) return json({ error: 'Too many loads - wait a minute.' }, 429);
   /* What signed-out visitors can open, signed-in members can too (2026-12-17, @sofakingsunited: Projections added to
      Your account said "Your account does not have this" - only the Projections page itself passed page=boosts). */
-  const memberPub = !!acc.who && (PUBLIC_OPS.has(op) || op === 'supnudge' || op === 'supporterme' || op === 'swapdemand' || op === 'giftcfg' || op === 'grindnext' || op === 'wrapped' || op === 'wrapscan' || op === 'otdvsbest' || AI_OPS.has(op));   // + any signed-in member's own support bar and badge; the AI ops check their own access list
+  const memberPub = !!acc.who && (PUBLIC_OPS.has(op) || op === 'supnudge' || op === 'supporterme' || op === 'swapdemand' || op === 'giftcfg' || op === 'songclick' || op === 'grindnext' || op === 'wrapped' || op === 'wrapscan' || op === 'otdvsbest' || AI_OPS.has(op));   // + any signed-in member's own support bar and badge; the AI ops check their own access list
   if (testCall || publicCall || g16Call || memberPub || INTERNAL_TRUST.has(request)) { /* allowed */ }
   else if (acc.busy && !boostCall && !packCall) return json({ error: 'The site is busy for a moment - trying again…', busy: true }, 503);
   else if (!acc.ok && !boostCall && !packCall && !publicCall) {
