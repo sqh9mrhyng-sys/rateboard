@@ -28,6 +28,7 @@
   .pick{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
   .pick select{width:100%;min-height:44px;padding:0 12px;border-radius:12px;border:1px solid var(--line);background:var(--panel2);font-size:16px}
   .ck{display:flex;align-items:center;gap:9px;min-height:44px;margin-top:4px;font-size:14.5px;cursor:pointer}.ck input{width:20px;height:20px;accent-color:var(--accent);margin:0}
+  .cks{display:flex;flex-wrap:wrap;gap:0 22px}
   .sum{font-weight:700;margin:2px 0 6px}
   .row{display:grid;grid-template-columns:30px 42px minmax(0,1fr) auto;gap:10px;align-items:center;width:100%;padding:10px 2px;border:0;border-top:1px solid var(--line);background:none;text-align:left;cursor:pointer}
   .it:first-child .row{border-top:0}
@@ -36,8 +37,10 @@
   .nm b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.nm small{display:block;color:var(--mute);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .mix{display:flex;height:5px;border-radius:5px;overflow:hidden;margin-top:6px;gap:1px}.mix i{display:block;min-width:2px}
   .v{text-align:right;font-weight:900;font-size:20px;font-variant-numeric:tabular-nums;line-height:1.1}.v small{display:block;color:var(--mute);font-weight:600;font-size:12px}
-  .det{padding:2px 0 14px;overflow-x:auto}
+  .det{padding:2px 0 14px}.tw{overflow-x:auto}
   table{border-collapse:collapse;width:100%;font-size:13.5px;font-variant-numeric:tabular-nums}th,td{padding:7px 6px;text-align:right;border-top:1px solid var(--line);white-space:nowrap}th{color:var(--mute);font-weight:700;border-top:0}th:first-child,td:first-child{text-align:left;font-weight:700;position:sticky;left:0;background:var(--panel)}td.z{color:var(--mute);opacity:.55}tr.on td{color:var(--accent);font-weight:900;opacity:1}tr.all td{font-weight:800}td i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:8px}
+  .tabs{display:flex;gap:6px;margin:4px 0 8px}.tabs button{border:1px solid var(--line);background:none;font-weight:700;font-size:14px;min-height:40px;padding:0 14px;border-radius:999px;cursor:pointer}.tabs button[aria-pressed=true]{background:var(--panel2);border-color:var(--accent)}
+  .pp{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;min-height:52px;padding:8px 2px;border-top:1px solid var(--line);color:inherit;text-decoration:none}.pp b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pp small{display:block;color:var(--mute);font-size:13px}.pp .opn{text-align:right;color:var(--accent);font-weight:700;font-size:14px;white-space:nowrap}.pp i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}
   .more{display:block;width:100%;margin-top:10px}.empty{color:var(--mute);padding:14px 4px;margin:0}
   :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 </style>
@@ -53,7 +56,8 @@
   <section id="ctl" hidden>
     <input id="q" type="search" placeholder="Try: rare Chris Sale 2025" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Search a player">
     <div class="rar" id="rar" role="group" aria-label="Rarity"></div>
-    <label class="ck" id="pw"><input type="checkbox" id="plus"><span id="pl">Or better</span></label>
+    <div class="cks"><label class="ck"><input type="checkbox" id="cap"><span>Over the cap</span></label><label class="ck" id="pw"><input type="checkbox" id="plus"><span id="pl">Or better</span></label></div>
+    <p class="note" id="capn" hidden>Passes that already earned all the OTD rax Real allows at their level. General, Iconic players and seasons still being played have no cap.</p>
     <div class="pick"><select id="sp" aria-label="Sport"></select><select id="y" aria-label="Year"></select>
       <select id="by" aria-label="Group by"><option value="season">By year</option><option value="all">Years combined</option></select><select id="k" aria-label="Players or teams"><option value="p">Players</option><option value="t">Team passes</option></select></div>
   </section>
@@ -68,37 +72,48 @@ const yr = (s, e) => s === 'ufc' ? '' : back.has(s) ? `${e - 1}-${String(e).slic
 const when = t => new Date(t).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 let tok = ''; try { tok = localStorage.getItem('ratebrd_token_v1') || ''; } catch (e) {}
 const api = async (p, o = {}) => { try { const r = await fetch('/api/swaps?op=census' + p, { ...o, headers: tok ? { 'x-rb-token': tok } : {} }), j = await r.json(); return r.ok ? j : { error: j.error || 'Something went wrong. Try again.', code: r.status }; } catch (e) { return { error: 'Could not reach the site. Try again.' }; } };
-const F = { r: '', sp: '', y: '', by: 'season', k: 'p', plus: false }; let ROWS = [], TOTAL = 0, seq = 0, SPS = '', YRS = '', poll = 0, auto = false;
+const F = { r: '', sp: '', y: '', by: 'season', k: 'p', plus: false, cap: false }; let ROWS = [], TOTAL = 0, seq = 0, SPS = '', YRS = '', poll = 0, auto = false;
 $('#rar').innerHTML = `<button type="button" data-r="">Any rarity</button>` + RN.map((n, i) => `<button type="button" data-r="${i}" style="--c:${RC[i]}">${n}</button>`).join('');
 /* "rare chris sale 2025": rarity and year words in the search work as the filters; everything else is the name. */
 function asked() { const o = { ...F, q: '' }, keep = []; for (const w of $('#q').value.trim().split(/\s+/).filter(Boolean)) { const i = RN.findIndex(n => n.toLowerCase() === w.toLowerCase()); if (i >= 0) o.r = String(i); else if (/^20[12]\d$/.test(w)) o.y = w; else keep.push(w); } o.q = keep.join(' '); return o; }
-const query = (o, off) => `&q=${encodeURIComponent(o.q)}&r=${o.r}&plus=${o.plus && o.r !== '' ? 1 : ''}&sp=${o.sp}&y=${o.y}&by=${o.by}&k=${o.k}&off=${off}`;
-function marks(o) { $('#rar').querySelectorAll('button').forEach(b => { const on = b.dataset.r === o.r; if (on && b.getAttribute('aria-pressed') === 'false') { const w = $('#rar'); w.scrollTo({ left: b.offsetLeft - w.offsetLeft - (w.clientWidth - b.offsetWidth) / 2, behavior: 'smooth' }); } b.setAttribute('aria-pressed', on); }); $('#pw').hidden = o.r === '' || o.r === '7'; $('#pl').textContent = o.r === '' ? '' : `${RN[o.r]} or better`; $('#y').value = o.y; }
+const query = (o, off) => `&q=${encodeURIComponent(o.q)}&r=${o.r}&plus=${o.plus && o.r !== '' ? 1 : ''}&sp=${o.sp}&y=${o.y}&by=${o.by}&k=${o.k}&cap=${o.cap ? 1 : ''}&off=${off}`;
+function marks(o) { $('#rar').querySelectorAll('button').forEach(b => { const on = b.dataset.r === o.r; if (on && b.getAttribute('aria-pressed') === 'false') { const w = $('#rar'); w.scrollTo({ left: b.offsetLeft - w.offsetLeft - (w.clientWidth - b.offsetWidth) / 2, behavior: 'smooth' }); } b.setAttribute('aria-pressed', on); }); $('#pw').hidden = o.r === '' || o.r === '7'; $('#pl').textContent = o.r === '' ? '' : `${RN[o.r]} or better`; $('#y').value = o.y; $('#capn').hidden = !o.cap; }
 function row(x, i, o) { const sum = x.c.reduce((a, v) => a + v, 0), ini = String(x.n || '?').split(' ').map(w => w[0]).join('').slice(0, 2);
-  return `<div class="it"><button type="button" class="row" data-pk="${esc(x.pk)}" aria-expanded="false"><span class="rk">${i + 1}</span><span class="hs"><span>${esc(ini)}</span>${x.av ? `<img alt="" loading="lazy" src="https://media.realapp.com/assets/players/default/medium/${x.av}.webp" onerror="this.remove()">` : ''}</span>
+  return `<div class="it"><button type="button" class="row" data-pk="${esc(x.pk)}" data-se="${x.se || ''}" aria-expanded="false"><span class="rk">${i + 1}</span><span class="hs"><span>${esc(ini)}</span>${x.av ? `<img alt="" loading="lazy" src="https://media.realapp.com/assets/players/default/medium/${x.av}.webp" onerror="this.remove()">` : ''}</span>
     <span class="nm"><b>${esc(x.n || 'Name not saved')}</b><small>${SP[x.sp] || esc(x.sp)}${x.se != null ? ' ' + yr(x.sp, x.se) : x.yrs > 1 ? `, ${x.yrs} years` : ''}${x.t && o.k === 'p' ? ', ' + esc(x.t) : ''}</small><span class="mix" aria-hidden="true">${x.c.map((v, r) => v ? `<i style="flex:${v / sum};background:${RC[r]};opacity:${o.r === '' || Number(o.r) === r || o.plus && r > Number(o.r) ? 1 : .22}"></i>` : '').join('')}</span></span>
     <span class="v">${n0(x.v)}<small>${x.v === 1 ? 'person' : 'people'}</small></span></button><div class="det" hidden></div></div>`; }
 async function load(more) { const o = asked(), me = ++seq; marks(o); const j = await api(query(o, more ? ROWS.length : 0)); if (me !== seq) return; if (j.error) { fail(j); return; } state(j); if (j.none) return;
   ROWS = more ? ROWS.concat(j.rows) : j.rows; TOTAL = j.total; $('#ctl').hidden = $('#box').hidden = false;
   const s = Object.keys(SP).filter(k => j.sports.includes(k)); if (SPS !== s.join()) { SPS = s.join(); $('#sp').innerHTML = '<option value="">All sports</option>' + s.map(k => `<option value="${k}">${SP[k]}</option>`).join(''); $('#sp').value = F.sp; }
   if (YRS !== j.years.join()) { YRS = j.years.join(); $('#y').innerHTML = '<option value="">All years</option>' + j.years.map(v => `<option value="${v}">${v}</option>`).join(''); $('#y').value = o.y; }
-  const rn = o.r === '' ? '' : RN[o.r] + (o.plus && o.r !== '7' ? ' or better' : ''); $('#sum').textContent = `${n0(TOTAL)} ${o.by === 'season' ? 'result' : o.k === 't' ? 'team' : 'player'}${TOTAL === 1 ? '' : 's'}${rn ? ', ' + rn : ''}. Most people first.`;
+  const rn = o.r === '' ? '' : RN[o.r] + (o.plus && o.r !== '7' ? ' or better' : ''); $('#sum').textContent = `${n0(TOTAL)} ${o.by === 'season' ? 'result' : o.k === 't' ? 'team' : 'player'}${TOTAL === 1 ? '' : 's'}${rn ? ', ' + rn : ''}${o.cap ? ', over the cap' : ''}. Most people first.`;
   const h = (more ? j.rows : ROWS).map((x, i) => row(x, i + (more ? ROWS.length - j.rows.length : 0), o)).join(''); if (more) $('#list').insertAdjacentHTML('beforeend', h); else $('#list').innerHTML = h || `<p class="empty">Nobody counted has that${o.q ? '' : ' yet'}. Try another spelling, year or rarity.</p>`;
   $('#more').hidden = ROWS.length >= TOTAL; if (TOTAL === 1 && !more) open1($('#list .row')); }
-async function open1(b) { const d = b.nextElementSibling, on = d.hidden; b.setAttribute('aria-expanded', on); d.hidden = !on; if (!on || d.innerHTML) return; d.innerHTML = '<p class="empty">Loading…</p>'; const j = await api('&pk=' + encodeURIComponent(b.dataset.pk)); if (j.error) { d.innerHTML = `<p class="empty">${esc(j.error)}</p>`; return; }
-  const x = j.one, sp = x.pk.split(':')[0], o = asked(), sum = a => a.reduce((p, v) => p + v, 0), se = Object.keys(x.s).map(Number).sort((a, b) => b - a), many = se.length > 1;
-  const cols = [...(many ? [['Any year', x.x, sum(x.m)]] : []), ...se.map(s => [yr(sp, s) || 'UFC', x.s[s], sum(x.s[s])])];
-  d.innerHTML = `<table><thead><tr><th>Rarity</th>${cols.map(c => `<th>${c[0]}</th>`).join('')}</tr></thead><tbody>${RN.map((n, r) => `<tr class="${String(r) === o.r ? 'on' : ''}"><td><i style="background:${RC[r]}"></i>${n}</td>${cols.map(c => `<td class="${c[1][r] ? '' : 'z'}">${n0(c[1][r])}</td>`).join('')}</tr>`).join('')}<tr class="all"><td>Everyone</td>${cols.map(c => `<td>${n0(c[2])}</td>`).join('')}</tr></tbody></table>${many ? '<p class="note">People with more than one year count once in Any year.</p>' : ''}`; }
+/* Tapping a player: who has it, with the settings above, each linked to that pass on Real; the second tab is every rarity and year. */
+async function open1(b) { const d = b.nextElementSibling, on = d.hidden; b.setAttribute('aria-expanded', on); d.hidden = !on; if (!on || d.innerHTML) return;
+  d.innerHTML = '<div class="tabs"><button type="button" data-t="who">Who has it</button><button type="button" data-t="all">Every rarity</button></div><div class="pane"></div>'; d.o = asked(); tab(d, 'who'); }
+async function tab(d, t) { d.querySelectorAll('.tabs button').forEach(x => x.setAttribute('aria-pressed', x.dataset.t === t)); const p = d.querySelector('.pane'), b = d.previousElementSibling, o = d.o; d.t = t; p.innerHTML = '<p class="empty">Loading…</p>';
+  if (t === 'who') { p.innerHTML = '<div class="ppl"></div><button class="btn more" type="button" data-more hidden>Show more people</button>'; d.n = 0; return who(d); }
+  const j = await api('&pk=' + encodeURIComponent(b.dataset.pk)); if (d.t !== t) return; p.innerHTML = j.error ? `<p class="empty">${esc(j.error)}</p>` : table(j.one, o); }
+const ago = t => { const h = (Date.now() - t) / 3600000; return h < 1 ? 'just now' : h < 24 ? `${Math.floor(h)}h ago` : `${Math.floor(h / 24)}d ago`; };
+async function who(d) { const b = d.previousElementSibling, o = d.o, L = d.querySelector('.ppl'), m = d.querySelector('[data-more]'), sp = b.dataset.pk.split(':')[0]; m.disabled = true; if (!d.n) L.innerHTML = '<p class="empty">Loading…</p>';
+  const j = await api(`&who=${encodeURIComponent(b.dataset.pk)}&se=${b.dataset.se}&r=${o.r}&plus=${o.plus && o.r !== '' ? 1 : ''}&cap=${o.cap ? 1 : ''}&off=${d.n}`); if (d.querySelector('.ppl') !== L) return; m.disabled = false;
+  if (j.error) { if (!d.n) L.innerHTML = ''; L.insertAdjacentHTML('beforeend', `<p class="empty">${esc(j.error)}</p>`); return; }
+  const h = j.people.map(u => u.passes.map(p => { const tag = p.url ? 'a' : 'div'; return `<${tag} class="pp"${p.url ? ` href="${esc(p.url)}" target="_blank" rel="noopener"` : ''}><span style="min-width:0"><b>${u.name ? '@' + esc(u.name) : 'No longer on the site'}</b><small><i style="background:${RC[p.r]}"></i>${b.dataset.se ? '' : (yr(sp, p.se) || 'UFC') + ', '}${esc(p.lv)}, ${n0(p.rating)} rating</small><small>${n0(p.earned)}${p.cap ? ` of ${n0(p.cap)}` : ''} rax earned</small></span><span class="opn">${p.url ? 'Open pass' : ''}<small>Scanned ${ago(u.at)}</small></span></${tag}>`; }).join('')).join('');
+  if (!d.n) L.innerHTML = ''; L.insertAdjacentHTML('beforeend', h || '<p class="empty">Nobody.</p>'); d.n += j.people.length; m.hidden = d.n >= j.total || !j.people.length; }
+function table(x, o) { const sp = x.pk.split(':')[0], S = o.cap ? x.c || {} : x.s, X = o.cap ? x.cx : x.x, M = o.cap ? x.cm : x.m, sum = a => a.reduce((p, v) => p + v, 0), se = Object.keys(S).map(Number).sort((a, b) => b - a), many = se.length > 1;
+  const cols = [...(many ? [['Any year', X, sum(M)]] : []), ...se.map(s => [yr(sp, s) || 'UFC', S[s], sum(S[s])])];
+  return `<div class="tw"><table><thead><tr><th>Rarity</th>${cols.map(c => `<th>${c[0]}</th>`).join('')}</tr></thead><tbody>${RN.map((n, r) => `<tr class="${String(r) === o.r ? 'on' : ''}"><td><i style="background:${RC[r]}"></i>${n}</td>${cols.map(c => `<td class="${c[1][r] ? '' : 'z'}">${n0(c[1][r])}</td>`).join('')}</tr>`).join('')}<tr class="all"><td>Everyone</td>${cols.map(c => `<td>${n0(c[2])}</td>`).join('')}</tr></tbody></table></div>${many ? '<p class="note">People with more than one year count once in Any year.</p>' : ''}`; }
 function fail(j) { $('#stat').textContent = j.code === 401 || j.code === 403 ? 'Only Dennis can open this page. Sign in as him to see it.' : j.error; $('#run').hidden = j.code === 401 || j.code === 403; }
 function state(j) { const J = j.job, run = J && J.running; $('#run').disabled = !!run; $('#run').textContent = run ? 'Counting…' : j.at ? 'Count again' : 'Start the count'; $('#bar').hidden = !run; if (run) $('#bar i').style.transform = `scaleX(${J.total ? J.done / J.total : 0})`;
   $('#stat').textContent = run ? (J.total ? `Going through ${n0(J.total)} accounts: ${n0(J.done)} done` : 'Starting…') : J && J.stopped && !(j.at > J.at) ? 'The last count stopped partway. Start it again.' : j.people != null ? `${n0(j.people)} people scanned in the last 7 days, ${n0(j.passes)} passes. Counted ${when(j.at)}.` : 'No count yet.';
   if (run && !poll) poll = setInterval(async () => { const s = await api('&status=1'); if (s.error) return; if (s.job && s.job.running) { state(s); return; } clearInterval(poll); poll = 0; load(); }, 1500);
   if (!run && !auto && (!j.at || Date.now() - j.at > 86400000)) { auto = true; start(); } }   // opened with nothing, or a count over a day old: counts by itself
 async function start() { auto = true; $('#run').disabled = true; const j = await api('', { method: 'POST' }); if (j.error) { fail(j); $('#run').disabled = false; return; } state(j); if (!(j.job && j.job.running)) load(); }
-$('#run').onclick = start; $('#more').onclick = () => load(true); $('#list').onclick = e => { const b = e.target.closest('.row'); if (b) open1(b); };
+$('#run').onclick = start; $('#more').onclick = () => load(true); $('#list').onclick = e => { const b = e.target.closest('.row'), t = e.target.closest('[data-t]'), m = e.target.closest('[data-more]'); if (b) open1(b); else if (t) tab(t.closest('.det'), t.dataset.t); else if (m) who(m.closest('.det')); };
 const strip = re => { $('#q').value = $('#q').value.split(/\s+/).filter(w => !re.test(w)).join(' '); };   // tapping a filter replaces the same word in the search
 $('#rar').onclick = e => { const b = e.target.closest('button'); if (!b) return; strip(new RegExp('^(' + RN.join('|') + ')$', 'i')); F.r = b.dataset.r; load(); };
-$('#plus').onchange = e => { F.plus = e.target.checked; load(); }; for (const k of ['sp', 'by', 'k']) $('#' + k).onchange = e => { F[k] = e.target.value; load(); }; $('#y').onchange = e => { strip(/^20[12]\d$/); F.y = e.target.value; load(); };
+$('#cap').onchange = e => { F.cap = e.target.checked; load(); }; $('#plus').onchange = e => { F.plus = e.target.checked; load(); }; for (const k of ['sp', 'by', 'k']) $('#' + k).onchange = e => { F[k] = e.target.value; load(); }; $('#y').onchange = e => { strip(/^20[12]\d$/); F.y = e.target.value; load(); };
 let t = 0; $('#q').oninput = () => { clearTimeout(t); t = setTimeout(load, 180); };
 load();
 </script>

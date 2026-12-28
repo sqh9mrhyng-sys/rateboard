@@ -37,6 +37,7 @@ const env = {
   RATEBOARD_DB: new D1(path.join(DATA, 'rateboard.db')),
   RATEBOARD_KV: new KV(path.join(DATA, 'kv.db')),
   MINE_DB: new D1(path.join(DATA, 'mine.db')),   // My Analytics (2026-12-22): Dennis's own history, in a file of its own
+  CENSUS_DB: new D1(path.join(DATA, 'census.db')),   // Pass counts (2026-12-27): who holds each pass, rebuilt by every count, read only by Dennis
   RS_AUTH_TOKEN: process.env.RS_AUTH_TOKEN,
   /* Accounts switched (Dennis, 2026-11-27): @rax.academy - the old market account, saved as RS_MARKET_TOKEN in
      .env - is the swap bot now, and the old bot (RS_SWAP_TOKEN in .env) does Bulk and market pulls. .env stays as
