@@ -20,8 +20,10 @@
     var NAME = { dm: 'DMs on Real', push: 'Notifications', both: 'DMs and notifications' };
     var FK = 'dp_closed_v1', closed = function () { try { return localStorage.getItem(FK) === '1'; } catch (e) { return false; } }, keep = function (v) { try { v ? localStorage.setItem(FK, '1') : localStorage.removeItem(FK); } catch (e) {} };
     // The line under the title when it's closed: what they picked, or what's left to do.
-    var line = function () { return !S.mode ? 'Not picked yet' : S.paused && S.mode !== 'push' ? NAME[S.mode] + ' (DMs are paused right now)' : S.mode !== 'push' && S.chat !== 'ok' ? NAME[S.mode] + (S.chat === 'sending' ? ' (sending your Confirmed DM)' : ' (DMs aren\'t set up yet)') : S.mode !== 'dm' && !S.devices ? NAME[S.mode] + ' (notifications are off)' : NAME[S.mode]; };
-    var head = function () { return '<button type="button" class="dph" data-fold aria-expanded="' + open + '"><span><b>' + 'Swap alerts' + '</b>' + (open ? '' : '<small>' + line() + '</small>') + '</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>'; };
+    var line = function () { return !S.mode ? (S.devices ? 'Notifications (you can add DMs)' : 'Not picked yet') : S.paused && S.mode !== 'push' ? NAME[S.mode] + ' (DMs are paused right now)' : S.mode !== 'push' && S.chat !== 'ok' ? NAME[S.mode] + (S.chat === 'sending' ? ' (sending your Confirmed DM)' : ' (DMs aren\'t set up yet)') : S.mode !== 'dm' && !S.devices ? NAME[S.mode] + ' (notifications are off)' : NAME[S.mode]; };
+    // Needed, so it's TO DO until an alert can reach them the way they picked. Notifications already on count, picked or not.
+    var due = function () { return !S.mode ? !S.devices : S.mode !== 'push' && ['none', 'refused', 'saved'].indexOf(S.chat) >= 0 || S.mode !== 'dm' && !S.devices; };
+    var head = function () { return '<button type="button" class="dph" data-fold aria-expanded="' + open + '"><span><b>' + 'Swap alerts' + '</b>' + '<small>' + line() + '</small></span><span class="bdg ' + (due() ? 'todo">To do' : 'done">Done (edit?)') + '</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>'; };
     function draw() {
       if (!S || !S.show) { el.hidden = true; return; } el.hidden = false;
       if (o.fold && !open) { el.innerHTML = '<div class="dp">' + head() + '</div>'; return; }

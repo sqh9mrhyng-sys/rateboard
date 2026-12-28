@@ -1387,16 +1387,17 @@ async function runMatchingInner(db, env, late = null) {
   const ins = [], saved = [], saved160 = [];
   for (const m of made) { const k = sig(m.a, m.b, m.aGets, m.bGets, swapDay(m.due)); if (seen.has(k)) continue; seen.add(k);
     // A late swap is told to both right away (lateSwaps), so it goes in as already warned: the :30 notification isn't sent for it, the :00 one is.
-    saved.push(m);
-    ins.push(late ? db.prepare(`INSERT INTO swap_matches (a, b, aGets, bGets, slot, createdAt, status, dueAt, warnA, warnB, late) VALUES (?, ?, ?, ?, ?, ?, 'warned', ?, ?, ?, 1)`).bind(m.a, m.b, m.aGets, m.bGets, m.slot, now, m.due, now, now)
+    // One made before :30 waits for the hour's own heads-up instead, which lists every swap (Dennis, 2026-12-28: it came ahead of "his actual warning").
+    m.early = !!late && now < m.due - 30 * 60000; saved.push(m);
+    ins.push(late ? db.prepare(`INSERT INTO swap_matches (a, b, aGets, bGets, slot, createdAt, status, dueAt, warnA, warnB, late) VALUES (?, ?, ?, ?, ?, ?, 'warned', ?, ?, ?, 1)`).bind(m.a, m.b, m.aGets, m.bGets, m.slot, now, m.due, m.early ? null : now, m.early ? null : now)
       : db.prepare(`INSERT INTO swap_matches (a, b, aGets, bGets, slot, createdAt, status, dueAt) VALUES (?, ?, ?, ?, ?, ?, 'pending', ?)`).bind(m.a, m.b, m.aGets, m.bGets, m.slot, now, m.due)); }
   for (let i = 0; i < ins.length; i += 50) await db.batch(ins.slice(i, i + 50));
   // The 160s: never the same buyer, seller and pass twice on one swap day.
   { const sig1 = (b, s0, p, d) => `${b}|${s0}|${p}|${d}`, seen1 = new Set(live160.filter(r => (r.status !== 'cancelled' || /^called off: the swap bot/.test(r.note || '')) && r.kind !== 'niche').map(r => sig1(r.buyer, r.seller, r.pass, swapDay(Number(r.dueAt)))));
     const ins1 = [];
     for (const m of made160) { const k = sig1(m.buyer, m.seller, m.pass, swapDay(m.due)); if (seen1.has(k)) continue; seen1.add(k);
-      saved160.push(m);
-      ins1.push(late ? db.prepare(`INSERT INTO swap_160 (buyer, seller, pass, slot, dueAt, createdAt, status, warnS, warnB, late) VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?, 1)`).bind(m.buyer, m.seller, m.pass, m.slot, m.due, now, now, now)
+      m.early = !!late && now < m.due - 30 * 60000; saved160.push(m);   // early: dm160 sends its own
+      ins1.push(late ? db.prepare(`INSERT INTO swap_160 (buyer, seller, pass, slot, dueAt, createdAt, status, warnS, warnB, late) VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?, 1)`).bind(m.buyer, m.seller, m.pass, m.slot, m.due, now, m.early ? null : now, m.early ? null : now)
         : db.prepare(`INSERT INTO swap_160 (buyer, seller, pass, slot, dueAt, createdAt, status) VALUES (?, ?, ?, ?, ?, ?, 'pending')`).bind(m.buyer, m.seller, m.pass, m.slot, m.due, now)); }
     try { for (let i = 0; i < ins1.length; i += 50) await db.batch(ins1.slice(i, i + 50)); } catch (e) { saved160.length = 0; await botFail(db, 'matching', `160s not saved: ${e.message}`); }
     made.n160 = ins1.length; }
@@ -1444,7 +1445,7 @@ export async function lateSwaps(env, db, me) {
   const per = new Map(), g = k => per.get(k) || per.set(k, { sw: 0, buy: 0, sell: 0 }).get(k);
   for (const m of sw) g(m.a === u.key ? m.b : m.a).sw++;
   for (const m of s1) { if (m.buyer === u.key) g(m.seller).sell++; else g(m.buyer).buy++; }
-  out.told = 0;
+  out.told = 0; if ([...sw, ...s1].every(m => m.early)) return { ...out, early: true };   // the :30 heads-up tells them
   for (const [k, c] of per) { try {
     const o = await db.prepare('SELECT key, sched FROM swap_users WHERE key=?').bind(k).first(), tz = tzOf(o), at = hLabel(w.due, tz) + (tz ? '' : ' ET');
     const pack = c.sw + c.sell, l = [c.sw ? `${c.sw} late swap${c.sw === 1 ? '' : 's'}` : '', c.sell ? `${c.sell} late 160${c.sell === 1 ? '' : 's'} to sell` : '', c.buy ? `${c.buy} late 160${c.buy === 1 ? '' : 's'} coming to you` : ''].filter(Boolean).join(', ');
@@ -2399,7 +2400,7 @@ export async function swapCommentSweep(env) {
         try { await db.prepare(`UPDATE swap_160 SET status='cancelled', note=? WHERE status='pending' AND warnS IS NULL AND warnB IS NULL AND (buyer=? OR seller=?)`).bind(`called off: @${me}'s swap comment is gone`, me, me).run(); } catch (e) {}
         for (const m of ((await db.prepare(`SELECT * FROM swap_matches WHERE status IN ('pending','warned') AND (a=? OR b=?)`).bind(me, me).all()).results) || []) await callOff(db, m, `called off: @${me}'s swap comment is gone`, res);
         try { await afterCallOff(env, db, swapToken(env), me, res); } catch (e) {}
-        await addNote(db, me, 'mod', `Your swaps are paused: ${why}, so partners can't offer on it. Post a new swap comment, put its link under Comment on the swap post on raxacademy.app/swaps, and tap Save my swap to start again.`);
+        await addNote(db, me, 'mod', `Your swaps are paused: ${why}, so partners can't offer on it. Post a new swap comment, put its link under Your comment on raxacademy.app/swaps, and tap Save my swap to start again.`);
         sw.paused++; await amLog(env, { act: 'swappaused', why: r.state, user: me, link: u.comment });
         try { await env.RATEBOARD_KV.delete('swap_hourcounts_v4'); await env.RATEBOARD_KV.delete('swap_wantcounts_v3'); } catch (e) {}
       }
@@ -8689,7 +8690,7 @@ export async function whyNotFull(db, env, key) {
   if (!(await one(`SELECT 1 AS x FROM swap_users WHERE key=? AND ${SDM.reach()}`, u.key))) out.why.push('You have no way to get swap alerts yet - pick DMs or turn on notifications at the top of Swaps.');
   if (await one('SELECT 1 AS x FROM restricted WHERE key=?', key)) out.why.push('Your swaps are on hold - message Dennis.');
   if (await one('SELECT 1 AS x FROM swap_block WHERE key=?', key)) out.why.push('Your swaps are on hold - message Dennis.');
-  if (!u.comment) out.why.push('No comment link saved (Comment on the swap post).');
+  if (!u.comment) out.why.push('No comment link saved (Your comment).');
   if (!u.passes.length) out.why.push('Your passes have not been scanned (Your passes).');
   if (!u.active) out.why.push('Your swap is not saved, or is paused - tap Save my swap.');
   if (u.only160) out.why.push('You chose "Only here to do 160s", so you are never put in swaps.');
@@ -12162,7 +12163,7 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
     { const low = await lowPlays(env, db, wants, null, me);
       if (low.size) return json({ error: `Only players with ${MIN_PLAYS}+ collectible plays can be swapped for - remove ${[...low].length === 1 ? 'the one' : 'the ones'} marked "under ${MIN_PLAYS} plays".`, low: [...low] }, 400); }
     const comment = String(b.comment || '').trim();
-    if (!SWAP_COMMENT_RE.test(comment)) return json({ error: 'That link is not a comment under the swap post. Open the swap post, copy the link to your comment, and paste it under Comment on the swap post.' }, 400);
+    if (!SWAP_COMMENT_RE.test(comment)) return json({ error: 'That link is not a comment under the swap post. Open the swap post, copy the link to your comment, and paste it under Your comment.' }, 400);
     const goal = b.goal === '' || b.goal == null ? null : Number(b.goal);
     if (goal != null && !(goal > 0 && goal < 100000)) return json({ error: 'Goal rating has to be a number.' }, 400);
     await matchCols(db);

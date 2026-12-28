@@ -58,6 +58,9 @@ s = await site({ me, other: { ...other, buyOnly: 1 } }); r = await S.lateSwaps(s
 // The window.
 const at = async (t, done) => { T = t; const x = await site({ me, other }); if (!done) x.db.raw.exec('DELETE FROM swap_runs'); const q = await S.lateSwaps(x.env, x.db, 'me'); return q; };
 ok('2:10 is before the lock: the normal run handles it', (await at(DUE - 50 * 60000, true)).why === 'early'); ok('2:22, main run not done yet: waits', (await at(DUE - 38 * 60000, false)).why === 'matching');
+{ T = DUE - 38 * 60000; const x = await site({ me, other }); got.length = 0; const q = await S.lateSwaps(x.env, x.db, 'me'), l = x.sw()[0];
+  ok('2:22: no message on its own, the 2:30 heads-up is still to come for both', q.n === 1 && q.early && !got.length && l.late === 1 && !l.warnA && !l.warnB, [q, got, l]);
+  T = DUE - 29 * 60000; const y = await site({ me, other }); got.length = 0; await S.lateSwaps(y.env, y.db, 'me'); ok('2:31: told right away, no heads-up on top', got.join() === 'other' && !!y.sw()[0].warnA, got); }
 ok('2:22, main run done: open', (await at(DUE - 38 * 60000, true)).n === 1); ok('2:54: still open', (await at(DUE - 6 * 60000, true)).n === 1); ok('2:57: too late to buy packs', (await at(DUE - 3 * 60000, true)).why === 'closed');
 { T = Date.UTC(2026, 11, 26, 11, 45); ok('the packs-reset hour (7am ET) has none', (await S.lateWindow((await site({})).db, T)).open === false); T = DUE - 17 * 60000; }
 s = await site({ me, other }); await s.env.RATEBOARD_KV.put('swaps_hold', '1'); ok('nothing while swaps are on hold', (await S.lateSwaps(s.env, s.db, 'me')).why === 'down');
