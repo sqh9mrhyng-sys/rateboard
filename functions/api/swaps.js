@@ -2399,7 +2399,7 @@ export async function swapCommentSweep(env) {
         try { await db.prepare(`UPDATE swap_160 SET status='cancelled', note=? WHERE status='pending' AND warnS IS NULL AND warnB IS NULL AND (buyer=? OR seller=?)`).bind(`called off: @${me}'s swap comment is gone`, me, me).run(); } catch (e) {}
         for (const m of ((await db.prepare(`SELECT * FROM swap_matches WHERE status IN ('pending','warned') AND (a=? OR b=?)`).bind(me, me).all()).results) || []) await callOff(db, m, `called off: @${me}'s swap comment is gone`, res);
         try { await afterCallOff(env, db, swapToken(env), me, res); } catch (e) {}
-        await addNote(db, me, 'mod', `Your swaps are paused: ${why}, so partners can't offer on it. Post a new swap comment, put its link in step 2 on raxacademy.app/swaps, and tap Save my swap to start again.`);
+        await addNote(db, me, 'mod', `Your swaps are paused: ${why}, so partners can't offer on it. Post a new swap comment, put its link under Comment on the swap post on raxacademy.app/swaps, and tap Save my swap to start again.`);
         sw.paused++; await amLog(env, { act: 'swappaused', why: r.state, user: me, link: u.comment });
         try { await env.RATEBOARD_KV.delete('swap_hourcounts_v4'); await env.RATEBOARD_KV.delete('swap_wantcounts_v3'); } catch (e) {}
       }
@@ -2550,7 +2550,7 @@ export async function nicheNudge(env) {
       const h = b.slice().sort((x, y) => dist(x) - dist(y))[0], tz = so.tz || 'America/New_York';
       let when; try { when = new Date(Date.UTC(2026, 10, 20, h)).toLocaleTimeString('en-US', { timeZone: tz, hour: 'numeric' }); } catch (e) { when = `${h}:00 UTC`; }
       const pl = (parse(own.passes, []).find(p => p.key === r.pass) || {}).name || 'the niche player';
-      await addNote(db, own.key, 'reply', `@${req.rsUser || req.key} is still swapping for ${pl}, which you bought through niche - but your swap times never overlap, so you aren't matched. Add ${when} (your time) to your swap times in step 4 and you'll be paired to open packs for each other.`);
+      await addNote(db, own.key, 'reply', `@${req.rsUser || req.key} is still swapping for ${pl}, which you bought through niche - but your swap times never overlap, so you aren't matched. Add ${when} (your time) to your swap times and you'll be paired to open packs for each other.`);
       await env.RATEBOARD_KV.put(k, '1', { expirationTtl: 7 * 86400 }); sent++;
       if (sent >= 40) break;
     }
@@ -8689,8 +8689,8 @@ export async function whyNotFull(db, env, key) {
   if (!(await one(`SELECT 1 AS x FROM swap_users WHERE key=? AND ${SDM.reach()}`, u.key))) out.why.push('You have no way to get swap alerts yet - pick DMs or turn on notifications at the top of Swaps.');
   if (await one('SELECT 1 AS x FROM restricted WHERE key=?', key)) out.why.push('Your swaps are on hold - message Dennis.');
   if (await one('SELECT 1 AS x FROM swap_block WHERE key=?', key)) out.why.push('Your swaps are on hold - message Dennis.');
-  if (!u.comment) out.why.push('No comment link saved (step 2).');
-  if (!u.passes.length) out.why.push('Your passes have not been scanned (step 3).');
+  if (!u.comment) out.why.push('No comment link saved (Comment on the swap post).');
+  if (!u.passes.length) out.why.push('Your passes have not been scanned (Your passes).');
   if (!u.active) out.why.push('Your swap is not saved, or is paused - tap Save my swap.');
   if (u.only160) out.why.push('You chose "Only here to do 160s", so you are never put in swaps.');
   if (u.buyOnly && !u.only160) out.why.push('You chose "Just buy 160s", so you only get 160s, never swaps.');
@@ -8702,7 +8702,7 @@ export async function whyNotFull(db, env, key) {
   const wants = picked.filter(k => swappable(k) && owned.has(k) && !low.has(k));
   out.picks = picked.length; out.usable = wants.length;
   out.dropped = { notOwned: picked.filter(k => !owned.has(k)).length, lowPlays: picked.filter(k => low.has(k)).length, seasonOff: picked.filter(k => seasonOff(k)).length };
-  if (!picked.length) out.why.push('You have not picked a player to swap for (step 4).');
+  if (!picked.length) out.why.push('You have not picked a player to swap for (Players you want).');
   else if (!wants.length) out.why.push(out.dropped.lowPlays ? 'Every player you picked has under 30 plays, so none can be matched - pick others.'
     : out.dropped.notOwned ? 'The players you picked are not in your last scan - scan again.' : 'None of the players you picked can be swapped yet.');
   // Skip today (2026-12-21): every usable pick skipped for this swap day.
@@ -8712,8 +8712,8 @@ export async function whyNotFull(db, env, key) {
   for (let t = Math.floor(now / 3600000) * 3600000 + 3600000; t - now <= 24 * 3600000; t += 3600000) if (!noSwapHour(t)) dues.push(t);
   const myHours = dues.filter(t => rankAt(u, t) >= 0);
   out.sched = (u.sched && u.sched.mode) || 'daily'; out.hours24 = myHours.length;
-  if (!myHours.length) out.why.push(out.sched === 'date' ? 'Your schedule is set to one day only, and it has no hours in the next 24 - change it in step 5.'
-    : out.sched === 'weekly' ? 'Your weekly schedule has no hours in the next 24 - change it in step 5.' : 'No hours picked (step 5).');
+  if (!myHours.length) out.why.push(out.sched === 'date' ? 'Your schedule is set to one day only, and it has no hours in the next 24 - change it under Your times.'
+    : out.sched === 'weekly' ? 'Your weekly schedule has no hours in the next 24 - change it under Your times.' : 'No hours picked (Your times).');
   // What they could give: the matcher's rule.
   const giveSet = x => new Set(x.passes.filter(p => p.kind !== 'team' && !(p.untouchable && !x.touch.has(p.key))).map(p => p.key)
     .filter(k => swappable(k) && !x.keep.has(k) && !x.wants.includes(k)));
@@ -8731,9 +8731,9 @@ export async function whyNotFull(db, env, key) {
       if (g.reached || (g.limited && g.left <= 0) || capped) full++;
     }
     if (full === wants.length) out.why.push(reached && wants.length === 1 ? `Your pass is at ${reached.rating}, which already meets your goal of ${reached.goal}.`
-      : 'Every player you picked has reached his goal or your Scale limit (step 6). Raise a limit or pick another player.');
+      : 'Every player you picked has reached his goal or your limit. Raise it under Limits, or pick another player.');
     const open = await one(`SELECT COUNT(*) AS n FROM swap_matches WHERE (a=? OR b=?) AND (status IN ('pending','sending','warned') OR (status='sent' AND sentAt > ?))`, key, key, now - 86400000);
-    if (Number(u.dayCap) > 0 && Number(open && open.n) >= Number(u.dayCap)) out.why.push(`You have ${open.n} swap${open.n == 1 ? '' : 's'} going - your Scale limit is ${u.dayCap} a day (step 6). Raise it for more.`);
+    if (Number(u.dayCap) > 0 && Number(open && open.n) >= Number(u.dayCap)) out.why.push(`You have ${open.n} swap${open.n == 1 ? '' : 's'} going - your limit is ${u.dayCap} a day (Limits). Raise it for more.`);
   }
   if (out.why.length) return out;
   // Passes already going out this swap day.
@@ -12162,7 +12162,7 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
     { const low = await lowPlays(env, db, wants, null, me);
       if (low.size) return json({ error: `Only players with ${MIN_PLAYS}+ collectible plays can be swapped for - remove ${[...low].length === 1 ? 'the one' : 'the ones'} marked "under ${MIN_PLAYS} plays".`, low: [...low] }, 400); }
     const comment = String(b.comment || '').trim();
-    if (!SWAP_COMMENT_RE.test(comment)) return json({ error: 'That link is not a comment under the swap post. Open the swap post, copy the link to your comment, and paste it in step 2.' }, 400);
+    if (!SWAP_COMMENT_RE.test(comment)) return json({ error: 'That link is not a comment under the swap post. Open the swap post, copy the link to your comment, and paste it under Comment on the swap post.' }, 400);
     const goal = b.goal === '' || b.goal == null ? null : Number(b.goal);
     if (goal != null && !(goal > 0 && goal < 100000)) return json({ error: 'Goal rating has to be a number.' }, 400);
     await matchCols(db);
@@ -12193,13 +12193,13 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
     await db.prepare('UPDATE swap_users SET dayCap=?, caps=?, sched=? WHERE key=?').bind(dayCap, JSON.stringify(caps), JSON.stringify(sched), me).run();
     // 160s: buy / sell / only here to sell 160s (then no swaps, so no picks needed).
     { const only = b.only160 ? 1 : 0, buyOnly = !only && b.buyOnly ? 1 : 0, sell = only || b.s160 ? 1 : 0, buy = buyOnly || (!only && b.b160) ? 1 : 0;
-      if (buyOnly && !wants.length) return json({ error: 'Pick at least one player to buy 160s for (step 4).' }, 400);
+      if (buyOnly && !wants.length) return json({ error: 'Pick at least one player to buy 160s for.' }, 400);
       // Selling: one hour a day, the swap hours (only with players picked), or several hours.
       let sm = ['one', 'swaps', 'multi'].includes(b.sell160m) ? b.sell160m : 'one';
       if (sm === 'swaps' && (only || !wants.length)) sm = 'one';
       let sh = [...new Set((Array.isArray(b.sell160h) ? b.sell160h : []).map(Number).filter(h => Number.isInteger(h) && h >= 0 && h < 24))];
       if (sm === 'one') sh = sh.slice(0, 1);
-      if (sell && sm !== 'swaps' && !sh.length) return json({ error: sm === 'one' ? 'Pick the time to sell your 160s (step 6).' : 'Pick at least one time to sell your 160s (step 6).' }, 400);
+      if (sell && sm !== 'swaps' && !sh.length) return json({ error: sm === 'one' ? 'Pick the time to sell your 160s.' : 'Pick at least one time to sell your 160s.' }, 400);
       // Niche: opted in to be asked to buy, and how many people they ask to buy each of their picks.
       try { await matchCols(db); } catch (e) {}
       // Blacklist: members only, never themselves, at most 100.
