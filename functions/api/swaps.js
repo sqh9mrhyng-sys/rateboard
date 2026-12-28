@@ -1714,6 +1714,38 @@ async function syncChats(db, auth) {
   return found.length;
 }
 const BOT_ID = 'jvbj4p6v';   // raxacademy.app
+/* Can the first bot's chats come back? (Dennis, 2026-12-28: "Time to bring DMs back ... confirm it's able to restore list
+   of DMs".) Reads @raxacademy.app's own chat list on Real once and compares it with the chats set aside on Nov 27
+   (swap_dm_oldbot). Reads only: nothing is sent, opened or changed, and only counts are kept. The marker stays for good. */
+async function oldBotCheck(env, db) {
+  const K = 'oldbot_check_1228', kv = env.RATEBOARD_KV, tok = env.RS_MARKET_TOKEN; if (!tok || await kv.get(K)) return;
+  await kv.put(K, JSON.stringify({ at: Date.now(), running: 1 }));
+  const o = { at: Date.now(), pages: 0, status: [], listed: 0, dms: 0, match: 0, moved: 0, unknown: 0, flags: {} };
+  const one = async q => { try { const r = await db.prepare(q).first(); return r ? Number(Object.values(r)[0]) : null; } catch (e) { return String(e.message).slice(0, 60); } };
+  try {
+    const saved = new Map((((await db.prepare('SELECT hashId, channelId FROM swap_dm_oldbot WHERE channelId IS NOT NULL').all()).results) || []).map(r => [String(r.hashId), Number(r.channelId)]));
+    o.saved = saved.size; let cur = null; const seen = new Set(), got = new Set();
+    for (let i = 0; i < 60; i++) {
+      const r = await fetch('https://web.realapp.com/messages/channels' + (cur ? `?cursor=${encodeURIComponent(cur)}&before=${encodeURIComponent(cur)}` : ''), { headers: rsHeaders(tok) });
+      if (o.status.length < 5 || !r.ok) o.status.push(r.status); if (!r.ok) { o.stoppedAt = i; break; }
+      const d = await r.json(); o.pages++; if (!i) o.keys = Object.keys(d).slice(0, 12); let fresh = 0;
+      const walk = x => { if (!x || typeof x !== 'object') return; if (Array.isArray(x)) return x.forEach(walk);
+        const us = x.users || x.members; if (x.id != null && Array.isArray(us) && !seen.has(String(x.id))) { seen.add(String(x.id)); fresh++; if (!o.chatKeys) o.chatKeys = Object.keys(x).slice(0, 30);
+          if (!x.type || x.type === 'dm') { o.dms++; for (const [k, v] of Object.entries(x)) if (typeof v === 'boolean' && v) o.flags[k] = (o.flags[k] || 0) + 1;
+            for (const u of us) { const id = String((u && (u.userId || u.id)) || ''); if (!id || id === BOT_ID || got.has(id)) continue; got.add(id); const c = saved.get(id); if (c == null) o.unknown++; else if (c === Number(x.id)) o.match++; else o.moved++; } } }
+        Object.values(x).forEach(v => { if (v && typeof v === 'object') walk(v); }); };
+      walk(d); const nx = d.nextCursor || d.cursor || d.next || d.nextPage || d.before || (d.meta && (d.meta.nextCursor || d.meta.cursor)) || null;
+      if (!fresh || !nx || typeof nx === 'object' || String(nx) === String(cur)) { o.end = !nx ? 'no next page' : !fresh ? 'nothing new' : 'same cursor'; break; } cur = nx; await sleep(1500); }
+    o.listed = seen.size;
+  } catch (e) { o.err = String(e.message || e).slice(0, 120); }
+  const old = "SELECT hashId FROM swap_dm_oldbot WHERE channelId IS NOT NULL", cur = "SELECT hashId FROM swap_dm WHERE channelId IS NOT NULL", W = "active=1 AND wants IS NOT NULL AND wants <> '[]'", P = 'LOWER(key) IN (SELECT key FROM push_subs)';
+  o.active = await one(`SELECT COUNT(*) AS n FROM swap_users WHERE ${W}`); o.activeOldChat = await one(`SELECT COUNT(*) AS n FROM swap_users WHERE ${W} AND hashId IN (${old})`); o.activeNewChat = await one(`SELECT COUNT(*) AS n FROM swap_users WHERE ${W} AND hashId IN (${cur})`);
+  o.activePush = await one(`SELECT COUNT(*) AS n FROM swap_users WHERE ${W} AND ${P}`); o.activePushOld = await one(`SELECT COUNT(*) AS n FROM swap_users WHERE ${W} AND ${P} AND hashId IN (${old})`); o.noPushOld = await one(`SELECT COUNT(*) AS n FROM swap_users WHERE wants IS NOT NULL AND wants <> '[]' AND NOT ${P} AND hashId IN (${old})`); o.pushSwappers = await one(`SELECT COUNT(*) AS n FROM swap_users WHERE wants IS NOT NULL AND wants <> '[]' AND ${P}`);
+  const wk = Date.now() - 7 * 86400000; o.week = await one(`SELECT COUNT(DISTINCT k) AS n FROM (SELECT a AS k FROM swap_matches WHERE dueAt > ${wk} AND status IN ('sent','warned') UNION SELECT b FROM swap_matches WHERE dueAt > ${wk} AND status IN ('sent','warned'))`);
+  o.weekOldChat = await one(`SELECT COUNT(*) AS n FROM swap_users WHERE hashId IN (${old}) AND key IN (SELECT a FROM swap_matches WHERE dueAt > ${wk} AND status IN ('sent','warned') UNION SELECT b FROM swap_matches WHERE dueAt > ${wk} AND status IN ('sent','warned'))`);
+  o.refused = await one('SELECT COUNT(*) AS n FROM dm_403 WHERE n >= 3'); o.busiest = await one(`SELECT MAX(n) FROM (SELECT COUNT(DISTINCT k) AS n FROM (SELECT dueAt, a AS k FROM swap_matches WHERE dueAt > ${wk} AND status IN ('sent','warned') UNION SELECT dueAt, b FROM swap_matches WHERE dueAt > ${wk} AND status IN ('sent','warned')) GROUP BY dueAt)`);
+  await kv.put(K, JSON.stringify(o));
+}
 
 /* ---- self-serve password reset --------------------------------------------
    Board usernames are Real usernames. Someone who forgot their password gets
@@ -5467,6 +5499,7 @@ export async function swapTick(env) {
     for (const k of who) { try { if (await pushTo(env, db, k, { title: 'Your 7 PM ET swaps were called off', body: 'It was a bug, sorry. If you bought packs, keep the cards. You can still be matched tonight if you have later hours set.', url: '/swaps', tag: 'swap-sorry' }) > 0) sent++; } catch (e) {} }
     await env.RATEBOARD_KV.put('swap_sorry_1226', JSON.stringify({ at: n0, swaps: l.length, people: who.length, sent }));
     try { await db.prepare("INSERT INTO bot_log (at, kind, msg) VALUES (?, 'match', ?)").bind(Date.now(), `sorry note for the 7 PM ET swaps: ${who.length} people, ${sent} reached`).run(); } catch (e) {} } } catch (e) {}
+  oldBotCheck(env, db).catch(() => {});   // beside the tick, so it never holds a swap notification up
   try { await confirmBypass(env, db); } catch (e) {}
   // Once an hour at :20 (before the :30 warnings). The claim is a database row (instant everywhere), not KV,
   // so two ticks can never both run matching in the same hour.
