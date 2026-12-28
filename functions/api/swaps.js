@@ -13499,7 +13499,7 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
        and no Rare under 10 projected on any of them. */
     // Dennis (2026-12-04, postseason - projections are at 2x): Balanced Legendary 32+, Epic 22+, Rare 15+.
     const CFB_RULES = { balanced: { leg: 32, epic: 22, cap: 1 },   // no weekly limit (Dennis, 2026-12-04)
-      heavy: { leg: 18, epic: 12, cap: 1 }, saver: { leg: 27.5, epic: 20, cap: 0.2 } };
+      heavy: { leg: 18, epic: 12, cap: 1 }, saver: { leg: 40, epic: 29, cap: 0.2 } };   // saver up with the 2x projections like Balanced (2026-12-28): at 27.5 it spent more Legendaries than Balanced did
     /* Golf (2026-11-04): a whole tournament's rax, 0 to about 36 a player; the
        top 3% of finishes make 26+, the top 10% 22+, the median about 11. As
        projections (form and course averages): Legendary 19+, Epic 15+, Rare 10+. */
@@ -13521,12 +13521,16 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
        top 25% ~2.5. */
     // Dennis (2026-11-09, same morning): too low - Legendary 7+ (1 a day), Epic 5+ (2 a day), Rare 3.5+ (20% of Rares held a day), both leagues, every setting.
     // Dennis (2026-11-09 5:18am): both leagues - Balanced never uses a Legendary, Epic 7.5+ (2 a day), Rare 4+ (20% a day).
-    const NBA_RULES = { balanced: { leg: Infinity, epic: 7.5, cap: 0 } };
+    /* Heavy and Saver of their own (Dennis, 2026-12-28; a member: all three "give the exact same result" - they'd opened to
+       everyone without NBA/NHL numbers). lmax/emax = most Legendaries/Epics a day, rcap = share of the Rares held a day,
+       r0 = most Rares when Real won't say what they hold. Balanced as it was. */
+    const NBA_RULES = { balanced: { leg: Infinity, epic: 7.5, rare: 4, cap: 0, lmax: 0, emax: 2, rcap: 0.2, r0: 6 }, heavy: { leg: 6.5, epic: 5, rare: 3.5, cap: 1, lmax: 1, emax: 3, rcap: 0.3, r0: 9 },
+      saver: { leg: Infinity, epic: 8.5, rare: 5, cap: 0, lmax: 0, emax: 1, rcap: 0.1, r0: 3 } };
     const NHL_RULES = NBA_RULES;
     const cfb = sp === 'ncaaf' ? CFB_RULES[mode] || CFB_RULES.balanced : sp === 'golf' ? GOLF_RULES[mode] || GOLF_RULES.balanced : sp === 'soccer' ? FC_RULES[mode] || FC_RULES.balanced : sp === 'nfl' ? NFL_RULES[mode] || NFL_RULES.balanced
       : sp === 'nba' ? NBA_RULES[mode] || NBA_RULES.balanced : sp === 'nhl' ? NHL_RULES[mode] || NHL_RULES.balanced : null;
     if (cfb) R.cap = cfb.cap;
-    let legBar = cfb ? cfb.leg : R.leg * scale, epicBar = cfb ? cfb.epic : R.epic * scale, rareFloor = sp === 'ncaaf' && mode === 'balanced' ? 15 : sp === 'ncaaf' || sp === 'golf' ? 10 : sp === 'soccer' ? 6 : sp === 'nfl' && mode === 'balanced' ? 7 : sp === 'nba' || sp === 'nhl' ? 4 : 5;
+    let legBar = cfb ? cfb.leg : R.leg * scale, epicBar = cfb ? cfb.epic : R.epic * scale, rareFloor = sp === 'ncaaf' && mode !== 'heavy' ? 15 : sp === 'ncaaf' || sp === 'golf' ? 10 : sp === 'soccer' ? 6 : sp === 'nfl' && mode === 'balanced' ? 7 : sp === 'nba' || sp === 'nhl' ? cfb.rare : 5;
     const cutAt = null;
     if (CUS) { legBar = CUS.leg ?? Infinity; epicBar = CUS.epic ?? Infinity; rareFloor = CUS.rare ?? Infinity; }
     /* FC: use Epic boosters more readily (Dennis, 2026-12-21: survey - "more aggressive use of epic boosters as rare is
@@ -13540,12 +13544,11 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
       : { 5: held(5) ? Math.max(1, Math.floor(held(5) * R.cap)) : 0, 4: Infinity, 3: Infinity };
     // NBA / NHL daily most, whatever the setting (Custom can only go lower).
     /* Custom sets its own Epic and Rare maxes on NBA/NHL (2026-11-19, member: "can't get it to give me more than 2 epic
-       boosts" with Custom) - blank still means no limit. The set modes keep 2 Epic; Legendary stays at most 1. */
+       boosts" with Custom) - blank still means no limit. The set modes keep their own (NBA_RULES). */
     // Custom is theirs (Dennis, 2026-11-27): no 1-Legendary limit, only their own Max.
     // CFB postseason (Dennis, 2026-12-01: "all playoff games are 2x, remove any caps for boosters in CFB"): no daily limits.
     if (sp === 'ncaaf' && CFB_PO && !CUS) { dayCap[5] = Infinity; dayCap[4] = Infinity; dayCap[3] = Infinity; }
-    if (sp === 'nba' || sp === 'nhl') { if (!CUS) dayCap[5] = 0;
-      if (!CUS) { dayCap[4] = Math.min(dayCap[4], 2); dayCap[3] = Math.min(dayCap[3], inv ? Math.max(1, Math.floor(held(3) * 0.2)) : 6); } }
+    if ((sp === 'nba' || sp === 'nhl') && !CUS) { dayCap[5] = cfb.lmax; dayCap[4] = cfb.emax; dayCap[3] = inv ? Math.max(1, Math.floor(held(3) * cfb.rcap)) : cfb.r0; }
     const usedR = { 5: 0, 4: 0, 3: 0 };
     // Custom maxes hold even when Real won't say what boosters they have.
     const capped = !!CUS || sp === 'nba' || sp === 'nhl';

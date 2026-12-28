@@ -629,15 +629,21 @@ const SPORTS = [['ncaam', 'CBB'], ['ncaaf', 'CFB'], ['nfl', 'NFL'], ['nba', 'NBA
 const SP_LBL = Object.fromEntries(SPORTS);
 const MODE_LBL = { balanced: 'Balanced', heavy: 'Heavy Legendary', saver: 'Boost saver', custom: 'Custom' };
 const isAll = () => $('#sport').value === 'all';
-const setSp = () => isAll() ? ($('#setsp').value || 'ncaam') : $('#sport').value;
+/* 'every' (Dennis, 2026-12-28; a member: the settings "give the exact same result"): on All sports one pick sets every sport -
+   it used to change only the sport in "Settings for", CBB unless they'd changed it. */
+const setSp = () => isAll() ? ($('#setsp').value || 'every') : $('#sport').value;
 const lsj = (k, d) => { try{ return JSON.parse(localStorage.getItem(k) || 'null') ?? d; }catch(e){ return d; } };
 const lsput = (k, v) => { try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} };
 function modeFor(sp){ const m = lsj('boosts_modes_v1', {})[sp] || (lsj('boosts_pick_v1', {}) || {}).mode || 'balanced';
   return [...$('#mode').options].some(o => o.value === m) ? m : 'balanced'; }
-function saveMode(sp, m){ const all = lsj('boosts_modes_v1', {}); all[sp] = m; lsput('boosts_modes_v1', all); }
+function saveMode(sp, m){ const all = lsj('boosts_modes_v1', {}); if(sp === 'every') for(const [v] of SPORTS) all[v] = m; else all[sp] = m; lsput('boosts_modes_v1', all); }
 function cusQueryFor(sp){ const v = (lsj('boosts_custom_v1', {}) || {})[sp] || { ...CUS_DEF[sp], ml: '', me: '', mr: '' };
   return Object.entries({ cl: 'l', ce: 'e', cr: 'r', ml: 'ml', me: 'me', mr: 'mr' }).map(([q, k]) => `&${q}=${encodeURIComponent(String(v[k] ?? '').trim())}`).join(''); }
-const loadSet = () => { const sp = setSp(); $('#mode').value = modeFor(sp); cusLoad(sp); drawMode(); };
+const loadSet = () => { const sp = setSp(), mx = $('#mode option[value=mixed]'); if(mx) mx.remove();
+  if(sp !== 'every'){ $('#mode').value = modeFor(sp); cusLoad(sp); drawMode(); return; }
+  const ms = [...new Set(SPORTS.map(([v]) => modeFor(v)))];
+  if(ms.length > 1) $('#mode').insertAdjacentHTML('afterbegin', '<option value="mixed" disabled>Different by sport</option>');
+  $('#mode').value = ms.length > 1 ? 'mixed' : ms[0]; drawMode(); };
 function cusLoad(sp){ let all = {}; try{ all = JSON.parse(localStorage.getItem('boosts_custom_v1') || '{}') || {}; }catch(e){}
   const v = all[sp] || { ...CUS_DEF[sp], ml: '', me: '', mr: '' };
   for(const [k, id] of Object.entries(CUS_IDS)) $('#' + id).value = v[k] ?? ''; }
@@ -652,26 +658,27 @@ const shown = () => !$('#out').hidden || !$('#allout').hidden;
 Object.values(CUS_IDS).forEach(id => $('#' + id).addEventListener('input', () => { cusSave(); drawMode(); clearTimeout(cusT); cusT = setTimeout(() => { if(shown()) run(); }, 700); }));
 $('#c-reset').addEventListener('click', () => { const d = CUS_DEF[setSp()]; $('#c-l').value = d.l; $('#c-e').value = d.e; $('#c-r').value = d.r; $('#m-l').value = $('#m-e').value = $('#m-r').value = ''; cusSave(); drawMode(); if(shown()) run(); });
 const drawMode = () => { const m = $('#mode').value;
+  if(setSp() === 'every'){ $('#custom').hidden = true;
+    $('#modenote').textContent = m === 'mixed' ? 'Your sports are on different settings: ' + SPORTS.map(([v, l]) => `${l} ${MODE_LBL[modeFor(v)]}`).join(', ') + '. Picking one here puts every sport on it.'
+      : m === 'custom' ? 'Every sport uses its own Custom numbers. Pick a sport under "Settings for" to change them.' : `Every sport is on ${MODE_LBL[m]}. Pick a sport under "Settings for" to see its numbers or set it on its own.`; return; }
   $('#custom').hidden = m !== 'custom';
   if(m === 'custom'){ $('#modenote').textContent = cusNote(); return; }
   const CFB_NOTE = { balanced: 'Legendary 32+ proj rax (no cap) · Epic 22+ · Rare 15+',
     heavy: 'Legendary 18+ proj rax (no cap) · Epic 12+ · Rare 10+',
-    saver: 'Legendary 27.5+ proj rax (max 20% a week) · Epic 20+ · Rare 10+' };
+    saver: 'Legendary 40+ proj rax (no cap) · Epic 29+ · Rare 15+' };
   const GOLF_NOTE = { balanced: 'Legendary 19+ proj rax · Epic 15+ · Rare 10+ (a whole tournament)', heavy: 'Legendary 17+ proj rax · Epic 13.5+ · Rare 10+', saver: 'Legendary 22+ proj rax · Epic 18+ · Rare 10+' };
   const FC_NOTE = { balanced: 'Legendary 11.2+ proj rax (max 50% a day) · Epic 9+ · Rare 6+ (rax in a start)', heavy: 'Legendary 9.8+ proj rax (no cap) · Epic 7.8+ · Rare 6+', saver: 'Legendary 13+ proj rax (max 25% a day) · Epic 10.5+ · Rare 6+' };
   const sp0 = setSp();
-    // NBA / NHL (Dennis, 2026-11-09): the same on every setting.
+    // NBA / NHL: Balanced as Dennis set it (2026-11-09); Heavy and Saver of their own since 2026-12-28.
   const PRO_NOTE = 'No Legendary · Epic 7.5+ proj rax (max 2 a day) · Rare 4+ (max 20% of your Rares a day)';
-  const NBA_NOTE = { balanced: PRO_NOTE, heavy: PRO_NOTE, saver: PRO_NOTE };
-  const NHL_P = PRO_NOTE;
-  const NHL_NOTE = { balanced: NHL_P, heavy: NHL_P, saver: NHL_P };
+  const NBA_NOTE = { balanced: PRO_NOTE, heavy: 'Legendary 6.5+ proj rax (max 1 a day) · Epic 5+ (max 3 a day) · Rare 3.5+ (max 30% of your Rares a day)', saver: 'No Legendary · Epic 8.5+ proj rax (max 1 a day) · Rare 5+ (max 10% of your Rares a day)' }, NHL_NOTE = NBA_NOTE;
   const NFL_NOTE = { balanced: 'Legendary 22.5+ proj rax (max 35% a day) · Epic 17+ · Rare 7+', heavy: 'Legendary 19+ proj rax (max 40% a day) · Epic 14.9+ · Rare 5+', saver: 'Legendary 29.7+ proj rax · Epic 23.9+ · Rare 5+' };
   $('#modenote').textContent = sp0 === 'ncaaf' ? (CFB_NOTE[m] || MODE_NOTE[m]) : sp0 === 'golf' ? (GOLF_NOTE[m] || GOLF_NOTE.balanced) : sp0 === 'soccer' ? (FC_NOTE[m] || FC_NOTE.balanced) : sp0 === 'nfl' ? (NFL_NOTE[m] || MODE_NOTE[m]) : sp0 === 'nba' ? (NBA_NOTE[m] || NBA_NOTE.balanced) : sp0 === 'nhl' ? (NHL_NOTE[m] || NHL_NOTE.balanced) : MODE_NOTE[m]; };
-$('#setsp').innerHTML = SPORTS.map(([v, l]) => `<option value="${v}">${l}</option>`).join('');
-try{ const v = localStorage.getItem('boosts_setsp_v1'); if(v && SP_LBL[v]) $('#setsp').value = v; }catch(e){}
+$('#setsp').innerHTML = '<option value="every">Every sport</option>' + SPORTS.map(([v, l]) => `<option value="${v}">${l}</option>`).join('');
+try{ const v = localStorage.getItem('boosts_setsp_v1'); if(v && (SP_LBL[v] || v === 'every')) $('#setsp').value = v; }catch(e){}
 $('#sport').addEventListener('change', loadSet);
 $('#setsp').addEventListener('change', () => { try{ localStorage.setItem('boosts_setsp_v1', $('#setsp').value); }catch(e){} loadSet(); });
-$('#mode').addEventListener('change', () => { saveMode(setSp(), $('#mode').value); drawMode(); if(shown()) run(); });
+$('#mode').addEventListener('change', () => { saveMode(setSp(), $('#mode').value); loadSet(); if(shown()) run(); });
 // A new day re-runs the plan, so what's shown (and copied) is always that day's.
 $('#day').addEventListener('change', () => { dayBySport[$('#sport').value] = $('#day').value; if(shown()) run(); });
 try{ const s = JSON.parse(localStorage.getItem('boosts_pick_v1') || '{}'); if(s.sport && [...$('#sport').options].some(o => o.value === s.sport)) $('#sport').value = s.sport; }catch(e){}
@@ -717,10 +724,10 @@ const TC_KEY = 'rb_topcopy_v2', TC_HEART = { 5: '💜', 4: '❤️', 3: '🧡' }
 let tcList = [], tcAll = false, tcJ = null, tcSp = '';
 function tcLoad(){ try{ const o = JSON.parse(localStorage.getItem(TC_KEY) || '{}') || {}; for(const k of ['n','mix','5','4']) if(o[k] != null && $('#tc-' + k)) $('#tc-' + k).value = o[k]; if(!$('#tc-mix').value) $('#tc-mix').value = 'balanced'; if(o.join === false) $('#tc-join').checked = false; if(o.val === false) $('#tc-val').checked = false; if(o.proj) $('#tc-proj').checked = true; if(o.avg) $('#tc-avg').checked = true; }catch(e){} }
 function tcSave(){ try{ const o = JSON.parse(localStorage.getItem(TC_KEY) || '{}') || {}; Object.assign(o, { n: $('#tc-n').value, mix: $('#tc-mix').value, 5: $('#tc-5').value, 4: $('#tc-4').value, join: $('#tc-join').checked, val: $('#tc-val').checked, proj: $('#tc-proj').checked, avg: $('#tc-avg').checked }); if(!tcAll) o['at_' + tcSp] = $('#tc-at').value; localStorage.setItem(TC_KEY, JSON.stringify(o)); }catch(e){} }
-/* Bars on projected rax, the same ones Boosts uses for each setting ([Legendary, Epic, Rare]; NBA/NHL never a
-   Legendary). CFB from December is projected at 2x already, like its bars are compared on Boosts. */
-const TC_BARS = { ncaam: { balanced: [14.5, 10, 5], heavy: [11.5, 9, 5], saver: [18, 14.5, 5] }, ncaaf: { balanced: [32, 22, 15], heavy: [18, 12, 10], saver: [27.5, 20, 10] },
-  nfl: { balanced: [22.5, 17, 7], heavy: [19, 14.9, 5], saver: [29.7, 23.9, 5] }, nba: { balanced: [Infinity, 7.5, 4] }, nhl: { balanced: [Infinity, 7.5, 4] },
+/* Bars on projected rax, the same ones Boosts uses for each setting ([Legendary, Epic, Rare]; NBA/NHL a
+   Legendary only on Heavy). CFB from December is projected at 2x already, like its bars are compared on Boosts. */
+const TC_BARS = { ncaam: { balanced: [14.5, 10, 5], heavy: [11.5, 9, 5], saver: [18, 14.5, 5] }, ncaaf: { balanced: [32, 22, 15], heavy: [18, 12, 10], saver: [40, 29, 15] },
+  nfl: { balanced: [22.5, 17, 7], heavy: [19, 14.9, 5], saver: [29.7, 23.9, 5] }, nba: { balanced: [Infinity, 7.5, 4], heavy: [6.5, 5, 3.5], saver: [Infinity, 8.5, 5] }, nhl: { balanced: [Infinity, 7.5, 4], heavy: [6.5, 5, 3.5], saver: [Infinity, 8.5, 5] },
   golf: { balanced: [19, 15, 10], heavy: [17, 13.5, 10], saver: [22, 18, 10] }, soccer: { balanced: [11.2, 9, 6], heavy: [9.8, 7.8, 6], saver: [13, 10.5, 6] } };
 const tcBar = (sp, m) => { const b = TC_BARS[sp] || TC_BARS.ncaam; return b[m] || b.balanced; };
 const tcThr = () => ['balanced', 'heavy', 'saver'].includes($('#tc-mix').value);

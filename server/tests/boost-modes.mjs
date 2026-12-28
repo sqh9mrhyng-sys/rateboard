@@ -1,0 +1,17 @@
+/* Boosts settings (2026-12-28): Heavy, Balanced and Saver must differ in every sport, Saver never freer than Balanced and
+   Balanced never freer than Heavy (CBB and NFL Saver have a higher bar but no daily limit, as Dennis had them), and the page's bars must be the server's. Runs the rules straight out of swaps.js. */
+import fs from 'node:fs'; const rd = f => fs.readFileSync(new URL('../../' + f, import.meta.url), 'utf8'), s = rd('functions/api/swaps.js'), pg = rd('boosts.html');
+let pass = 0, fail = 0; const ck = (n, v, x) => { if (v) pass++; else { fail++; console.log('FAIL', n, JSON.stringify(x) ?? ''); } };
+const i = s.indexOf('const scale = { ncaam: 1, ncaaf: 2.17'), j = s.indexOf('/* 2. Attributes, per rarity', i);
+const f = new Function('sp', 'mode', 'inv', 'rows', 'CFB_PO', 'url', 'bars', 'pinOf', 'CUS', 'let left = inv ? inv.map(b => ({ ...b })) : null;' + s.slice(i, j) + '; return { rows, bars };');
+const TC = new Function(pg.slice(pg.indexOf('const TC_BARS = {'), pg.indexOf('const tcBar =')) + 'return TC_BARS;')(), top = { ncaam: 20, ncaaf: 60, nfl: 34, nba: 11, nhl: 11, golf: 25, soccer: 16 }, CU = { leg: 1, epic: null, rare: null, max: { 5: null, 4: null, 3: null } };
+const run = (sp, m, I, C) => { const rows = Array.from({ length: 40 }, (_, k) => ({ id: k, proj: Math.round(top[sp] * (1 - k / 42) * 10) / 10, exp: {} })), r = f(sp, m, I && [5, 4, 3].map((q, k) => ({ rarity: q, count: I[k], attrs: [] })), rows, sp === 'ncaaf', new URL('https://x/'), [0, 0, 0], () => null, C || null), n = k => r.rows.filter(x => x.boost === k).length;
+  return { L: n('legendary'), E: n('epic'), R: n('rare'), bars: r.bars }; };
+for (const sp of Object.keys(top)) { const I = [30, 60, 200], h = run(sp, 'heavy', I), b = run(sp, 'balanced', I), v = run(sp, 'saver', I), k = x => [x.L, x.E, x.R].join();
+  ck(sp + ' three different results', new Set([k(h), k(b), k(v)]).size === 3, [h, b, v]); ck(sp + ' Legendaries: heavy >= balanced >= saver', h.L >= b.L && (b.L >= v.L || sp === 'ncaam' || sp === 'nfl'), [h.L, b.L, v.L]); ck(sp + ' bars in order', [0, 1].every(q => h.bars[q] <= b.bars[q] && b.bars[q] <= v.bars[q]), [h.bars, b.bars, v.bars]);
+  for (const [m, x] of [['heavy', h], ['balanced', b], ['saver', v]]) ck(`${sp} ${m} page = server`, (TC[sp][m] || []).every((q, z) => q === x.bars[z] || Math.abs(q - x.bars[z]) < 0.11), [TC[sp][m], x.bars]); }
+for (const sp of ['nba', 'nhl']) { const a = (m, I) => { const x = run(sp, m, I); return [x.L, x.E, x.R].join(); };
+  ck(sp + ' balanced as before', a('balanced', [30, 60, 200]) === '0,2,22' || run(sp, 'balanced', [30, 60, 200]).L === 0 && run(sp, 'balanced', [30, 60, 200]).E === 2, a('balanced', [30, 60, 200])); ck(sp + ' heavy: 1 Legendary, 3 Epics', /^1,3,/.test(a('heavy', [30, 60, 200])), a('heavy', [30, 60, 200])); ck(sp + ' saver: none, 1 Epic', /^0,1,/.test(a('saver', [30, 60, 200])));
+  ck(sp + ' Rares a day: 30/20/10%', ['heavy', 'balanced', 'saver'].map(m => run(sp, m, [0, 0, 30]).R).join() === '9,6,3', ['heavy', 'balanced', 'saver'].map(m => run(sp, m, [0, 0, 30]).R)); ck(sp + ' heavy, no Legendaries held', run(sp, 'heavy', [0, 9, 30]).L === 0); ck(sp + ' boosters unknown', a('balanced', null) === '0,2,6' && a('heavy', null) === '1,3,9' && a('saver', null) === '0,1,3', [a('heavy', null)]);
+  ck(sp + ' Custom is still theirs', run(sp, 'custom', [30, 60, 200], CU).L === 30, run(sp, 'custom', [30, 60, 200], CU)); }
+console.log(`boost-modes: ${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
