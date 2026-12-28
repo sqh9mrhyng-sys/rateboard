@@ -29,6 +29,7 @@
     ['/admin', 'Admin', 'admin'],
     ['/golf2016', '2016 golf'],
     ['/my-analytics', 'My Analytics', 'owner'],   // Dennis only (2026-12-22): his own collecting history
+    ['/pass-counts', 'Pass counts', 'owner'],   // Dennis only (2026-12-27): how many people hold each player, by year and rarity
     ['/send', 'Send a notification', 'owner'],   // Dennis only (2026-12-06): a custom notification to chosen members   // everyone (Dennis, 2026-12-05): 2016 golf's own board, packs and top players
     ['/testers', 'Testers', 'owner'],   // Dennis only (2026-11-25): who can test pages still being built
     ['/supportbar', 'Support bar & budget', 'owner'],   // Dennis only (2026-12-18)

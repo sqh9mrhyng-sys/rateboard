@@ -166,7 +166,7 @@
      they get the same bar as every tool. */
   var bare = wide && window.top === window && /^\/(about|guide|contact|privacy|terms|leaders|learn|sports)(\/|$)/.test(path);
   if (bare) root.classList.add('rb-nav');
-  if (bare) tags += '<script src="/nav.js?v=47"><\/script>';
+  if (bare) tags += '<script src="/nav.js?v=48"><\/script>';
   if (document.getElementById('rbui')) return;
   try { if (document.readyState === 'loading') { document.write(tags); return; } } catch (e) {}
   var f = document.createRange().createContextualFragment(tags); document.head.appendChild(f);

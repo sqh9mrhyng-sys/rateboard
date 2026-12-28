@@ -7,6 +7,7 @@ Disallow: /testers
 Disallow: /learn-preview
 Disallow: /preview/
 Disallow: /my-analytics
+Disallow: /pass-counts
 Disallow: /supportbar
 Disallow: /ai
 Allow: /

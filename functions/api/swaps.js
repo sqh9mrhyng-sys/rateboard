@@ -759,6 +759,7 @@ async function indexNames(db, keys) {
     out.set(k, `${n || 'Player ' + id} ${LG[sp] || sp} ${se}`); }
   return out;
 }
+import { censusOp } from '../../lib/census.js';
 import { XSRC, extraItems, closeExtra, predReply, withPredReplies, adminMembers } from '../../lib/adminbox.js';
 const RPM_DDL = 'CREATE TABLE IF NOT EXISTS report_msgs (id INTEGER PRIMARY KEY AUTOINCREMENT, ref TEXT, who TEXT, text TEXT, ts INTEGER)';
 // Every report and feature request from the last 60 days, open or closed, for the Reports page.
@@ -9955,6 +9956,8 @@ async function handle({ request, env, waitUntil }) {
   if (op === 'swapdemand') { if (!acc.who) return json({ error: 'Sign in first.' }, 401); return json({ ...(await swapDemand(env, db)), mine: !!(acc.swaps || acc.admin) }); }
   /* "Who should I grind next?" and Rax Wrapped (Dennis, 2026-12-25): his alone until he shows each one to members (the
      switch on /wrapped). Both read the signed-in member's own last scan and nothing else. */
+  // Pass counts (Dennis only, 2026-12-27): how many people hold each player's pass, by year and rarity - lib/census.js.
+  if (op === 'census') { if (String(acc.who || '').toLowerCase() !== 'dennis') return forbidden('Only Dennis can open this.'); const r = await censusOp(env, db, url, request.method); return json(r, r.error ? 404 : 200); }
   /* The Wrapped song's links: who saw the credit and who tapped which one (Dennis, 2026-12-27: "are we able to track how many
      people click his socials?"). One row per member and link; only the counts go out, and only to him. */
   if (op === 'songclick') {
