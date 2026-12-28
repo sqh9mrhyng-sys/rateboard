@@ -412,7 +412,7 @@
 </style>
 <script src="/theme.js?v=7"></script>
 <script src="/nav.js?v=48"></script>
-<script src="/dmpick.js?v=1"></script>
+<script src="/dmpick.js?v=2"></script>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/img/favicon-48.png">
 <link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
@@ -1708,8 +1708,8 @@ let PICKED = '';
 function mountPick(ok){
   if(!window.RBPick || PICKED === String(ok)) return; PICKED = String(ok);
   const toPush = () => { if($('#vgate').hidden){ $('#main').hidden = true; $('#vgate').hidden = false; } $('#vgpush').hidden = false; paintGate(); $('#vgpush').scrollIntoView({ behavior: 'smooth', block: 'center' }); };
-  RBPick.mount($(ok ? '#dmpick' : '#vgpick'), { fold: ok, title: ok ? undefined : false, onPush: toPush, onChange: s => { if(!s || !s.show) return;
-    if(ok){ $('#remft').textContent = s.mode === 'dm' ? 'DMs on · they come at :30 (buy packs) and from :55 (send offers)' : s.mode === 'both' ? 'DMs and notifications on · at :30 (buy packs), and :55 to :00 (send offers)' : 'Notifications on · swap alerts come at :30 (buy packs) and :00 (send offers)'; return; }
+  RBPick.mount($(ok ? '#dmpick' : '#vgpick'), { fold: ok, open: new URLSearchParams(location.search).get('alerts') === '1', title: ok ? undefined : false, onPush: toPush, onChange: s => { if(!s || !s.show) return;
+    if(ok){ $('#remft').textContent = s.mode === 'dm' ? 'DMs on · they come from :30 (buy packs) and just before swap time (send offers)' : s.mode === 'both' ? 'DMs and notifications on · from :30 (buy packs) and around swap time (send offers)' : 'Notifications on · swap alerts come at :30 (buy packs) and :00 (send offers)'; return; }
     $('#vgh').textContent = 'How do you want your swap alerts?'; $('#vgpush').hidden = !(s.mode === 'push' || s.mode === 'both');
     if((s.mode === 'dm' || s.mode === 'both') && s.chat === 'ok' && !s.paused){ let last = 0; try{ last = Number(sessionStorage.getItem('dp_reload')) || 0; sessionStorage.setItem('dp_reload', Date.now()); }catch(e){} if(Date.now() - last > 20000) location.reload(); } } })
     .then(() => { if(ok && new URLSearchParams(location.search).get('alerts') === '1') $('#dmpick').scrollIntoView({ block: 'center' }); });

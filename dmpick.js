@@ -1,6 +1,6 @@
 /* How a member gets swap alerts: DMs on Real, notifications, or both (Dennis, 2026-12-28). Used on /swapalerts (where the
    "Swap DMs are back" notification opens) and at the top of Swaps. The server side is lib/swapdm.js.
-   RBPick.mount(element, { fold: one line once it's all set, onChange(state), onPush(): turn notifications on here }) */
+   RBPick.mount(element, { fold: it opens and closes, and starts closed once it's all set or they closed it, onChange(state), onPush(): turn notifications on here }) */
 (function () {
   if (window.RBPick) return;
   var BOT = 'raxacademy.app', URL_BOT = 'https://www.realapp.com/u/' + BOT;
@@ -12,17 +12,21 @@
     + '.dp .dpo i{width:20px;height:20px;border-radius:50%;border:2px solid var(--mute,#9aa3b5);display:block;position:relative}.dp .dpo[aria-checked=true]{border-color:var(--accent,#E8A33D)}.dp .dpo[aria-checked=true] i{border-color:var(--accent,#E8A33D)}.dp .dpo[aria-checked=true] i::after{content:"";position:absolute;inset:3px;border-radius:50%;background:var(--accent,#E8A33D)}'
     + '.dp .dpo b{display:block;font-size:16px}.dp .dpo small{display:block;color:var(--mute,#9aa3b5);font-size:13.5px;line-height:1.4}.dp .dpo:disabled{opacity:.6}'
     + '.dp .dps{border:1px solid var(--accent,#E8A33D);border-radius:14px;padding:12px 14px;display:grid;gap:10px;font-size:14.5px;line-height:1.45}.dp .dps ol{margin:0;padding-left:20px;display:grid;gap:4px}.dp .dpb{display:flex;flex-wrap:wrap;gap:8px}.dp .dpb>*{flex:1 1 150px;min-height:46px;display:flex;align-items:center;justify-content:center;border-radius:12px;border:1px solid var(--line,#2c3549);background:var(--panel2,#232b3d);color:var(--ink,#e9e7e1);font:inherit;font-weight:700;text-decoration:none;cursor:pointer;padding:0 12px}.dp .dpb .dpm{background:var(--accent,#E8A33D);border-color:transparent;color:#141925;flex-basis:100%}'
-    + '.dp .dpn{font-size:14px;color:var(--mute,#9aa3b5);line-height:1.45}.dp .dpn.ok{color:var(--good,#5fbf7a);font-weight:700}.dp .dpn.bad{color:var(--bad,#e5786d)}.dp .dpf{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px}.dp .dpf button{border:1px solid var(--line,#2c3549);background:none;color:inherit;font:inherit;font-weight:700;min-height:40px;padding:0 14px;border-radius:999px;cursor:pointer}.dp :focus-visible{outline:2px solid var(--accent,#E8A33D);outline-offset:2px}';
+    + '.dp .dpn{font-size:14px;color:var(--mute,#9aa3b5);line-height:1.45}.dp .dpn.ok{color:var(--good,#5fbf7a);font-weight:700}.dp .dpn.bad{color:var(--bad,#e5786d)}.dp .dph{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:44px;margin:0;padding:0;border:0!important;background:none!important;box-shadow:none!important;color:inherit;font:inherit;text-align:left;cursor:pointer}.dp .dph b,.dp .dph small{display:block}.dp .dph b{font-size:17px;line-height:1.3}.dp .dph small{color:var(--mute,#9aa3b5);font-size:14px;line-height:1.4}.dp .dph svg{flex:none;width:22px;height:22px;transition:transform .15s}.dp .dph[aria-expanded=true] svg{transform:rotate(180deg)}@media (prefers-reduced-motion:reduce){.dp .dph svg{transition:none}}.dp :focus-visible{outline:2px solid var(--accent,#E8A33D);outline-offset:2px}';
   function mount(el, o) {
     o = o || {}; var S = null, open = !o.fold, msg = '', bad = false, busy = false, timer = 0, polls = 0;
     if (!document.getElementById('dpcss')) { var st = document.createElement('style'); st.id = 'dpcss'; st.textContent = css; document.head.appendChild(st); }
     var set = function () { return S && S.mode && (S.mode === 'push' ? S.devices > 0 : S.chat === 'ok' && (S.mode === 'dm' || S.devices > 0)); };
     var NAME = { dm: 'DMs on Real', push: 'Notifications', both: 'DMs and notifications' };
+    var FK = 'dp_closed_v1', closed = function () { try { return localStorage.getItem(FK) === '1'; } catch (e) { return false; } }, keep = function (v) { try { v ? localStorage.setItem(FK, '1') : localStorage.removeItem(FK); } catch (e) {} };
+    // The line under the title when it's closed: what they picked, or what's left to do.
+    var line = function () { return !S.mode ? 'Not picked yet' : S.paused && S.mode !== 'push' ? NAME[S.mode] + ' (DMs are paused right now)' : S.mode !== 'push' && S.chat !== 'ok' ? NAME[S.mode] + (S.chat === 'sending' ? ' (sending your Confirmed DM)' : ' (DMs aren\'t set up yet)') : S.mode !== 'dm' && !S.devices ? NAME[S.mode] + ' (notifications are off)' : NAME[S.mode]; };
+    var head = function () { return '<button type="button" class="dph" data-fold aria-expanded="' + open + '"><span><b>' + (open ? 'How do you want your swap alerts?' : 'Swap alerts') + '</b>' + (open ? '' : '<small>' + line() + '</small>') + '</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>'; };
     function draw() {
       if (!S || !S.show) { el.hidden = true; return; } el.hidden = false;
-      if (o.fold && !open && set()) { el.innerHTML = '<div class="dp"><div class="dpf"><span>Swap alerts: <b>' + NAME[S.mode] + '</b></span><button type="button" data-open>Change</button></div></div>'; return; }
+      if (o.fold && !open) { el.innerHTML = '<div class="dp">' + head() + '</div>'; return; }
       var opt = function (m, t, d) { return '<button type="button" class="dpo" role="radio" aria-checked="' + (S.mode === m) + '" data-m="' + m + '"' + (busy ? ' disabled' : '') + '><i></i><span><b>' + t + '</b><small>' + d + '</small></span></button>'; };
-      var h = '<div class="dp">' + (o.title === false ? '' : '<h2>How do you want your swap alerts?</h2>') + '<p class="dpn">You get one 30 minutes before your swap time (buy your packs) and one at swap time (send your offers).</p><div class="dp" role="radiogroup" aria-label="Swap alerts">'
+      var h = '<div class="dp">' + (o.fold ? head() : o.title === false ? '' : '<h2>How do you want your swap alerts?</h2>') + '<p class="dpn">You get one 30 minutes before your swap time (buy your packs) and one at swap time (send your offers).</p><div class="dp" role="radiogroup" aria-label="Swap alerts">'
         + opt('dm', 'DMs on Real', '@' + BOT + ' messages you.') + opt('push', 'Notifications', 'Rax Academy notifies your phone or browser.') + opt('both', 'Both', 'A DM and a notification.') + '</div>';
       var dm = S.mode === 'dm' || S.mode === 'both';
       if (dm && S.chat === 'none') h += '<div class="dps"><p><b>One thing first:</b> Real only lets the bot answer people who message it.</p><ol><li>Copy <b>#packswap</b></li><li>Send it to <b>@' + BOT + '</b> on Real</li><li>Come back and tap Check</li></ol><div class="dpb"><button type="button" data-copy>Copy #packswap</button><a href="' + URL_BOT + '" target="_blank" rel="noopener">Open @' + BOT + '</a><button type="button" class="dpm" data-check' + (busy ? ' disabled' : '') + '>I sent it - check</button></div></div>';
@@ -39,11 +43,11 @@
       clearTimeout(timer); if (S.chat === 'sending' && polls < 120) { polls++; timer = setTimeout(function () { api('alertmode').then(function (r) { if (!r.error) got(r, true); }); }, 3000); } }
     function send(op, body) { busy = true; msg = op === 'connect' ? 'Checking…' : 'Saving…'; bad = false; polls = 0; draw(); return api(op, body).then(function (j) { if (op === 'connect' && !j.error && !j.connected) { busy = false; bad = true; msg = 'No DM from you yet. Send #packswap to @' + BOT + ' from your own Real account, wait a few seconds, then check again.'; draw(); return; } got(j); }); }
     el.addEventListener('click', function (e) { var b = e.target.closest('button'); if (!b || !el.contains(b)) return;
-      if (b.hasAttribute('data-open')) { open = true; draw(); } else if (b.dataset.m) send('alertmode', { mode: b.dataset.m });
+      if (b.hasAttribute('data-fold')) { open = !open; keep(!open); draw(); var f = el.querySelector('[data-fold]'); if (f) f.focus({ preventScroll: true }); } else if (b.dataset.m) send('alertmode', { mode: b.dataset.m });
       else if (b.hasAttribute('data-check')) send('connect'); else if (b.hasAttribute('data-retry')) send('alertmode', { mode: S.mode, retry: true }); else if (b.hasAttribute('data-push')) o.onPush();
       else if (b.hasAttribute('data-copy')) { var done = function (ok) { b.textContent = ok ? 'Copied' : 'Type #packswap'; setTimeout(function () { b.textContent = 'Copy #packswap'; }, 2000); };
         (navigator.clipboard ? navigator.clipboard.writeText('#packswap') : Promise.reject()).then(function () { done(true); }, function () { var a = document.createElement('textarea'), ok = false; a.value = '#packswap'; document.body.appendChild(a); a.select(); try { ok = document.execCommand('copy'); } catch (x) {} a.remove(); done(ok); }); } });
-    return api('alertmode').then(function (j) { if (j.error) { el.hidden = true; return j; } S = j; if (o.fold) open = !set(); draw(); if (o.onChange) o.onChange(S); if (S.chat === 'sending') got(j, true); return S; });
+    return api('alertmode').then(function (j) { if (j.error) { el.hidden = true; return j; } S = j; if (o.fold) open = !!o.open || !set() && !closed(); draw(); if (o.onChange) o.onChange(S); if (S.chat === 'sending') got(j, true); return S; });
   }
   window.RBPick = { mount: mount };
 })();

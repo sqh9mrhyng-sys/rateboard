@@ -5464,6 +5464,9 @@ export async function swapTick(env) {
     try { await db.prepare("INSERT INTO bot_log (at, kind, msg) VALUES (?, 'match', ?)").bind(Date.now(), `sorry note for the 7 PM ET swaps: ${who.length} people, ${sent} reached`).run(); } catch (e) {} } } catch (e) {}
   // Once (Dennis, 2026-12-28: "Test on me, then everyone"): the two test DMs to him. The marker stays for good.
   try { if (!(await env.RATEBOARD_KV.get('swapdm_test_1228'))) { await env.RATEBOARD_KV.put('swapdm_test_1228', JSON.stringify({ at: Date.now() })); const r = await SDM.sendTest(env, db); await env.RATEBOARD_KV.put('swapdm_test_1228', JSON.stringify({ at: Date.now(), ok: !!r.ok })); } } catch (e) {}
+  // Once (Dennis, 2026-12-28 1:24pm AK, "yes send it"): DMs on for everyone who picks them, and the choice goes out. The marker
+  // stays for good, so his "Stop all DMs" is never undone by a restart.
+  try { if (!(await env.RATEBOARD_KV.get('swapdm_open_1228'))) { await env.RATEBOARD_KV.put('swapdm_open_1228', JSON.stringify({ at: Date.now() })); await SDM.dmAdmin(env, db, 'on'); await SDM.dmAdmin(env, db, 'invite'); } } catch (e) {}
   SDM.inviteTick(env, db).catch(() => {});   // beside the tick, so it never holds a swap notification up
   try { await confirmBypass(env, db); } catch (e) {}
   // Once an hour at :20 (before the :30 warnings). The claim is a database row (instant everywhere), not KV,
