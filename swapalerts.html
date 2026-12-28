@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Swap alerts - Rax Academy</title>
+<!-- Where the "Swap DMs are back" notification opens (Dennis, 2026-12-28): pick DMs, notifications or both. The choice is dmpick.js. -->
+<style>
+  :root{--bg:#141925;--panel:#1d2433;--panel2:#232b3d;--line:#2c3549;--ink:#e9e7e1;--mute:#9aa3b5;--accent:#E8A33D;--good:#5fbf7a;--bad:#e5786d}
+  *{box-sizing:border-box} [hidden]{display:none!important}
+  body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+  .wrap{max-width:520px;margin:0 auto;padding:18px 16px 110px}
+  h1{font-size:28px;line-height:1.15;margin:6px 0 10px;font-weight:900;letter-spacing:-.01em;text-wrap:balance}
+  section{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px}
+  .go{display:flex;align-items:center;justify-content:center;min-height:48px;margin-top:14px;border-radius:14px;border:1px solid var(--line);color:var(--ink);font-weight:700;text-decoration:none}
+  .note{color:var(--mute);margin:0}
+</style>
+<script src="/theme.js?v=7"></script>
+<script src="/nav.js?v=48"></script>
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#141925">
+</head>
+<body>
+<div class="wrap">
+  <h1>How do you want your swap alerts?</h1>
+  <section id="pick" hidden></section>
+  <section id="wait"><p class="note" id="msg">Loading…</p></section>
+  <a class="go" href="/swaps">Go to Swaps</a>
+</div>
+<script src="/dmpick.js?v=1"></script>
+<script>
+RBPick.mount(document.getElementById('pick'), { title: false }).then(function (s) {
+  var w = document.getElementById('wait'); if (s && s.show) { w.hidden = true; return; }
+  document.getElementById('msg').textContent = s && s._s === 401 ? 'Sign in to choose.' : s && s.error ? s.error : 'Swap alerts come as notifications right now. There is nothing to choose yet.';
+});
+</script>
+</body>
+</html>

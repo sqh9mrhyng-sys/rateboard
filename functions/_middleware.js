@@ -76,7 +76,7 @@ const AD_PAGES = new Set(['/', '/about', '/guide', '/learn', '/leaders', '/boost
 const AD_FOLDERS = /^\/(learn|sports)\/[a-z0-9-]+$/;
 const adPage = p => { const c = cleanPath(p); return AD_PAGES.has(c) || AD_FOLDERS.test(c); };
 // Private pages and the background settings page: kept out of search engines. This list no longer decides where ads go.
-const PRIVATE = /^\/(admin|admin-tools|testers|my|ai|ai-export|survey|wheel|look|supportbar|send|username|report|reports|notifications|viewas|otd-breakdown|learn-preview|preview|my-analytics|pass-counts|background)(\/|\.|$)/;
+const PRIVATE = /^\/(admin|admin-tools|testers|my|ai|ai-export|survey|wheel|look|supportbar|send|username|report|reports|notifications|viewas|otd-breakdown|learn-preview|preview|my-analytics|pass-counts|swapalerts|background)(\/|\.|$)/;
 const adsOn = (url, res) => res.status === 200 && adPage(url.pathname) && !url.searchParams.has('login') && !url.searchParams.has('next');
 /* One address per page for search engines: added where a page doesn't name its own, so ?tab=, ?next= and the like all
    count as the same page. */

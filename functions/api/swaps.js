@@ -107,7 +107,7 @@ export function rsHeaders(auth) {
 
 function swapToken(env) {
   if (env.RS_SWAP_TOKEN) return env.RS_SWAP_TOKEN;
-  const k = Object.keys(env).find(k => /token/i.test(k) && !['RS_AUTH_TOKEN', 'RS_MARKET_TOKEN'].includes(k)
+  const k = Object.keys(env).find(k => /token/i.test(k) && !['RS_AUTH_TOKEN', 'RS_MARKET_TOKEN', 'RS_DM_TOKEN'].includes(k)
     && typeof env[k] === 'string' && env[k].length > 20);
   return k ? env[k] : null;
 }
@@ -696,7 +696,7 @@ async function wantTop(env, db) {
   let c = null; try { c = JSON.parse((await env.RATEBOARD_KV.get('swap_wanttop_v2')) || 'null'); } catch (e) {}
   if (c && Date.now() - c.at <= 300000) return c;
   const n = {}; let members = 0;
-  for (const r of ((await db.prepare(`SELECT wants FROM swap_users WHERE active=1 AND wants IS NOT NULL AND wants <> '[]' AND LOWER(key) IN (SELECT key FROM push_subs)`).all()).results || [])) {
+  for (const r of ((await db.prepare(`SELECT wants FROM swap_users WHERE active=1 AND wants IS NOT NULL AND wants <> '[]' AND ${SDM.reach()}`).all()).results || [])) {
     members++; for (const w of parse(r.wants, []).slice(0, MAX_WANTS)) n[w] = (n[w] || 0) + 1; }
   const nc = new Map(), top = Object.entries(n).sort((a, b) => b[1] - a[1]).slice(0, 80);
   const rows = []; for (const [k, v] of top) rows.push({ key: k, name: await indexName(db, k, nc), n: v, url: playerUrl(k) });
@@ -760,6 +760,7 @@ async function indexNames(db, keys) {
   return out;
 }
 import { censusOp } from '../../lib/census.js';
+import * as SDM from '../../lib/swapdm.js';   // swap DMs from @raxacademy.app (2026-12-28)
 import { XSRC, extraItems, closeExtra, predReply, withPredReplies, adminMembers } from '../../lib/adminbox.js';
 const RPM_DDL = 'CREATE TABLE IF NOT EXISTS report_msgs (id INTEGER PRIMARY KEY AUTOINCREMENT, ref TEXT, who TEXT, text TEXT, ts INTEGER)';
 // Every report and feature request from the last 60 days, open or closed, for the Reports page.
@@ -1042,7 +1043,7 @@ async function runMatchingInner(db, env, late = null) {
       AND ((wants IS NOT NULL AND wants <> '[]') OR s160=1 OR only160=1 OR nicheIn=1) AND ((slots IS NOT NULL AND slots <> '[]') OR s160=1 OR only160=1)
       AND key NOT IN (SELECT key FROM restricted) AND key NOT IN (SELECT key FROM swap_block)
       AND LOWER(key) NOT IN (SELECT key FROM dm_403 WHERE n >= 3 AND last - first >= 600000 AND last > ${Date.now() - 86400000})
-      AND LOWER(key) IN (SELECT key FROM push_subs)
+      AND ${SDM.reach()}
       AND confirmDay = '${confirmDayNow()}'${late ? ' AND lateOn=1' : ''}`))   /* only confirmed members are matched (Dennis, 2026-11-29) */
     .map(u => ({ ...u, nicheReq: parse(u.niche, {}) || {}, bl: new Set((parse(u.blist, []) || []).map(k => String(k).toLowerCase())), lock1: new Set(parse(u.lock1, []) || []), noSp: parse(u.noSp, {}) || {}, skip: parse(u.skipDay, {}) || {} }))
     .map(u => ({ ...u, sched: parse(u.sched, null), wants: parse(u.wants, []), keep: new Set(parse(u.keep, [])), touch: new Set(parse(u.touch, [])), slots: parse(u.slots, []),
@@ -1447,8 +1448,10 @@ export async function lateSwaps(env, db, me) {
   for (const [k, c] of per) { try {
     const o = await db.prepare('SELECT key, sched FROM swap_users WHERE key=?').bind(k).first(), tz = tzOf(o), at = hLabel(w.due, tz) + (tz ? '' : ' ET');
     const pack = c.sw + c.sell, l = [c.sw ? `${c.sw} late swap${c.sw === 1 ? '' : 's'}` : '', c.sell ? `${c.sell} late 160${c.sell === 1 ? '' : 's'} to sell` : '', c.buy ? `${c.buy} late 160${c.buy === 1 ? '' : 's'} coming to you` : ''].filter(Boolean).join(', ');
-    const n = await pushTo(env, db, k, { title: `Late swap added for ${at}`, body: `You got ${l}. ${pack ? `Buy ${pack === 1 ? 'the pack' : `the ${pack} packs`} now and send offers at ${at}.` : `Send your offer${c.buy === 1 ? '' : 's'} at ${at}.`}`,
-      url: `/hour?u=${encodeURIComponent(k)}&d=${w.due}&t=${await hourSig(env, k, w.due)}`, tag: 'swap-late-' + Math.round(w.due / 60000) + '-' + Math.round(Date.now() / 1000), urgent: true });
+    const lb = `You got ${l}. ${pack ? `Buy ${pack === 1 ? 'the pack' : `the ${pack} packs`} now and send offers at ${at}.` : `Send your offer${c.buy === 1 ? '' : 's'} at ${at}.`}`;
+    const n = await SDM.tell(env, db, k, 'late', w.due, { title: `Late swap added for ${at}`, body: lb,
+      url: `/hour?u=${encodeURIComponent(k)}&d=${w.due}&t=${await hourSig(env, k, w.due)}`, tag: 'swap-late-' + Math.round(w.due / 60000) + '-' + Math.round(Date.now() / 1000), urgent: true },
+      `Late swap added for ${at}\n\n${lb}\nAll details on ${await hourLink(env, k, w.due)}`, { id: w.due + '-' + Math.round(Date.now() / 1000), expireAt: w.due + 5 * 60000 });
     await stat(db, n > 0 ? 'push_late' : 'push_none_late'); if (n > 0) out.told++; } catch (e) { try { await botFail(db, 'push_late', String(e.message || e)); } catch (e2) {} } }
   return out;
 }
@@ -1460,7 +1463,7 @@ export async function swapDemand(env, db, now = Date.now()) {
   const day = confirmDayNow(now), first = Math.ceil((now + 1) / 3600000) * 3600000, hrs = [];
   for (let t = first; t < first + 24 * 3600000 && hrs.length < 4; t += 3600000) if (!noSwapHour(t) && swapDay(t) === day) hrs.push({ due: t, swap: 0, buy: 0, sell: 0, late: 0 });
   const us = ((await db.prepare(`SELECT key, wants, slots, sched, b160, s160, only160, buyOnly, sell160m, sell160h, lateOn, skipDay FROM swap_users WHERE active=1 AND scannedAt > 0 AND confirmDay=?
-      AND LOWER(key) IN (SELECT key FROM push_subs) AND key NOT IN (SELECT key FROM restricted) AND key NOT IN (SELECT key FROM swap_block)`).bind(day).all()).results) || [];
+      AND ${SDM.reach()} AND key NOT IN (SELECT key FROM restricted) AND key NOT IN (SELECT key FROM swap_block)`).bind(day).all()).results) || [];
   const want = new Map();
   for (const r of us) { const u = { ...r, slots: parse(r.slots, []), sched: parse(r.sched, null) }, sk = parse(r.skipDay, {}) || {}, w = u.only160 ? [] : parse(r.wants, []).slice(0, MAX_WANTS).filter(k => sk[k] !== day), sh = parse(r.sell160h, []).map(Number);
     let here = false;
@@ -1714,38 +1717,6 @@ async function syncChats(db, auth) {
   return found.length;
 }
 const BOT_ID = 'jvbj4p6v';   // raxacademy.app
-/* Can the first bot's chats come back? (Dennis, 2026-12-28: "Time to bring DMs back ... confirm it's able to restore list
-   of DMs".) Reads @raxacademy.app's own chat list on Real once and compares it with the chats set aside on Nov 27
-   (swap_dm_oldbot). Reads only: nothing is sent, opened or changed, and only counts are kept. The marker stays for good. */
-async function oldBotCheck(env, db) {
-  const K = 'oldbot_check_1228', kv = env.RATEBOARD_KV, tok = env.RS_MARKET_TOKEN; if (!tok || await kv.get(K)) return;
-  await kv.put(K, JSON.stringify({ at: Date.now(), running: 1 }));
-  const o = { at: Date.now(), pages: 0, status: [], listed: 0, dms: 0, match: 0, moved: 0, unknown: 0, flags: {} };
-  const one = async q => { try { const r = await db.prepare(q).first(); return r ? Number(Object.values(r)[0]) : null; } catch (e) { return String(e.message).slice(0, 60); } };
-  try {
-    const saved = new Map((((await db.prepare('SELECT hashId, channelId FROM swap_dm_oldbot WHERE channelId IS NOT NULL').all()).results) || []).map(r => [String(r.hashId), Number(r.channelId)]));
-    o.saved = saved.size; let cur = null; const seen = new Set(), got = new Set();
-    for (let i = 0; i < 60; i++) {
-      const r = await fetch('https://web.realapp.com/messages/channels' + (cur ? `?cursor=${encodeURIComponent(cur)}&before=${encodeURIComponent(cur)}` : ''), { headers: rsHeaders(tok) });
-      if (o.status.length < 5 || !r.ok) o.status.push(r.status); if (!r.ok) { o.stoppedAt = i; break; }
-      const d = await r.json(); o.pages++; if (!i) o.keys = Object.keys(d).slice(0, 12); let fresh = 0;
-      const walk = x => { if (!x || typeof x !== 'object') return; if (Array.isArray(x)) return x.forEach(walk);
-        const us = x.users || x.members; if (x.id != null && Array.isArray(us) && !seen.has(String(x.id))) { seen.add(String(x.id)); fresh++; if (!o.chatKeys) o.chatKeys = Object.keys(x).slice(0, 30);
-          if (!x.type || x.type === 'dm') { o.dms++; for (const [k, v] of Object.entries(x)) if (typeof v === 'boolean' && v) o.flags[k] = (o.flags[k] || 0) + 1;
-            for (const u of us) { const id = String((u && (u.userId || u.id)) || ''); if (!id || id === BOT_ID || got.has(id)) continue; got.add(id); const c = saved.get(id); if (c == null) o.unknown++; else if (c === Number(x.id)) o.match++; else o.moved++; } } }
-        Object.values(x).forEach(v => { if (v && typeof v === 'object') walk(v); }); };
-      walk(d); const nx = d.nextCursor || d.cursor || d.next || d.nextPage || d.before || (d.meta && (d.meta.nextCursor || d.meta.cursor)) || null;
-      if (!fresh || !nx || typeof nx === 'object' || String(nx) === String(cur)) { o.end = !nx ? 'no next page' : !fresh ? 'nothing new' : 'same cursor'; break; } cur = nx; await sleep(1500); }
-    o.listed = seen.size;
-  } catch (e) { o.err = String(e.message || e).slice(0, 120); }
-  const old = "SELECT hashId FROM swap_dm_oldbot WHERE channelId IS NOT NULL", cur = "SELECT hashId FROM swap_dm WHERE channelId IS NOT NULL", W = "active=1 AND wants IS NOT NULL AND wants <> '[]'", P = 'LOWER(key) IN (SELECT key FROM push_subs)';
-  o.active = await one(`SELECT COUNT(*) AS n FROM swap_users WHERE ${W}`); o.activeOldChat = await one(`SELECT COUNT(*) AS n FROM swap_users WHERE ${W} AND hashId IN (${old})`); o.activeNewChat = await one(`SELECT COUNT(*) AS n FROM swap_users WHERE ${W} AND hashId IN (${cur})`);
-  o.activePush = await one(`SELECT COUNT(*) AS n FROM swap_users WHERE ${W} AND ${P}`); o.activePushOld = await one(`SELECT COUNT(*) AS n FROM swap_users WHERE ${W} AND ${P} AND hashId IN (${old})`); o.noPushOld = await one(`SELECT COUNT(*) AS n FROM swap_users WHERE wants IS NOT NULL AND wants <> '[]' AND NOT ${P} AND hashId IN (${old})`); o.pushSwappers = await one(`SELECT COUNT(*) AS n FROM swap_users WHERE wants IS NOT NULL AND wants <> '[]' AND ${P}`);
-  const wk = Date.now() - 7 * 86400000; o.week = await one(`SELECT COUNT(DISTINCT k) AS n FROM (SELECT a AS k FROM swap_matches WHERE dueAt > ${wk} AND status IN ('sent','warned') UNION SELECT b FROM swap_matches WHERE dueAt > ${wk} AND status IN ('sent','warned'))`);
-  o.weekOldChat = await one(`SELECT COUNT(*) AS n FROM swap_users WHERE hashId IN (${old}) AND key IN (SELECT a FROM swap_matches WHERE dueAt > ${wk} AND status IN ('sent','warned') UNION SELECT b FROM swap_matches WHERE dueAt > ${wk} AND status IN ('sent','warned'))`);
-  o.refused = await one('SELECT COUNT(*) AS n FROM dm_403 WHERE n >= 3'); o.busiest = await one(`SELECT MAX(n) FROM (SELECT COUNT(DISTINCT k) AS n FROM (SELECT dueAt, a AS k FROM swap_matches WHERE dueAt > ${wk} AND status IN ('sent','warned') UNION SELECT dueAt, b FROM swap_matches WHERE dueAt > ${wk} AND status IN ('sent','warned')) GROUP BY dueAt)`);
-  await kv.put(K, JSON.stringify(o));
-}
 
 /* ---- self-serve password reset --------------------------------------------
    Board usernames are Real usernames. Someone who forgot their password gets
@@ -3107,9 +3078,10 @@ async function runDms(env, db, auth, rows, max, force) {
     let pushN = 0;
     if (SWAP_PUSH_ONLY) {   // notifications only (2026-11-29): always sent, whatever the old DM settings said
       if (kind !== 'warn' && kind !== 'contact') return true;
+      try { const a = await SDM.alertOf(env, db, who); if (!a.push) { await stat(db, 'dmonly_' + kind); return true; } } catch (e) {}   // on DMs only: planDms has theirs (2026-12-28)
       const first = String((Array.isArray(text) ? text[0] : text) || ''), link = (first.match(/https:\/\/raxacademy\.app\/\S+/) || [])[0];
       const msg = { title: kind === 'warn' ? 'Swaps in 30 minutes - buy your packs' : 'Swap time - send your offers now', body: pushText(first), url: link ? link.replace('https://raxacademy.app', '') : '/swaps', tag: 'swap-' + kind + (due ? '-' + Math.round(Number(due) / 60000) : ''), urgent: true };
-      pushN = await pushTo(env, db, who, msg).catch(() => 0);
+      pushN = await SDM.pushOnce(env, db, who, kind, due, () => pushTo(env, db, who, msg).catch(() => 0)).catch(() => 0);
       await stat(db, pushN > 0 ? 'push_' + kind : 'push_none_' + kind);
       notes.push(`${kind} push to ${who}: ${pushN} device(s)`);
       return true;   // never retried every minute: a member with no working device just misses it
@@ -4318,7 +4290,7 @@ async function dm160(env, db, auth) {
       + ((sells || buys) && nTxt ? '\n\n' + nTxt : '');
     if (!sells && !buys && !nBuy && !nGet) continue;
     if (SWAP_PUSH_ONLY) {   // a notification instead (2026-11-29)
-      const n = await pushTo(env, db, g.who, { title: sells || nBuy ? '160s in 30 minutes - buy your packs' : '160s in 30 minutes', body: pushText(text), url: link.replace('https://raxacademy.app', ''), tag: 'swap-160', urgent: true }).catch(() => 0);
+      const n = await SDM.tell(env, db, g.who, 'k160', g.due, { title: sells || nBuy ? '160s in 30 minutes - buy your packs' : '160s in 30 minutes', body: pushText(text), url: link.replace('https://raxacademy.app', ''), tag: 'swap-160', urgent: true }, fitOne(text), { id: g.due + (now > g.due - 25 * 60000 ? 'b' : ''), expireAt: g.due - 3 * 60000 }).catch(() => 0);
       await stat(db, n > 0 ? 'push_160' : 'push_none_160'); sentN++; continue; }
     try { const ch = await dmChannel(db, auth, me.hashId, me.rsUser, env); await dmSendRetry(auth, ch, text, 1); await stat(db, 'dm_160'); sentN++; await dm403(db, g.who, false); }
     catch (e) { for (const [r, col] of got) await db.prepare(`UPDATE swap_160 SET ${col}=NULL WHERE id=? AND ${col}=?`).bind(r.id, now).run();
@@ -4374,7 +4346,7 @@ async function confirmGate(env, db, auth) {
     if (TICK_T0 && tickLeft() < 8000) break;
     const u = cache.get(k); if (!u || (!u.hashId && !SWAP_PUSH_ONLY)) continue;
     if (!(await onceFor(db, 'noconf_' + due, k))) continue;
-    if (SWAP_PUSH_ONLY) { await pushTo(env, db, k, { title: "You didn't confirm your swaps", body: 'Your next swaps were called off. Open Swaps and confirm to get your later times back.', url: '/swaps', tag: 'swap-noconfirm', urgent: true }).catch(() => 0); await stat(db, 'push_noconfirm'); continue; }
+    if (SWAP_PUSH_ONLY) { await SDM.tell(env, db, k, 'noconf', due, { title: "You didn't confirm your swaps", body: 'Your next swaps were called off. Open Swaps and confirm to get your later times back.', url: '/swaps', tag: 'swap-noconfirm', urgent: true }, `You didn't confirm your swaps, go to https://raxacademy.app/swaps to confirm it for your next set time`, { expireAt: due }).catch(() => 0); await stat(db, 'push_noconfirm'); continue; }
     try { const ch = await dmChannel(db, auth, u.hashId, u.rsUser, env);
       await dmSendRetry(auth, ch, `You didn't confirm your swaps, go to https://raxacademy.app/swaps to confirm it for your next set time`);
       await stat(db, 'dm_noconfirm'); }
@@ -4401,6 +4373,7 @@ export async function dueSwapRows(db, now = Date.now()) {
       ORDER BY dueAt DESC, id LIMIT 1200`).bind(from, to, back).all()).results) || [];
   return [...todo, ...fin].sort((x, y) => (Number(x.dueAt || x.createdAt) - Number(y.dueAt || y.createdAt)) || (x.id - y.id));
 }
+SDM.dmDeps({ rsHeaders, loadMember, sideLines, siteDm: (...a) => siteDm(...a), recvSummary, hourLink, nicheLine: (...a) => nicheLine(...a), pushText, stat, botFail });
 export const runDmsForTest = (env, db, rows) => runDms(env, db, 'test', rows, DM_PER_TICK, false);
 async function dmTick(env) {
   TICK_T0 = Date.now(); TICK_BUDGET = ON_DROPLET ? 57000 : 26000;
@@ -4438,6 +4411,7 @@ async function dmTick(env) {
   try {
     // Only what's due soon (warnings from 30 minutes out, swap DMs at the hour) plus call-offs.
     const rows = await dueSwapRows(db);
+    try { if (await SDM.planDms(env, db, rows, sideDue) || ON_DROPLET) SDM.pumpDms(env, db); } catch (e) { await botFail(db, 'swapdm', 'plan: ' + (e.message || e)); }
     const j160 = () => dm160(env, db, auth).catch(e => botFail(db, 'dm_160', e.message));
     if (ON_DROPLET) { const r = await Promise.all([retryJob(), j160(), rows.length ? runDms(env, db, auth, rows, DM_PER_TICK, false) : []]); out = r[2] || []; }
     else { await j160(); if (rows.length) out = await runDms(env, db, auth, rows, DM_PER_TICK, false); }
@@ -5405,7 +5379,7 @@ async function confirmRemindersAll(env, db) {
   let sent = {}; try { sent = JSON.parse((await env.RATEBOARD_KV.get('push_confirm_sent_v1')) || '{}') || {}; } catch (e) {}
   let ch = false;
   await db.prepare(PUSH_DDL).run();
-  const us = ((await db.prepare(`SELECT key, slots, sched, confirmDay FROM swap_users WHERE active=1 AND wants IS NOT NULL AND wants <> '[]' AND LOWER(key) IN (SELECT key FROM push_subs)`).all()).results) || [];
+  const us = ((await db.prepare(`SELECT key, slots, sched, confirmDay FROM swap_users WHERE active=1 AND wants IS NOT NULL AND wants <> '[]' AND ${SDM.reach()}`).all()).results) || [];
   const pend = ((await db.prepare(`SELECT a, b, slot, createdAt, dueAt FROM swap_matches WHERE status IN ('pending','warned') AND dueAt >= ? AND dueAt < ?`).bind(start, start + 24 * 3600000).all()).results) || [];
   const dues = new Map(); for (const m of pend) { const t = sideDue(m); for (const k of [m.a, m.b]) (dues.get(k) || dues.set(k, []).get(k)).push(t); }
   for (const u of us) {
@@ -5424,11 +5398,14 @@ async function confirmRemindersAll(env, db) {
     sent[sk] = now; ch = true;
     try { await env.RATEBOARD_KV.put('push_confirm_sent_v1', JSON.stringify(sent)); } catch (e) {}   // saved first, so an error can't repeat it next minute
     const z = tz ? '' : ' ET';
-    await pushTo(env, db, who, { title: 'Confirm your swap times', body: `Your times today: ${hrs.map(t => hLabel(t, tz)).join(', ')}${z}. Confirm by ${hLabel(by, tz)}${z} or they're called off.`, url: '/swaps', tag: 'swap-confirm', urgent: true }).catch(() => 0);
+    const tl = hrs.map(t => hLabel(t, tz)).join(', ') + z, bl = hLabel(by, tz) + z;
+    await SDM.tell(env, db, u.key, 'confirm', start, { title: 'Confirm your swap times', body: `Your times today: ${tl}. Confirm by ${bl} or they're called off.`, url: '/swaps', tag: 'swap-confirm', urgent: true },
+      fitOne(`You have the selected times ${tl} - you have until ${bl} to confirm, go on https://raxacademy.app/swaps and click "Confirm today's swap times" on the top of the page`), { expireAt: by }).catch(() => 0);
   }
   if (ch) { for (const k of Object.keys(sent)) if (now - sent[k] > 3 * 86400000) delete sent[k]; try { await env.RATEBOARD_KV.put('push_confirm_sent_v1', JSON.stringify(sent)); } catch (e) {} }
 }
 export async function swapTick(env) {
+  try { await SDM.dmState(env, true); } catch (e) {}   // who can be reached by DM, for matching and reminders
   PUSH_ENV = env;
   try { DM_STOP = !!(await env.RATEBOARD_KV.get('swaps_hold')); } catch (e) { DM_STOP = true; }
   if (!DM_STOP) { confirmReminders(env, env.RATEBOARD_DB).catch(() => {});   // not awaited, like boostReminders
@@ -5460,21 +5437,7 @@ export async function swapTick(env) {
      as the server has a different RS_SWAP_TOKEN (he puts a fresh one in .env and restarts). */
   try {
     let h = 0; for (const c of String(auth)) h = (h * 31 + c.charCodeAt(0)) | 0; const tok = (h >>> 0).toString(36);
-    /* New bot account (Dennis, 2026-11-27: the bot moves to @rax.academy, the old bot does Bulk). The old bot's
-       chats can't be used by the new one, so when the bot's token changes they're set aside (swap_dm_oldbot) and
-       everyone verifies again by DMing the new bot #packswap - until then they aren't matched. */
-    try { await db.prepare(VER_DDL).run(); } catch (e) {}
-    { const seen = await env.RATEBOARD_KV.get('bot_tok_v1');
-      if (!seen) await env.RATEBOARD_KV.put('bot_tok_v1', tok);
-      else if (seen !== tok) { await env.RATEBOARD_KV.put('bot_tok_v1', tok);
-        await db.prepare(DM_DDL).run();
-        await db.prepare('CREATE TABLE IF NOT EXISTS swap_dm_oldbot (hashId TEXT PRIMARY KEY, userName TEXT, channelId INTEGER, openedAt INTEGER)').run();
-        await db.prepare('INSERT OR REPLACE INTO swap_dm_oldbot SELECT hashId, userName, channelId, openedAt FROM swap_dm').run();
-        const n = await db.prepare('SELECT COUNT(*) AS n FROM swap_dm').first();
-        await db.prepare('DELETE FROM swap_dm').run();
-        try { await env.RATEBOARD_KV.put('grpdm_stop', 'bot switched', { expirationTtl: 30 * 86400 }); } catch (e) {}   // giveaway sending was the old bot's chats; the Saturday check still runs
-        await env.RATEBOARD_KV.put('bot_switch_1127', JSON.stringify({ at: Date.now(), setAside: n && n.n }), { expirationTtl: 30 * 86400 });
-        await db.prepare("INSERT INTO bot_log (at, kind, msg) VALUES (?, 'match', ?)").bind(Date.now(), `new bot account: ${n && n.n} old chats set aside, everyone verifies again`).run().catch(() => {}); } }
+    // (The step that threw every chat away when the bot's token changed is gone, 2026-12-28: chats live in dm_chats now, tied to no token.)
     const hold = JSON.parse((await env.RATEBOARD_KV.get('swaps_hold')) || 'null');
     if (hold && !hold.manual && hold.tok !== tok) { await env.RATEBOARD_KV.delete('swaps_hold'); await env.RATEBOARD_KV.put('swaps_hold_lifted', String(Date.now()), { expirationTtl: 30 * 86400 }); await db.prepare("INSERT INTO bot_log (at, kind, msg) VALUES (?, 'match', ?)").bind(Date.now(), 'hold lifted: new bot token').run().catch(() => {}); }
     else if (hold && !hold.manual && hold.probe && hold.probe.ok >= 2) { await env.RATEBOARD_KV.delete('swaps_hold'); await env.RATEBOARD_KV.put('swaps_hold_lifted', String(Date.now()), { expirationTtl: 30 * 86400 });
@@ -5499,7 +5462,9 @@ export async function swapTick(env) {
     for (const k of who) { try { if (await pushTo(env, db, k, { title: 'Your 7 PM ET swaps were called off', body: 'It was a bug, sorry. If you bought packs, keep the cards. You can still be matched tonight if you have later hours set.', url: '/swaps', tag: 'swap-sorry' }) > 0) sent++; } catch (e) {} }
     await env.RATEBOARD_KV.put('swap_sorry_1226', JSON.stringify({ at: n0, swaps: l.length, people: who.length, sent }));
     try { await db.prepare("INSERT INTO bot_log (at, kind, msg) VALUES (?, 'match', ?)").bind(Date.now(), `sorry note for the 7 PM ET swaps: ${who.length} people, ${sent} reached`).run(); } catch (e) {} } } catch (e) {}
-  oldBotCheck(env, db).catch(() => {});   // beside the tick, so it never holds a swap notification up
+  // Once (Dennis, 2026-12-28: "Test on me, then everyone"): the two test DMs to him. The marker stays for good.
+  try { if (!(await env.RATEBOARD_KV.get('swapdm_test_1228'))) { await env.RATEBOARD_KV.put('swapdm_test_1228', JSON.stringify({ at: Date.now() })); const r = await SDM.sendTest(env, db); await env.RATEBOARD_KV.put('swapdm_test_1228', JSON.stringify({ at: Date.now(), ok: !!r.ok })); } } catch (e) {}
+  SDM.inviteTick(env, db).catch(() => {});   // beside the tick, so it never holds a swap notification up
   try { await confirmBypass(env, db); } catch (e) {}
   // Once an hour at :20 (before the :30 warnings). The claim is a database row (instant everywhere), not KV,
   // so two ticks can never both run matching in the same hour.
@@ -5732,7 +5697,7 @@ export async function swapAccess(env, request) {
 }
 // What a member (not an admin) may do: their own swap and nothing else, and
 // for OTD their own passes and games.
-const MEMBER_OPS = new Set(['savewants', 'confirm', 'recbuys', 'myhour', 'me', 'save', 'keep', 'touch', 'giveprefs', 'packstoday', 'scan', 'scanstatus', 'search', 'connect', 'whynot', 'hourcounts', 'wantcounts', 'ownercounts', 'usersearch', 'report', 'myswaps', 'dropwant', 'pause', 'endall', 'saveslots', 'late']);
+const MEMBER_OPS = new Set(['alertmode', 'savewants', 'confirm', 'recbuys', 'myhour', 'me', 'save', 'keep', 'touch', 'giveprefs', 'packstoday', 'scan', 'scanstatus', 'search', 'connect', 'whynot', 'hourcounts', 'wantcounts', 'ownercounts', 'usersearch', 'report', 'myswaps', 'dropwant', 'pause', 'endall', 'saveslots', 'late']);
 const AI_OPS = new Set(['ai', 'aistats', 'aiwords', 'aifeedback', 'aiaccess', 'ailog']);
 const OTD_OPS = new Set(['me', 'scan', 'scanstatus', 'games', 'boostplan', 'search', 'otdpool']);
 // Open to every signed-in member: OTD's page, and the Rate Board's Exclude owned list (2026-11-25: members without Swaps got a 403 and "0 passes left out").
@@ -8718,7 +8683,7 @@ export async function whyNotFull(db, env, key) {
     slots: parse(x.slots, []), passes: parse(x.passes, []), caps: parse(x.caps, {}) || {} });
   const u = prep(r), now = Date.now();
   const one = async (sql, ...b) => { try { return await db.prepare(sql).bind(...b).first(); } catch (e) { return null; } };
-  if (!(await one('SELECT 1 AS x FROM push_subs WHERE key=?', String(u.key || '').toLowerCase()))) out.why.push('Notifications are off (step 1) - swaps are only matched for members with notifications on.');
+  if (!(await one(`SELECT 1 AS x FROM swap_users WHERE key=? AND ${SDM.reach()}`, u.key))) out.why.push('You have no way to get swap alerts yet - pick DMs or turn on notifications at the top of Swaps.');
   if (await one('SELECT 1 AS x FROM restricted WHERE key=?', key)) out.why.push('Your swaps are on hold - message Dennis.');
   if (await one('SELECT 1 AS x FROM swap_block WHERE key=?', key)) out.why.push('Your swaps are on hold - message Dennis.');
   if (!u.comment) out.why.push('No comment link saved (step 2).');
@@ -8779,7 +8744,7 @@ export async function whyNotFull(db, env, key) {
   }
   const others = (await pagedRows(db, `SELECT * FROM swap_users WHERE active=1 AND passes IS NOT NULL AND key<>? AND (only160 IS NULL OR only160=0) AND (buyOnly IS NULL OR buyOnly=0)
       AND wants IS NOT NULL AND wants <> '[]' AND key NOT IN (SELECT key FROM restricted) AND key NOT IN (SELECT key FROM swap_block)
-      AND LOWER(key) IN (SELECT key FROM push_subs)`, [key])).map(prep);
+      AND ${SDM.reach()}`, [key])).map(prep);
   let lowO = new Set(); try { lowO = await lowPlays(env, db, [...new Set(others.flatMap(o => o.wants.slice(0, MAX_WANTS)))]); } catch (e) {}
   for (const o of others) {
     const og = giveSet(o);
@@ -8840,6 +8805,7 @@ export async function onRequest(ctx) {
   const t0 = Date.now();
   PUSH_ENV = ctx.env;
   try { await perfOnlyRefresh(ctx.env); } catch (e) {}
+  try { await SDM.dmState(ctx.env); } catch (e) {}   // kept 5 s: SDM.reach() reads it
   try { const m = []; m.t = t0; MARKS.set(ctx.request, m); } catch (e) {}
   try { const r = await handle(Object.assign({}, ctx, { env: watchEnv(ctx.env, ctx.request, ctx.waitUntil) }));
     // Page-opening calls that took long, so a slow page can be traced (shown on the health page, no names).
@@ -9148,7 +9114,7 @@ async function handle({ request, env, waitUntil }) {
     if (!key || !due || url.searchParams.get('t') !== await hourSig(env, key, due)) return json({ error: 'This link is not valid.' }, 403);
     const pk = String(url.searchParams.get('k') || '').slice(0, 40);
     if (!/^[a-z]+:\d{4}:t?\d+$/.test(pk)) return json({ error: 'Pick a player.' }, 400);
-    const rs = ((await db.prepare(`SELECT u.rsUser AS n, j.key AS i FROM swap_users u, json_each(u.wants) j WHERE u.active=1 AND LOWER(u.key) IN (SELECT key FROM push_subs) AND u.wants IS NOT NULL AND j.value=?`).bind(pk).all()).results) || [];
+    const rs = ((await db.prepare(`SELECT u.rsUser AS n, j.key AS i FROM swap_users u, json_each(u.wants) j WHERE u.active=1 AND ${SDM.reach('u.')} AND u.wants IS NOT NULL AND j.value=?`).bind(pk).all()).results) || [];
     const names = rs.filter(r => Number(r.i) < MAX_WANTS && r.n).map(r => r.n).sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
     return json({ key: pk, names });
   }
@@ -9159,7 +9125,7 @@ async function handle({ request, env, waitUntil }) {
     if (!ADMINS.includes(key.toLowerCase())) return json({ error: 'Admins only.' }, 403);
     const q = String(url.searchParams.get('q') || '').trim().toLowerCase().replace(/^@/, '').replace(/[%_]/g, '').slice(0, 30);
     if (!q) return json({ users: [] });
-    const rs = ((await db.prepare(`SELECT key, rsUser, wants, active, confirmDay, (LOWER(key) IN (SELECT key FROM push_subs)) AS ver FROM swap_users
+    const rs = ((await db.prepare(`SELECT key, rsUser, wants, active, confirmDay, (${SDM.reach()}) AS ver FROM swap_users
       WHERE LOWER(key) LIKE ? OR LOWER(rsUser) LIKE ? ORDER BY (LOWER(rsUser)=? OR LOWER(key)=?) DESC, ver DESC, key LIMIT 12`).bind(q + '%', q + '%', q, q).all()).results) || [];
     const nc = new Map(), day = confirmDayNow(), users = [];
     for (const r of rs) { const ws = parse(r.wants, []).slice(0, MAX_WANTS), picks = [];
@@ -9395,28 +9361,18 @@ async function handle({ request, env, waitUntil }) {
     const key = String(url.searchParams.get('u') || ''), due = Number(url.searchParams.get('d')), kind = url.searchParams.get('kind') === 'contact' ? 'contact' : 'warn';
     if (!key || !due || url.searchParams.get('t') !== await hourSig(env, key, due)) return json({ error: 'This link is not valid.' }, 403);
     if (kind === 'contact' && Date.now() < due - 30000) return json({ error: 'The swap DM opens at swap time.' }, 400);
-    const once = `hourdm_v1_${key.toLowerCase()}_${due}_${kind}`;
-    if (await env.RATEBOARD_KV.get(once)) return json({ error: 'Already sent - check your DMs from @rax.academy.' }, 429);
-    const auth = swapToken(env);
     const u = await db.prepare('SELECT key FROM swap_users WHERE LOWER(key)=?').bind(key.toLowerCase()).first();
-    if (!u || !auth) return json({ error: 'No swaps found.' }, 404);
+    if (!u) return json({ error: 'No swaps found.' }, 404);
+    const al = await SDM.alertOf(env, db, u.key); if (!al.dm) return json({ error: 'DMs aren\'t set up for you yet. Pick DMs at the top of the Swaps page first.' }, 400);   // it said "sent" with nothing sent since DMs went off (found 2026-12-28)
     await matchCols(db);
     const ms = ((await db.prepare("SELECT * FROM swap_matches WHERE (a=? OR b=?) AND dueAt=? AND status NOT IN ('cancelled','cancelling','cleared') ORDER BY id").bind(u.key, u.key, due).all()).results) || [];
     const cache = new Map(), member = async k => cache.has(k) ? cache.get(k) : (cache.set(k, await loadMember(db, k)), cache.get(k));
     const items = []; for (const m of ms) { const l = await sideLines(member, m, m.a === u.key ? 'A' : 'B'); if (l) items.push(l); }
     if (!items.length) return json({ error: 'No swaps left at that time.' }, 404);
     const me = await member(u.key);
-    if (!me || !me.hashId) return json({ error: 'The bot can\'t reach you - do step 1 on the Swaps page.' }, 400);
-    await env.RATEBOARD_KV.put(once, '1', { expirationTtl: 2 * 86400 });
     const msgs = kind === 'warn' ? warnGrouped(items) : contactGrouped(items, []);
-    try { waitUntil((async () => {
-      const ch = await dmChannel(db, auth, me.hashId, me.rsUser, env);
-      for (let i = 0; i < msgs.length; i++) {
-        if (i) await sleep(4500);
-        try { await dmSendRetry(auth, ch, msgs[i]); await stat(db, 'dm_requested'); }
-        catch (e) { await queueDm(db, ch, msgs.slice(i), `${kind} (asked) @${me.rsUser}`); await botFail(db, 'dm_' + kind, `@${me.rsUser} asked DM part ${i + 1}/${msgs.length}: ${e.message || e}`); break; }
-      }
-    })().catch(() => {})); } catch (e) {}
+    if (!(await SDM.askedDm(env, db, u.key, due, kind, msgs))) return json({ error: 'Already asked for - check your DMs from @raxacademy.app.' }, 429);
+    await stat(db, 'dm_requested');
     return json({ ok: true, messages: msgs.length });
   }
   // Background scans in a run of their own each minute (2026-11-08).
@@ -9989,6 +9945,12 @@ async function handle({ request, env, waitUntil }) {
   if (op === 'swapdemand') { if (!acc.who) return json({ error: 'Sign in first.' }, 401); return json({ ...(await swapDemand(env, db)), mine: !!(acc.swaps || acc.admin) }); }
   /* "Who should I grind next?" and Rax Wrapped (Dennis, 2026-12-25): his alone until he shows each one to members (the
      switch on /wrapped). Both read the signed-in member's own last scan and nothing else. */
+  // How a member gets swap alerts: DMs from @raxacademy.app, notifications, or both (Dennis, 2026-12-28) - lib/swapdm.js.
+  if (op === 'alertmode') { if (!acc.who) return json({ error: 'Sign in first.' }, 401);
+    if (request.method !== 'POST') return json(await SDM.dmInfo(env, db, acc.who)); if (!(await allow(url.origin, 'alertmode:' + acc.who, 20, 600))) return json({ error: 'Too many changes - wait a few minutes.' }, 429);
+    let b = {}; try { b = await request.json(); } catch (e) {} const r = await SDM.setMode(env, db, acc.who, String(b.mode || ''), !!b.retry); return json(r, r.error ? 400 : 200); }
+  if (op === 'swapdm') { if (String(acc.who || '').toLowerCase() !== 'dennis') return forbidden('Only Dennis can open this.');
+    if (request.method !== 'POST') return json(await SDM.dmStatus(env, db)); let b = {}; try { b = await request.json(); } catch (e) {} const r = await SDM.dmAdmin(env, db, String(b.act || '')); return json(r, r.error ? 400 : 200); }
   // Pass counts (Dennis only, 2026-12-27): how many people hold each player's pass, by year and rarity - lib/census.js.
   if (op === 'census') { if (String(acc.who || '').toLowerCase() !== 'dennis') return forbidden('Only Dennis can open this.'); const r = await censusOp(env, db, url, request.method, id => `https://www.realapp.com/${routeId([18, 0, 0, Number(id)])}`); return json(r, r.error ? 404 : 200); }
   /* The Wrapped song's links: who saw the credit and who tapped which one (Dennis, 2026-12-27: "are we able to track how many
@@ -11554,7 +11516,7 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
     let c = null; try { c = JSON.parse((await env.RATEBOARD_KV.get('swap_wantcounts_v3')) || 'null'); } catch (e) {}
     if (!c || Date.now() - c.at > 300000) {
       const n = {};
-      for (const r of ((await db.prepare(`SELECT wants FROM swap_users WHERE active=1 AND wants IS NOT NULL AND wants <> '[]' AND LOWER(key) IN (SELECT key FROM push_subs)`).all()).results || []))
+      for (const r of ((await db.prepare(`SELECT wants FROM swap_users WHERE active=1 AND wants IS NOT NULL AND wants <> '[]' AND ${SDM.reach()}`).all()).results || []))
         { for (const w of parse(r.wants, []).slice(0, MAX_WANTS)) n[w] = (n[w] || 0) + 1; }
       c = { at: Date.now(), n };
       try { await env.RATEBOARD_KV.put('swap_wantcounts_v3', JSON.stringify(c)); } catch (e) {}
@@ -11570,7 +11532,7 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
     let c = null; try { c = JSON.parse((await env.RATEBOARD_KV.get('swap_hourcounts_v4')) || 'null'); } catch (e) {}
     if (!c || Date.now() - c.at > 60000) {
       const n = Array(24).fill(0);
-      for (const r of ((await db.prepare(`SELECT slots FROM swap_users WHERE active=1 AND slots IS NOT NULL AND slots <> '[]' AND confirmDay=? AND LOWER(key) IN (SELECT key FROM push_subs)`).bind(confirmDayNow()).all()).results || []))
+      for (const r of ((await db.prepare(`SELECT slots FROM swap_users WHERE active=1 AND slots IS NOT NULL AND slots <> '[]' AND confirmDay=? AND ${SDM.reach()}`).bind(confirmDayNow()).all()).results || []))
         for (const h of parse(r.slots, [])) if (h >= 0 && h < 24) n[h]++;
       c = { at: Date.now(), n };
       try { await env.RATEBOARD_KV.put('swap_hourcounts_v4', JSON.stringify(c)); } catch (e) {}
@@ -12058,7 +12020,7 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
       const [r1, r2, r3] = await db.batch([
         db.prepare('SELECT * FROM swap_users WHERE key=?').bind(me),
         // "connected" = notifications on for this member (2026-11-29: swaps run on notifications, no more bot DMs).
-        db.prepare('SELECT 1 AS x FROM push_subs WHERE key=?').bind(String(me).toLowerCase()),
+        db.prepare(`SELECT 1 AS x WHERE ${SDM.reach('q.').replace('q.key', '?1')}`).bind(String(me)),
         db.prepare('SELECT rsName FROM users WHERE key=?').bind(me)]);
       u = (r1.results || [])[0] || null; connected = !!(r2.results || []).length;
       const rn = (r3.results || [])[0]; if (rn && rn.rsName) realN = String(rn.rsName);
@@ -12180,8 +12142,9 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
   if (op === 'save' && request.method === 'POST') {
     try { await db.prepare(RESTRICT_DDL).run(); if (await db.prepare('SELECT 1 AS x FROM restricted WHERE key=?').bind(me).first()) return json({ error: 'Your account can no longer use Swaps.' }, 403); } catch (e) {}
     // Notifications on, on at least one device, before swaps can be saved (2026-11-29: swaps run on notifications).
-    if (SWAP_PUSH_ONLY) { await db.prepare(PUSH_DDL).run(); const dv = await db.prepare('SELECT COUNT(*) AS n FROM push_subs WHERE key=?').bind(String(me).toLowerCase()).first();
-      if (!(Number(dv && dv.n) > 0)) return json({ error: 'Turn on notifications first (step 1) - swaps are sent as notifications now.', needPush: true }, 400); }
+    // ... or swap DMs that work (2026-12-28).
+    { await SDM.dmState(env); const dv = await db.prepare(`SELECT 1 AS n WHERE ${SDM.reach('q.').replace('q.key', '?1')}`).bind(String(me)).first();
+      if (!dv) return json({ error: 'Pick how you get your swap alerts first - DMs or notifications, at the top of Swaps.', needPush: true }, 400); }
     let b = {};
     try { b = await request.json(); } catch (e) {}
     const wants = (Array.isArray(b.wants) ? b.wants : []).map(String).filter(k => /^[a-z]+:\d{4}:t?\d+$/.test(k)).slice(0, MAX_WANTS);
@@ -13767,23 +13730,6 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
     } catch (e) { return json({ error: String(e.message || e) }, 502); }
   }
 
-  /* A test message from the swap account into one chat it is in, using
-     Real's own send request: POST messages/channels/<id>/messages with
-     { text, parentMessageId: null }. Admin only, and capped, so it can't
-     become a way to spam. */
-  if (op === 'dmtest') {
-    if (!auth) return json({ error: 'No swap token found.' }, 503);
-    const ch = String(url.searchParams.get('channel') || '');
-    const text = String(url.searchParams.get('text') || 'Swap bot test').slice(0, 300);
-    if (!/^\d{1,12}$/.test(ch)) return json({ error: 'channel must be a number' }, 400);
-    if (!(await allow(url.origin, 'swapdm-test', 5, 600))) return json({ error: 'Five test messages per ten minutes.' }, 429);
-    try {
-      const res = await fetch(`https://web.realapp.com/messages/channels/${ch}/messages`, {
-        method: 'POST', headers: { ...rsHeaders(auth), 'content-type': 'application/json' },
-        body: JSON.stringify({ text, parentMessageId: null }) });
-      return json({ status: res.status, body: (await res.text()).slice(0, 2000) });
-    } catch (e) { return json({ error: String(e.message || e) }, 502); }
-  }
 
   /* Full test of the DM flow on one Real username: opens (or reuses) the
      bot's chat with them and sends a message. Capped like the test send. */
@@ -13804,24 +13750,10 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
         .bind(me, rn, hid).run();
       u = { hashId: hid };
     }
-    try { await acceptRequests(db, auth); } catch (e) {}
-    try { await syncChats(db, auth); } catch (e) { return json({ error: String(e.message || e) }, 502); }
-    const c = await db.prepare('SELECT channelId FROM swap_dm WHERE hashId=? AND channelId IS NOT NULL').bind(u.hashId).first();
-    await stat(db, 'verify_try'); if (c) { await stat(db, 'verify_ok'); await db.prepare(VER_DDL).run(); await db.prepare('INSERT OR REPLACE INTO swap_ver (hashId, key, at) VALUES (?, ?, ?)').bind(u.hashId, String(me).toLowerCase(), Date.now()).run(); }
-    /* A "Confirmed" reply in their chat once they're verified (Dennis, 2026-11-05), sent once.
-       If Real won't let the bot message them, the page says why. */
-    let confirmFailed = false;
-    if (c) {
-      try { await db.prepare('CREATE TABLE IF NOT EXISTS bot_once (campaign TEXT, key TEXT, at INTEGER, ok INTEGER, PRIMARY KEY (campaign, key))').run();
-        const done = await db.prepare("SELECT 1 AS x FROM bot_once WHERE campaign='confirm' AND key=?").bind(String(me).toLowerCase()).first();
-        if (!done) {
-          try { await dmSendRetry(auth, c.channelId, 'Confirmed');
-            await db.prepare("INSERT OR IGNORE INTO bot_once (campaign, key, at, ok) VALUES ('confirm', ?, ?, 1)").bind(String(me).toLowerCase(), Date.now()).run(); await stat(db, 'dm_confirm'); }
-          catch (e) { const m = String(e.message || e); if (/send 403|cannot message/i.test(m)) { confirmFailed = true; await stat(db, 'dm_confirm_failed'); } else await botFail(db, 'dm_confirm', `${me}: ${m}`); }
-        }
-      } catch (e) {}
-    }
-    return json({ connected: !!c, confirmFailed: confirmFailed || undefined });
+    // The chat with @raxacademy.app (2026-12-28): only this member's own request is accepted, and the bot never opens one itself.
+    if (!env.RS_DM_TOKEN || !SDM.stageFor(await SDM.dmState(env), me)) return json({ error: 'Swap DMs are not open yet.' }, 503);
+    const lk = await SDM.linkChat(env, db, me, u.hashId); await stat(db, 'verify_try'); if (lk.connected) await stat(db, 'verify_ok');
+    return json(lk.error ? lk : { ...lk, ...(await SDM.dmInfo(env, db, me)) }, lk.error ? 502 : 200);
   }
 
   /* Who has Swaps: the named list (and whether each name matches a board
@@ -13868,20 +13800,8 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
     return json({ synced, requests: reqs, error: err, chatsKnown: n ? n.n : 0, newChatsLeftToday: await newChatsLeft(env) });
   }
 
-  if (op === 'dmopen') {
-    if (!auth) return json({ error: 'No swap token found.' }, 503);
-    const user = String(url.searchParams.get('user') || '').trim().replace(/^@/, '');
-    const text = String(url.searchParams.get('text') || 'Swap bot test').slice(0, 300);
-    if (!/^[\w.\-]{2,40}$/.test(user)) return json({ error: 'enter a Real username' }, 400);
-    if (!(await allow(url.origin, 'swapdm-test', 5, 600))) return json({ error: 'Five test messages per ten minutes.' }, 429);
-    try {
-      const hashId = await resolveHashId(user, auth);
-      if (!hashId) return json({ error: `No Real user called ${user}.` }, 404);
-      const ch = await dmChannel(db, auth, hashId, user, env);
-      await dmSend(auth, ch, text);
-      return json({ ok: true, user, hashId, channelId: ch });
-    } catch (e) { return json({ error: String(e.message || e) }, 502); }
-  }
+  if (op === 'dmtest' || op === 'dmopen') return json({ error: 'Moved: use Send me a test on Admin, under Site, Swap DMs.' }, 410);
+
 
   // Sends one match right now, whatever its slot - for testing.
   // Admin: put a match back on schedule (its DMs go out again at the normal times).

@@ -8,6 +8,7 @@ Disallow: /learn-preview
 Disallow: /preview/
 Disallow: /my-analytics
 Disallow: /pass-counts
+Disallow: /swapalerts
 Disallow: /supportbar
 Disallow: /ai
 Allow: /

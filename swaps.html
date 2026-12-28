@@ -412,6 +412,7 @@
 </style>
 <script src="/theme.js?v=7"></script>
 <script src="/nav.js?v=48"></script>
+<script src="/dmpick.js?v=1"></script>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/img/favicon-48.png">
 <link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
@@ -426,7 +427,10 @@
 <div class="lock" id="banbox" hidden style="max-width:520px"><h1>Swaps</h1><div id="banbody"></div></div>
 <!-- Notifications gate (Dennis, 2026-11-29): no more bot DMs - swaps are sent as notifications, so they have to be
      on before anything else. iPhone needs the Home Screen app; Android and computers turn them on in the browser. -->
-<div class="lock" id="vgate" hidden style="max-width:480px;padding:0 16px"><h1>Turn on notifications</h1>
+<div class="lock" id="vgate" hidden style="max-width:480px;padding:0 16px"><h1 id="vgh">Turn on notifications</h1>
+  <!-- DMs, notifications or both (Dennis, 2026-12-28) - dmpick.js. The steps under it show once notifications are what they want. -->
+  <div id="vgpick" hidden style="text-align:left;margin:14px 0"></div>
+  <div id="vgpush">
   <p class="note" style="font-size:15px">Swaps are sent as notifications: one 30 minutes before each swap time (buy your packs) and one at the swap time (send your offers). They have to be on before you can swap.</p>
   <div id="vgios" hidden class="ngsteps">
     <p class="note" style="font-size:15px;margin:14px 0 6px"><b>On iPhone, notifications only work from the Rax Academy app on your Home Screen:</b></p>
@@ -434,6 +438,7 @@
   </div>
   <div class="bar" id="vgonrow"><button class="primary wide" id="vgon">Turn on notifications</button></div>
   <p class="note" id="vgmsg" style="margin-top:12px"></p>
+  </div>
   <p id="vgdown" hidden style="margin-top:16px;padding:12px 14px;border-radius:12px;border:1px solid var(--bad);background:rgba(229,72,77,.12);font-weight:700;text-align:left"></p>
 </div>
 <div class="wrap" id="main" hidden>
@@ -442,6 +447,8 @@
   <header class="swhd"><div class="hdl"><h1>Swaps</h1><div class="hrow"><span data-acct></span><p class="hsub">Real <b id="rstop"></b> · <a href="/username">change</a></p></div></div>
     <a class="hourgo" id="hourgo" href="#" hidden><span class="hg1">Your swap page</span><span class="hg2">Buy list, offers &amp; hours</span><b>→</b></a></header>
   <div class="toplinks"><button type="button" class="tl hi" id="touropen">How swaps work</button><button type="button" class="tl hi" id="chkopen">Am I set up right?</button><button type="button" class="tl" id="whatopen">Glossary</button><button type="button" class="tl" id="repopen">Report</button><a class="tl" href="/reports">My reports</a></div>
+  <!-- How swap alerts come: DMs from @raxacademy.app, notifications, or both (Dennis, 2026-12-28). One line once it's set. -->
+  <section id="dmpick" class="step" hidden></section>
   <!-- "Am I set up right?" (Dennis, 2026-12-21: survey request): reads this member's own saved swap settings. -->
   <div class="setchk" id="setchk" hidden aria-live="polite"><h3>Am I set up right?</h3><ul id="setchkl"></ul>
     <p class="note" style="margin:8px 0 0">Everything ticked and still no swaps? Use <button type="button" class="linkbtn" id="chkwhy" style="min-height:0;padding:0;border:0;background:none">Why haven't I matched?</button> under your swaps - it checks your players against everyone else's.</p></div>
@@ -455,7 +462,7 @@
     <div class="remrow" id="remtime"><input type="time" id="remat" step="900" value="09:00"><span class="note">your time</span></div>
     <div class="remrow" id="remlead" hidden><select id="remld"><option value="15">15 min</option><option value="30">30 min</option><option value="60">1 hour</option><option value="120">2 hours</option><option value="240">4 hours</option></select><span class="note">before your deadline (30 min before your first swap)</span></div>
     <p class="note sub" id="remmsg" style="margin:6px 0 0"></p>
-    <p class="remfoot"><span class="dot"></span>Notifications on · swap alerts come at :30 (buy packs) and :00 (send offers)</p>
+    <p class="remfoot"><span class="dot"></span><span id="remft">Notifications on · swap alerts come at :30 (buy packs) and :00 (send offers)</span></p>
   </div>
   <div class="repbox" id="repbox" hidden>
     <div class="bar" style="margin-top:0"><button class="primary" id="rk-user">Wrong usage</button><button id="rk-problem">A problem</button><button id="rk-refund">Called-off swap</button></div>
@@ -1440,7 +1447,7 @@ $('#savedok').addEventListener('click', hideSaved);
 $('#saved').addEventListener('click', e => { if(e.target.id === 'saved') hideSaved(); });
 document.addEventListener('keydown', e => { if(e.key === 'Escape' && !$('#saved').hidden) hideSaved(); });
 $('#save').addEventListener('click', async () => {
-  if(!connected){ $('#savemsg').textContent = 'Turn on notifications first - swaps are sent as notifications.'; return; }
+  if(!connected){ $('#savemsg').textContent = 'Pick how you get your swap alerts first, at the top of the page.'; return; }
   const selling = !!prof.only160 || $('#s160').checked;
   if(selling && sellMode() !== 'swaps' && !(prof.sell160h || []).length){ $('#savemsg').textContent = sellMode() === 'one' ? 'Pick the time to sell your 160s (step 6).' : 'Pick at least one time to sell your 160s (step 6).'; return; }
   { const sc = schedOf(), any = sc.mode === 'weekly' ? Object.values(sc.week || {}).some(l => l.length) : sc.mode === 'date' ? (sc.hours || []).length : prof.slots.length;
@@ -1683,6 +1690,7 @@ function paintConn(ok){
   connected = !!ok;
   // Notifications off: the whole page waits behind the notifications gate (2026-11-29, was the bot-DM verify).
   $('#vgate').hidden = !!ok; $('#main').hidden = !ok; if(!ok){ window.scrollTo(0, 0); paintGate(); }
+  mountPick(!!ok);
   /* Another account on a phone that already has notifications on (2026-11-29, jamse): add this account to the
      same phone quietly, no button - the other account keeps its notifications too. */
   if(!ok && !AUTOSUB && N_OK && Notification.permission === 'granted'){ AUTOSUB = true; (async () => {
@@ -1693,6 +1701,18 @@ function paintConn(ok){
     } catch(e){ $('#vgmsg').textContent = ''; } })(); }
   $('#s1').hidden = true; $('#remcard').hidden = !ok; if(ok) loadRemind();
   renumber();
+}
+/* The choice: at the top of Swaps when they're set, on the gate when nothing reaches them yet. Until it's open to them
+   (still being tested) both stay as they were: notifications only. */
+let PICKED = '';
+function mountPick(ok){
+  if(!window.RBPick || PICKED === String(ok)) return; PICKED = String(ok);
+  const toPush = () => { if($('#vgate').hidden){ $('#main').hidden = true; $('#vgate').hidden = false; } $('#vgpush').hidden = false; paintGate(); $('#vgpush').scrollIntoView({ behavior: 'smooth', block: 'center' }); };
+  RBPick.mount($(ok ? '#dmpick' : '#vgpick'), { fold: ok, title: ok ? undefined : false, onPush: toPush, onChange: s => { if(!s || !s.show) return;
+    if(ok){ $('#remft').textContent = s.mode === 'dm' ? 'DMs on · they come at :30 (buy packs) and from :55 (send offers)' : s.mode === 'both' ? 'DMs and notifications on · at :30 (buy packs), and :55 to :00 (send offers)' : 'Notifications on · swap alerts come at :30 (buy packs) and :00 (send offers)'; return; }
+    $('#vgh').textContent = 'How do you want your swap alerts?'; $('#vgpush').hidden = !(s.mode === 'push' || s.mode === 'both');
+    if((s.mode === 'dm' || s.mode === 'both') && s.chat === 'ok' && !s.paused){ let last = 0; try{ last = Number(sessionStorage.getItem('dp_reload')) || 0; sessionStorage.setItem('dp_reload', Date.now()); }catch(e){} if(Date.now() - last > 20000) location.reload(); } } })
+    .then(() => { if(ok && new URLSearchParams(location.search).get('alerts') === '1') $('#dmpick').scrollIntoView({ block: 'center' }); });
 }
 /* Notifications (2026-11-29). iPhone/iPad: only from the Home Screen app. Elsewhere: straight from the browser. */
 const N_IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -2019,7 +2039,7 @@ function drawSetChk(){
   const p = prof || {}, j = ME || {}, L = [], only = !!p.only160;
   const add = (ok, txt, fix) => L.push({ c: ok === true ? 'ok' : ok === 'info' ? 'info' : 'no', txt, fix });
   add(j.swapsAccess !== false, j.swapsAccess !== false ? 'Swaps access (Real Pro check) is on.' : 'Swaps is for Real Pro members.', 'Tap Pro check on this page.');
-  add(!!j.connected, j.connected ? 'Notifications are on for this account.' : 'Notifications are off - swaps only go to members with them on.', 'Turn them on in step 1.');
+  add(!!j.connected, j.connected ? 'Swap alerts can reach you.' : 'Nothing can reach you about a swap yet.', 'Pick DMs or notifications at the top of Swaps.');
   add(!!p.comment, p.comment ? 'Your comment link is saved.' : 'No comment link saved - partners use it to reach you.', 'Comment on the swap post and paste the link (step 2).');
   const np = (p.passes || []).length || p.passCount || 0;
   add(np > 0, np ? `Your passes are scanned (${np.toLocaleString()}).` : 'Your passes have not been scanned - no passes added.', 'Tap Scan my passes (step 3).');

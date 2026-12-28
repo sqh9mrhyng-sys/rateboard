@@ -39,10 +39,12 @@ const env = {
   MINE_DB: new D1(path.join(DATA, 'mine.db')),   // My Analytics (2026-12-22): Dennis's own history, in a file of its own
   CENSUS_DB: new D1(path.join(DATA, 'census.db')),   // Pass counts (2026-12-27): who holds each pass, rebuilt by every count, read only by Dennis
   RS_AUTH_TOKEN: process.env.RS_AUTH_TOKEN,
-  /* Accounts switched (Dennis, 2026-11-27): @rax.academy - the old market account, saved as RS_MARKET_TOKEN in
-     .env - is the swap bot now, and the old bot (RS_SWAP_TOKEN in .env) does Bulk and market pulls. .env stays as
-     it is; the two are swapped here. */
-  RS_MARKET_TOKEN: process.env.RS_SWAP_TOKEN,
+  /* Accounts. .env: RS_SWAP_TOKEN = @raxacademy.app (the first bot), RS_MARKET_TOKEN = @rax.academy.
+     Dennis, 2026-12-28: swap DMs are back on @raxacademy.app, and that is all it does (RS_DM_TOKEN, lib/swapdm.js), so no
+     read ever slows a DM. @rax.academy keeps the reads it took over on 2026-11-27 (scans, bios, lookups) and has Bulk,
+     Predictions reads and market pulls back (about 27 a minute). RS_SWAP_TOKEN keeps its value here on purpose: swap page links are signed with it. */
+  RS_DM_TOKEN: process.env.RS_SWAP_TOKEN,
+  RS_MARKET_TOKEN: process.env.RS_MARKET_TOKEN,
   RS_SWAP_TOKEN: process.env.RS_MARKET_TOKEN,
   ODDS_API_KEY: process.env.ODDS_API_KEY,
   // Free data keys (2026-12-11): CollegeFootballData, API-Football, BALLDONTLIE. Dennis adds them to /opt/rax/.env.

@@ -123,6 +123,9 @@
     <div id="p-site" hidden>
       <div class="nums" id="nums"></div>
       <div class="blk"><h2>Is anything wrong?</h2><div class="sheet" id="health"><div class="empty">Checking…</div></div></div>
+      <!-- Swap DMs (Dennis, 2026-12-28): lib/swapdm.js. Stop works within a few seconds. -->
+      <div class="blk"><h2>Swap DMs</h2><div class="sheet" style="padding:14px 16px;display:grid;gap:10px"><p id="dmst" role="status" style="margin:0">Loading…</p><p class="note" id="dmst2" style="margin:0"></p>
+        <div class="btns" style="display:flex;flex-wrap:wrap;gap:8px"><button class="btn" type="button" data-dm="test">Send me a test</button><button class="btn" type="button" data-dm="on">Turn on for everyone</button><button class="btn" type="button" data-dm="invite">Send the choice notification</button><button class="btn" type="button" data-dm="off">Stop all DMs</button></div></div></div>
       <div class="blk"><h2>Your pages</h2><div class="sheet">
         <a class="lk" href="/ai"><b>Ask Rax Academy</b><span>Who has access, what they ask, cost</span></a>
         <a class="lk" href="/send"><b>Send a notification</b><span>To chosen members</span></a>
@@ -329,7 +332,17 @@ $('#mlist').addEventListener('click', async e => {
 /* ---------- site ---------- */
 let FEEDS = [], ERR = [];
 const FEEDN = { bulk: 'The Bulk market scan has stopped', games: 'The game data collector has stopped', odds: 'The Odds API is low on credits', sched: 'Some Real schedules are incomplete', owners: 'Owner counts haven\'t saved lately', af: 'API-Football renews or ends soon' };
+/* Swap DMs: what the line is doing, and the switches. On, Stop and the notification ask for a second tap. */
+const DMK = { warn: 'heads-ups', contact: 'swap-time', k160: '160s', late: 'late swaps', confirm: 'confirm reminders', noconf: "didn't-confirm notes", asked: 'asked for', hello: 'Confirmed', test: 'tests' };
+function paintDm(j) { if (!j || j.error) { $('#dmst').textContent = (j && j.error) || 'Could not load.'; return; } const n = v => Number(v || 0).toLocaleString('en-US'), p = j.picked || {}, L = j.last24h || {}, sum = s => Object.entries(L).filter(([k]) => k.endsWith(':' + s)).reduce((a, [, v]) => a + v, 0);
+  $('#dmst').textContent = j.paused ? (j.paused === 'login' ? 'Paused: Real is rejecting the bot\'s login.' : 'Paused: Real is refusing the bot\'s messages. It tries again by itself.') : j.stage === 'on' ? 'On for everyone who picks DMs.' : j.stage === 'off' ? 'Stopped.' : 'Testing: only you can see it.';
+  $('#dmst2').textContent = `${n(j.chats)} chats saved. Picked: ${n(p.dm)} DMs, ${n(p.both)} both, ${n(p.push)} notifications. Last 24 hours: ${n(sum('sent'))} sent, ${n(sum('pushed'))} went as notifications instead, ${n(sum('failed') + sum('late') + sum('unsure'))} missed.${j.slowestSec ? ` Slowest swap DM: ${j.slowestSec}s.` : ''}${j.invited ? ` Choice notification: ${n(j.invited)} people, ${n(j.invitedReached)} reached.` : ''}`;
+  document.querySelector('[data-dm=on]').hidden = j.stage === 'on'; document.querySelector('[data-dm=invite]').hidden = j.stage !== 'on'; document.querySelector('[data-dm=off]').hidden = j.stage === 'off'; }
+document.querySelectorAll('[data-dm]').forEach(b => { const t0 = b.textContent; let armed = 0; b.onclick = async () => { const a = b.dataset.dm; if (a !== 'test' && Date.now() - armed > 5000) { armed = Date.now(); b.textContent = 'Tap again: ' + t0.toLowerCase(); setTimeout(() => { b.textContent = t0; }, 5000); return; }
+  armed = 0; b.disabled = true; const j = await sw('swapdm', { act: a }); b.disabled = false; b.textContent = t0; if (j.error) { $('#dmst').textContent = j.error; return; } paintDm(j); toastDm(j.msg); }; });
+const toastDm = m => { if (m) $('#dmst').textContent = m; };
 async function loadSite() {
+  sw('swapdm').then(paintDm);
   const [us, st, er] = await Promise.all([call('/api/rax?userstats=1'), call('/__status'), sw('jserrs')]), n = v => v == null ? '–' : Number(v).toLocaleString();
   $('#nums').innerHTML = us.error ? `<div class="note">${esc(us.error)}</div>` : [[us.activeNow, 'here now'], [us.activeToday, 'today'], [us.newToday, 'new today'], [us.total, 'members']].map(([v, l]) => `<div><b>${n(v)}</b><span class="note">${l}</span></div>`).join('');
   const ln = (c, t, s = '') => `<div class="st ${c}"><div><b>${t}</b>${s ? `<div class="note">${s}</div>` : ''}</div></div>`;
