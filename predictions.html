@@ -912,7 +912,7 @@ function drawArb(){
     : '<div class="empty">No open bets to hedge. Place a bet first - it shows here with the price the other side has to reach.</div>';
 }
 function drawBets(){
-  const now = new Map((J.games || []).map(g => [g.id, derive(g)]));
+  const now = new Map(((J && J.games) || []).map(g => [g.id, derive(g)]));   // the Bets tab can be tapped before the first load lands (2026-12-29)
   const act = BETS.filter(b => !b.res), done = BETS.filter(b => b.res);
   $('#bn').textContent = act.length ? `(${act.length})` : '';
   const staked = act.reduce((a, b) => a + (b.amt || 0), 0), payOf = b => b.pay != null ? b.pay : b.price > 0 ? (b.amt || 0) / b.price : 0, potG = (() => {
