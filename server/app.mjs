@@ -69,6 +69,8 @@ async function espnHoldNow() {
   if (Date.now() - espnHoldRead > 15000) { espnHoldRead = Date.now(); try { const v = JSON.parse((await espnKV().get('espn_gate_v1')) || 'null'); if (v) espnHold = v; } catch (e) {} }
   return espnHold;
 }
+// One process clears expired saved values (server/shims.mjs, startCleaner).
+if (ROLE === 'jobs' || ROLE === 'all') env.RATEBOARD_KV.startCleaner(m => { try { fs.appendFileSync(path.join(DATA, 'server-events.log'), `${new Date().toISOString()} ${ROLE} ${m}\n`); } catch (e) {} });
 const fetch0 = globalThis.fetch;
 globalThis.fetch = async function (input, init) {
   const u = typeof input === 'string' ? input : (input && input.url) || String(input);
@@ -370,6 +372,7 @@ const server = http.createServer(async (req, res) => {
     const os = await import('node:os');
     res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
     res.end(JSON.stringify({ role: ROLE, pid: process.pid, up: Math.round(process.uptime()), rssMB: Math.round(process.memoryUsage().rss / 1048576),
+      filesMB: Object.fromEntries(['kv.db', 'kv.db-wal', 'rateboard.db', 'rateboard.db-wal'].map(f => { try { return [f, Math.round(fs.statSync(path.join(DATA, f)).size / 1048576)]; } catch (e) { return [f, null]; } })), kvIndex: (() => { try { return env.RATEBOARD_KV.hasIndex(); } catch (e) { return null; } })(),
       heapMB: Math.round(process.memoryUsage().heapUsed / 1048576), inflight, freeMB: Math.round(os.freemem() / 1048576), totalMB: Math.round(os.totalmem() / 1048576),
       load: os.loadavg().map(x => +x.toFixed(2)), events: ev, jobsTrace: (() => { try { return JSON.parse(fs.readFileSync(path.join(DATA, 'jobs-trace.json'), 'utf8')); } catch (e) { return null; } })(), jobsTracePrev: (() => { try { return JSON.parse(fs.readFileSync(path.join(DATA, 'jobs-trace-prev.json'), 'utf8')); } catch (e) { return null; } })() }, null, 1));
     inflight--; return;

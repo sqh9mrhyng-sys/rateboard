@@ -70,7 +70,22 @@ export class KV {
     this.g = this.db.prepare('SELECT v, exp FROM kv WHERE k=?');
     this.p = this.db.prepare('INSERT OR REPLACE INTO kv (k, v, exp) VALUES (?, ?, ?)');
     this.d = this.db.prepare('DELETE FROM kv WHERE k=?');
-    setInterval(() => { try { this.db.prepare('DELETE FROM kv WHERE exp IS NOT NULL AND exp < ?').run(Date.now()); } catch (e) {} }, 10 * 60000).unref();
+  }
+  /* Expired entries. Until 2026-12-29 every process ran one DELETE over the whole table every 10 minutes; exp sits after the
+     value, so that read the entire file (about 1GB) from disk while holding the write lock, and each save waited 5 seconds
+     with its whole process stopped: the site froze about 50 seconds in every 10 minutes, far longer when the disk was slow.
+     Now one process does it (startCleaner, jobs only), through an index, a few at a time. get() never returns an expired
+     entry, so nothing depends on when this runs. The index is built once, away from the swap DMs (:20, :30, :55-:00). */
+  clean(max = 40) { let n = 0; const st = this._cl || (this._cl = this.db.prepare('DELETE FROM kv WHERE rowid IN (SELECT rowid FROM kv INDEXED BY kv_exp WHERE exp IS NOT NULL AND exp < ? LIMIT ' + Number(max) + ')')); n = st.run(Date.now()).changes; return n; }
+  hasIndex() { return !!this.db.prepare("SELECT 1 FROM sqlite_master WHERE type='index' AND name='kv_exp'").get(); }
+  buildIndex() { this.db.exec('CREATE INDEX IF NOT EXISTS kv_exp ON kv (exp) WHERE exp IS NOT NULL'); }
+  startCleaner(log = () => {}) {
+    const quiet = () => { const m = new Date().getMinutes(); return (m >= 3 && m <= 14) || (m >= 35 && m <= 48); };
+    const pass = () => { try {
+        if (!this.hasIndex()) { if (!quiet()) return; const t = Date.now(); this.buildIndex(); log(`kv index built in ${Date.now() - t}ms`); return; }
+        const n = this.clean(); if (n >= 40) setTimeout(pass, 250).unref();
+      } catch (e) { if (!/SQLITE_BUSY|locked/i.test(`${e && e.code} ${e && e.message}`)) log('kv cleaning failed: ' + String(e && e.message).slice(0, 120)); } };
+    setInterval(pass, 60000).unref();
   }
   async get(k, opt) {
     const r = this.g.get(String(k));
