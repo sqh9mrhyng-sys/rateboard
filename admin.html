@@ -71,6 +71,12 @@
   .tgl::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:var(--mute);transition:transform .18s}
   html body .tgl[aria-checked="true"]{background:var(--good);border-color:var(--good)} .tgl[aria-checked="true"]::after{transform:translateX(20px);background:#fff}
   .mo .btns{margin-top:12px}
+  /* Swaps by the hour */
+  .hday{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 14px} .hday b{font-size:17px} .hday .btn{min-width:44px;min-height:42px;font-size:20px;line-height:1}
+  .hr{display:grid;grid-template-columns:minmax(0,1.35fr) repeat(3,minmax(0,1fr));gap:8px;align-items:center;width:100%;padding:11px 16px;border:0;border-bottom:1px solid var(--line);background:none;color:inherit;font:inherit;text-align:right;font-variant-numeric:tabular-nums} .hr>:first-child{text-align:left}
+  html body .sheet button.hr.hr{border-radius:0!important;min-height:52px;cursor:pointer} .hr b{font-size:16.5px} .hr small{display:block;color:var(--mute);font-size:12.5px;font-weight:500} .hr.hd{color:var(--mute);font-size:12.5px;font-weight:700;padding:9px 16px} .hr[aria-expanded=true]{background:var(--panel2)} .hr.nx>:first-child b{color:var(--accent)}
+  .hp{padding:12px 16px 16px;border-bottom:1px solid var(--line);background:color-mix(in srgb,var(--panel2) 45%,transparent)} .hp .views{margin:0 0 6px} .hp .pr{display:grid;grid-template-columns:26px minmax(0,1fr) auto;gap:8px;align-items:baseline;padding:9px 0;border-bottom:1px solid var(--line)} .hp .pr:last-of-type{border-bottom:0}
+  .hp .pr i{font-style:normal;color:var(--mute);font-weight:700;font-size:13px} .hp .pr a{color:var(--ink);font-weight:700;text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .hp .pr b{font-size:16px;font-variant-numeric:tabular-nums} .hp .pr span{grid-column:2/4;color:var(--mute);font-size:13px;margin-top:-6px}
   /* Site */
   .nums{display:grid;grid-template-columns:repeat(4,1fr);gap:0;margin-bottom:18px} .nums div{padding:4px 14px;border-left:1px solid var(--line)} .nums div:first-child{border-left:0;padding-left:0}
   .nums b{display:block;font-size:26px;font-weight:800;letter-spacing:-.02em;font-variant-numeric:tabular-nums;line-height:1.2}
@@ -105,7 +111,7 @@
   <h1>Admin</h1>
   <p class="note" id="gate">Checking your sign-in…</p>
   <div id="main" hidden>
-    <div class="tabs" id="tabs"><button type="button" data-t="inbox" aria-pressed="true">Inbox<span class="n" id="nIn"></span></button><button type="button" data-t="members" aria-pressed="false">Members</button><button type="button" data-t="site" aria-pressed="false">Site<span class="n" id="nSite"></span></button></div>
+    <div class="tabs" id="tabs"><button type="button" data-t="inbox" aria-pressed="true">Inbox<span class="n" id="nIn"></span></button><button type="button" data-t="members" aria-pressed="false">Members</button><button type="button" data-t="swaps" aria-pressed="false">Swaps</button><button type="button" data-t="site" aria-pressed="false">Site<span class="n" id="nSite"></span></button></div>
 
     <div id="p-inbox">
       <div class="views" id="views"><button type="button" data-v="open" aria-pressed="true">Reports<i id="cOpen"></i></button><button type="button" data-v="ideas" aria-pressed="false">Ideas<i id="cIdeas"></i></button><button type="button" data-v="done" aria-pressed="false">Closed</button></div>
@@ -118,6 +124,14 @@
       <input class="find" id="mq" type="search" placeholder="Search site or Real username" autocomplete="off" aria-label="Search members">
       <p class="note" id="mnote" style="margin:10px 2px">Loading…</p>
       <div class="sheet" id="mlist" hidden></div>
+    </div>
+
+    <!-- Swaps and 160s by the hour (Dennis, 2026-12-28): lib/swaphours.js. -->
+    <div id="p-swaps" hidden>
+      <div class="hday"><button class="btn sm" type="button" id="hprev" aria-label="Day before">‹</button><b id="hdate"></b><button class="btn sm" type="button" id="hnext" aria-label="Day after">›</button></div>
+      <div class="nums" id="hnums"></div>
+      <div class="sheet" id="hlist"><div class="empty">Loading…</div></div>
+      <p class="note" style="margin:10px 2px">Your time. A swap between two people counts once, and called-off ones aren't counted. Tap an hour to see who has the most.</p>
     </div>
 
     <div id="p-site" hidden>
@@ -356,17 +370,43 @@ async function loadSite() {
 const siteN = () => { $('#nSite').textContent = FEEDS.length || ''; };
 $('#health').addEventListener('click', async e => { const b = e.target.closest('[data-err]'); if (!b) return; const r = ERR[Number(b.dataset.err)]; b.disabled = true; const j = await sw('jserrfix', { page: r.page, msg: r.msg }); if (j.error) { toast(j.error); b.disabled = false; return; } b.closest('.ln').remove(); toast('Cleared. It comes back if it happens again.'); });
 
+/* ---------- swaps by the hour ---------- */
+let HD = null, HJ = null, HO = 0, HP = {}, HS = 'all', HA = false;
+const day0 = t => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); }, dayAdd = (t, n) => { const d = new Date(t); d.setDate(d.getDate() + n); return d.getTime(); }, hrOf = t => new Date(t).toLocaleTimeString('en-US', { hour: 'numeric' }), num = v => Number(v || 0).toLocaleString('en-US'), pls = (n, w) => `${num(n)} ${w}${Number(n) === 1 ? '' : 's'}`;
+async function loadHours(keep) { if (!HD) HD = day0(Date.now()); const at = HD, today = day0(Date.now());
+  $('#hdate').textContent = at === today ? 'Today' : at === dayAdd(today, -1) ? 'Yesterday' : at === dayAdd(today, 1) ? 'Tomorrow' : new Date(at).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }); $('#hnext').disabled = at >= dayAdd(today, 1);
+  if (!keep) { HJ = null; HO = 0; HP = {}; $('#hnums').innerHTML = ''; $('#hlist').innerHTML = '<div class="empty">Loading…</div>'; }
+  const j = await sw('hourstats', null, `&from=${at}&to=${dayAdd(at, 1)}`); if (at !== HD) return; if (j.error) { if (!keep) $('#hlist').innerHTML = `<div class="empty">${esc(j.error)}</div>`; return; }
+  HJ = j; if (!keep) { const nx = j.hours.find(h => h.people && h.due + 1800000 > j.now); if (nx && at === today) { HO = nx.due; } } drawHours(); if (HO) { loadPeople(HO); if (!keep) { const b = document.querySelector(`[data-hr="${HO}"]`); if (b && b.getBoundingClientRect().top > innerHeight * .55) scrollTo({ top: b.getBoundingClientRect().top + scrollY - 130 }); } } }
+function drawHours() { const j = HJ, sum = k => j.hours.reduce((a, h) => a + h[k], 0), so = new Map((j.soon || []).map(h => [h.due, h])), L = j.hours.slice();
+  for (const h of j.soon || []) if ((h.swap || h.buy || h.sell) && !L.some(x => x.due === h.due)) L.push({ due: h.due, wait: 1, people: 0, swaps: 0, n160: 0, niche: 0, off: 0 }); L.sort((a, b) => a.due - b.due);
+  $('#hnums').innerHTML = [[sum('swaps'), 'swaps'], [sum('n160'), '160s'], [j.people, 'people'], [sum('off'), 'swaps called off']].map(([v, l]) => `<div><b>${num(v)}</b><span class="note">${l}</span></div>`).join('');
+  const nx = (L.find(h => h.due + 1800000 > j.now) || {}).due;
+  $('#hlist').innerHTML = L.length ? '<div class="hr hd"><span>Hour</span><span>People</span><span>Swaps</span><span>160s</span></div>' + L.map(h => { const s = so.get(h.due), op = HO === h.due;
+      if (h.wait || !h.people && s) return `<div class="hr"><span><b>${hrOf(h.due)}</b><small>not matched yet</small></span><span style="grid-column:2/5"><small>Signed up: ${num(s.swap)} to swap, ${num(s.buy)} want 160s, ${num(s.sell)} selling</small></span></div>`;
+      return `<button type="button" class="hr${h.due === nx ? ' nx' : ''}" data-hr="${h.due}" aria-expanded="${op}"><span><b>${hrOf(h.due)}</b>${h.due > j.now ? `<small>${h.due - j.now < 3600000 ? 'next' : 'still filling'}</small>` : ''}</span><span><b>${num(h.people)}</b></span><span><b>${num(h.swaps)}</b><small>${pls(h.swapPeople, 'person').replace('persons', 'people')}</small></span><span><b>${num(h.n160)}</b><small>${pls(h.people160, 'person').replace('persons', 'people')}</small></span></button>` + (op ? `<div class="hp" id="hp">${peopleHTML(h)}</div>` : ''); }).join('')
+    : '<div class="empty">No swaps or 160s on this day.</div>'; }
+function peopleHTML(h) { const l = HP[h.due]; if (!l) return '<p class="note" style="margin:0">Loading…</p>'; if (l.error) return `<p class="note" style="margin:0">${esc(l.error)}</p>`;
+  const v = { all: p => p.swaps + p.buy + p.sell + p.niche, swaps: p => p.swaps, x: p => p.buy + p.sell }[HS], r = l.filter(p => v(p) > 0).sort((a, b) => v(b) - v(a) || a.user.localeCompare(b.user)), n = HA ? r.length : 10;
+  const ex = [h.late ? pls(h.late, 'late swap') : '', h.niche ? pls(h.niche, 'niche buy') : '', h.off ? `${pls(h.off, 'swap')} called off` : ''].filter(Boolean).join(', ');
+  return `<div class="views">${[['all', 'Most overall'], ['swaps', 'Swaps'], ['x', '160s']].map(([k, t]) => `<button type="button" data-hs="${k}" aria-pressed="${HS === k}">${t}</button>`).join('')}</div>` + (r.slice(0, n).map((p, i) => `<div class="pr"><i>${i + 1}</i>${real(p.user)}<b>${num(v(p))}</b><span>${[p.swaps && HS !== 'x' ? pls(p.swaps, 'swap') : '', p.buy && HS !== 'swaps' ? `buying ${pls(p.buy, '160')}` : '', p.sell && HS !== 'swaps' ? `selling ${pls(p.sell, '160')}` : '', p.niche && HS === 'all' ? `${num(p.niche)} niche` : ''].filter(Boolean).join(', ')}</span></div>`).join('') || '<p class="note" style="margin:8px 0">Nobody.</p>')
+    + (r.length > 10 ? `<button class="btn sm" type="button" data-hall style="margin-top:10px">${HA ? 'Show top 10' : `Show all ${r.length}`}</button>` : '') + (ex ? `<p class="note" style="margin:10px 0 0">Also this hour: ${ex}.</p>` : ''); }
+async function loadPeople(due) { const j = await sw('hourstats', null, '&due=' + due); HP[due] = j.error ? j : j.people; if (HO === due && HJ) drawHours(); }
+$('#hlist').addEventListener('click', e => { const s = e.target.closest('[data-hs]'), b = e.target.closest('[data-hr]'); if (s) { HS = s.dataset.hs; HA = false; drawHours(); } else if (e.target.closest('[data-hall]')) { HA = !HA; drawHours(); } else if (b) { const d = Number(b.dataset.hr); HO = HO === d ? 0 : d; HA = false; drawHours(); if (HO && (!HP[d] || HP[d].error)) loadPeople(d); } });
+$('#hprev').onclick = () => { HD = dayAdd(HD, -1); loadHours(); }; $('#hnext').onclick = () => { HD = dayAdd(HD, 1); loadHours(); };
+
 /* ---------- start ---------- */
 let TAB = 'inbox'; const got = {};
-function tab(t) { TAB = t; for (const k of ['inbox', 'members', 'site']) $('#p-' + k).hidden = k !== t; document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.t === t))); if (t === 'members' && !got.members && !$('#mq').value) loadMembers(); if (t === 'site') loadSite(); got[t] = 1; }
+function tab(t) { TAB = t; for (const k of ['inbox', 'members', 'swaps', 'site']) $('#p-' + k).hidden = k !== t; document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.t === t))); if (t === 'members' && !got.members && !$('#mq').value) loadMembers(); if (t === 'site') loadSite(); if (t === 'swaps') loadHours(!!HJ); got[t] = 1; }
 $('#tabs').addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (!b) return; if (OPEN) shut(); tab(b.dataset.t); scrollTo(0, 0); });
-async function fromHash() { const h = decodeURIComponent(location.hash.slice(1)); if (!h) return; if (['members', 'site', 'inbox'].includes(h)) { tab(h); return; } if (h === 'reports') return; if (!ITEMS.some(x => x.ref === h)) await loadInbox(); const x = ITEMS.find(y => y.ref === h); history.replaceState(null, '', location.pathname); if (!x) { toast('That one is gone.'); return; } tab('inbox'); F.v = x.status !== 'open' ? 'done' : isIdea(x) ? 'ideas' : 'open'; F.src = ''; openItem(h, true); }
+async function fromHash() { const h = decodeURIComponent(location.hash.slice(1)); if (!h) return; if (['members', 'swaps', 'site', 'inbox'].includes(h)) { tab(h); return; } if (h === 'reports') return; if (!ITEMS.some(x => x.ref === h)) await loadInbox(); const x = ITEMS.find(y => y.ref === h); history.replaceState(null, '', location.pathname); if (!x) { toast('That one is gone.'); return; } tab('inbox'); F.v = x.status !== 'open' ? 'done' : isIdea(x) ? 'ideas' : 'open'; F.src = ''; openItem(h, true); }
 (async () => {
   if (!tok()) { $('#gate').innerHTML = 'You\'re not signed in. <a href="/?next=/admin">Sign in</a>'; return; }
   const j = await loadInbox();
   if (j.error || !j.admin) { $('#gate').innerHTML = j.error ? `${esc(j.error)} <a href="/admin">Try again</a>` : 'This page is only for Dennis.'; return; }
   $('#gate').hidden = true; $('#main').hidden = false; siteN(); fromHash(); addEventListener('hashchange', fromHash);
   setInterval(() => { if (!document.hidden && !BUSY && TAB === 'inbox') loadInbox(); }, 60000);
+  setInterval(() => { if (!document.hidden && TAB === 'swaps' && HD === day0(Date.now())) loadHours(true); }, 60000);
   setInterval(async () => { if (document.hidden || !OPEN || BUSY || typing() || OPEN.startsWith('mod:')) return; const r = OPEN; await getThread(r); if (OPEN === r && !BUSY && !typing()) detail(); }, 25000);
 })();
 </script>

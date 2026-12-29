@@ -760,7 +760,8 @@ async function indexNames(db, keys) {
   return out;
 }
 import { censusOp } from '../../lib/census.js';
-import * as SDM from '../../lib/swapdm.js';   // swap DMs from @raxacademy.app (2026-12-28)
+import * as SDM from '../../lib/swapdm.js';
+import { hourTotals, hourPeople } from '../../lib/swaphours.js';   // swap DMs from @raxacademy.app (2026-12-28)
 import { XSRC, extraItems, closeExtra, predReply, withPredReplies, adminMembers } from '../../lib/adminbox.js';
 const RPM_DDL = 'CREATE TABLE IF NOT EXISTS report_msgs (id INTEGER PRIMARY KEY AUTOINCREMENT, ref TEXT, who TEXT, text TEXT, ts INTEGER)';
 // Every report and feature request from the last 60 days, open or closed, for the Reports page.
@@ -9955,6 +9956,11 @@ async function handle({ request, env, waitUntil }) {
     let b = {}; try { b = await request.json(); } catch (e) {} const r = await SDM.setMode(env, db, acc.who, String(b.mode || ''), !!b.retry); return json(r, r.error ? 400 : 200); }
   if (op === 'swapdm') { if (String(acc.who || '').toLowerCase() !== 'dennis') return forbidden('Only Dennis can open this.');
     if (request.method !== 'POST') return json(await SDM.dmStatus(env, db)); let b = {}; try { b = await request.json(); } catch (e) {} const r = await SDM.dmAdmin(env, db, String(b.act || '')); return json(r, r.error ? 400 : 200); }
+  // Swaps and 160s hour by hour (Dennis only, 2026-12-28): Admin, Swaps - lib/swaphours.js.
+  if (op === 'hourstats') { if (String(acc.who || '').toLowerCase() !== 'dennis') return forbidden('Only Dennis can open this.'); await matchCols(db);
+    const due = Number(url.searchParams.get('due')), from = Number(url.searchParams.get('from')); if (due) return json({ due, people: await hourPeople(db, due) }); if (!(from > 0)) return json({ error: 'Pick a day.' }, 400);
+    const to = from + 25 * 3600000 > Number(url.searchParams.get('to')) ? Number(url.searchParams.get('to')) : from + 25 * 3600000, t = await hourTotals(db, from, to); let soon = []; try { soon = (await swapDemand(env, db)).hours.filter(h => h.due >= from && h.due < to); } catch (e) {}
+    return json({ now: Date.now(), ...t, soon }); }
   // Pass counts (Dennis only, 2026-12-27): how many people hold each player's pass, by year and rarity - lib/census.js.
   if (op === 'census') { if (String(acc.who || '').toLowerCase() !== 'dennis') return forbidden('Only Dennis can open this.'); const r = await censusOp(env, db, url, request.method, id => `https://www.realapp.com/${routeId([18, 0, 0, Number(id)])}`); return json(r, r.error ? 404 : 200); }
   /* The Wrapped song's links: who saw the credit and who tapped which one (Dennis, 2026-12-27: "are we able to track how many
