@@ -2,7 +2,7 @@
 import * as C from './calc.js';
 import * as A from './app.js';
 import { N, esc, h } from './charts.js';
-const { S, ctx, set, seg, records, sg, tone, dt, pname, pface, passface, sc, spn, xlab, xfull } = A;
+const { S, ctx, set, records, sg, tone, pc, dt, pname, pface, passface, sc, spn, xlab, xfull } = A;
 const c1 = 'var(--c1)',
   c2 = 'var(--c2)',
   c3 = 'var(--c3)',
@@ -11,8 +11,15 @@ const c1 = 'var(--c1)',
   D = () => A.D,
   F = () => A.F,
   money = v => `<span class="${tone(v)}">${sg(v)}</span>`,
+  /* The dates in play, in words. On a computer the bar above already shows them. */
+  whenLine = () => {
+    const x = ctx();
+    return x.all ? `All time, since ${dt(x.R.a)}` : `${dt(x.R.a, 0)} to ${dt(x.R.b)}`;
+  },
   h1 = (t, p, ...r) => {
-    const e = h(`<header class="ph"><div><h1>${t}</h1>${p ? `<p>${p}</p>` : ''}</div><div class="phr"></div></header>`);
+    const e = h(
+      `<header class="ph"><div><h1>${t}</h1><p class="when">${whenLine()}</p>${p ? `<p>${p}</p>` : ''}</div><div class="phr"></div></header>`,
+    );
     e.lastElementChild.append(...r.filter(Boolean));
     return e;
   };
@@ -22,18 +29,21 @@ const nb = () => {
   },
   lab = () => nb().map(b => xlab(b, ctx().by)),
   full = () => nb().map(b => xfull(b, ctx().by)),
-  bySeg = () =>
-    seg(
-      [
+  /* How the charts group time. A small menu, so it never pushes the chart down. */
+  bySeg = () => {
+    const e = h(
+      `<label class="sel by"><span class="vh">Group by</span><select>${[
         ['', 'Auto'],
-        ['day', 'Day'],
-        ['week', 'Week'],
-        ['month', 'Month'],
-      ],
-      S.by || '',
-      v => set({ by: v }),
-      'Group by',
+        ['day', 'By day'],
+        ['week', 'By week'],
+        ['month', 'By month'],
+      ]
+        .map(([v, n]) => `<option value="${v}"${(S.by || '') === v ? ' selected' : ''}>${v ? n : 'By ' + ctx().by + ' (auto)'}</option>`)
+        .join('')}</select></label>`,
     );
+    e.onchange = v => set({ by: v.target.value });
+    return e;
+  };
 const ser = f => C.series(D(), ctx().ix, nb(), f),
   amt = i => D().a[i],
   isR = r => i => D().role[i] === r;
@@ -99,23 +109,15 @@ const rateOf = (sp, se, p) => {
   const i = D().pi.get(`${D().sports[sp]}:${se}:${p >= 0 ? D().players[p][1] : ''}`);
   return i == null ? null : D().passes[i].rate;
 };
+/* What's missing from the figures, in one quiet line at the end of a section. Overview, Packs and Data only. */
 function notice() {
   const c = covered(),
     bits = [];
-  if (!c.done)
-    bits.push(
-      `The rax ledger goes back to <b>${c.from ? dt(D().dayOf(c.from)) : 'today'}</b> so far and is still importing, so totals will keep growing.`,
-    );
+  if (!c.done) bits.push(`Your rax history goes back to ${c.from ? dt(D().dayOf(c.from)) : 'today'} so far, so totals will grow.`);
   const un = c.q.packN ? c.q.ledPacks - c.q.packRead : 0;
   if (c.done && un > 0)
-    bits.push(`${N(un)} of ${N(c.q.ledPacks)} packs still need their cards read, so player costs and pack results aren't complete.`);
-  const e = c.q.src.filter(s => s.n.startsWith('offers') || s.n === 'listings' || s.n === 'bids').filter(s => !s.done);
-  if (c.done && e.length) bits.push('Offers and auctions are still importing, so some trades have no player or partner yet.');
-  return bits.length
-    ? h(
-        `<p class="nt"><svg viewBox="0 0 20 20"><path d="M10 3 2.500 16.500h15zM10 8v4M10 14.200v.3"/></svg><span>${bits.join(' ')} <a href="#data">See progress</a></span></p>`,
-      )
-    : null;
+    bits.push(`${N(un)} of ${N(c.q.ledPacks)} packs have no card list (${pc((un / c.q.ledPacks) * 100, 1)}), so pack results leave those out.`);
+  return bits.length ? h(`<p class="gap">${bits.join(' ')}</p>`) : null;
 }
 const beven = () => {
   const x = ctx(),

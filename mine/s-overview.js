@@ -4,7 +4,7 @@ import * as A from './app.js';
 import { N, h, fig, line, cols, donut, calendar } from './charts.js';
 import { c1, c2, c3, T, D, money, h1, lab, full, bySeg, ser, amt, earnSer, pick, PASS, sportRows, NF, notice, beven } from './kit.js';
 import { insightList } from './s-insights.js';
-const { ctx, facts, table, seg, row, box, records, go, goPass, page, sg, tone, pc, dt, sc, spn, explain, LS, $ } = A;
+const { ctx, facts, tiles, lead, fold, table, seg, row, box, records, go, goPass, page, sg, tone, pc, dt, sc, spn, LS } = A;
 page(
   'overview',
   () => {
@@ -54,34 +54,42 @@ page(
         );
       };
     draw();
-    const hero = h(
-      `<section class="hero"><div class="ht"><button type="button" class="hn1"><span>Net cash flow</span><b class="${tone(t.net)}">${sg(t.net)}</b></button><p>${t.spend ? `You've got back <b>${pc(((t.earn + t.sales) / t.spend) * 100)}</b> of the <b>${N(t.spend)}</b> rax you put in${!D().led && x.all ? ' since ' + dt(x.R.a) + ', as far back as the import has reached' : x.all ? '' : ' in this period'}.` : 'No spending in this period.'}${val ? ` What you hold is worth about <b>${N(val)}</b> by today's prices.` : ''}</p></div><div class="hc"></div></section>`,
-    );
-    $('.hn1', hero).onclick = () =>
-      explain(
-        'Net cash flow',
-        'net',
-        `<table class="tb mini"><tr><td class="l">Earnings</td><td>${N(t.earn)}</td></tr><tr><td class="l">Sales</td><td>+${N(t.sales)}</td></tr><tr><td class="l">Spending</td><td>−${N(t.spend)}</td></tr><tr class="tot"><td class="l">Net</td><td>${sg(t.net)}</td></tr></table>`,
-      );
-    $('.hc', hero).append(
-      row(
-        seg(
-          [
-            ['cum', 'In and out'],
-            ['net', 'Net'],
-            ['flow', 'By period'],
-          ],
-          mode,
-          v => {
-            mode = v;
-            LS.set('ovm', v);
-            draw();
-          },
-          'Chart',
-        ),
-        bySeg(),
+    const up = t.net >= 0,
+      per = x.all ? '' : ' in this period',
+      parts1 = `<table class="tb mini"><tr><td class="l">Earnings</td><td>${N(t.earn)}</td></tr><tr><td class="l">Sales</td><td>+${N(t.sales)}</td></tr><tr><td class="l">Spending</td><td>−${N(t.spend)}</td></tr><tr class="tot"><td class="l">Net</td><td>${sg(t.net)}</td></tr></table>`,
+      say = lead(
+        !t.spend && !t.earn && !t.sales
+          ? 'Nothing happened in these dates.'
+          : `You're <b class="${tone(t.net)}">${N(Math.abs(t.net))} rax ${up ? 'ahead' : 'behind'}</b>${per}. ${t.spend ? `Of the ${N(t.spend)} you put in, <b>${pc(((t.earn + t.sales) / t.spend) * 100)}</b> has come back.` : 'You spent nothing.'}`,
       ),
-      holder,
+      key = tiles([
+        ['Net cash flow', sg(t.net), { ex: 'net', more: parts1, c: tone(t.net), now: t.net, p: p.net }],
+        ['Pass earnings', N(t.pass), { ex: t.life ? 'life' : 'passes', now: t.pass, p: p.pass }],
+        ['What you hold is worth', N(val), { k: 'e', ex: 'value' }],
+        x.all && D().led
+          ? ['If you sold it all', sg(t.net + val), { k: 'e', c: tone(t.net + val), ex: 'ret' }]
+          : ['Spent', N(t.spend), { ex: 'spend', now: t.spend, p: p.spend, good: 0 }],
+      ]),
+      chart = fig('Rax in and rax back', '', holder, {
+        cls: 'hero',
+        nofull: 1,
+        tools: [bySeg()],
+      });
+    holder.before(
+      seg(
+        [
+          ['cum', 'In and out'],
+          ['net', 'Net'],
+          ['flow', 'By period'],
+        ],
+        mode,
+        v => {
+          mode = v;
+          LS.set('ovm', v);
+          draw();
+        },
+        'Chart',
+      ),
     );
     const G = (ty, extra) => () => records({ ty: ty.map(T), ...extra });
     const money1 = facts([
@@ -141,50 +149,75 @@ page(
               { k: 'p', n: 'Pass', l: 1, f: o => PASS(o.p) },
               { k: 'i', n: 'Invested', f: o => N(o.inv) },
               { k: 'e', n: 'Earned', f: o => N(o.earn) },
-              { k: 'r', n: 'Profit', f: o => money(o.profit) },
+              { k: 's', n: 'Sold for', f: o => (o.sale ? N(o.sale) : '–') },
+              { k: 'r', n: 'Profit', f: o => money(o.profit), m: 1 },
             ],
             l,
             { go: o => goPass(o.p) },
           ),
         );
     return [
-      h1('Overview', x.all ? `Everything since ${dt(x.R.a)}` : ''),
+      h1('Overview'),
+      say,
+      key,
+      chart,
+      insightList(3),
+      row(ls(best, 'Best passes'), ls(worst, 'Costliest passes')),
+      box(
+        'folds',
+        fold(
+          'ov_all',
+          'All the numbers',
+          () => [
+            row(
+              box('col', h('<h2 class="h3">Money</h2>'), money1),
+              box('col', h('<h2 class="h3">Activity</h2>'), act),
+              box('col', h('<h2 class="h3">Averages</h2>'), avg),
+            ),
+          ],
+          { note: 'Money, activity and daily averages' },
+        ),
+        fold(
+          'ov_sp',
+          'By sport',
+          () =>
+            row(
+              fig(
+                'Where the rax went',
+                'Spending by sport',
+                donut(
+                  sportRows(i => (D().role[i] === 1 ? -amt(i) : 0), x.ix),
+                  { unit: 'spent', label: 'Spending by sport' },
+                ),
+              ),
+              fig(
+                'Where it came from',
+                'What passes earned, by sport',
+                donut(
+                  C.gather(
+                    [...x.pass().values()],
+                    o => o.p.sp,
+                    o => o.earn,
+                  ).map(o => ({ n: spn(o.k), v: o.v, c: sc(o.k), go: () => go('sports/' + o.k) })),
+                  { unit: 'earned', label: 'Pass earnings by sport' },
+                ),
+              ),
+            ),
+          { note: 'Where the rax went and where it came from' },
+        ),
+        fold(
+          'ov_cal',
+          'Every day',
+          () =>
+            fig(
+              'Spending by day',
+              'Brighter means more rax spent. Tap a day for its records.',
+              calendar(x.R.a, x.R.b, day, { wday: C.wday, iso: C.iso, unit: 'Spent', go: d => records({}, [d, d]), label: 'Spending by day' }),
+            ),
+          { note: 'A calendar of what you spent' },
+        ),
+      ),
       notice(),
-      hero,
-      row(
-        box('col', h('<h2 class="h3">Money</h2>'), money1),
-        box('col', h('<h2 class="h3">Activity</h2>'), act),
-        box('col', h('<h2 class="h3">Averages</h2>'), avg),
-      ),
-      row(
-        fig(
-          'Where the rax went',
-          'Spending by sport',
-          donut(
-            sportRows(i => (D().role[i] === 1 ? -amt(i) : 0), x.ix),
-            { unit: 'spent' },
-          ),
-        ),
-        fig(
-          'Where it came from',
-          'What passes earned, by sport',
-          donut(
-            C.gather(
-              [...x.pass().values()],
-              o => o.p.sp,
-              o => o.earn,
-            ).map(o => ({ n: spn(o.k), v: o.v, c: sc(o.k), go: () => go('sports/' + o.k) })),
-            { unit: 'earned' },
-          ),
-        ),
-      ),
-      fig(
-        'Every day',
-        'Brighter means more rax spent. Tap a day for its records.',
-        calendar(x.R.a, x.R.b, day, { wday: C.wday, iso: C.iso, unit: 'Spent', go: d => records({}, [d, d]), label: 'Spending by day' }),
-      ),
-      row(ls(best, 'Most profitable passes'), ls(worst, 'Costliest passes')),
-      insightList(4),
     ];
   },
   { need: 'F' },

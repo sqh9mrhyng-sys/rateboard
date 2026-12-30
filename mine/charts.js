@@ -85,7 +85,7 @@ export function fig(title, sub, chart, o = {}) {
   const tb = o.table || (chart && chart._table);
   if (tb) {
     const b = h(
-      '<button type="button" class="ib" aria-pressed="false" aria-label="Show as a table" title="Show as a table"><svg viewBox="0 0 20 20"><path d="M3 4.5h14v11H3zM3 8.2h14M3 11.9h14M8 4.5v11"/></svg></button>',
+      '<button type="button" class="ib" aria-pressed="false" aria-label="Show as a table" title="Show as a table"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 4.5h14v11H3zM3 8.2h14M3 11.9h14M8 4.5v11"/></svg></button>',
     );
     let t = null;
     b.onclick = () => {
@@ -94,7 +94,7 @@ export function fig(title, sub, chart, o = {}) {
       if (on) {
         t = h('<div class="tw tbl"></div>');
         const d = tb();
-        t.innerHTML = `<table class="tb"><thead><tr>${d.cols.map((c, i) => `<th${i ? '' : ' class="l"'}>${esc(c)}</th>`).join('')}</tr></thead><tbody>${d.rows
+        t.innerHTML = `<table class="tb"><thead><tr>${d.cols.map((c, i) => `<th scope="col"${i ? '' : ' class="l"'}>${esc(c)}</th>`).join('')}</tr></thead><tbody>${d.rows
           .slice(0, 500)
           .map(r => `<tr>${r.map((v, i) => `<td${i ? '' : ' class="l"'}>${esc(typeof v === 'number' ? N(v) : v)}</td>`).join('')}</tr>`)
           .join('')}</tbody></table>`;
@@ -615,14 +615,20 @@ export function scatter(pts, o = {}) {
       pl.innerHTML = '<p class="nil">Nothing to plot yet.</p>';
       return;
     }
+    /* A handful of tiny amounts must not squeeze everything else into a corner: the scale starts where the lowest 2% ends, and
+       anything below sits on the edge. */
     const lg = Math.log10,
-      x0 = Math.floor(lg(Math.min(...P.map(p => p.x)))),
-      x1 = Math.ceil(lg(Math.max(...P.map(p => p.x)))) || 1,
-      y0 = Math.floor(lg(Math.min(...P.map(p => p.y)))),
-      y1 = Math.ceil(lg(Math.max(...P.map(p => p.y)))) || 1,
+      low = k => {
+        const v = P.map(p => p[k]).sort((m, n) => m - n);
+        return Math.max(0, Math.floor(lg(Math.max(1, v[Math.floor(v.length * 0.02)]))));
+      },
+      x0 = low('x'),
+      x1 = Math.max(x0 + 1, Math.ceil(lg(Math.max(...P.map(p => p.x))))),
+      y0 = low('y'),
+      y1 = Math.max(y0 + 1, Math.ceil(lg(Math.max(...P.map(p => p.y))))),
       L = 46,
-      px = v => L + ((lg(v) - x0) / (x1 - x0 || 1)) * (w - L - 14),
-      py = v => 10 + (1 - (lg(v) - y0) / (y1 - y0 || 1)) * (H - 52),
+      px = v => L + Math.max(0, (lg(v) - x0) / (x1 - x0 || 1)) * (w - L - 14),
+      py = v => 10 + (1 - Math.max(0, (lg(v) - y0) / (y1 - y0 || 1))) * (H - 52),
       g = mk('svg', { width: w, height: H, role: 'img', 'aria-label': (o.label || 'Scatter') + '. A table of the numbers is available.' }, pl);
     for (let e = x0; e <= x1; e++) {
       const X = px(10 ** e);
@@ -640,7 +646,7 @@ export function scatter(pts, o = {}) {
       b = Math.min(x1, y1);
     if (b > a) mk('line', { x1: px(10 ** a), y1: py(10 ** a), x2: px(10 ** b), y2: py(10 ** b), class: 'even' }, g);
     const C = P.map(p => {
-      const c = mk('circle', { cx: px(p.x), cy: py(p.y), r: 4.5, fill: p.y >= p.x ? 'var(--up)' : 'var(--dn)', class: 'pt' }, g);
+      const c = mk('circle', { cx: px(p.x), cy: py(p.y), r: P.length > 600 ? 3 : 4.5, fill: p.y >= p.x ? 'var(--up)' : 'var(--dn)', class: 'pt' }, g);
       return [px(p.x), py(p.y), c, p];
     });
     let hot = null;

@@ -286,64 +286,196 @@ export function delta(a, b, good = 1) {
   return `<small class="dl ${good ? c : ''}">${p > 0 ? '▲' : p < 0 ? '▼' : ''} ${Math.abs(p) > 999 ? '999%+' : Math.abs(p).toFixed(0) + '%'}</small>`;
 }
 
-/* ---- Tables. cols: [{ k, n, f (html), v (sort value), l (left), hide: 1 (off on a phone unless picked), t (hint) }] ---- */
+/* The 2 to 4 figures a section is about. Same rows as facts(); each one opens its records or explains itself. */
+export function tiles(rows, o = {}) {
+  const l = rows.filter(Boolean),
+    el = h(
+      `<div class="tls n${l.length}${o.cls ? ' ' + o.cls : ''}" role="list">${l
+        .map((r, i) => {
+          const [t, v, x = {}] = r,
+            ch = x.p != null && ctx().R.prev && S.cmp && isFinite(x.now) ? delta(x.now, x.p, x.good) : '',
+            on = x.go || x.ex;
+          return `<div role="listitem"><${on ? `button type="button" data-i="${i}"` : 'div'} class="tle"><span class="tll">${esc(t)}${x.k === 'e' ? ' ' + est : x.k === 'p' ? ' <abbr class="est" title="Projected">proj.</abbr>' : ''}</span><b class="${x.c || ''}">${v}</b>${ch || x.s ? `<span class="tls2">${ch}${x.s || ''}</span>` : ''}</${on ? 'button' : 'div'}></div>`;
+        })
+        .join('')}</div>`,
+    );
+  el.onclick = e => {
+    const b = e.target.closest('[data-i]');
+    if (!b) return;
+    const [t, , x = {}] = l[b.dataset.i];
+    if (x.go) x.go();
+    else explain(t, x.ex, x.more);
+  };
+  return el;
+}
+/* The answer in one plain sentence, above the figures. tone: up, dn or wr. */
+export const lead = (html, tone) => h(`<p class="lead${tone ? ' ' + tone : ''}">${html}</p>`);
+/* Detail that isn't needed to get the point: folded on a phone, open on a computer (open: 1 always, 0 never). make() runs the first
+   time it opens. Remembers what you did. */
+export function fold(id, title, make, o = {}) {
+  const k = 'fold_' + id,
+    was = LS.get(k, null),
+    open = was != null ? was : o.open != null ? o.open : !PH.matches,
+    el = h(
+      `<details class="fold"${open ? ' open' : ''}><summary><span><b>${title}</b>${o.note ? `<small>${o.note}</small>` : ''}</span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 8 4 4 4-4"/></svg></summary><div class="fob"></div></details>`,
+    ),
+    b = $('.fob', el);
+  let done = 0;
+  const fill = () => {
+    if (done || !el.open) return;
+    done = 1;
+    const c = typeof make === 'function' ? make() : make;
+    b.append(...[].concat(c).filter(Boolean));
+  };
+  fill();
+  $('summary', el).addEventListener('click', () => setTimeout(() => LS.set(k, el.open ? 1 : 0)));
+  el.addEventListener('toggle', fill);
+  return el;
+}
+/* Parts of one section, one at a time: [[key, 'Name', () => elements]]. The part you were on is remembered. */
+export function parts(id, list, label) {
+  const l = list.filter(Boolean),
+    k = 'part_' + id,
+    el = h(
+      `<section class="pts"><div class="ptb" role="tablist" aria-label="${esc(label || 'Parts of this section')}"></div><div class="ptc" role="tabpanel"></div></section>`,
+    ),
+    tb = $('.ptb', el),
+    c = $('.ptc', el);
+  let cur = LS.get(k, l[0][0]);
+  if (!l.some(x => x[0] === cur)) cur = l[0][0];
+  tb.innerHTML = l.map(([v, n]) => `<button type="button" role="tab" id="pt_${id}_${v}" data-v="${v}">${n}</button>`).join('');
+  c.id = 'ptc_' + id;
+  const draw = () => {
+    $$('button', tb).forEach(b => {
+      const on = b.dataset.v === cur;
+      b.setAttribute('aria-selected', on);
+      b.setAttribute('aria-controls', c.id);
+      b.tabIndex = on ? 0 : -1;
+    });
+    c.setAttribute('aria-labelledby', `pt_${id}_${cur}`);
+    c.replaceChildren(...[].concat(l.find(x => x[0] === cur)[2]()).filter(Boolean));
+  };
+  const to = v => {
+    if (v === cur) return;
+    cur = v;
+    LS.set(k, v);
+    draw();
+    const b = $(`[data-v="${v}"]`, tb);
+    b.scrollIntoView({ block: 'nearest', inline: 'center' });
+  };
+  tb.onclick = e => {
+    const b = e.target.closest('button');
+    if (b) to(b.dataset.v);
+  };
+  tb.onkeydown = e => {
+    const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+    if (!d) return;
+    e.preventDefault();
+    const i = (l.findIndex(x => x[0] === cur) + d + l.length) % l.length;
+    to(l[i][0]);
+    $(`[data-v="${l[i][0]}"]`, tb).focus();
+  };
+  draw();
+  el._to = to;
+  return el;
+}
+
+/* ---- Tables. cols: [{ k, n, f (html), v (sort value), l (left), hide: 1 (left out on a phone unless picked), t (hint),
+   m: 1 (the figure a phone card leads with; without it, the column it's sorted by, else the last one) }]
+   On a phone each row is a card: the first column is its name, the m column its figure, the rest go on a second line. ---- */
+export const PH = matchMedia('(max-width: 699px)');
+const drawn = new Set();
+PH.addEventListener('change', () => {
+  for (const r of drawn) {
+    const el = r.deref();
+    if (el && el.isConnected) el._redraw();
+    else drawn.delete(r);
+  }
+});
 export function table(id, cols, rows, o = {}) {
   let sort = o.sort || null,
     dir = o.dir || -1,
-    shown = o.n || 25,
+    shown = PH.matches ? o.pn || Math.min(o.n || 25, 12) : o.n || 25,
     phone = LS.get('cols_' + id, null);
-  const el = h('<div class="tbw"><div class="tw"><table class="tb"></table></div></div>'),
-    tb = $('table', el),
-    more = h('<button type="button" class="more"></button>'),
-    pick = h('<button type="button" class="lk colb">Columns</button>');
-  const vis = c => (phone ? phone.includes(c.k) || c === cols[0] : !c.hide),
-    draw = () => {
-      let l = rows;
-      if (sort) {
-        const c = cols.find(x => x.k === sort),
-          v = c.v;
-        l = [...rows].sort((a, b) => {
-          const x = v(a),
-            y = v(b);
-          if (x == null) return y == null ? 0 : 1;
-          if (y == null) return -1;
-          return (typeof x === 'string' ? x.localeCompare(y) : x - y) * dir;
-        });
-      }
-      tb.innerHTML = `<thead><tr>${cols.map(c => `<th class="${c.l ? 'l ' : ''}${vis(c) ? '' : 'phx'}"${sort === c.k ? ` aria-sort="${dir < 0 ? 'descending' : 'ascending'}"` : ''}${c.t ? ` title="${esc(c.t)}"` : ''}>${c.v ? `<button type="button" data-s="${c.k}">${c.n}</button>` : c.n}</th>`).join('')}</tr></thead><tbody>${l
-        .slice(0, shown)
-        .map(
-          (r, i) =>
-            `<tr${o.go ? ` tabindex="0" data-r="${i}"` : ''}>${cols.map(c => `<td class="${c.l ? 'l ' : ''}${vis(c) ? '' : 'phx'} ${c.c ? c.c(r) : ''}">${c.f(r, i)}</td>`).join('')}</tr>`,
-        )
-        .join('')}</tbody>`;
-      tb._l = l;
-      more.hidden = l.length <= shown;
-      more.textContent = `Show ${Math.min(50, l.length - shown)} more of ${N(l.length)}`;
-    };
+  const el = h('<div class="tbw"></div>');
   if (!rows.length) {
     el.innerHTML = `<p class="nil">${o.nil || 'Nothing here for these filters.'}</p>`;
+    el._redraw = r => {
+      if (r && r.length) el.replaceWith(table(id, cols, r, o));
+    };
     return el;
   }
-  tb.onclick = e => {
+  const top = h('<div class="tbt"><span class="mu"></span><button type="button" class="bt sm">Sort and figures</button></div>'),
+    host = h('<div class="tw"></div>'),
+    more = h('<button type="button" class="more"></button>'),
+    vis = c => c === cols[0] || (phone ? phone.includes(c.k) : !c.hide),
+    lead1 = () => cols.find(c => c.m && vis(c)) || cols.find(c => c.k === sort && c !== cols[0] && vis(c)) || cols.slice(1).filter(vis).pop();
+  let l = rows;
+  const by = k => {
+    if (sort === k) dir = -dir;
+    else {
+      sort = k;
+      const c = cols.find(x => x.k === k),
+        w = rows.find(r => c.v(r) != null);
+      dir = w && typeof c.v(w) === 'string' ? 1 : -1;
+    }
+  };
+  const draw = () => {
+    l = rows;
+    if (sort) {
+      const v = cols.find(x => x.k === sort).v;
+      l = [...rows].sort((a, b) => {
+        const x = v(a),
+          y = v(b);
+        if (x == null) return y == null ? 0 : 1;
+        if (y == null) return -1;
+        return (typeof x === 'string' ? x.localeCompare(y) : x - y) * dir;
+      });
+    }
+    const part = l.slice(0, shown);
+    if (PH.matches) {
+      const L = lead1(),
+        rest = cols.slice(1).filter(c => vis(c) && c !== L);
+      host.innerHTML = `<ul class="cds">${part
+        .map((r, i) => {
+          const li = rest.map(c => [c, c.f(r, i)]).filter(x => String(x[1]).trim() !== '' && x[1] !== '–');
+          return `<li class="cd${o.go ? ' go' : ''}" data-r="${i}"><div class="cd1">${o.go ? `<button type="button" class="cdt">${cols[0].f(r, i)}</button>` : `<div class="cdt">${cols[0].f(r, i)}</div>`}${L ? `<div class="cdv ${L.c ? L.c(r) : ''}"><b>${L.f(r, i)}</b>${L.n ? `<small>${L.n}</small>` : ''}</div>` : ''}</div>${li.length ? `<div class="cd2">${li.map(([c, v]) => `<span class="${c.c ? c.c(r) : ''}">${c.n ? `<small>${c.n}</small> ` : ''}${v}</span>`).join('')}</div>` : ''}</li>`;
+        })
+        .join('')}</ul>`;
+    } else
+      host.innerHTML = `<table class="tb"><thead><tr>${cols.map(c => `<th scope="col" class="${c.l ? 'l' : ''}"${sort === c.k ? ` aria-sort="${dir < 0 ? 'descending' : 'ascending'}"` : ''}${c.t ? ` title="${esc(c.t)}"` : ''}>${c.v ? `<button type="button" data-s="${c.k}">${c.n}</button>` : c.n}</th>`).join('')}</tr></thead><tbody>${part
+        .map(
+          (r, i) =>
+            `<tr${o.go ? ` tabindex="0"` : ''} data-r="${i}">${cols.map(c => `<td class="${c.l ? 'l ' : ''}${c.c ? c.c(r) : ''}">${c.f(r, i)}</td>`).join('')}</tr>`,
+        )
+        .join('')}</tbody></table>`;
+    const sc = cols.find(c => c.k === sort);
+    $('span', top).textContent = `${l.length > shown ? `${N(shown)} of ${N(l.length)}` : N(l.length)}${
+      sc
+        ? `, by ${String(sc.n)
+            .replace(/<[^>]+>/g, '')
+            .toLowerCase()}`
+        : ''
+    }`;
+    top.hidden = !PH.matches || rows.length < 8 || (cols.filter(c => c.v).length < 2 && cols.length < 4);
+    more.hidden = l.length <= shown;
+    more.textContent = `Show ${N(Math.min(PH.matches ? 25 : 50, l.length - shown))} more`;
+  };
+  host.onclick = e => {
     const s = e.target.closest('[data-s]');
     if (s) {
-      if (sort === s.dataset.s) dir = -dir;
-      else {
-        sort = s.dataset.s;
-        const v = cols.find(c => c.k === sort).v(rows[0]);
-        dir = typeof v === 'string' ? 1 : -1;
-      }
+      by(s.dataset.s);
       draw();
+      $(`[data-s="${sort}"]`, host).focus();
       return;
     }
     const r = e.target.closest('[data-r]');
-    if (r && o.go && !e.target.closest('a,button,input')) o.go(tb._l[r.dataset.r]);
+    if (r && o.go && (!e.target.closest('a,button,input,select') || e.target.closest('.cdt'))) o.go(l[r.dataset.r]);
   };
-  tb.onkeydown = e => {
-    const r = e.target.closest('[data-r]');
-    if (!r) return;
-    if (e.key === 'Enter') o.go(tb._l[r.dataset.r]);
+  host.onkeydown = e => {
+    const r = e.target.closest('tr[data-r]');
+    if (!r || !o.go || e.target !== r) return;
+    if (e.key === 'Enter') o.go(l[r.dataset.r]);
     else if (e.key === 'ArrowDown' && r.nextElementSibling) {
       e.preventDefault();
       r.nextElementSibling.focus();
@@ -353,31 +485,52 @@ export function table(id, cols, rows, o = {}) {
     }
   };
   more.onclick = () => {
-    shown += 50;
+    const was = shown;
+    shown += PH.matches ? 25 : 50;
     draw();
+    const n = $(`[data-r="${was}"]`, host);
+    if (n) ($('.cdt', n) || n).focus({ preventScroll: true });
   };
-  pick.onclick = () => {
-    const cur = cols.filter(vis).map(c => c.k),
-      d = sheet(
-        'Columns to show',
-        `<p class="mu">On a phone, pick the ones that matter to you.</p><div class="ck1">${cols
-          .slice(1)
-          .map(c => `<label><input type="checkbox" value="${c.k}"${cur.includes(c.k) ? ' checked' : ''}> ${c.n}</label>`)
-          .join('')}</div>`,
-      );
-    d.addEventListener('change', () => {
-      phone = $$('input:checked', d).map(i => i.value);
+  $('button', top).onclick = () => {
+    const sb = cols.filter(c => c.v),
+      now = () => cols.slice(1).filter(vis),
+      body = h('<div></div>'),
+      paint = () => {
+        body.innerHTML = `${sb.length > 1 ? `<h3>Sort by</h3><div class="opts">${sb.map(c => `<button type="button" data-by="${c.k}" aria-pressed="${sort === c.k}">${c.n}${sort === c.k ? (dir < 0 ? ' ↓' : ' ↑') : ''}</button>`).join('')}</div><p class="mu">Tap the same one again to turn the order round.</p>` : ''}${
+          cols.length > 3
+            ? `<h3>Figures on each card</h3><div class="ck1">${cols
+                .slice(1)
+                .map(c => `<label><input type="checkbox" value="${c.k}"${now().includes(c) ? ' checked' : ''}> ${c.n}</label>`)
+                .join('')}</div>`
+            : ''
+        }`;
+      },
+      done = h('<button type="button" class="bt pri">Done</button>'),
+      d = sheet('Sort and figures', body, { foot: done });
+    paint();
+    done.onclick = () => d.close();
+    body.onclick = e => {
+      const b = e.target.closest('[data-by]');
+      if (!b) return;
+      by(b.dataset.by);
+      if (phone && !phone.includes(sort)) LS.set('cols_' + id, (phone = [...phone, sort]));
+      paint();
+      draw();
+      $(`[data-by="${sort}"]`, body).focus();
+    };
+    body.onchange = () => {
+      phone = $$('input:checked', body).map(i => i.value);
       LS.set('cols_' + id, phone);
       draw();
-    });
+    };
   };
-  if (cols.length > 4) el.prepend(pick);
-  el.append(more);
+  el.append(top, host, more);
   draw();
   el._redraw = r => {
-    rows = r;
+    if (r) rows = r;
     draw();
   };
+  drawn.add(new WeakRef(el));
   return el;
 }
 export const seg = (opts, cur, on, label) => {
@@ -513,6 +666,28 @@ export const NAV = [
   ['insights', 'Insights', 'M7 13.500c-1.700-1-2.500-2.500-2.500-4.300a5.500 5.500 0 0 1 11 0c0 1.800-.8 3.300-2.500 4.300v1.500H7zM8 17.500h4'],
   ['data', 'Data & Sync', 'M16 8.500A6.300 6.300 0 0 0 4.600 7M4 3.500V7h3.500M4 11.500A6.300 6.300 0 0 0 15.400 13M16 16.500V13h-3.500'],
 ];
+/* On a phone: five tabs at the bottom, and the sections that belong together side by side at the top of the page. */
+const GRP = [
+  ['Overview', 'overview', ['overview', 'earnings', 'records', 'insights']],
+  ['Collection', 'players', ['players', 'portfolio', 'sports']],
+  ['Packs', 'packs', ['packs']],
+  ['Trading', 'market', ['market', 'swaps', '160s', 'transactions']],
+];
+const ABOUT = {
+  overview: 'What went in, what came back',
+  portfolio: 'What you hold and what it is worth',
+  players: 'Every pass, best to worst',
+  sports: 'Each sport on its own',
+  packs: 'Every pack and what was in it',
+  market: 'Auctions and offers',
+  swaps: 'Both sides of every swap',
+  '160s': 'Cards bought and sold at 160',
+  earnings: 'What your passes paid, day by day',
+  records: 'Your bests and worsts',
+  transactions: 'Every single rax movement',
+  insights: 'What the numbers say',
+  data: 'Imports, checks and backups',
+};
 const ico = p => `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="${p}"/></svg>`;
 const PG = {};
 export const page = (k, f, o = {}) => {
@@ -524,18 +699,55 @@ export const go = (p, rep) => {
   else if (rep) {
     history.replaceState(null, '', u);
     show();
-  } else location.hash = u;
+  } else {
+    tapped = 1;
+    location.hash = u;
+  }
 };
 export const goPass = p => go('players/' + encodeURIComponent(p.k));
+const cur0 = () => (location.hash.slice(1) || 'overview').split('/')[0],
+  NV = k => NAV.find(x => x[0] === k),
+  mine = () => NAV.filter(x => !(RO && x[0] === 'data'));
 function nav() {
-  const cur = (location.hash.slice(1) || 'overview').split('/')[0];
-  $('#nav').innerHTML = NAV.filter(x => !(RO && x[0] === 'data'))
+  const cur = cur0(),
+    g = GRP.find(x => x[2].includes(cur));
+  $('#nav').innerHTML = mine()
     .map(([k, n, p]) => `<a href="#${k}"${k === cur ? ' aria-current="page"' : ''} title="${n}">${ico(p)}<span>${n}</span></a>`)
     .join('');
-  const a = $('#nav [aria-current]');
-  if (a && innerWidth < 900) a.scrollIntoView({ block: 'nearest', inline: 'center' });
+  $('#tabs').innerHTML =
+    GRP.map(([n, k]) => `<a href="#${k}"${g && g[1] === k ? ' aria-current="true"' : ''}>${ico(NV(k)[2])}<span>${n}</span></a>`).join('') +
+    `<button type="button"${g ? '' : ' aria-current="true"'} aria-haspopup="dialog">${ico('M4 5.500h12M4 10h12M4 14.500h12')}<span>More</span></button>`;
+  $('#tabs button').onclick = all;
 }
-let seq = 0;
+/* The other sections of the same tab. */
+const sibs = k => {
+  const g = GRP.find(x => x[2].includes(k));
+  return g && g[2].length > 1
+    ? h(
+        `<nav class="sib" aria-label="${g[0]} sections">${g[2].map(x => `<a href="#${x}"${x === k ? ' aria-current="page"' : ''}>${x === 'market' ? 'Market' : NV(x)[1]}</a>`).join('')}</nav>`,
+      )
+    : null;
+};
+function all() {
+  const d = sheet(
+    'All sections',
+    `<nav class="alls" aria-label="All sections">${mine()
+      .map(
+        ([k, n, p]) => `<a href="#${k}"${k === cur0() ? ' aria-current="page"' : ''}>${ico(p)}<span><b>${n}</b><small>${ABOUT[k]}</small></span></a>`,
+      )
+      .join('')}<a href="/">${ico('M12 5l-5 5 5 5')}<span><b>Back to Rax Academy</b></span></a></nav>`,
+  );
+  d.addEventListener('click', e => {
+    if (e.target.closest('a')) d.close();
+  });
+}
+let seq = 0,
+  here = '',
+  tapped = 0;
+const spots = new Map(); /* where you were on each page, for Back */
+addEventListener('click', e => {
+  if (e.target.closest && e.target.closest('a[href^="#"]')) tapped = 1;
+});
 export async function show(keep) {
   if (!D) return;
   const [k0, ...rest] = decodeURIComponent(location.hash.slice(1) || 'overview').split('/'),
@@ -547,7 +759,8 @@ export async function show(keep) {
   nav();
   document.title = (NAV.find(x => x[0] === k) || [])[1] + (RO ? " – Dennis's stats" : ' – My Analytics');
   hideTip();
-  $('#fb').hidden = !!P.nobar;
+  $('#fb').hidden = false;
+  $('#fb').classList.toggle('few', !!P.nobar);
   if (P.need && !F && P.need.includes('F')) {
     v.innerHTML = wait();
     await loadF();
@@ -560,14 +773,19 @@ export async function show(keep) {
   }
   try {
     const l = [].concat(P.f(...rest)).filter(Boolean);
-    v.replaceChildren(...l);
+    v.replaceChildren(...[P.f && !rest.length ? sibs(k) : null, ...l].filter(Boolean));
+    v.dataset.p = k;
   } catch (e) {
     console.error(e);
     v.innerHTML = `<div class="nil"><b>This section didn't load.</b><p>${esc(e.message)}</p></div>`;
   }
   if (keep) scrollTo(0, y);
   else {
-    scrollTo(0, 0);
+    const at = tapped ? 0 : spots.get(location.hash) || 0;
+    tapped = 0;
+    here = location.hash;
+    scrollTo(0, at);
+    if (document.body.classList.contains('in') && !$('dialog[open]')) v.focus({ preventScroll: true });
   }
 }
 const wait = () => '<div class="wait" role="status"><i></i>Loading your history</div>';
@@ -636,7 +854,19 @@ export function bar() {
   const b = $('#fb'),
     l = chips(),
     R = ctx().R;
-  b.innerHTML = `<div class="fbi"><div class="pre" role="group" aria-label="Dates">${['d7', 'd30', 'd90', 'ytd', 'all'].map(p => `<button type="button" data-p="${p}" aria-pressed="${S.pre === p}">${{ d7: '7D', d30: '30D', d90: '90D', ytd: 'YTD', all: 'All' }[p]}</button>`).join('')}<button type="button" data-more aria-pressed="${!['d7', 'd30', 'd90', 'ytd', 'all'].includes(S.pre)}">${['d7', 'd30', 'd90', 'ytd', 'all'].includes(S.pre) ? 'Dates' : esc(preName(S.pre))}<svg viewBox="0 0 20 20"><path d="m6 8 4 4 4-4"/></svg></button></div><span class="rng">${dt(R.a)} – ${dt(R.b)}</span><div class="cps">${l.map((c, i) => `<button type="button" data-c="${i}" aria-label="Remove ${esc(c[0])}">${esc(c[0])}<svg viewBox="0 0 20 20"><path d="m6 6 8 8M14 6l-8 8"/></svg></button>`).join('')}${l.length > 1 ? '<button type="button" data-clear class="cl">Clear</button>' : ''}</div><button type="button" class="bt" data-f><svg viewBox="0 0 20 20"><path d="M3 5h14M6 10h8M8.500 15h3"/></svg>Filters${l.length ? ` <b>${l.length}</b>` : ''}</button></div>`;
+  const P5 = {
+      d7: ['7D', 'Last 7 days'],
+      d30: ['30D', 'Last 30 days'],
+      d90: ['90D', 'Last 90 days'],
+      ytd: ['YTD', 'This year'],
+      all: ['All', 'All time'],
+    },
+    own = !P5[S.pre];
+  b.innerHTML = `<div class="fbi"><div class="pre" role="group" aria-label="Dates">${Object.entries(P5)
+    .map(([p, [n, t]]) => `<button type="button" data-p="${p}" aria-pressed="${S.pre === p}" aria-label="${t}">${n}</button>`)
+    .join(
+      '',
+    )}<button type="button" data-more class="dm" aria-haspopup="dialog" aria-pressed="${own}" aria-label="${own ? 'Dates: ' + esc(preName(S.pre)) : 'More dates'}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.500 5h13v11.500h-13zM3.500 8.500h13M7 3v3.500M13 3v3.500"/></svg><span>${own ? esc(preName(S.pre)) : 'Dates'}</span></button></div><span class="rng">${dt(R.a)} – ${dt(R.b)}</span><div class="cps">${l.map((c, i) => `<button type="button" data-c="${i}" aria-label="Remove ${esc(c[0])}">${esc(c[0])}<svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 6 8 8M14 6l-8 8"/></svg></button>`).join('')}${l.length > 1 ? '<button type="button" data-clear class="cl">Clear</button>' : ''}</div><button type="button" class="bt" data-f aria-haspopup="dialog" aria-label="Filters${l.length ? `, ${l.length} on` : ''}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14M6 10h8M8.500 15h3"/></svg><span>Filters</span>${l.length ? ` <b>${l.length}</b>` : ''}</button><button type="button" class="bt pf1" data-find aria-haspopup="dialog" aria-label="Find a player"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.800" cy="8.800" r="5.300"/><path d="m13 13 4 4"/></svg></button></div>`;
   b.onclick = e => {
     const t = e.target.closest('button');
     if (!t) return;
@@ -644,6 +874,7 @@ export function bar() {
     else if (t.dataset.c) l[t.dataset.c][1]();
     else if ('clear' in t.dataset) clear();
     else if ('more' in t.dataset) dates();
+    else if ('find' in t.dataset) $('#find').click();
     else filters();
   };
 }
@@ -841,7 +1072,20 @@ const gate = (t, p, b) => {
   $('#view').innerHTML = `<div class="gate"><h1>${t}</h1><p>${p}</p>${b || ''}</div>`;
 };
 export async function start() {
+  if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+  let st = 0;
+  addEventListener(
+    'scroll',
+    () => {
+      clearTimeout(st);
+      st = setTimeout(() => {
+        if (location.hash === here) spots.set(here, scrollY);
+      }, 120);
+    },
+    { passive: true },
+  );
   addEventListener('hashchange', () => {
+    clearTimeout(st);
     $$('dialog[open]').forEach(d => d.close());
     show();
   });
