@@ -3118,3 +3118,20 @@ button.tle:hover {
     background-color: transparent;
   }
 }
+
+@media (max-width: 899px) {
+  dialog.sh {
+    height: fit-content !important;
+  }
+  .fnd input,
+  .two2 input {
+    min-height: 46px;
+  }
+  .alls {
+    grid-template-columns: 1fr 1fr;
+    column-gap: 14px;
+  }
+  .alls small {
+    display: none;
+  }
+}

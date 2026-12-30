@@ -980,7 +980,8 @@ export const peopleList = () => {
 };
 export function filters() {
   const st = { ...S, sp: [...S.sp], ty: [...S.ty] },
-    sps = [...new Set(D.passes.map(p => p.sp).concat([...new Set(D.sp)]))].filter(s => s >= 0),
+    cnt = s => D.passes.reduce((n, p) => n + (p.sp === s), 0),
+    sps = [...new Set(D.passes.map(p => p.sp).concat([...new Set(D.sp)]))].filter(s => s >= 0).sort((a, b) => cnt(b) - cnt(a)),
     ses = [...new Set(D.passes.map(p => p.se))].sort((a, b) => b - a),
     used = new Set(D.ty),
     body = h('<div class="flt"></div>'),
