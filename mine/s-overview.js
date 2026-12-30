@@ -17,8 +17,9 @@ page(
       sale = ser(i => (D().role[i] === C.SALE ? amt(i) : 0)),
       earn = earnSer(),
       back = spend.map((_, i) => earn[i] + sale[i]),
-      sw = C.groupsIn(D(), x.ix, 'swap').length,
-      s16 = C.groupsIn(D(), x.ix, '160').length,
+      sure = k => C.groupsIn(D(), x.ix, k).filter(g => g.conf >= 2).length,
+      sw = sure('swap'),
+      s16 = sure('160'),
       cardsN = x.ix.reduce((a, i) => a + (D().nc[i] || 0), 0);
     let mode = LS.get('ovm', 'cum');
     const holder = h('<div></div>'),

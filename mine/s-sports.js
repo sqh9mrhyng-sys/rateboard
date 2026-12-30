@@ -2,182 +2,262 @@
 import * as C from './calc.js';
 import * as A from './app.js';
 import { N, esc, h, fig, line, cols, bars, donut } from './charts.js';
-import { c1, c2, T, D, money, h1, nb, lab, full, bySeg, amt, pick, passSport, notice } from './kit.js';
+import { c1, c2, T, D, money, h1, nb, lab, full, bySeg, amt, pick, passSport, PASS } from './kit.js';
 import { txList, txSheet } from './s-tx.js';
 import { packSheet } from './s-packs.js';
 import { pcols } from './s-players.js';
-const { ctx, set, facts, table, row, box, records, go, goPass, page, sg, tone, pc, d1, dt, pname, tag, sc, spn } = A;
+const { S, ctx, set, facts, tiles, lead, fold, table, row, box, records, go, goPass, page, sg, tone, pc, d1, dt, pname, tag, sc, spn } = A;
 /* ---------- Sports ---------- */
-page(
-  'sports',
-  id => {
-    const x = ctx(),
-      X = D();
-    if (id) return sport(+id);
-    const M = [...x.pass().values()],
-      sps = [...new Set([...x.ix.map(i => X.sp[i]), ...M.map(o => o.p.sp)])].filter(s => s >= 0),
-      R1 = sps
-        .map(s => sportRow(s, x, M))
-        .filter(r => r.spend || r.earn || r.inv)
-        .sort((a, b) => b.spend - a.spend),
-      tot = R1.reduce((a, r) => a + r.spend, 0),
-      bk = nb(),
-      top5 = R1.slice(0, 5),
-      pS = passSport(bk),
-      stack = (r, f) => {
-        const l = top5.map(q => ({
-          n: spn(q.s),
-          c: sc(q.s),
-          v: r === 3 ? pS.get(q.s) || new Float64Array(bk.length) : C.series(X, x.ix, bk, i => (X.sp[i] === q.s && X.role[i] === r ? f * amt(i) : 0)),
-        }));
-        if (R1.length > 5) {
-          const st = new Set(top5.map(q => q.s));
-          l.push({
-            n: 'Others',
-            c: 'var(--fld)',
-            v:
-              r === 3
-                ? bk.map((_, i) => [...pS].reduce((a, [k, v]) => a + (st.has(k) ? 0 : v[i]), 0))
-                : C.series(X, x.ix, bk, i => (!st.has(X.sp[i]) && X.role[i] === r ? f * amt(i) : 0)),
-          });
-        }
-        return l;
-      };
-    const T1 = C.gather(M, o => o.p.sp + ':' + o.p.se)
-        .map(g => {
-          const s = C.sumPass(g.l),
-            p = g.l[0].p;
-          return { ...s, sp: p.sp, se: p.se, nm: `${spn(p.sp)} ${p.sn2}`, live: p.live };
-        })
-        .filter(r => r.inv || r.earn),
-      S1 = r => `<span class="pn"><i class="sw big" style="--c:${sc(r)}"></i><b>${spn(r)}</b></span>`;
-    return [
-      h1('Sports', 'Tap a sport to open it.', bySeg()),
-      notice(),
-      fig(
-        'All sports',
-        '',
-        table(
-          'sp',
-          [
-            { k: 'n', n: 'Sport', l: 1, f: r => S1(r.s), v: r => spn(r.s) },
-            { k: 'sp', n: 'Spent', f: r => N(r.spend), v: r => r.spend },
-            { k: 'pc', n: 'Share', f: r => pc(tot ? (r.spend / tot) * 100 : null), v: r => r.spend, hide: 1 },
-            { k: 'sa', n: 'Sales', f: r => N(r.sales), v: r => r.sales, hide: 1 },
-            { k: 'e', n: 'Earned', f: r => N(r.earn), v: r => r.earn },
-            { k: 'd', n: 'Net', f: r => money(r.net), v: r => r.net },
-            {
-              k: 'b',
-              n: 'Got back',
-              f: r => pc(r.spend && X.led ? ((r.earn + r.sales) / r.spend) * 100 : null),
-              v: r => (r.spend ? (r.earn + r.sales) / r.spend : null),
-              hide: 1,
-            },
-            { k: 'pk', n: 'Packs', f: r => N(r.packs), v: r => r.packs, hide: 1 },
-            { k: 'pr', n: 'Rating a pack', f: r => d1(r.rpp), v: r => r.rpp, hide: 1 },
-            { k: 'cr', n: 'Rax per rating', f: r => d1(r.cpr), v: r => r.cpr, hide: 1 },
-            { k: 'ps', n: 'Passes', f: r => N(r.passes), v: r => r.passes, hide: 1 },
-            { k: 'v', n: 'Value est.', f: r => N(r.val), v: r => r.val, hide: 1 },
-          ],
-          R1,
-          { sort: 'sp', go: r => go('sports/' + r.s) },
-        ),
+const sum = a => a.reduce((x, y) => x + y, 0),
+  dot = s => `<span class="pn"><i class="sw big" style="--c:${sc(s)}"></i><b>${spn(s)}</b></span>`,
+  num = (v, cls = tone(v)) => `<b class="${cls}">${sg(v)}</b>`,
+  openSport = r => go('sports/' + r.s),
+  /* No price for any pass held is unknown, not nothing. */
+  worth = (val, n) => (val ? N(val) : n ? '–' : '0'),
+  /* What the passes you hold in a sport are worth, whether or not anything happened to them in these dates. */
+  held = (s, se) =>
+    sum(
+      D()
+        .passes.filter(p => p.sp === s && (!se || p.se === se) && C.passOk(p, S))
+        .map(p => p.val || 0),
+    ),
+  owned = s => D().passes.filter(p => p.sp === s && p.own && C.passOk(p, S)).length,
+  /* Lifetime pass pay has no dates for much of it. A chart over time is only fair when the dated days add up to the total. */
+  dated = (pS, rows) => {
+    const got = sum(rows.map(r => sum([...(pS.get(r.s) || [])]))),
+      all = sum(rows.map(r => r.earn));
+    return { got, all, ok: got >= all * 0.98, say: `Only ${N(got)} of ${N(all)} rax of pass pay has a date` };
+  };
+/* Which sport is ahead and which is behind, in one sentence. */
+function verdict(rows) {
+  if (!rows.length) return lead('Nothing happened in these dates.');
+  const l = rows.filter(r => isFinite(r.net)).sort((a, b) => b.net - a.net),
+    per = ctx().all ? '' : ' in these dates';
+  if (!l.length) return lead('Profit by sport needs your full rax history.');
+  const a = l[0],
+    z = l[l.length - 1],
+    nm = r => `<b>${spn(r.s)}</b>`;
+  if (l.length === 1) return lead(`${nm(a)} is <b class="${tone(a.net)}">${N(Math.abs(a.net))} rax ${a.net >= 0 ? 'ahead' : 'behind'}</b>${per}.`);
+  if (a.net > 0 && z.net < 0)
+    return lead(`${nm(a)} is making you the most (${num(a.net)}) and ${nm(z)} is losing you the most (${num(z.net)})${per}.`);
+  if (z.net >= 0) return lead(`No sport is behind${per}. ${nm(a)} is furthest ahead (${num(a.net)}) and ${nm(z)} least (${num(z.net)}).`);
+  return lead(`No sport is ahead${per}. ${nm(z)} is losing you the most (${num(z.net)}) and ${nm(a)} the least (${num(a.net)}).`);
+}
+function sports() {
+  const x = ctx(),
+    X = D(),
+    M = [...x.pass().values()],
+    R1 = [...new Set([...x.ix.map(i => X.sp[i]), ...M.map(o => o.p.sp)])]
+      .filter(s => s >= 0)
+      .map(s => sportRow(s, x, M))
+      .filter(r => r.spend || r.earn || r.sales),
+    bySpend = [...R1].sort((a, b) => b.spend - a.spend),
+    tot = sum(R1.map(r => r.spend)),
+    /* What Overview counts that belongs to no sport: the difference, so the two pages always add up. */
+    un = { spend: x.T.spend - tot, sales: x.T.sales - sum(R1.map(r => r.sales)), earn: x.T.earn - sum(R1.map(r => r.earn)) },
+    narrow = C.narrow(S);
+  un.net = isFinite(x.T.net) ? un.earn + un.sales - un.spend : NaN;
+  const sportNet = x.T.net - un.net,
+    untraced = !x.all && !narrow ? x.T.pass - sum(R1.map(r => r.earn)) : 0,
+    unTable = `<p>Listing fees, quick sales, rewards, prestige and other things Real doesn't put under a sport.</p><table class="tb mini"><tr><td class="l">Earnings</td><td>${sg(un.earn)}</td></tr><tr><td class="l">Sales</td><td>${sg(un.sales)}</td></tr><tr><td class="l">Spending</td><td>${sg(-un.spend)}</td></tr><tr class="tot"><td class="l">Net</td><td>${sg(un.net)}</td></tr></table>`,
+    key = !R1.length
+      ? null
+      : narrow
+        ? tiles([
+            ['Profit', sg(x.T.net), { ex: 'net', c: tone(x.T.net) }],
+            ['Spent', N(x.T.spend), { ex: 'spend' }],
+            ['Earned', N(x.T.earn), { ex: 'earn' }],
+            ['Sales', N(x.T.sales), { ex: 'sales' }],
+          ])
+        : tiles([
+            ['Everything, as on Overview', sg(x.T.net), { ex: 'net', c: tone(x.T.net) }],
+            ['From the sports', sg(sportNet), { ex: 'net', c: tone(sportNet) }],
+            ['Not tied to a sport', sg(un.net), { ex: 'net', c: tone(un.net), more: unTable }],
+          ]),
+    list = fig(
+      'Profit by sport',
+      'Earnings plus sales, less spending. Cards you still hold are not counted. Tap a sport to open it.',
+      table(
+        'sp2',
+        [
+          { k: 'n', n: 'Sport', l: 1, f: r => dot(r.s), v: r => spn(r.s) },
+          { k: 'sp', n: 'Spent', f: r => N(r.spend), v: r => r.spend },
+          { k: 'e', n: 'Earned', f: r => N(r.earn), v: r => r.earn },
+          { k: 'sa', n: 'Sales', f: r => N(r.sales), v: r => r.sales },
+          { k: 'd', n: 'Profit', f: r => money(r.net), v: r => (isFinite(r.net) ? r.net : null), m: 1 },
+        ],
+        R1,
+        { sort: 'd', go: openSport },
       ),
+    );
+  if (untraced > x.T.pass * 0.05)
+    list.append(
+      h(
+        `<p class="gap">In these dates ${N(untraced)} of ${N(x.T.pass)} rax of pass earnings can't be traced to a sport, so it counts under "Not tied to a sport". Sports may have done better than shown.</p>`,
+      ),
+    );
+  if (!R1.length) return [h1('Sports'), verdict(R1)];
+  const bk = nb(),
+    pS = passSport(bk),
+    cov = dated(pS, R1),
+    top5 = bySpend.slice(0, 5),
+    st = new Set(top5.map(q => q.s)),
+    stack = (role, f) => {
+      const of = keep =>
+          role === 3
+            ? bk.map((_, i) => sum([...pS].map(([k, v]) => (keep(k) ? v[i] : 0))))
+            : C.series(X, x.ix, bk, i => (X.sp[i] >= 0 && keep(X.sp[i]) && X.role[i] === role ? f * amt(i) : 0)),
+        l = top5.map(q => ({ n: spn(q.s), c: sc(q.s), v: of(k => k === q.s) }));
+      if (R1.length > 5) l.push({ n: 'Others', c: 'var(--fld)', v: of(k => !st.has(k)) });
+      return l;
+    },
+    trend = fig('Spending over time', '', cols(lab(), stack(1, -1), { xt: full(), h: 240, onPick: i => pick({}, i), label: 'Spending by sport' }), {
+      tools: [bySeg()],
+    });
+  const more = () => [
+    fig(
+      'Sport by sport',
+      '',
+      table(
+        'spx',
+        [
+          { k: 'n', n: 'Sport', l: 1, f: r => dot(r.s), v: r => spn(r.s) },
+          { k: 'pc', n: 'Share of spending', f: r => pc(tot ? (r.spend / tot) * 100 : null), v: r => r.spend },
+          {
+            k: 'b',
+            n: 'Got back',
+            f: r => pc(r.spend && X.led ? ((r.earn + r.sales) / r.spend) * 100 : null),
+            v: r => (r.spend ? (r.earn + r.sales) / r.spend : null),
+          },
+          { k: 'pk', n: 'Packs', f: r => N(r.packs), v: r => r.packs, hide: 1 },
+          { k: 'pr', n: 'Rating a pack', f: r => d1(r.rpp), v: r => r.rpp, hide: 1 },
+          { k: 'cr', n: 'Rax per rating', f: r => d1(r.cpr), v: r => r.cpr },
+          { k: 'ps', n: 'Passes held', f: r => N(r.passes), v: r => r.passes, hide: 1 },
+          { k: 'v', n: 'Value est.', f: r => worth(r.val, r.passes), v: r => r.val, m: 1 },
+        ],
+        R1,
+        { sort: 'v', go: openSport },
+      ),
+    ),
+    fig(
+      'Rax per rating',
+      'What a rating point has cost in packs. Lower is better.',
+      bars(
+        R1.filter(r => r.cpr)
+          .sort((a, b) => a.cpr - b.cpr)
+          .map(r => ({ n: spn(r.s), v: r.cpr, c: sc(r.s) })),
+        { fmt: d1, vn: 'Rax per rating' },
+      ),
+    ),
+  ];
+  const charts = () => {
+    const share = stack(1, -1),
+      s = bk.map((_, i) => sum(share.map(r => r.v[i])));
+    return [
       row(
         fig(
-          'Spending',
+          'Where the spending went',
           '',
           donut(
-            R1.map(r => ({ n: spn(r.s), v: r.spend, c: sc(r.s), go: () => go('sports/' + r.s) })),
+            bySpend.map(r => ({ n: spn(r.s), v: r.spend, c: sc(r.s), go: () => openSport(r) })),
             { unit: 'spent' },
           ),
         ),
         fig(
-          'Net cash flow',
-          'Earnings and sales, less spending',
+          'Profit side by side',
+          '',
           bars(
-            [...R1].sort((a, b) => b.net - a.net).map(r => ({ n: spn(r.s), v: r.net, c: 'var(--up)', go: () => go('sports/' + r.s) })),
+            R1.filter(r => isFinite(r.net))
+              .sort((a, b) => b.net - a.net)
+              .map(r => ({ n: spn(r.s), v: r.net, c: 'var(--up)', go: () => openSport(r) })),
             { fmt: sg },
           ),
         ),
       ),
-      fig('Spending over time', '', cols(lab(), stack(1, -1), { xt: full(), h: 260, onPick: i => pick({}, i) })),
       fig(
-        'Share of spending',
-        'How your interests moved between sports',
+        'Share of spending over time',
+        '',
         cols(
           lab(),
-          (() => {
-            const l = stack(1, -1),
-              s = bk.map((_, i) => l.reduce((a, r) => a + r.v[i], 0));
-            return l.map(r => ({ ...r, v: r.v.map((v, i) => (s[i] ? (v / s[i]) * 100 : 0)) }));
-          })(),
+          share.map(r => ({ ...r, v: r.v.map((v, i) => (s[i] ? (v / s[i]) * 100 : 0)) })),
           { xt: full(), h: 220, fmt: v => pc(v, 0), axis: v => v + '%', max: 100 },
         ),
       ),
-      fig('Earnings over time', '', cols(lab(), stack(3, 1), { xt: full(), h: 240 })),
-      row(
-        fig(
-          'Rax per rating',
-          'What a rating point has cost in packs. Lower is better.',
-          bars(
-            R1.filter(r => r.cpr)
-              .sort((a, b) => a.cpr - b.cpr)
-              .map(r => ({ n: spn(r.s), v: r.cpr, c: sc(r.s) })),
-            { fmt: d1, vn: 'Rax per rating' },
-          ),
-        ),
-        fig(
-          'Got back, over time',
-          'Earnings and sales as a share of spending, added up',
-          line(
-            lab(),
-            R1.slice(0, 4).map(r => {
-              const sp = C.cum(C.series(X, x.ix, bk, i => (X.sp[i] === r.s && X.role[i] === 1 ? -amt(i) : 0))),
-                e1 = pS.get(r.s),
-                bk2 = C.cum(C.series(X, x.ix, bk, i => (X.sp[i] === r.s && X.role[i] === 2 ? amt(i) : 0)).map((v, i) => v + (e1 ? e1[i] : 0)));
-              return { n: spn(r.s), c: sc(r.s), v: sp.map((v, i) => (v ? (bk2[i] / v) * 100 : 0)) };
-            }),
-            { xt: full(), h: 260, fmt: v => pc(v), axis: v => v + '%' },
-          ),
-        ),
-      ),
-      fig(
-        'Season by season',
-        'Compare seasons of the same sport, and running seasons with finished ones',
-        table(
-          'ss',
-          [
-            {
-              k: 'n',
-              n: 'Season',
-              l: 1,
-              f: r =>
-                `<span class="pn"><i class="sw big" style="--c:${sc(r.sp)}"></i><b>${esc(r.nm)}</b>${r.live ? tag('Running', 'on') : ''}</span>`,
-              v: r => r.nm,
-            },
-            { k: 'p', n: 'Passes', f: r => N(r.n), v: r => r.n, hide: 1 },
-            { k: 'i', n: 'Invested', f: r => N(r.inv), v: r => r.inv },
-            { k: 'e', n: 'Earned', f: r => N(r.earn), v: r => r.earn },
-            { k: 'd', n: 'Profit', f: r => money(r.profit), v: r => r.profit },
-            { k: 'x', n: 'ROI', f: r => pc(r.roi), v: r => r.roi, hide: 1 },
-            { k: 'v', n: 'Value est.', f: r => N(r.val), v: r => r.val, hide: 1 },
-          ],
-          T1,
-          {
-            sort: 'i',
-            go: r => {
-              set({ sp: [r.sp], se: r.se }, 1);
-              A.bar();
-              go('players');
-            },
-          },
-        ),
-      ),
+      fig('Pass earnings over time', cov.ok ? '' : cov.say + ', so this is only that part.', cols(lab(), stack(3, 1), { xt: full(), h: 240 })),
+      cov.ok
+        ? fig(
+            'Got back over time',
+            'Earnings and sales as a share of spending, added up',
+            line(
+              lab(),
+              bySpend.slice(0, 4).map(r => {
+                const sp = C.cum(C.series(X, x.ix, bk, i => (X.sp[i] === r.s && X.role[i] === 1 ? -amt(i) : 0))),
+                  e1 = pS.get(r.s),
+                  back = C.cum(C.series(X, x.ix, bk, i => (X.sp[i] === r.s && X.role[i] === 2 ? amt(i) : 0)).map((v, i) => v + (e1 ? e1[i] : 0)));
+                return { n: spn(r.s), c: sc(r.s), v: sp.map((v, i) => (v ? (back[i] / v) * 100 : null)) };
+              }),
+              { xt: full(), h: 260, fmt: v => pc(v), axis: v => v + '%' },
+            ),
+          )
+        : null,
     ];
-  },
-  { need: 'F' },
-);
+  };
+  const seasons = () => {
+    const rows = C.gather(M, o => o.p.sp + ':' + o.p.se)
+      .map(g => {
+        const s = C.sumPass(g.l),
+          p = g.l[0].p;
+        return { ...s, val: held(p.sp, p.se), sp: p.sp, se: p.se, nm: `${spn(p.sp)} ${p.sn2}`, live: p.live };
+      })
+      .filter(r => r.inv || r.earn || r.sale);
+    return fig(
+      'Season by season',
+      'Added up from each pass, so these can differ from the sport totals above. Tap a season for its players.',
+      table(
+        'ss2',
+        [
+          {
+            k: 'n',
+            n: 'Season',
+            l: 1,
+            f: r => `<span class="pn"><i class="sw big" style="--c:${sc(r.sp)}"></i><b>${esc(r.nm)}</b>${r.live ? tag('Running', 'on') : ''}</span>`,
+            v: r => r.nm,
+          },
+          { k: 'p', n: 'Passes', f: r => N(r.n), v: r => r.n, hide: 1 },
+          { k: 'i', n: 'Invested', f: r => N(r.inv), v: r => r.inv },
+          { k: 'e', n: 'Earned', f: r => N(r.earn), v: r => r.earn },
+          { k: 's', n: 'Sold for', f: r => N(r.sale), v: r => r.sale },
+          { k: 'd', n: 'Profit', f: r => money(r.profit), v: r => (isFinite(r.profit) ? r.profit : null), m: 1 },
+          { k: 'x', n: 'ROI', f: r => pc(r.roi), v: r => r.roi, hide: 1 },
+          { k: 'v', n: 'Value est.', f: r => N(r.val), v: r => r.val, hide: 1 },
+        ],
+        rows,
+        {
+          sort: 'i',
+          go: r => {
+            set({ sp: [r.sp], se: r.se }, 1);
+            A.bar();
+            go('players');
+          },
+        },
+      ),
+    );
+  };
+  return [
+    h1('Sports'),
+    verdict(R1),
+    key,
+    list,
+    trend,
+    box(
+      'folds',
+      fold('sp_more', 'Packs, passes and value', more, { note: 'Share of spending, got back, rax per rating' }),
+      fold('sp_ch', 'More charts', charts, { note: 'Shares, side by side and over time' }),
+      fold('sp_se', 'Season by season', seasons, { note: 'Each season of each sport' }),
+    ),
+  ];
+}
+page('sports', id => (id ? sport(+id) : sports()), { need: 'F' });
 function sportRow(s, x, M) {
   const X = D(),
     ix = x.ix.filter(i => X.sp[i] === s),
@@ -206,11 +286,12 @@ function sportRow(s, x, M) {
     sales: t.sales,
     earn: t.earn,
     net: t.net,
+    val: held(s),
     packs: t.packs,
     rpp: n ? r / n : null,
     cpr: r > 0 ? c / r : null,
     rp: r,
-    passes: l.filter(o => o.p.own).length,
+    passes: owned(s),
   };
 }
 function sport(s) {
@@ -221,64 +302,107 @@ function sport(s) {
     pg = r.ix.filter(i => X.pr[i] != null),
     bp = r.ix.filter(i => (X.ty[i] === T('pack') || X.ty[i] === T('pack_free')) && X.nc[i]),
     top1 = (l, f) => C.top(l, f, 1)[0],
-    P1 = (o, v) => (o ? [`${esc(o.p.name)}`, { s: `${v}, ${esc(o.p.sn2)}`, go: () => goPass(o.p) }] : ['–', {}]),
+    P1 = (o, v) => (o ? [`${esc(o.p.name)}`, { c: 'w', s: `${v}, ${esc(o.p.sn2)}`, go: () => goPass(o.p) }] : ['–', {}]),
     he = top1(r.l, o => o.earn || null),
     mp = top1(inv, o => o.profit),
     lp = top1(inv, o => -o.profit),
     me = top1(inv, o => o.inv),
     bf = top1(pg, i => X.pr[i]),
     bk = top1(bp, i => X.r[i]),
-    ups = r.l.flatMap(o => (o.p.up || []).filter(u => u[4] != null).map(u => u[4] - X.dayOf(u[1])));
-  return [
-    h('<a class="bk" href="#sports">Sports</a>'),
-    h1(
-      `<i class="sw big" style="--c:${sc(s)}"></i>${spn(s)}`,
-      `${N(r.t.n)} records`,
-      (() => {
-        const b = h('<button type="button" class="bt">All its records</button>');
-        b.onclick = () => records({ sp: [s] });
-        return b;
-      })(),
-    ),
+    ups = r.l.flatMap(o => (o.p.up || []).filter(u => u[4] != null).map(u => u[4] - X.dayOf(u[1]))),
+    any = r.spend || r.earn || r.sales,
+    per = x.all ? '' : ' in these dates',
+    came = r.earn + r.sales,
+    say = !any
+      ? `Nothing happened in ${spn(s)}${per || ' yet'}.`
+      : !isFinite(r.net)
+        ? 'Profit needs your full rax history.'
+        : `${spn(s)} is <b class="${tone(r.net)}">${N(Math.abs(r.net))} rax ${r.net >= 0 ? 'ahead' : 'behind'}</b>${per}: you spent ${N(r.spend)} and got ${N(came)} back.${r.val ? ` The passes you still hold are worth about <b>${N(r.val)}</b>.` : ''}`,
+    back = h('<a class="bk" href="#sports">All sports</a>'),
+    head = h1(`<i class="sw big" style="--c:${sc(s)}"></i> ${spn(s)}`);
+  if (!any && !r.val) return [back, head, lead(say)];
+  const M = r.l.filter(o => o.inv > 0 || o.earn > 0),
+    passes = (title, l, id) =>
+      l.length
+        ? fig(
+            title,
+            '',
+            table(
+              id,
+              [
+                { k: 'p', n: 'Pass', l: 1, f: o => PASS(o.p) },
+                { k: 'i', n: 'Invested', f: o => N(o.inv) },
+                { k: 'e', n: 'Earned', f: o => N(o.earn) },
+                { k: 's', n: 'Sold for', f: o => (o.sale ? N(o.sale) : '–') },
+                { k: 'r', n: 'Profit', f: o => money(o.profit), m: 1 },
+              ],
+              l,
+              { go: o => goPass(o.p) },
+            ),
+          )
+        : null,
+    best = C.top(M, o => o.profit, 3).filter(o => o.profit > 0),
+    worst = C.top(M, o => -o.profit, 3).filter(o => o.profit < 0),
+    pS = passSport(nb()),
+    cov = dated(pS, [r]),
+    cash = role => C.series(X, r.ix, nb(), i => (X.role[i] === role ? (role === 1 ? -amt(i) : amt(i)) : 0)),
+    e1 = pS.get(s),
+    chart = fig(
+      cov.ok ? 'Spending against what came back' : 'Spending against sales',
+      cov.ok ? '' : cov.say + ', so earnings are left off.',
+      line(
+        lab(),
+        [
+          { n: 'Spent', c: c1, v: C.cum(cash(1)) },
+          { n: cov.ok ? 'Got back' : 'Sales', c: c2, v: C.cum(cov.ok && e1 ? cash(2).map((v, i) => v + e1[i]) : cash(2)), area: 1 },
+        ],
+        { xt: full(), h: 240, onPick: i => pick({ sp: [s] }, i) },
+      ),
+      { tools: [bySeg()] },
+    );
+  const all = () => [
     row(
       box(
         'col',
+        h('<h2 class="h3">Money</h2>'),
         facts([
-          ['Spent', N(r.spend), { ex: 'spend' }],
+          ['Profit', sg(r.net), { c: tone(r.net), ex: 'net' }],
           ['Share of all spending', pc(x.T.spend ? (r.spend / x.T.spend) * 100 : null, 1), {}],
-          ['Sales', N(r.sales), { ex: 'sales' }],
-          ['Earned', N(r.earn), { ex: 'earn' }],
-          ['Net', sg(r.net), { c: tone(r.net), ex: 'net' }],
-          ['Got back', r.spend && X.led ? pc(((r.earn + r.sales) / r.spend) * 100, 1) : '–', { ex: 'back' }],
-          ['Value now', N(r.val), { k: 'e', ex: 'value' }],
+          ['Got back', r.spend && X.led ? pc((came / r.spend) * 100, 1) : '–', { ex: 'back' }],
+          ['Passes held', N(r.passes), {}],
         ]),
       ),
       box(
         'col',
+        h('<h2 class="h3">Packs and trading</h2>'),
         facts([
           [
             'Packs opened',
             N(r.packs),
             { s: r.t.freePacks ? N(r.t.freePacks) + ' free' : '', go: () => records({ sp: [s], ty: [T('pack'), T('pack_free')] }) },
           ],
-          ['Rating from packs', N(r.rp), {}],
+          ['Rating from paid packs', N(r.rp), {}],
           ['Rating a pack', d1(r.rpp), {}],
           ['Rax per rating', d1(r.cpr), {}],
           ['Bought from others', N(r.t.buyN), {}],
           ['Sold to others', N(r.t.sellN), {}],
           ['Swaps', N(C.groupsIn(X, r.ix, 'swap').length), {}],
           ['160s', N(C.groupsIn(X, r.ix, '160').length), {}],
-          ['Passes held', N(r.passes), {}],
         ]),
       ),
       box(
         'col',
+        h('<h2 class="h3">Highlights</h2>'),
         facts([
           ['Top earner', ...P1(he, he && N(he.earn))],
           ['Most profitable', ...P1(mp, mp && sg(mp.profit))],
           ['Least profitable', ...P1(lp, lp && sg(lp.profit))],
           ['Most invested in', ...P1(me, me && N(me.inv))],
-          ['Best flip', bf != null ? esc(pname(X.p[bf])) : '–', { s: bf != null ? sg(X.pr[bf]) : '', go: bf != null ? () => txSheet(bf) : null }],
+          [
+            'Best flip',
+            bf != null ? esc(pname(X.p[bf])) : '–',
+            { c: 'w', s: bf != null ? sg(X.pr[bf]) : '', go: bf != null ? () => txSheet(bf) : null },
+          ],
           [
             'Best pack',
             bk != null ? d1(X.r[bk]) + ' rating' : '–',
@@ -288,27 +412,32 @@ function sport(s) {
         ]),
       ),
     ),
-    fig(
-      'Spending against what came back',
-      '',
-      line(
-        lab(),
-        [
-          { n: 'Spent', c: c1, v: C.cum(C.series(X, r.ix, nb(), i => (X.role[i] === 1 ? -amt(i) : 0))) },
-          {
-            n: 'Got back',
-            c: c2,
-            v: C.cum(
-              (e1 => C.series(X, r.ix, nb(), i => (X.role[i] === 2 ? amt(i) : 0)).map((v, i) => v + (e1 ? e1[i] : 0)))(passSport(nb()).get(s)),
-            ),
-            area: 1,
-          },
-        ],
-        { xt: full(), h: 280, onPick: i => pick({ sp: [s] }, i) },
-      ),
+  ];
+  const recs = () => {
+    const b = h('<button type="button" class="bt">Open in Transactions</button>');
+    b.onclick = () => records({ sp: [s] });
+    return [b, txList(r.ix.slice().reverse(), { h: 460 })];
+  };
+  return [
+    back,
+    head,
+    lead(say),
+    tiles([
+      ['Spent', N(r.spend), { ex: 'spend' }],
+      ['Earned', N(r.earn), { ex: 'earn' }],
+      ['Sales', N(r.sales), { ex: 'sales' }],
+      ['What you hold is worth', worth(r.val, r.passes), { k: 'e', ex: 'value' }],
+    ]),
+    best.length || worst.length ? row(passes('Best passes', best, 'spb'), passes('Costliest passes', worst, 'spw')) : null,
+    chart,
+    box(
+      'folds',
+      fold('spo_all', 'All the numbers', all, { note: 'Money, packs, trading and highlights' }),
+      fold('spo_p', `All ${N(r.l.length)} passes`, () => table('spp', pcols(), r.l, { sort: 'i', go: o => goPass(o.p) }), {
+        note: 'Invested, earned and profit for each',
+      }),
+      fold('spo_r', `All ${N(r.t.n)} records`, recs, { note: 'Every rax movement in this sport' }),
     ),
-    fig('Passes', '', table('spp', pcols(), r.l, { sort: 'i', go: o => goPass(o.p) })),
-    fig('Records', '', txList(r.ix.slice().reverse(), { h: 460 })),
   ];
 }
 

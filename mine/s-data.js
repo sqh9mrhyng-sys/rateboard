@@ -2,12 +2,12 @@
 import * as C from './calc.js';
 import * as A from './app.js';
 import { N, esc, h, fig } from './charts.js';
-import { D, h1, P1, H2, btn } from './kit.js';
+import { D, h1, P1, btn } from './kit.js';
 import { txList } from './s-tx.js';
 import { openSheet, how } from './s-swaps.js';
 import { rebuilt } from './s-tx.js';
-const { facts, table, row, box, sheet, go, page, sg, pc, dt, when, clock, span, api, toast, LS, $ } = A;
-/* ---------- Data & Sync ---------- */
+const { facts, tiles, lead, fold, table, box, sheet, go, page, sg, pc, dt, when, span, api, toast, LS, $ } = A;
+/* ---------- Your data (the section is still #data). Collecting from Real is off for good. ---------- */
 const SRC = {
     ledger: ['Rax ledger', 'Every rax in and out. All the money figures come from here.'],
     predictions: ['Predictions', 'Kept only so your balance adds up.'],
@@ -15,7 +15,7 @@ const SRC = {
     offers_out: ['Offers they accepted', 'Who sold, and which card'],
     listings: ['Your closed auctions', ''],
     bids: ['Auctions you bid on', 'Won and lost'],
-    pass_earnings: ['Pass earnings by day', 'Real shows only the last two days, so this grows from your first sync'],
+    pass_earnings: ['Pass earnings by day', 'Real only showed the last two days at a time'],
     passes: ['Your passes', ''],
     otd_calendar: ['On This Day calendar', ''],
   },
@@ -46,96 +46,75 @@ page(
           return { ...s, sp, y: +y, nm: `${C.seasonName(sp, +y)} ${C.SPN[sp] || sp}` };
         }),
       dup = q.src.reduce((a, s) => a + (s.dup || 0), 0);
+    const newer = h('<div></div>'),
+      col = h('<div></div>'),
+      B = async (op, b, t) => {
+        try {
+          await api(op, b || {});
+          toast(t);
+          refresh();
+        } catch (e) {
+          toast(e.message, 1);
+        }
+      };
+    let seen = '';
     const paint = s => {
-        const st = s.state,
-          hold = st.hold > s.now,
-          bf = s.src.filter(z => !z.done && !z.name.startsWith('packs:')),
-          run = s.tick && s.now - s.tick.at < 180000,
-          B = async (op, b, t) => {
-            try {
-              await api(op, b || {});
-              toast(t);
-              refresh();
-            } catch (e) {
-              toast(e.message, 1);
-            }
-          },
-          el = h(
-            `<div><p class="lvs ${s.off || st.pause ? 'wr' : hold ? 'wr' : bf.length || s.packs.n > (s.packs.r || 0) ? 'on' : 'ok'}"><i></i><span><b>${s.off ? 'Collecting is turned off' : st.pause ? 'Paused' : hold ? `Resting until ${clock(st.hold)}` : bf.length ? 'Importing your history' : s.packs.n > (s.packs.r || 0) ? 'Reading what was in each pack' : 'Up to date'}</b><small>${s.off ? 'Nothing new is read from Real. Everything already saved stays here.' : hold ? 'Real asked it to slow down. It carries on by itself.' : run ? `Last ran ${ago(s.tick.at)}, ${N(s.tick.reqs)} pages read` : st.pause ? '' : "Waiting its turn. It shares your account with the site's own collecting and gives way to it."}</small></span></p><div class="btnr"></div><div class="pgs"></div></div>`,
+        const z = s.share || {},
+          opened = z.opens ? `Opened ${N(z.opens)} time${z.opens === 1 ? '' : 's'}, last ${ago(z.last)}.` : 'Not opened yet.',
+          built = s.built && s.built.at > X.v0,
+          errText = s.err && s.now - s.err.at < 86400000 ? `Last problem, ${ago(s.err.at)}: ${s.err.e}` : '',
+          /* only redraw when something on screen changes, so a focused button stays put */
+          sig = JSON.stringify([z.off, opened, built, errText, s.off, s.state, s.packs, s.files]);
+        if (sig === seen) return;
+        seen = sig;
+        newer.replaceChildren();
+        if (built) {
+          const n = h('<p class="nt"><span>New figures are ready. </span></p>');
+          n.append(btn('Show them', () => A.reload()));
+          newer.append(n);
+        }
+        live.replaceChildren(
+          h(
+            `<div><p class="dst"><b>${z.off ? 'Off' : 'On'}</b> ${z.off ? 'Nobody can open it.' : opened}</p><p class="mu">Whoever has the link sees your stats, but not your notes, who you traded with, or this section. Rax you bought just says "Other rax".</p></div>`,
           ),
-          pg = $('.pgs', el),
-          bar1 = (n, v, t, sub) =>
-            pg.append(
-              h(
-                `<div><span>${n}<b>${t ? pc(Math.min(100, (v / t) * 100), v / t > 0.99 && v < t ? 1 : 0) : N(v)}</b></span><i style="--w:${t ? Math.min(100, (v / t) * 100) : 100}%"></i><small>${sub}</small></div>`,
-              ),
-            );
-        const L = s.src.find(z => z.name === 'ledger');
-        if (L && !L.done) bar1('Rax ledger', L.seen, 0, `${N(s.led.n)} records, back to ${s.led.a ? dt(X.dayOf(s.led.a)) : '–'}`);
-        if (s.packs.n)
-          bar1(
-            'Packs with their cards',
-            s.packs.r || 0,
-            s.packs.n,
-            `${N(s.packs.r || 0)} of ${N(s.packs.n)}${s.packs.f ? `, ${N(s.packs.f)} didn't load` : ''}`,
-          );
-        for (const z of bf)
-          if (z.name !== 'ledger' && SRC[z.name])
-            bar1(SRC[z.name][0], z.seen, 0, `${N(z.seen)} so far${z.oldest ? ', back to ' + dt(X.dayOf(z.oldest)) : ''}`);
-        if (!s.off)
-          $('.btnr', el).append(
-            btn('Sync now', () => B('sync', {}, 'Sync asked for. It starts within a minute.'), 'pri'),
-            st.pause
-              ? btn(bf.length ? 'Resume import' : 'Resume', () => B('pause', { on: 0 }, 'Resumed'))
-              : btn('Pause', () => B('pause', { on: 1 }, 'Paused')),
-            btn('Retry failed', () => B('retry', {}, 'Failed reads will be tried again.')),
-          );
-        $('.btnr', el).append(
-          btn('Recalculate', async e => {
-            const b = e.target;
-            b.disabled = true;
-            b.textContent = 'Working…';
-            try {
-              await api('rebuild', {});
-              await A.reload();
-              toast('Worked out again');
-            } catch (x2) {
-              toast(x2.message, 1);
-              b.disabled = false;
-              b.textContent = 'Recalculate';
-            }
-          }),
-        );
-        live.replaceChildren(el);
-        {
-          const z = s.share || {},
-            w = h(
-              `<p class="mu">View-only link: <b>${z.off ? 'off' : 'on'}</b>. ${z.opens ? `Opened ${N(z.opens)} time${z.opens === 1 ? '' : 's'}, last ${ago(z.last)}.` : 'Not opened yet.'} Whoever has it sees your stats, but not your notes, who you traded with, or this section. Rax you bought just says "Other rax". </p>`,
-            );
-          w.append(
+          box(
+            'btnr',
             btn(z.off ? 'Turn the link on' : 'Turn the link off', () =>
               B('share', { on: z.off ? 1 : 0 }, z.off ? 'The link works again' : 'The link is off'),
             ),
+          ),
+        );
+        col.replaceChildren(
+          h(
+            `<p class="mu">${s.off ? 'Collecting from Real is turned off. Nothing new is read, and everything already saved stays here.' : 'Collecting from Real is on.'}</p>`,
+          ),
+        );
+        if (!s.off)
+          col.append(
+            box(
+              'btnr',
+              btn('Sync now', () => B('sync', {}, 'Sync asked for. It starts within a minute.'), 'pri'),
+              s.state.pause ? btn('Resume', () => B('pause', { on: 0 }, 'Resumed')) : btn('Pause', () => B('pause', { on: 1 }, 'Paused')),
+              btn('Retry failed', () => B('retry', {}, 'Failed reads will be tried again.')),
+            ),
           );
-          el.append(w);
-        }
-        if (s.err && s.now - s.err.at < 86400000) el.append(h(`<p class="mu">Last problem, ${ago(s.err.at)}: ${esc(s.err.e)}</p>`));
-        if (s.built && s.built.at > X.v0) {
-          const n = h('<p class="nt"><span>New figures are ready. </span></p>');
-          n.append(btn('Show them', () => A.reload()));
-          el.prepend(n);
-        }
+        if (s.packs.n)
+          col.append(
+            h(`<p class="mu">${N(s.packs.r || 0)} of ${N(s.packs.n)} pack lists were read${s.packs.f ? `. ${N(s.packs.f)} didn't load` : ''}.</p>`),
+          );
+        if (errText) col.append(h(`<p class="mu">${esc(errText)}</p>`));
         bk.replaceChildren(
-          ...s.files
-            .map(f =>
-              h(
-                `<div class="rl"><span>${f.f.startsWith('auto') ? 'Automatic, ' + dt(X.dayOf(f.at)) : f.f.startsWith('before') ? 'Before the last restore' : 'Made by you, ' + when(f.at)}<small>${mb(f.bytes)}</small></span></div>`,
-              ),
-            )
-            .map((e, i) => {
-              e.append(btn('Download', () => dl(s.files[i].f)));
-              return e;
-            }),
+          ...(s.files.length
+            ? s.files.map(f => {
+                const e = h(
+                  `<div class="rl"><span>${f.f.startsWith('auto') ? 'Automatic, ' + dt(X.dayOf(f.at)) : f.f.startsWith('before') ? 'Before the last restore' : 'Made by you, ' + when(f.at)}<small>${mb(f.bytes)}</small></span></div>`,
+                );
+                const b = btn('Download', () => dl(f.f));
+                b.setAttribute('aria-label', 'Download the copy from ' + when(f.at));
+                e.append(b);
+                return e;
+              })
+            : [h('<p class="nil">No copies yet.</p>')]),
         );
       },
       refresh = () =>
@@ -200,185 +179,230 @@ page(
         toast(e.message, 1);
       }
     };
-    const au = h('<div><div class="wait sm"><i></i></div></div>');
-    api('audit').then(
-      j => {
-        au.replaceChildren(
-          j.list.length
-            ? table(
-                'au',
-                [
-                  { k: 'a', n: 'When', l: 1, f: a => when(a.at) },
-                  { k: 'w', n: 'What', l: 1, f: a => esc(a.what) },
-                  { k: 'k', n: 'Record', l: 1, f: a => `<code>${esc(a.k || '')}</code>`, hide: 1 },
-                  { k: 'o', n: 'From', l: 1, f: a => esc(X.types[a.old] || a.old || '–') },
-                  { k: 'n', n: 'To', l: 1, f: a => esc(X.types[a.new] || a.new || '–') },
-                ],
-                j.list,
-                { n: 10 },
-              )
-            : h('<p class="nil">You haven\'t changed anything.</p>'),
-        );
-      },
-      () => {
-        au.innerHTML = '<p class="nil">Couldn\'t load.</p>';
-      },
-    );
-    const bal = q.balance != null ? q.balance - q.ledSum : null,
-      need = q.ledPacks > q.packRead ? (q.ledPacks - q.packRead) * 1400 : 0,
-      led = q.src.find(s => s.n === 'ledger') || {};
-    return [
-      h1('Data & Sync', "What's been imported from Real, how complete it is, and how the money adds up"),
-      live,
-      row(
-        box(
-          'col',
-          H2('Coverage'),
-          facts([
-            ['Records', N(q.src.reduce((a, s) => a + (s.added || 0), 0) + q.cards), { s: `${N(X.n)} in your history` }],
-            ['From', led.old ? dt(X.dayOf(led.old)) : '–', { s: led.done ? 'the very first rax' : 'still going back' }],
-            ['Last good sync', led.ok ? ago(led.ok) : 'not finished yet', {}],
-            ['Repeats skipped', N(dup), {}],
-            [
-              'Quiet spells over 4 days',
-              N(q.gaps.length),
-              {
-                go: q.gaps.length
-                  ? () =>
-                      sheet(
-                        'Quiet spells',
-                        `<p>No rax moved at all in these stretches. Usually that means you were away.</p>${q.gaps
-                          .slice()
-                          .reverse()
-                          .map(g => `<div class="rl"><span>${when(g[0])}<small>to ${when(g[1])}</small></span><b>${span(g[1] - g[0])}</b></div>`)
-                          .join('')}`,
-                      )
-                  : null,
-              },
-            ],
-          ]),
-        ),
-        box(
-          'col',
-          H2('Quality'),
-          facts([
-            [
-              'Records classified',
-              pc((cl / Math.max(1, X.n)) * 100, 1),
-              {
-                go: un.length
-                  ? () => {
-                      const d = sheet('Not classified', txList(un.slice().reverse(), { h: 500 }));
-                      void d;
-                    }
-                  : null,
-                s: un.length ? N(un.length) + ' to look at' : '',
-              },
-            ],
-            ['Spending with a known cost', pc(known, 1), { ex: 'alloc' }],
-            ['Earnings seen day by day', pe ? pc((q.earnActual / pe) * 100, 1) : '–', { s: "every lifetime total is Real's own" }],
-            ['Trades missing a player', N(thin), { s: 'filled in as offers and auctions import' }],
-            [
-              'Matches to review',
-              N(may),
-              {
-                go: () => {
+    const changes = () => {
+      const au = h('<div><div class="wait sm"><i></i></div></div>');
+      api('audit').then(
+        j => {
+          au.replaceChildren(
+            j.list.length
+              ? table(
+                  'au',
+                  [
+                    { k: 'a', n: 'When', l: 1, f: a => when(a.at) },
+                    { k: 'w', n: 'What', l: 1, f: a => esc(a.what), m: 1 },
+                    { k: 'k', n: 'Record', l: 1, f: a => `<code>${esc(a.k || '')}</code>`, hide: 1 },
+                    { k: 'o', n: 'From', l: 1, f: a => esc(X.types[a.old] || a.old || '–') },
+                    { k: 'n', n: 'To', l: 1, f: a => esc(X.types[a.new] || a.new || '–') },
+                  ],
+                  j.list,
+                  { n: 10 },
+                )
+              : h('<p class="nil">You haven\'t changed anything.</p>'),
+          );
+        },
+        () => {
+          au.innerHTML = '<p class="nil">Couldn\'t load.</p>';
+        },
+      );
+      return au;
+    };
+    const led = q.src.find(s => s.n === 'ledger') || {},
+      bal = q.balance != null ? q.balance - q.ledSum : null,
+      noList = Math.max(0, q.ledPacks - q.packRead),
+      okAt = Math.max(0, ...q.src.map(s => s.ok || 0)),
+      newest = X.n ? X.at[X.n - 1] : 0,
+      adds = Math.abs(r.diff) < 1,
+      out = X.open.filter(o => o.dir === 'out'),
+      inn = X.open.filter(o => o.dir === 'in');
+    const sums = () => [
+      h(`<p class="mu">Every rax you spent, less what you got from sales, has to be on a player or on the short list of what isn't.</p>`),
+      h(
+        `<div class="tw"><table class="tb rcn drc"><tbody><tr><td class="l">Spent</td><td>${N(r.spend)}</td></tr><tr><td class="l">Less sales</td><td>−${N(r.sales)}</td></tr><tr class="tot"><td class="l">Net cost</td><td>${N(r.net)}</td></tr><tr><td class="l">On players</td><td>${N(r.onPlayers)}</td></tr><tr><td class="l">Packs with no card list</td><td>${N(r.off.packUnread)}</td></tr><tr><td class="l">Listing fees</td><td>${N(r.off.fee)}</td></tr><tr><td class="l">Trades and cards with no player on record</td><td>${N(r.off.noPlayer + r.off.other)}</td></tr><tr class="tot"><td class="l">Left over</td><td class="${adds ? 'up' : 'dn'}">${adds ? '0, it adds up' : sg(r.diff)}</td></tr></tbody></table></div>`,
+      ),
+      /* the gap only means something once the whole ledger and the predictions were read */
+      q.balance != null && led.done && (q.src.find(s => s.n === 'predictions') || {}).done
+        ? h(
+            `<div><h3 class="dh">Your balance</h3><div class="tw"><table class="tb rcn drc"><tbody><tr><td class="l">Balance on Real when last read</td><td>${N(q.balance)}</td></tr><tr><td class="l">Every saved rax added up, predictions included</td><td>${N(q.ledSum)}</td></tr><tr class="tot"><td class="l">Gap the records don't explain</td><td>${sg(bal)}</td></tr></tbody></table></div></div>`,
+          )
+        : null,
+    ];
+    const complete = () =>
+      facts([
+        ['Records in your history', N(X.n), {}],
+        [
+          'Records with a known kind',
+          pc((cl / Math.max(1, X.n)) * 100, 1),
+          {
+            go: un.length ? () => sheet('Kind not known', txList(un.slice().reverse(), { h: 500 })) : null,
+            s: un.length ? N(un.length) + ' to look at' : '',
+          },
+        ],
+        ['Spending traced to players', pc(known, 1), { ex: 'alloc' }],
+        ['Pass earnings with a real date', pe ? pc((q.earnActual / pe) * 100, 1) : '–', { s: "the rest is estimated; lifetime totals are Real's" }],
+        ['Packs with no card list', N(noList), { s: noList ? 'left out of pack results' : '' }],
+        ['Trades missing a player', N(thin), {}],
+        [
+          'Matches to review',
+          N(may),
+          {
+            go: may
+              ? () => {
                   LS.set('swf', 'review');
                   go('swaps');
-                },
-              },
-            ],
-            ['Given with nothing back', N(X.open.filter(o => o.dir === 'out').length), { go: () => openSheet(X.open.filter(o => o.dir === 'out')) }],
-            ['Received with nothing back', N(X.open.filter(o => o.dir === 'in').length), { go: () => openSheet(X.open.filter(o => o.dir === 'in')) }],
-          ]),
+                }
+              : null,
+          },
+        ],
+        ['Cards given with nothing back', N(out.length), { go: out.length ? () => openSheet(out) : null }],
+        ['Cards received with nothing back', N(inn.length), { go: inn.length ? () => openSheet(inn) : null }],
+        [
+          'Quiet spells over 4 days',
+          N(q.gaps.length),
+          {
+            go: q.gaps.length
+              ? () =>
+                  sheet(
+                    'Quiet spells',
+                    `<p>No rax moved at all in these stretches. Usually that means you were away.</p>${q.gaps
+                      .slice()
+                      .reverse()
+                      .map(g => `<div class="rl"><span>${when(g[0])}<small>to ${when(g[1])}</small></span><b>${span(g[1] - g[0])}</b></div>`)
+                      .join('')}`,
+                  )
+              : null,
+          },
+        ],
+      ]);
+    const backups = () => [
+      h('<p class="mu">A copy is made every day and the last three are kept. Download one now and then to keep it somewhere else.</p>'),
+      box(
+        'btnr',
+        btn(
+          'Make a copy now',
+          async e => {
+            const b = e.target;
+            b.disabled = true;
+            try {
+              await api('backup', {});
+              toast('Backup ready');
+            } catch (x2) {
+              toast(x2.message, 1);
+            }
+            b.disabled = false;
+            refresh();
+          },
+          'pri',
         ),
-        box(
-          'col',
-          H2('Storage'),
-          facts([
-            ['Used', mb(q.size), { s: "its own file, apart from the site's" }],
-            ['Still to come', need ? 'about ' + mb(need) : 'nothing', {}],
-            ['Free on the server', q.disk ? mb(q.disk[0]) : '–', { s: q.disk ? 'of ' + mb(q.disk[1]) : '' }],
-          ]),
-        ),
+        btn('Restore from a file', () => fi.click()),
+        fi,
       ),
-      fig(
-        'Does it all add up?',
-        "Every rax you spent has to be somewhere: on a player, or on the list of what isn't.",
-        h(
-          `<div class="tw"><table class="tb rcn"><tbody><tr><td class="l">Spent</td><td>${N(r.spend)}</td></tr><tr><td class="l">Less sales</td><td>−${N(r.sales)}</td></tr><tr class="tot"><td class="l">Net cost</td><td>${N(r.net)}</td></tr><tr><td class="l">Sitting on players</td><td>${N(r.onPlayers)}</td></tr><tr><td class="l">Packs whose cards aren't read yet</td><td>${N(r.off.packUnread)}</td></tr><tr><td class="l">Listing fees</td><td>${N(r.off.fee)}</td></tr><tr><td class="l">Trades and cards with no player on record</td><td>${N(r.off.noPlayer + r.off.other)}</td></tr><tr class="tot"><td class="l">Difference</td><td class="${Math.abs(r.diff) < 1 ? 'up' : 'dn'}">${Math.abs(r.diff) < 1 ? '0, it all adds up' : sg(r.diff)}</td></tr>${q.balance != null ? `<tr><td class="l">Your balance on Real</td><td>${N(q.balance)}</td></tr><tr><td class="l">All imported rax added up, predictions included</td><td>${N(q.ledSum)}</td></tr><tr><td class="l">Not explained yet</td><td>${led.done && (q.src.find(s => s.n === 'predictions') || {}).done ? sg(bal) : 'Waiting for the full history'}</td></tr>` : ''}</tbody></table></div>`,
-        ),
+      bk,
+      h('<h3 class="dh">Recalculate</h3>'),
+      h('<p class="mu">Works every figure out again from the saved records. Nothing is read from Real.</p>'),
+      box(
+        'btnr',
+        btn('Recalculate', async e => {
+          const b = e.target;
+          b.disabled = true;
+          b.textContent = 'Working…';
+          try {
+            await api('rebuild', {});
+            await A.reload();
+            toast('Worked out again');
+          } catch (x2) {
+            toast(x2.message, 1);
+            b.disabled = false;
+            b.textContent = 'Recalculate';
+          }
+        }),
       ),
-      row(
-        fig(
-          'Sources',
-          '',
-          table(
-            'src',
-            [
-              { k: 'n', n: 'Source', l: 1, f: s => `<b>${SRC[s.n][0]}</b><small class="blk">${SRC[s.n][1]}</small>` },
-              { k: 's', n: 'Records', f: s => N(s.added || s.seen) },
-              { k: 'o', n: 'Back to', f: s => (s.old ? dt(X.dayOf(s.old)) : '–'), hide: 1 },
-              {
-                k: 'd',
-                n: 'State',
-                f: s =>
-                  s.err ? `<span class="wr" title="${esc(s.err)}">Trying again</span>` : s.done ? '<span class="up">Complete</span>' : 'Importing',
-              },
-            ],
-            q.src.filter(s => SRC[s.n]),
-            {},
-          ),
-        ),
-        fig(
-          'Packs by sport and season',
-          '',
-          table(
-            'pks',
-            [
-              { k: 'n', n: 'Season', l: 1, f: s => esc(s.nm), v: s => s.nm },
-              { k: 's', n: 'Packs', f: s => N(s.added), v: s => s.added },
-              { k: 'o', n: 'From', f: s => (s.old ? dt(X.dayOf(s.old)) : '–'), v: s => s.old, hide: 1 },
-              { k: 'd', n: 'State', f: s => (s.done ? '<span class="up">Complete</span>' : 'Importing') },
-            ],
-            packs,
-            { sort: 's', nil: 'Pack lists start after the ledger, offers and auctions.' },
-          ),
-        ),
+    ];
+    const state = s => (s.err ? '<span class="wr">Had a problem</span>' : s.done ? '<span class="up">Complete</span>' : 'Stopped partway');
+    const collected = () => [
+      col,
+      h('<h3 class="dh">Sources</h3>'),
+      table(
+        'src',
+        [
+          {
+            k: 'n',
+            n: 'Source',
+            l: 1,
+            f: s => `<span><b>${SRC[s.n][0]}</b>${SRC[s.n][1] ? `<small class="blk">${SRC[s.n][1]}</small>` : ''}</span>`,
+          },
+          { k: 's', n: 'Records', f: s => N(s.added || s.seen) },
+          { k: 'o', n: 'Back to', f: s => (s.old ? dt(X.dayOf(s.old)) : '–'), hide: 1 },
+          { k: 'd', n: 'State', f: state, m: 1 },
+        ],
+        q.src.filter(s => SRC[s.n] && (s.added || s.seen)),
+        {},
       ),
-      row(
-        fig(
-          'Backups',
-          'A full copy is kept every day, for three days',
-          box(
-            '',
-            box(
-              'btnr',
-              btn(
-                'Make one now',
-                async e => {
-                  const b = e.target;
-                  b.disabled = true;
-                  try {
-                    await api('backup', {});
-                    toast('Backup ready');
-                  } catch (x2) {
-                    toast(x2.message, 1);
-                  }
-                  b.disabled = false;
-                  refresh();
-                },
-                'pri',
-              ),
-              btn('Import or restore a backup', () => fi.click()),
-              fi,
-            ),
-            bk,
-          ),
-        ),
-        fig("What you've changed", '', au),
+      h('<h3 class="dh">Packs by sport and season</h3>'),
+      table(
+        'pks',
+        [
+          { k: 'n', n: 'Season', l: 1, f: s => esc(s.nm), v: s => s.nm },
+          { k: 's', n: 'Packs', f: s => N(s.added), v: s => s.added, m: 1 },
+          { k: 'o', n: 'From', f: s => (s.old ? dt(X.dayOf(s.old)) : '–'), v: s => s.old, hide: 1 },
+          { k: 'd', n: 'State', f: state },
+        ],
+        packs,
+        { sort: 's', nil: 'No pack lists were saved.' },
       ),
-      fig('Matching', `Offers are matched within ${X.rules.window} minutes`, btn('Rules and window', how)),
+      facts([
+        ['Items saved from Real, cards included', N(q.src.reduce((a, s) => a + (s.added || 0), 0) + q.cards), {}],
+        ['Repeats skipped', N(dup), {}],
+        q.size ? ['Space used on the server', mb(q.size), {}] : null,
+        q.disk ? ['Free on the server', mb(q.disk[0]), { s: 'of ' + mb(q.disk[1]) }] : null,
+      ]),
+    ];
+    const fAdds = fold('data_adds', 'Does it all add up?', sums, { note: adds ? 'Yes, to the rax' : `No, ${sg(r.diff)} left over` });
+    return [
+      h1('Your data'),
+      lead(
+        `Your history from <b>${led.old ? dt(X.dayOf(led.old)) : 'the start'}</b> to <b>${newest ? dt(X.dayOf(newest)) : 'today'}</b> is saved, ${adds ? 'and the spending adds up to the rax.' : `but <b class="dn">${N(Math.abs(r.diff))} rax</b> of spending doesn't add up.`}`,
+      ),
+      newer,
+      tiles([
+        ['History starts', led.old ? dt(X.dayOf(led.old)) : '–', {}],
+        ['Last updated', okAt ? dt(X.dayOf(okAt), 0) : '–', { s: okAt ? ago(okAt) : '' }],
+        [
+          'Packs with a card list',
+          q.ledPacks ? pc(Math.min(100, (q.packRead / q.ledPacks) * 100), noList ? 1 : 0) : '–',
+          { s: noList ? `${N(noList)} have none` : '' },
+        ],
+        [
+          'Spending adds up',
+          adds ? 'Yes' : 'No',
+          {
+            c: adds ? 'up' : 'dn',
+            s: 'see the sums',
+            go: () => {
+              fAdds.open = true;
+              fAdds.scrollIntoView({ block: 'start' });
+              $('summary', fAdds).focus({ preventScroll: true });
+            },
+          },
+        ],
+      ]),
+      fig('View-only link', '', live),
+      box(
+        'folds',
+        fAdds,
+        fold('data_full', 'How complete it is', complete, { note: 'What is known, missing or waiting for review' }),
+        fold('data_bk', 'Backups and recalculating', backups, { note: 'Daily copies, restore a file, work figures out again' }),
+        fold('data_chg', "What you've changed", changes, { note: 'Your corrections, matches and settings' }),
+        fold(
+          'data_match',
+          'Matching rules',
+          () => [
+            h(`<p class="mu">Offers within ${X.rules.window} minutes of each other are matched into swaps.</p>`),
+            box('btnr', btn('Rules and window', how)),
+          ],
+          { note: 'How swaps and 160s are paired' },
+        ),
+        fold('data_how', 'How it was collected', collected, { note: 'Sources, pack lists and storage' }),
+      ),
     ];
   },
   { nobar: 1 },

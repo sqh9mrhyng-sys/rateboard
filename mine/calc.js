@@ -115,7 +115,9 @@ export function prep(core, tz) {
     p.av = p.team ? t && t[3] : pl && pl[3];
     p.tn = t ? t[2] : '';
     p.sn2 = seasonName(p.sport, p.se);
-    p.val = p.own && p.rating > 0 && p.rate ? p.rating * p.rate * 0.9 : null;
+    /* A team's pass is rated by the player cards already counted on those players' own passes: none of its rating is a card of
+       its own (checked 2026-12-29), so giving it a value too would count the same cards twice. */
+    p.val = p.own && !p.team && p.rating > 0 && p.rate ? p.rating * p.rate * 0.9 : null;
   });
   return D;
 }

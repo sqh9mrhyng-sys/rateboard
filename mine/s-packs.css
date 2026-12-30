@@ -1,0 +1,36 @@
+/* Packs: the luck comparison, pack names that wrap, and the pack sheet. */
+.pks-lk {
+  max-width: 560px;
+}
+.pks-lk > p {
+  margin-top: 10px;
+}
+.pks-lk > .lkb {
+  margin: 0 0 10px;
+}
+[data-p='packs'] .pn > span:last-child,
+[data-p='packs'] .pn small {
+  white-space: normal;
+  max-width: none;
+  overflow: visible;
+}
+[data-p='packs'] .hb .hn {
+  flex-wrap: wrap;
+  white-space: normal;
+}
+.pco > small {
+  display: block;
+}
+.pks h3 {
+  margin-bottom: 0;
+}
+/* The waits table has many columns: on a computer let its headings wrap so it fits. */
+@media (min-width: 700px) {
+  [data-p='packs'] .fold .tb th {
+    white-space: normal;
+    vertical-align: bottom;
+  }
+  [data-p='packs'] .fold .tb :is(th, td) {
+    padding-inline: 6px;
+  }
+}

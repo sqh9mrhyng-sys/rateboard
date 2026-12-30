@@ -1,0 +1,78 @@
+/* Records: a list of bests, one row each. */
+.recs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 8px 32px;
+  align-items: start;
+}
+.recs .rgp h2 {
+  margin: 16px 0 0;
+  font-size: 19px;
+}
+.rgp h3 {
+  margin: 18px 0 4px;
+  font-size: 14px;
+  color: var(--mu);
+}
+.rgp h3.bad {
+  color: var(--dn);
+}
+.rls {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--ln);
+}
+.rls li {
+  border-bottom: 1px solid var(--ln);
+}
+.rls button {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  width: 100%;
+  min-height: 60px;
+  padding: 9px 0;
+  background: none;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.rls button.st {
+  cursor: default;
+}
+.rls .rtx b {
+  display: block;
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.rls .rtx small {
+  display: block;
+  font-size: 13px;
+  line-height: 1.35;
+  color: var(--mu);
+}
+.rls strong {
+  font-size: 17px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+.rls.bad strong {
+  color: var(--dn);
+}
+.rmins {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.rls button.nf {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.rgp > h3:first-child {
+  margin-top: 4px;
+}

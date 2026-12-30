@@ -191,7 +191,7 @@ export const EX = {
   ],
   value: [
     'e',
-    "Rating of each pass you hold × the median price per rating point that player's cards sold for on Bulk in the last 45 days (his season's median price when he has fewer than 3 sales), less Real's 10%. Passes with no price are left out.",
+    "Rating of each pass you hold × the median price per rating point that player's cards sold for on Bulk in the last 45 days (his season's median price when he has fewer than 3 sales), less Real's 10%. Passes with no price are left out, and so are team passes, because their rating is the same player cards again.",
   ],
   ret: ['e', 'Net cash flow + estimated value of what you still hold.'],
   roi: ['e', '(Earnings + sales + estimated value − spending) ÷ spending.'],
@@ -664,7 +664,7 @@ export const NAV = [
   ],
   ['transactions', 'Transactions', 'M4 5h12M4 8.500h12M4 12h12M4 15.500h7'],
   ['insights', 'Insights', 'M7 13.500c-1.700-1-2.500-2.500-2.500-4.300a5.500 5.500 0 0 1 11 0c0 1.800-.8 3.300-2.500 4.300v1.500H7zM8 17.500h4'],
-  ['data', 'Data & Sync', 'M16 8.500A6.300 6.300 0 0 0 4.600 7M4 3.500V7h3.500M4 11.500A6.300 6.300 0 0 0 15.400 13M16 16.500V13h-3.500'],
+  ['data', 'Your data', 'M16 8.500A6.300 6.300 0 0 0 4.600 7M4 3.500V7h3.500M4 11.500A6.300 6.300 0 0 0 15.400 13M16 16.500V13h-3.500'],
 ];
 /* On a phone: five tabs at the bottom, and the sections that belong together side by side at the top of the page. */
 const GRP = [
@@ -686,7 +686,7 @@ const ABOUT = {
   records: 'Your bests and worsts',
   transactions: 'Every single rax movement',
   insights: 'What the numbers say',
-  data: 'Imports, checks and backups',
+  data: 'Checks, backups and the view-only link',
 };
 const ico = p => `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="${p}"/></svg>`;
 const PG = {};

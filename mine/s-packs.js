@@ -2,402 +2,619 @@
 import * as C from './calc.js';
 import * as A from './app.js';
 import { N, esc, h, fig, line, cols, bars, calendar } from './charts.js';
-import { c2, T, D, money, h1, nb, lab, full, amt, pick, rateOf, notice, P1, btn, nameOfTx, passAt, season } from './kit.js';
+import { c2, T, D, h1, nb, lab, full, amt, pick, rateOf, notice, covered, P1, btn, packName, passAt, season } from './kit.js';
 import { txSheet } from './s-tx.js';
 import { streak } from './s-swaps.js';
-const { ctx, set, facts, table, seg, row, box, records, page, tone, pc, d1, dt, pname, rar, pface, spn, RC, LS } = A;
+const { ctx, set, facts, tiles, lead, fold, parts, table, sheet, row, box, records, page, pc, d1, dt, pname, rar, pface, spn, RC } = A;
 /* ---------- Packs ---------- */
+/* Real signs some ratings (a pitcher's strikeout is negative). The card's rating is the size of the number, as the pools count it. */
+const rating = k => Math.abs(A.CD.c.v[k]);
+/* What one card is worth now, after Real's 10%. */
 const cardVal = k => {
   const c = A.CD.c,
     r = rateOf(c.sp[k], c.se[k], c.p[k]);
-  return r && c.v[k] > 0 ? r * c.v[k] : null;
+  return r && rating(k) > 0 ? r * rating(k) * 0.9 : null;
 };
+const cardsOf = i => {
+  const q = A.CD.packs.byTx.get(i);
+  return q == null ? [] : A.CD.packs.cards[q];
+};
+/* What a pack's cards have done since: sold for rax, still held, or gone another way (traded or unknown). */
+function outcome(i) {
+  const X = D(),
+    c = A.CD.c,
+    o = { i, c: -amt(i), r: 0, top: 0, rar: 0, sold: 0, ns: 0, kept: 0, nk: 0, traded: 0 };
+  for (const k of cardsOf(i)) {
+    o.r += rating(k);
+    o.top = Math.max(o.top, rating(k));
+    o.rar = Math.max(o.rar, c.r[k]);
+    const t = c.out[k];
+    if (t >= 0) {
+      if (X.g[t] < 0) {
+        o.sold += amt(t);
+        o.ns++;
+      } else o.traded++;
+    } else if (c.h[k]) {
+      o.kept += cardVal(k) || 0;
+      o.nk++;
+    }
+  }
+  o.back = o.sold + o.kept;
+  o.net = o.back - o.c;
+  return o;
+}
+/* The pack's full name, so two packs never both read "Pack". */
+function packTitle(i) {
+  const X = D(),
+    sp = X.sp[i] >= 0 ? spn(X.sp[i]) : '';
+  if (P1(i) >= 0) return `${pname(P1(i))} pack`;
+  if (X.t[i] >= 0) return `${(X.teams[X.t[i]] || [])[2] || sp} team pack`;
+  const said = X.d[i] >= 0 && /^(?:redeemed for|opened)\s+(?:an? )?(.+?)\s*pack$/i.exec(X.str[X.d[i]]);
+  if (said) return `${said[1]} pack`;
+  const kind = { general: 'general', sport: 'general', starter: 'starter', postseason: 'playoffs', yesterday: 'Yesterday', game: 'game' }[
+    X.pt[i] >= 0 ? X.str[X.pt[i]] : ''
+  ];
+  return kind || sp ? [sp, kind, 'pack'].filter(Boolean).join(' ') : packName(i);
+}
+const who = k => pname(A.CD.c.p[k]) || (D().teams[A.CD.c.t[k]] || [])[2] || 'Card';
 function packCards(q) {
   const c = A.CD.c,
     X = D(),
-    l = [...A.CD.packs.cards[q]].sort((a, b) => c.r[b] - c.r[a] || c.v[b] - c.v[a]);
+    l = [...A.CD.packs.cards[q]].sort((a, b) => c.r[b] - c.r[a] || rating(b) - rating(a));
+  if (!l.length) return h("<p>Real sent no card list for this pack, so there's nothing to show.</p>");
+  const fate = k => {
+    const t = c.out[k];
+    if (t >= 0) return `<button type="button" class="lk" data-t="${t}">${X.g[t] >= 0 ? 'Traded away' : `Sold for ${N(amt(t))} rax`}</button>`;
+    if (!c.h[k]) return '';
+    const v = cardVal(k);
+    return `<small>Still yours${v ? `, worth about ${N(v)} rax` : ''}. Cost ${N(c.b[k])}.</small>`;
+  };
   return h(
-    `<ul class="pcl">${l.map(k => `<li style="--c:${RC[c.r[k]]}">${pface(c.p[k], 34)}<span><b>${esc(pname(c.p[k]) || (X.teams[c.t[k]] || [])[2] || 'Card')}</b><small>${esc(c.lb[k] >= 0 ? X.str[c.lb[k]] : '')}</small></span><span class="pcr">${rar(c.r[k])}<b>${d1(c.v[k])}</b></span><small class="pco">${c.out[k] >= 0 ? `<button type="button" class="lk" data-t="${c.out[k]}">${X.g[c.out[k]] >= 0 ? 'Traded' : 'Sold for ' + N(amt(c.out[k]))}</button>` : c.h[k] ? `Kept, cost ${N(c.b[k])}` : ''}</small></li>`).join('')}</ul>`,
+    `<ul class="pcl">${l
+      .map(
+        k =>
+          `<li style="--c:${RC[c.r[k]]}">${pface(c.p[k], 34)}<span><b>${esc(who(k))}</b><small>${esc(c.lb[k] >= 0 ? X.str[c.lb[k]] : '')}</small></span><span class="pcr">${rar(c.r[k]) || '<small>General</small>'}<b>${d1(rating(k))}</b></span><span class="pco">${fate(k)}</span></li>`,
+      )
+      .join('')}</ul>`,
   );
 }
+/* One pack: what it cost, what came of it, and its cards. The full record is one tap further. */
 function packSheet(i) {
-  txSheet(i);
+  const X = D();
+  A.loadC().then(() => {
+    const o = outcome(i),
+      q = A.CD.packs.byTx.get(i),
+      has = cardsOf(i).length,
+      body = h('<div class="txs pks"></div>'),
+      more = h('<button type="button" class="bt">Full record</button>');
+    body.append(
+      h(`<p class="mu">${esc([season(i), dt(X.day[i])].filter(Boolean).join(', '))}</p>`),
+      facts(
+        [
+          ['Cost', o.c ? `${N(o.c)} rax` : 'Free'],
+          has && ['Total rating', d1(o.r)],
+          o.ns && ['Cards sold for', `${N(o.sold)} rax`],
+          o.nk && ['Cards you kept are worth', `${N(o.kept)} rax`, { k: 'e', ex: 'value' }],
+          o.traded && ['Cards traded away', N(o.traded)],
+        ].filter(Boolean),
+      ),
+      h('<h3>Cards</h3>'),
+      q == null || A.CD.packs.n[q] < 0 ? h("<p>Its cards haven't been read from Real.</p>") : packCards(q),
+    );
+    const d = sheet(esc(packTitle(i)), body, { foot: more });
+    more.onclick = () => {
+      d.close();
+      txSheet(i);
+    };
+    body.addEventListener('click', e => {
+      const t = e.target.closest('[data-t]');
+      if (!t) return;
+      d.close();
+      txSheet(+t.dataset.t);
+    });
+  });
 }
+const packCell = i =>
+  `<span class="pn">${P1(i) >= 0 ? pface(P1(i), 28) : ''}<span><b>${esc(packTitle(i))}</b><small>${esc([season(i), dt(D().day[i])].filter(Boolean).join(', '))}</small></span></span>`;
+const signed = (v, f) => (Math.abs(v) < 0.05 ? '' : v > 0 ? '+' : '−') + f(Math.abs(v));
+
+/* What each player pack should have held, from the share of each rarity in that player's pool. Worked out a card at a time,
+   against the cards actually on file. Real's own card count is often short, so it only sets the rates. */
+function expected() {
+  const X = D(),
+    PK = A.CD.packs,
+    key = i => `${X.sp[i]}:${X.se[i]}:${P1(i)}`,
+    m = new Map();
+  PK.id.forEach((_, q) => {
+    if (PK.e[q] && PK.n[q] > 0 && PK.er[q] > 0)
+      m.set(
+        key(PK.tx[q]),
+        [...PK.e[q], PK.er[q]].map(v => v / PK.n[q]),
+      );
+  });
+  return i => (PK.e[PK.byTx.get(i)] && cardsOf(i).length ? m.get(key(i)) : null);
+}
+
+function bestPacks(read) {
+  const all = read.map(outcome),
+    holder = h('<div></div>'),
+    OPT = [
+      ['r', 'Total rating', o => o.r],
+      ['top', 'Best card', o => o.top],
+      ['rar', 'Rarest card', o => o.rar * 1000 + o.top],
+      ['net', 'Most rax ahead', o => (o.back ? o.net : null)],
+      ['sold', 'Most sold', o => (o.ns ? o.sold : null)],
+      ['kept', 'Kept cards worth most', o => (o.kept ? o.kept : null)],
+      ['per', 'Back per rax spent', o => (o.c > 0 && o.back ? o.back / o.c : null)],
+    ];
+  let cur = A.LS.get('bpk', 'r');
+  if (!OPT.some(x => x[0] === cur)) cur = 'r';
+  const draw = () => {
+    const f = OPT.find(x => x[0] === cur)[2],
+      lead1 = { rar: 'top', per: 'per' }[cur] || cur,
+      col = (k, n, fn, o = {}) => ({ k, n, f: fn, m: k === lead1 ? 1 : 0, ...o });
+    holder.replaceChildren(
+      table(
+        'bp_' + cur,
+        [
+          { k: 'p', n: 'Pack', l: 1, f: o => packCell(o.i) },
+          col('r', 'Rating', o => d1(o.r)),
+          col('top', 'Best card', o => `${rar(o.rar)} ${d1(o.top)}`),
+          col('c', 'Cost', o => (o.c ? N(o.c) : 'Free'), { hide: lead1 !== 'net' && lead1 !== 'per' }),
+          col('sold', 'Sold for', o => (o.ns ? N(o.sold) : '–'), { hide: lead1 !== 'sold' && lead1 !== 'net' }),
+          col('kept', 'Kept, est.', o => (o.kept ? N(o.kept) : '–'), { hide: lead1 !== 'kept' && lead1 !== 'net' }),
+          col('net', 'Ahead, est.', o => (o.back ? `<span class="${A.tone(o.net)}">${A.sg(Math.round(o.net))}</span>` : '–'), {
+            hide: lead1 !== 'net',
+          }),
+          col('per', 'Back per rax', o => (o.c > 0 && o.back ? d1(o.back / o.c) : '–'), { hide: lead1 !== 'per' }),
+        ],
+        C.top(all, f, 60),
+        { n: 8, pn: 8, go: o => packSheet(o.i) },
+      ),
+    );
+  };
+  const pickBy = h(
+    `<label class="sel by"><span class="vh">Rank packs by</span><select>${OPT.map(([v, n]) => `<option value="${v}"${v === cur ? ' selected' : ''}>${n}</option>`).join('')}</select></label>`,
+  );
+  pickBy.onchange = e => {
+    cur = e.target.value;
+    A.LS.set('bpk', cur);
+    draw();
+  };
+  draw();
+  return fig('Best packs', 'Tap a pack to see its cards', holder, { tools: [pickBy] });
+}
+
 page(
   'packs',
   () => {
     const X = D(),
       x = ctx(),
-      PK = A.CD.packs,
       c = A.CD.c,
       isP = i => X.ty[i] === T('pack') || X.ty[i] === T('pack_free'),
       ix = x.ix.filter(isP),
-      read = ix.filter(i => PK.byTx.has(i) && PK.n[PK.byTx.get(i)] >= 0),
-      paid = ix.filter(i => X.ty[i] === T('pack')),
+      read = ix.filter(i => cardsOf(i).length),
+      P = { ty: [T('pack'), T('pack_free')] };
+    if (!ix.length) return [h1('Packs'), lead('No packs were opened here. Try longer dates or fewer filters.')];
+    const paid = ix.filter(i => X.ty[i] === T('pack')),
       cost = paid.reduce((a, i) => a - amt(i), 0),
-      rs = read.map(i => X.r[i] || 0),
-      tr = rs.reduce((a, v) => a + v, 0),
-      cp = read.filter(i => X.ty[i] === T('pack')).reduce((a, i) => a - amt(i), 0),
-      day = new Map();
-    for (const i of ix) day.set(X.day[i], (day.get(X.day[i]) || 0) + 1);
-    const bd = C.top([...day], d => d[1], 1)[0],
-      st = streak([...day.keys()]),
-      bp = C.top(read, i => X.r[i], 1)[0],
-      wp = C.top(read, i => -X.r[i], 1)[0],
-      G = (k, f) => C.top(C.gather(ix, k), o => o.n, 1)[0],
-      mp = G(i => P1(i)),
-      ms = G(i => X.sp[i]),
-      me = G(i => X.sp[i] + ':' + X.se[i]);
-    // Rarities, in the order they were opened.
-    const tot = Array(8).fill(0),
-      inP = Array(8).fill(0),
-      last = Array(8).fill(null),
-      first = Array(8).fill(null),
-      best = Array(8).fill(null),
-      dry = Array(8).fill(0),
-      run = Array(8).fill(0),
-      spent = Array(8).fill(0),
-      sr = Array(8).fill(0),
-      worst = Array(8).fill(0),
-      val = Array(8).fill(0);
-    let nc = 0;
-    for (const i of read) {
-      const seen = new Set();
-      for (const k of PK.cards[PK.byTx.get(i)]) {
-        const r = c.r[k];
-        tot[r]++;
-        nc++;
-        seen.add(r);
-        const v = cardVal(k);
-        if (v) val[r] += v;
-        if (best[r] == null || c.v[k] > c.v[best[r]]) best[r] = k;
-      }
-      for (let r = 1; r < 8; r++)
-        if (seen.has(r)) {
-          inP[r]++;
-          last[r] = i;
-          first[r] = first[r] ?? i;
-          dry[r] = Math.max(dry[r], run[r]);
-          run[r] = 0;
-          worst[r] = Math.max(worst[r], spent[r]);
-          spent[r] = 0;
-        } else {
-          run[r]++;
-          spent[r] -= amt(i);
-        }
-    }
-    for (let r = 1; r < 8; r++) {
-      dry[r] = Math.max(dry[r], run[r]);
-      worst[r] = Math.max(worst[r], spent[r]);
-    }
-    void sr;
-    const rr = [1, 2, 3, 4, 5, 6, 7]
-      .filter(r => tot[r])
-      .map(r => ({
-        r,
-        n: tot[r],
-        p: (tot[r] / nc) * 100,
-        q: (inP[r] / read.length) * 100,
-        a: read.length / inP[r],
-        d: dry[r],
-        now: run[r],
-        l: last[r],
-        f: first[r],
-        b: best[r],
-        v: val[r],
-        w: worst[r],
-      }));
-    // Luck: packs of one player, against that player's pool.
-    const ep = read.map(i => PK.byTx.get(i)).filter(q => PK.e[q]),
-      L3 = [5, 6, 7].map((r, z) => {
-        const ps = [],
-          n = ep.reduce((a, q) => a + PK.cards[q].filter(k => c.r[k] === r).length, 0);
-        for (const q of ep) {
-          const m = PK.n[q];
-          for (let j = 0; j < m; j++) ps.push(Math.min(1, PK.e[q][z] / m));
-        }
-        return { r, n, k: C.luck(ps, n) };
-      }),
-      eR = ep.reduce((a, q) => a + PK.er[q], 0),
-      aR = ep.reduce((a, q) => a + X.r[PK.tx[q]], 0),
-      hiE = ep.map(q => Math.min(1, PK.e[q][0] + PK.e[q][1] + PK.e[q][2])),
-      hi = ep.reduce((a, q) => a + (PK.cards[q].some(k => c.r[k] >= 5) ? 1 : 0), 0),
-      all = C.luck(hiE, hi),
-      pls = C.gather(ep, q => P1(PK.tx[q]))
-        .filter(o => o.n >= 5)
-        .map(o => ({ p: o.k, n: o.n, g: o.l.reduce((a, q) => a + X.r[PK.tx[q]], 0), e: o.l.reduce((a, q) => a + PK.er[q], 0) }))
-        .map(o => ({ ...o, x: (o.g / o.e - 1) * 100 }))
-        .filter(o => isFinite(o.x)),
-      srt = [...pls].sort((a, b) => b.x - a.x),
-      liveN = ep.filter(q => {
-        const i = passAt(PK.tx[q]);
-        return i != null && X.passes[i].live;
+      outs = read.map(outcome),
+      sum = k => outs.reduce((a, o) => a + o[k], 0),
+      readCost = sum('c'),
+      sold = sum('sold'),
+      kept = sum('kept'),
+      back = sold + kept,
+      nTraded = sum('traded'),
+      tr = sum('r'),
+      missing = ix.length - read.length;
+    // Luck: player packs with cards on file, against that player's own pool.
+    const exp = expected(),
+      lk = read
+        .filter(i => exp(i))
+        .sort((a, b) => a - b)
+        .map(i => {
+          const e = exp(i),
+            l = cardsOf(i),
+            golf = X.sports[X.sp[i]] === 'golf';
+          return {
+            i,
+            golf,
+            e,
+            n: l.length,
+            got: l.reduce((a, k) => a + rating(k), 0),
+            exp: e[3] * l.length,
+            hi: golf ? 0 : l.filter(k => c.r[k] >= 5).length,
+            ehi: golf ? 0 : (e[0] + e[1] + e[2]) * l.length,
+          };
+        }),
+      ranked = lk.filter(o => !o.golf),
+      nGolf = lk.length - ranked.length,
+      ps = ranked.flatMap(o => Array(o.n).fill(Math.min(1, o.e[0] + o.e[1] + o.e[2]))),
+      all = C.luck(
+        ps,
+        ranked.reduce((a, o) => a + o.hi, 0),
+      ),
+      beat = all ? (all.pct > 99 ? 'more than 99' : all.pct < 1 ? 'fewer than 1' : String(Math.round(all.pct))) : null,
+      eR = lk.reduce((a, o) => a + o.exp, 0),
+      aR = lk.reduce((a, o) => a + o.got, 0),
+      dR = eR ? (aR / eR - 1) * 100 : 0,
+      liveN = lk.filter(o => {
+        const p = passAt(o.i);
+        return p != null && X.passes[p].live;
       }).length;
-    const bk = nb(),
-      H = [5, 6, 7].map(r => C.series(X, read, bk, i => PK.cards[PK.byTx.get(i)].filter(k => c.r[k] === r).length)),
-      EL = C.series(
-        X,
-        ep.map(q => PK.tx[q]).sort((a, b) => a - b),
-        bk,
-        i => {
-          const e = PK.e[PK.byTx.get(i)];
-          return e[0] + e[1] + e[2];
-        },
-      ),
-      GL = C.series(
-        X,
-        ep.map(q => PK.tx[q]).sort((a, b) => a - b),
-        bk,
-        i => PK.cards[PK.byTx.get(i)].filter(k => c.r[k] >= 5).length,
-      ),
-      mix = [1, 2, 3, 4, 5, 6, 7].map(r => ({
-        n: C.RAR[r],
-        c: RC[r],
-        v: C.series(X, read, bk, i => PK.cards[PK.byTx.get(i)].filter(k => c.r[k] === r).length),
-      })),
-      mt = bk.map((_, i) => mix.reduce((a, m) => a + m.v[i], 0));
-    const pv = i => {
-      const q = PK.byTx.get(i);
-      let v = 0,
-        s = 0,
-        sold = 0,
-        hist = 0;
-      for (const k of PK.cards[q]) {
-        v += cardVal(k) || 0;
-        const o = c.out[k];
-        if (o >= 0 && X.g[o] < 0) {
-          sold += amt(o);
-          s++;
-        }
-      }
-      void hist;
-      return { i, q, r: X.r[i], top: Math.max(...PK.cards[q].map(k => c.v[k]), 0), rar: X.ra[i], v, sold, s, c: -amt(i), pr: v * 0.9 + 0 - -amt(i) };
-    };
-    let bl = null;
-    const lb = h('<div></div>'),
-      ok = LS.get('bpk', 'r'),
-      OPT = [
-        ['r', 'Total rating'],
-        ['top', 'Best card'],
-        ['rar', 'Rarest'],
-        ['v', 'Value now'],
-        ['sold', 'Sales since'],
-        ['pr', 'Profit'],
-        ['per', 'Value per rax'],
-      ],
-      dl = k => {
-        bl = bl || read.map(pv);
-        const f = o =>
-          k === 'rar'
-            ? o.rar * 1000 + o.top
-            : k === 'per'
-              ? o.c > 0
-                ? o.v / o.c
-                : null
-              : k === 'sold' && !o.s
-                ? null
-                : k === 'pr' && !o.v
-                  ? null
-                  : o[k];
-        lb.replaceChildren(
-          table(
-            'bp',
+
+    let tabs = null;
+    const share = readCost > 0 ? (back / readCost) * 100 : null,
+      say = !read.length
+        ? lead(`You opened <b>${N(ix.length)} packs</b>, but Real sent no card lists for them, so there are no results to show.`)
+        : !readCost
+          ? lead(`Your free packs have brought <b>${N(back)} rax</b> in cards sold or still yours.`)
+          : lead(
+              `${back >= readCost ? 'Your packs paid off.' : "Your packs haven't paid off yet."} For every 100 rax spent, their cards have <b class="${back >= readCost ? 'up' : 'dn'}">${N(share)} rax</b> in sales and estimated value, before anything your passes earned.`,
+            ),
+      key = read.length
+        ? tiles([
             [
-              {
-                k: 'p',
-                n: 'Pack',
-                l: 1,
-                f: o =>
-                  `<span class="pn">${P1(o.i) >= 0 ? pface(P1(o.i), 28) : ''}<span><b>${esc(nameOfTx(o.i))}</b><small>${esc(season(o.i))}, ${dt(X.day[o.i])}</small></span></span>`,
-              },
-              { k: 'r', n: 'Rating', f: o => d1(o.r) },
-              { k: 't', n: 'Best card', f: o => `${rar(o.rar)} ${d1(o.top)}` },
-              { k: 'c', n: 'Cost', f: o => N(o.c), hide: 1 },
-              { k: 'v', n: 'Value est.', f: o => (o.v ? N(o.v) : '–'), hide: k !== 'v' && k !== 'per' },
-              { k: 's', n: 'Sold since', f: o => (o.s ? N(o.sold) : '–'), hide: k !== 'sold' },
-              { k: 'd', n: 'Profit est.', f: o => (o.v ? money(o.pr) : '–'), hide: k !== 'pr' },
+              'Spent on these packs',
+              N(readCost),
+              { go: () => records(P), s: cost - readCost > 0.5 ? `${N(cost)} on every pack` : `${N(ix.length)} opened` },
             ],
-            C.top(bl, f, 60),
-            { n: 12, go: o => txSheet(o.i) },
-          ),
-        );
-      };
-    dl(ok);
-    const oth = ix.filter(i => P1(i) < 0 && X.t[i] < 0).length,
-      team = ix.filter(i => X.t[i] >= 0 && P1(i) < 0).length;
-    return [
-      h1(
-        'Packs',
-        `${N(ix.length)} opened${read.length < ix.length ? `, ${N(read.length)} with their cards read` : ''}`,
-        btn('Every pack', () => records({ ty: [T('pack'), T('pack_free')] })),
-      ),
-      notice(),
-      row(
+            ['Their cards sold for', N(sold), { s: `${N(sum('ns'))} cards` }],
+            ['Cards you kept are worth', N(kept), { k: 'e', ex: 'value', s: `${N(sum('nk'))} cards` }],
+            [
+              'Your luck',
+              beat ? `${beat.replace('more than ', 'over ').replace('fewer than ', 'under ')} in 100` : '–',
+              { k: beat ? 'e' : '', go: () => tabs._to('luck'), s: beat ? 'people you beat' : 'needs player packs' },
+            ],
+          ])
+        : tiles([
+            ['Packs opened', N(ix.length), { go: () => records(P) }],
+            ['Rax spent', N(cost), { ex: 'spend' }],
+          ]);
+
+    /* ---- Results ---- */
+    const numbers = () => {
+      const rs = outs.map(o => o.r),
+        day = new Map();
+      for (const i of ix) day.set(X.day[i], (day.get(X.day[i]) || 0) + 1);
+      const bd = C.top([...day], d => d[1], 1)[0],
+        st = streak([...day.keys()]),
+        bp = C.top(outs, o => o.r, 1)[0],
+        wp = C.top(outs, o => -o.r, 1)[0],
+        G = k => C.top(C.gather(ix, k), o => o.n, 1)[0],
+        mp = G(i => P1(i)),
+        ms = G(i => X.sp[i]),
+        me = G(i => (X.sp[i] >= 0 ? X.sp[i] + ':' + X.se[i] : -1)),
+        oth = ix.filter(i => P1(i) < 0 && X.t[i] < 0).length,
+        team = ix.filter(i => X.t[i] >= 0 && P1(i) < 0).length,
+        cp = read.filter(i => X.ty[i] === T('pack')).reduce((a, i) => a - amt(i), 0),
+        one = o => (o ? { s: esc(packTitle(o.i)), go: () => packSheet(o.i) } : {});
+      return row(
         box(
           'col',
           facts([
-            ['Opened', N(ix.length), {}],
-            ['Paid', N(paid.length), {}],
-            ['Free', N(ix.length - paid.length), { go: () => records({ ty: [T('pack_free')] }) }],
+            ['Opened', N(ix.length), { go: () => records(P) }],
+            ['Paid packs', N(paid.length)],
+            ['Free packs', N(ix.length - paid.length), { go: () => records({ ty: [T('pack_free')] }) }],
             ['Rax spent', N(cost), { ex: 'spend' }],
-            ['Average cost', paid.length ? N(cost / paid.length) : '–', {}],
+            ['Average cost', paid.length ? N(cost / paid.length) : '–'],
             ['Player packs', N(ix.length - oth - team), { s: `${N(team)} team, ${N(oth)} other` }],
           ]),
         ),
         box(
           'col',
           facts([
-            ['Cards', N(nc), {}],
-            ['Total rating', d1(tr), {}],
-            ['Average rating a pack', d1(C.avg(rs)), {}],
-            ['Median rating a pack', d1(C.med(rs)), {}],
-            ['Rax per rating', tr > 0 ? d1(cp / tr) : '–', {}],
-            [
-              'Most in a day',
-              bd ? N(bd[1]) : '–',
-              { s: bd ? dt(bd[0]) : '', go: bd ? () => records({ ty: [T('pack'), T('pack_free')] }, [bd[0], bd[0]]) : null },
-            ],
+            ['Cards pulled', N(read.reduce((a, i) => a + cardsOf(i).length, 0))],
+            ['Total rating', d1(tr)],
+            ['Average rating a pack', d1(C.avg(rs))],
+            ['Middle rating a pack', d1(C.med(rs))],
+            ['Rax spent per rating point', tr > 0 ? d1(cp / tr) : '–'],
+            ['Cards traded away', N(nTraded)],
           ]),
         ),
         box(
           'col',
           facts([
-            [
-              'Best pack',
-              bp != null ? d1(X.r[bp]) + ' rating' : '–',
-              { s: bp != null ? esc(nameOfTx(bp)) : '', go: bp != null ? () => txSheet(bp) : null },
-            ],
-            [
-              'Worst pack',
-              wp != null ? d1(X.r[wp]) + ' rating' : '–',
-              { s: wp != null ? esc(nameOfTx(wp)) : '', go: wp != null ? () => txSheet(wp) : null },
-            ],
-            ['Most opened player', mp ? esc(pname(mp.k)) : '–', { s: mp ? N(mp.n) + ' packs' : '', go: mp ? () => set({ pl: mp.k }) : null }],
+            ['Best pack', bp ? d1(bp.r) + ' rating' : '–', one(bp)],
+            ['Weakest pack', wp ? d1(wp.r) + ' rating' : '–', one(wp)],
+            ['Most opened player', mp ? esc(pname(mp.k)) : '–', mp ? { s: N(mp.n) + ' packs', go: () => set({ pl: mp.k }) } : {}],
             ['Most opened sport', ms ? spn(ms.k) : '–', { s: ms ? N(ms.n) + ' packs' : '' }],
             [
               'Most opened season',
               me ? (([s, y]) => `${C.seasonName(X.sports[s], +y)} ${spn(+s)}`)(me.k.split(':')) : '–',
               { s: me ? N(me.n) + ' packs' : '' },
             ],
-            ['Longest daily streak', st[0] ? N(st[0]) + ' days' : '–', { s: st[1] ? 'to ' + dt(st[1]) : '' }],
+            ['Most in a day', bd ? N(bd[1]) : '–', bd ? { s: dt(bd[0]), go: () => records(P, [bd[0], bd[0]]) } : {}],
+            ['Longest daily streak', st[0] ? N(st[0]) + (st[0] === 1 ? ' day' : ' days') : '–', { s: st[1] ? 'to ' + dt(st[1]) : '' }],
           ]),
         ),
-      ),
-      fig(
-        'Pack calendar',
-        'Tap a day to see its packs',
-        calendar(x.R.a, x.R.b, day, { wday: C.wday, iso: C.iso, unit: 'Packs', go: d => records({ ty: [T('pack'), T('pack_free')] }, [d, d]) }),
-      ),
-      fig(
-        'Rarities',
-        '',
-        table(
-          'rr',
-          [
-            { k: 'r', n: 'Rarity', l: 1, f: o => rar(o.r), v: o => o.r },
-            { k: 'n', n: 'Pulled', f: o => N(o.n), v: o => o.n },
-            { k: 'p', n: 'Of all cards', f: o => pc(o.p, o.p < 10 ? 2 : 1), v: o => o.p },
-            { k: 'q', n: 'Packs with one', f: o => pc(o.q, 1), v: o => o.q, hide: 1 },
-            { k: 'a', n: 'Packs between', f: o => d1(o.a), v: o => o.a, hide: 1 },
-            { k: 'd', n: 'Longest wait', f: o => N(o.d) + ' packs', v: o => o.d, hide: 1 },
-            { k: 'w', n: 'Most rax between', f: o => N(o.w), v: o => o.w, hide: 1 },
-            { k: 'u', n: 'Waiting now', f: o => N(o.now), v: o => o.now, hide: 1 },
-            { k: 'f', n: 'First', f: o => dt(X.day[o.f]), v: o => X.day[o.f], hide: 1 },
-            { k: 'l', n: 'Latest', f: o => dt(X.day[o.l]), v: o => X.day[o.l], hide: 1 },
-            { k: 'b', n: 'Best rating', f: o => `${d1(c.v[o.b])}<small>${esc(pname(c.p[o.b]))}</small>`, v: o => c.v[o.b] },
-            { k: 'v', n: 'Value est.', f: o => N(o.v), v: o => o.v, hide: 1 },
-          ],
-          rr.reverse(),
-          {},
+      );
+    };
+    const results = () => [
+      read.length ? bestPacks(read) : null,
+      box(
+        'folds',
+        fold('pk_all', 'All the pack numbers', numbers, { note: 'Counts, averages, best and busiest' }),
+        fold(
+          'pk_cal',
+          'Every day',
+          () => {
+            const day = new Map();
+            for (const i of ix) day.set(X.day[i], (day.get(X.day[i]) || 0) + 1);
+            return fig(
+              'Pack calendar',
+              'Brighter means more packs. Tap a day to see them.',
+              calendar(x.R.a, x.R.b, day, { wday: C.wday, iso: C.iso, unit: 'Packs', go: d => records(P, [d, d]), label: 'Packs by day' }),
+            );
+          },
+          { note: 'A calendar of the packs you opened' },
         ),
-      ),
-      fig(
-        'Luck',
-        ep.length
-          ? `${N(ep.length)} player packs against each player's own pool of plays.${liveN ? ` ${N(liveN)} are from seasons still running, where the pool has grown since you opened them, so treat those as an estimate.` : ''} General and team packs aren't included: their pools aren't known.`
-          : 'Needs player packs with their cards read.',
-        ep.length
-          ? row(
-              h(
-                `<div class="lk1"><p class="lkb">On Legendary or better, luckier than <b>${all ? pc(all.pct, 0) : '–'}</b> of collectors opening these same packs would be.</p><table class="tb"><thead><tr><th class="l">Pulls</th><th>Expected</th><th>Got</th><th>Luck</th><th class="phx">Chance of this many or more</th></tr></thead><tbody>${L3.map(o => `<tr><td class="l">${rar(o.r)}</td><td>${o.k ? d1(o.k.mean) : '–'}</td><td>${N(o.n)}</td><td>${o.k ? pc(o.k.pct) : '–'}</td><td class="phx">${o.k ? pc(o.k.atLeast * 100, o.k.atLeast < 0.1 ? 1 : 0) : '–'}</td></tr>`).join('')}<tr class="tot"><td class="l">Rating</td><td>${d1(eR)}</td><td>${d1(aR)}</td><td class="${tone(aR - eR)}">${eR ? (aR >= eR ? '+' : '−') + Math.abs((aR / eR - 1) * 100).toFixed(1) + '%' : '–'}</td><td class="phx"></td></tr></tbody></table><p class="mu">Luck is the share of equally active collectors you'd have beaten. 50% is average.</p></div>`,
-              ),
-              line(
-                lab(),
-                [
-                  { n: 'Expected', c: 'var(--fld)', v: C.cum(EL), dash: 1 },
-                  { n: 'Got', c: c2, v: C.cum(GL) },
-                ],
-                { xt: full(), h: 250, fmt: d1, label: 'Legendary or better, expected and actual' },
-              ),
-            )
-          : '',
-      ),
-      srt.length > 3
-        ? row(
-            fig(
-              'Luckiest players',
-              "Rating pulled against his pool's average, 5 packs or more",
-              bars(
-                srt
-                  .slice(0, 6)
-                  .map(o => ({ n: pname(o.p), s: N(o.n) + ' packs', v: o.x, c: 'var(--up)', pre: pface(o.p, 26), go: () => set({ pl: o.p }) })),
-                { fmt: v => (v > 0 ? '+' : '−') + pc(Math.abs(v)) },
-              ),
-            ),
-            fig(
-              'Unluckiest players',
-              '',
-              bars(
-                srt
-                  .slice(-6)
-                  .reverse()
-                  .map(o => ({ n: pname(o.p), s: N(o.n) + ' packs', v: o.x, pre: pface(o.p, 26), go: () => set({ pl: o.p }) })),
-                { fmt: v => (v > 0 ? '+' : '−') + pc(Math.abs(v)) },
-              ),
-            ),
-          )
-        : null,
-      row(
-        fig(
-          'Big pulls over time',
-          'Legendary, Mystic and Iconic',
-          cols(
-            lab(),
-            [5, 6, 7].map((r, z) => ({ n: C.RAR[r], c: RC[r], v: H[z] })),
-            { xt: full(), h: 230, onPick: i => pick({ ty: [T('pack'), T('pack_free')] }, i) },
-          ),
-        ),
-        fig(
-          'Rarity mix',
-          'Share of the cards pulled in each period',
-          cols(
-            lab(),
-            mix.map(m => ({ ...m, v: m.v.map((v, i) => (mt[i] ? (v / mt[i]) * 100 : 0)) })),
-            { xt: full(), h: 230, fmt: v => pc(v, 1), axis: v => v + '%', max: 100 },
-          ),
-        ),
-      ),
-      fig(
-        'Best packs',
-        '',
-        box(
-          '',
-          box(
-            'tl',
-            seg(
-              OPT,
-              ok,
-              v => {
-                LS.set('bpk', v);
-                dl(v);
-              },
-              'Rank by',
-            ),
-          ),
-          lb,
-        ),
+        fold('pk_list', 'Every pack record', () => btn(`Open all ${N(ix.length)} in Transactions`, () => records(P)), { note: 'The full list' }),
       ),
     ];
+
+    /* ---- Luck ---- */
+    const luckPart = () => {
+      if (!lk.length) return h('<p class="nil">Luck needs player packs with their cards on file.</p>');
+      const L = [5, 6, 7].map((r, z) => ({
+        r,
+        got: ranked.reduce((a, o) => a + cardsOf(o.i).filter(k => c.r[k] === r).length, 0),
+        exp: ranked.reduce((a, o) => a + o.e[z] * o.n, 0),
+      }));
+      const byP = C.gather(lk, o => P1(o.i))
+          .filter(o => o.n >= 5)
+          .map(o => ({ p: o.k, n: o.n, x: o.l.reduce((a, q) => a + q.got - q.exp, 0) / o.n })),
+        list = (title, sub, l) =>
+          l.length
+            ? fig(
+                title,
+                sub,
+                bars(
+                  l.map(o => ({
+                    n: pname(o.p),
+                    s: N(o.n) + ' packs',
+                    v: o.x,
+                    c: 'var(--up)',
+                    pre: pface(o.p, 26),
+                    go: () => set({ pl: o.p }),
+                  })),
+                  { fmt: v => signed(v, d1), vn: 'Rating a pack' },
+                ),
+              )
+            : null;
+      return [
+        h(
+          `<div class="pks-lk">${beat ? `<p class="lkb">On Legendary or better cards you were luckier than about <b>${beat} in 100</b> people opening the same packs.</p>` : '<p class="lkb">These are all golf packs, so there is no Legendary comparison.</p>'}<table class="tb"><thead><tr><th scope="col" class="l">Pulled</th><th scope="col">Expected</th><th scope="col">You got</th></tr></thead><tbody>${L.map(o => `<tr><td class="l">${rar(o.r)}</td><td>${d1(o.exp)}</td><td>${N(o.got)}</td></tr>`).join('')}<tr class="tot"><td class="l">All three</td><td>${d1(L.reduce((a, o) => a + o.exp, 0))}</td><td>${N(L.reduce((a, o) => a + o.got, 0))}</td></tr><tr class="tot"><td class="l">Total rating</td><td>${N(eR)}</td><td>${N(aR)}</td></tr></tbody></table><p>Your total rating is <b>${Math.abs(dR).toFixed(1)}% ${dR >= 0 ? 'above' : 'below'}</b> what these packs hold on average.</p><p class="mu">This is an estimate from ${N(lk.length)} player packs, using each player's pool as it is now${liveN ? ` (${N(liveN)} packs are from seasons still running)` : ''}. General and team packs aren't counted.${nGolf ? ' Golf is left out of the rarity count because its pools lack reliable rarities.' : ''}</p></div>`,
+        ),
+        box(
+          'folds',
+          byP.length
+            ? fold(
+                'pk_lpl',
+                'Luckiest and unluckiest players',
+                () =>
+                  row(
+                    list(
+                      'Luckiest players',
+                      "Rating a pack above his pool's average, 5 packs or more",
+                      C.top(
+                        byP.filter(o => o.x > 0),
+                        o => o.x,
+                        5,
+                      ),
+                    ),
+                    list(
+                      'Unluckiest players',
+                      'Rating a pack below average',
+                      C.top(
+                        byP.filter(o => o.x < 0),
+                        o => -o.x,
+                        5,
+                      ),
+                    ),
+                  ),
+                { note: 'Which players treated you best and worst' },
+              )
+            : null,
+          ranked.length
+            ? fold(
+                'pk_lch',
+                'Luck over time',
+                () => {
+                  const at = new Map(ranked.map(o => [o.i, o])),
+                    s = k =>
+                      C.cum(
+                        C.series(
+                          X,
+                          ranked.map(o => o.i),
+                          nb(),
+                          i => at.get(i)[k],
+                        ),
+                      );
+                  return fig(
+                    'Legendary or better',
+                    'Added up, expected against what you got',
+                    line(
+                      lab(),
+                      [
+                        { n: 'Expected', c: 'var(--fld)', v: s('ehi'), dash: 1 },
+                        { n: 'Got', c: c2, v: s('hi') },
+                      ],
+                      { xt: full(), h: 250, fmt: d1, label: 'Legendary or better, expected and actual' },
+                    ),
+                  );
+                },
+                { note: 'Expected against what you got' },
+              )
+            : null,
+        ),
+      ];
+    };
+
+    /* ---- Pulls ---- */
+    const pulls = () => {
+      if (!read.length) return h('<p class="nil">No card lists for these packs.</p>');
+      const zero = () => Array(8).fill(0),
+        tot = zero(),
+        inP = zero(),
+        dry = zero(),
+        run = zero(),
+        spent = zero(),
+        worst = zero(),
+        val = zero(),
+        first = Array(8).fill(null),
+        last = Array(8).fill(null),
+        best = Array(8).fill(null),
+        cards = [];
+      // In the order they were opened.
+      for (const i of [...read].sort((a, b) => X.at[a] - X.at[b])) {
+        const seen = new Set();
+        for (const k of cardsOf(i)) {
+          const r = c.r[k];
+          cards.push({ k, i });
+          tot[r]++;
+          seen.add(r);
+          val[r] += cardVal(k) || 0;
+          if (best[r] == null || rating(k) > rating(best[r])) best[r] = k;
+        }
+        for (let r = 1; r < 8; r++)
+          if (seen.has(r)) {
+            inP[r]++;
+            last[r] = i;
+            first[r] = first[r] ?? i;
+            dry[r] = Math.max(dry[r], run[r]);
+            worst[r] = Math.max(worst[r], spent[r]);
+            run[r] = spent[r] = 0;
+          } else {
+            run[r]++;
+            spent[r] -= amt(i);
+          }
+      }
+      const nc = cards.length,
+        rr = [7, 6, 5, 4, 3, 2, 1, 0]
+          .filter(r => tot[r])
+          .map(r => ({
+            r,
+            n: tot[r],
+            p: (tot[r] / nc) * 100,
+            q: (inP[r] / read.length) * 100,
+            a: inP[r] ? read.length / inP[r] : null,
+            d: Math.max(dry[r], run[r]),
+            now: run[r],
+            l: last[r],
+            f: first[r],
+            b: best[r],
+            v: val[r],
+            w: Math.max(worst[r], spent[r]),
+          })),
+        share = p => pc(p, p < 1 ? 2 : 1),
+        day = i => (i == null ? '–' : dt(X.day[i])),
+        bk = nb(),
+        per = r => C.series(X, read, bk, i => cardsOf(i).filter(k => c.r[k] === r).length),
+        mix = [1, 2, 3, 4, 5, 6, 7].map(r => ({ n: C.RAR[r], c: RC[r], v: per(r) })),
+        mt = bk.map((_, i) => mix.reduce((a, m) => a + m.v[i], 0));
+      return [
+        fig(
+          'How rare your cards were',
+          `Share of ${N(nc)} cards pulled`,
+          bars(
+            rr.map(o => ({ n: C.RAR[o.r], s: N(o.n) + ' pulled', v: o.p, c: RC[o.r] })),
+            { fmt: share, xn: 'Rarity', vn: 'Share %' },
+          ),
+        ),
+        fig(
+          'Your biggest pulls',
+          'Rarest first, then highest rating. Tap one to see its pack.',
+          table(
+            'bc',
+            [
+              {
+                k: 'p',
+                n: 'Card',
+                l: 1,
+                f: o =>
+                  `<span class="pn">${pface(c.p[o.k], 28)}<span><b>${esc(who(o.k))}</b><small>${esc(c.lb[o.k] >= 0 ? X.str[c.lb[o.k]] : '')}</small></span></span>`,
+              },
+              { k: 'y', n: 'Rarity', f: o => rar(c.r[o.k]) },
+              { k: 'r', n: 'Rating', f: o => d1(rating(o.k)), m: 1 },
+              { k: 'd', n: 'Pulled', f: o => dt(X.day[o.i]) },
+            ],
+            C.top(cards, o => c.r[o.k] * 1000 + rating(o.k), 50),
+            { n: 6, pn: 6, go: o => packSheet(o.i) },
+          ),
+        ),
+        box(
+          'folds',
+          fold(
+            'pk_rar',
+            'Waits for each rarity',
+            () =>
+              table(
+                'rr',
+                [
+                  { k: 'r', n: 'Rarity', l: 1, f: o => rar(o.r) || 'General', v: o => o.r },
+                  { k: 'now', n: 'Packs since last', f: o => N(o.now), v: o => o.now, m: 1 },
+                  { k: 'n', n: 'Pulled', f: o => N(o.n), v: o => o.n, hide: 1 },
+                  { k: 'p', n: 'Of all cards', f: o => share(o.p), v: o => o.p, hide: 1 },
+                  { k: 'q', n: 'Packs with one', f: o => pc(o.q, 1), v: o => o.q, hide: 1 },
+                  { k: 'a', n: 'Usual wait in packs', f: o => d1(o.a), v: o => o.a },
+                  { k: 'd', n: 'Longest wait', f: o => N(o.d), v: o => o.d },
+                  { k: 'w', n: 'Most rax without one', f: o => N(o.w), v: o => o.w, hide: 1 },
+                  { k: 'l', n: 'Latest', f: o => `${day(o.l)}<small>First ${day(o.f)}</small>`, v: o => (o.l == null ? null : X.day[o.l]) },
+                  { k: 'b', n: 'Best rating', f: o => `${d1(rating(o.b))}<small>${esc(who(o.b))}</small>`, v: o => rating(o.b), hide: 1 },
+                  { k: 'v', n: 'Value, est.', f: o => N(o.v), v: o => o.v, hide: 1 },
+                ],
+                rr.filter(o => o.r),
+                {},
+              ),
+            { note: 'How long between them, and the best of each' },
+          ),
+          fold(
+            'pk_time',
+            'Rarity over time',
+            () =>
+              row(
+                fig(
+                  'Big pulls over time',
+                  'Legendary, Mystic and Iconic',
+                  cols(
+                    lab(),
+                    [5, 6, 7].map(r => mix[r - 1]),
+                    { xt: full(), h: 230, onPick: i => pick(P, i) },
+                  ),
+                ),
+                fig(
+                  'Rarity mix',
+                  'Share of the cards pulled in each period',
+                  cols(
+                    lab(),
+                    mix.map(m => ({ ...m, v: m.v.map((v, i) => (mt[i] ? (v / mt[i]) * 100 : 0)) })),
+                    { xt: full(), h: 230, fmt: v => pc(v, 1), axis: v => v + '%', max: 100 },
+                  ),
+                ),
+              ),
+            { note: 'Big pulls and the mix, by period' },
+          ),
+        ),
+      ];
+    };
+
+    tabs = parts(
+      'packs',
+      [
+        ['results', 'Results', results],
+        ['luck', 'Luck', luckPart],
+        ['pulls', 'Pulls', pulls],
+      ],
+      'Parts of Packs',
+    );
+    const gap = [
+      missing && read.length ? `${N(missing)} of ${N(ix.length)} packs have no card list from Real, so results, luck and pulls leave them out.` : '',
+      nTraded ? `Cards you traded away (${N(nTraded)}) aren't counted as money back.` : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
+    return [h1('Packs'), say, key, tabs, gap ? h(`<p class="gap">${gap}</p>`) : null, covered().done ? null : notice()];
   },
   { need: 'FC' },
 );

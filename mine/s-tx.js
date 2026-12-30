@@ -2,53 +2,138 @@
 import * as C from './calc.js';
 import * as A from './app.js';
 import { N, esc, h } from './charts.js';
-import { T, D, money, h1, amt, notice, cls, P1, btn, label, nameOfTx, passAt, season } from './kit.js';
+import { D, money, h1, amt, cls, P1, btn, label, nameOfTx, packName, passAt, season } from './kit.js';
 import { groupBox, groupSheet } from './s-swaps.js';
 import { packCards } from './s-packs.js';
-const { S, ctx, set, box, sheet, go, goPass, page, sg, tone, d1, dt, when, clock, span, person, rar, pface, tag, spn, api, toast, LS, $, $$ } = A;
+const { S, ctx, set, box, lead, sheet, go, goPass, page, sg, tone, d1, dt, when, clock, span, person, rar, pface, tag, spn, api, toast, LS, $, $$ } =
+  A;
 /* ---------- Any list of records: only the rows on screen are drawn, so 100,000 scroll as easily as 100 ---------- */
+/* Row heights must match s-tx.css. A list this wide or wider gets one line of columns. */
+const WIDE = 820,
+  RH = 58,
+  RHN = 86,
+  DH = 36;
+const cap = s => (s ? s[0].toUpperCase() + s.slice(1) : ''),
+  title = i => cap(nameOfTx(i) || label(i)),
+  dayName = d => new Date(C.iso(d) + 'T12:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }),
+  whole = v => Math.round(v) || 0 /* profits carry fractions, and −0.3 must not print as −0 */,
+  count = n => `${N(n)} ${n === 1 ? 'record' : 'records'}`;
+/* A list in date order gets a heading for each day with what that day came to. e[k] is a record, or -1 - the day's number. */
+function layout(ix, group) {
+  if (!group) return { e: ix, days: null };
+  const X = D();
+  let up = true,
+    down = true;
+  for (let k = 1; k < ix.length && (up || down); k++) {
+    const a = X.day[ix[k - 1]],
+      b = X.day[ix[k]];
+    if (b > a) down = false;
+    if (b < a) up = false;
+  }
+  if (!up && !down) return { e: ix, days: null };
+  const e = [],
+    days = [];
+  let cur = null;
+  for (const i of ix) {
+    if (!cur || cur.d !== X.day[i]) {
+      cur = { d: X.day[i], n: 0, sum: 0, at: e.length };
+      e.push(-days.push(cur));
+    }
+    cur.n++;
+    if (X.role[i]) cur.sum += amt(i);
+    e.push(i);
+  }
+  return { e, days };
+}
+const dayHtml = o => `<b>${dayName(o.d)}</b><span>${count(o.n)}</span><strong class="${tone(o.sum)}">${sg(o.sum)}</strong>`;
 function txList(ix, o = {}) {
   if (!ix.length) return h('<p class="nil">No records for these filters.</p>');
-  const el = h(
-      `<div class="vl${o.full ? ' vf' : ''}" tabindex="0" role="list" aria-label="Records" style="${o.h ? `--mh:${o.h}px` : ''}"><div class="vs"><div class="vw"></div></div></div>`,
+  /* Days are headed only in the full list: a section may hand over just a few records, and a day's total would then be short. */
+  const { e, days } = layout(ix, o.full),
+    el = h(
+      `<div class="txv${o.full ? ' full' : ''}" tabindex="0" role="list" aria-label="Records" style="${o.h ? `--mh:${o.h}px` : ''}">${days ? '<div class="txd txstick" aria-hidden="true"></div>' : ''}<div class="txsp"><div class="txw"></div></div></div>`,
     ),
-    vs = $('.vs', el),
-    vw = $('.vw', el),
-    rh = () => (innerWidth < 700 ? 62 : 46);
-  let last = '';
-  const draw = () => {
-    const H = rh(),
-      top = el.scrollTop,
-      vh = el.clientHeight || 500,
-      a = Math.max(0, Math.floor(top / H) - 6),
-      b = Math.min(ix.length, Math.ceil((top + vh) / H) + 6),
-      k = a + ':' + b + ':' + H;
-    if (k === last) return;
-    last = k;
-    vs.style.height = ix.length * H + 'px';
-    vw.style.transform = `translateY(${a * H}px)`;
-    vw.innerHTML = ix
-      .slice(a, b)
-      .map(i => txRow(i))
-      .join('');
+    vs = $('.txsp', el),
+    vw = $('.txw', el),
+    stick = $('.txstick', el),
+    top = new Float64Array(e.length + 1);
+  let wide = null,
+    last = '',
+    was = 0;
+  /* The entry at a height. */
+  const find = y => {
+    let lo = 0,
+      hi = e.length - 1;
+    while (lo < hi) {
+      const m = (lo + hi + 1) >> 1;
+      if (top[m] <= y) lo = m;
+      else hi = m - 1;
+    }
+    return lo;
   };
-  el.addEventListener('scroll', draw, { passive: true });
-  el.onclick = e => {
-    const r = e.target.closest('[data-i]');
+  const measure = () => {
+    const w = el.clientWidth >= WIDE;
+    if (w === wide) return;
+    wide = w;
+    el.classList.toggle('wide', w);
+    for (let k = 0; k < e.length; k++) top[k + 1] = top[k] + (days && e[k] < 0 ? DH : w ? RH : RHN);
+    vs.style.height = top[e.length] + 'px';
+    if (!o.full) el.style.height = Math.min(o.h || 520, top[e.length] + 1) + 'px';
+    last = '';
+  };
+  const draw = () => {
+    if (!el.clientWidth) return;
+    measure();
+    const y = el.scrollTop,
+      first = find(y),
+      a = Math.max(0, first - 8),
+      b = Math.min(e.length, find(y + (el.clientHeight || 500)) + 9);
+    if (stick) {
+      let k = first;
+      while (e[k] >= 0) k--;
+      const d = days[-1 - e[k]];
+      if (stick._d !== d) stick.innerHTML = dayHtml((stick._d = d));
+    }
+    const key = a + ':' + b;
+    if (key === last) return;
+    last = key;
+    vw.style.transform = `translateY(${top[a]}px)`;
+    let out = '';
+    for (let k = a; k < b; k++)
+      out +=
+        days && e[k] < 0
+          ? `<div class="txd" role="listitem" data-k="${k}">${dayHtml(days[-1 - e[k]])}</div>`
+          : `<div role="listitem" data-k="${k}">${txRow(e[k], wide, !!days)}</div>`;
+    vw.innerHTML = out;
+  };
+  el.addEventListener(
+    'scroll',
+    () => {
+      /* On a phone, the first swipe in the full list brings it up to fill the screen. */
+      if (o.full && was < 4 && el.scrollTop >= 4 && A.PH.matches && el.getBoundingClientRect().top > 90)
+        el.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+      was = el.scrollTop;
+      draw();
+    },
+    { passive: true },
+  );
+  el.onclick = ev => {
+    const r = ev.target.closest('[data-i]');
     if (r) txSheet(+r.dataset.i);
   };
-  el.onkeydown = e => {
-    const H = rh();
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-      const f = document.activeElement.closest('[data-i]'),
-        n = f && (e.key === 'ArrowDown' ? f.nextElementSibling : f.previousElementSibling);
-      if (n) {
-        e.preventDefault();
-        n.focus({ preventScroll: true });
-        if (n.offsetTop * 1 + (parseFloat(vw.style.transform.slice(11)) || 0) > el.scrollTop + el.clientHeight - H * 2) el.scrollTop += H;
-        else if (n.offsetTop + (parseFloat(vw.style.transform.slice(11)) || 0) < el.scrollTop + H) el.scrollTop -= H;
-      }
-    }
+  el.onkeydown = ev => {
+    const d = ev.key === 'ArrowDown' ? 1 : ev.key === 'ArrowUp' ? -1 : 0,
+      f = d && document.activeElement.closest('[data-k]');
+    if (!f) return;
+    ev.preventDefault();
+    let k = +f.dataset.k + d;
+    if (days && e[k] < 0) k += d;
+    if (k < 0 || k >= e.length || (days && e[k] < 0)) return;
+    const head = days ? DH : 0;
+    if (top[k] < el.scrollTop + head) el.scrollTop = top[k] - head;
+    else if (top[k + 1] > el.scrollTop + el.clientHeight) el.scrollTop = top[k + 1] - el.clientHeight;
+    draw();
+    $(`[data-k="${k}"] button`, vw)?.focus({ preventScroll: true });
   };
   new ResizeObserver(() => {
     last = '';
@@ -57,16 +142,67 @@ function txList(ix, o = {}) {
   el._ix = ix;
   return el;
 }
-function txRow(i) {
+function txRow(i, wide, byDay) {
   const X = D(),
     z = X.role[i] === 0,
     g = X.g[i] >= 0 ? X.groups[X.g[i]] : null,
     nt = X.notes[X.id[i]],
-    a = z ? X.x[i] : amt(i);
-  return `<button type="button" class="tr" role="listitem" data-i="${i}"><span class="tf">${P1(i) >= 0 ? pface(P1(i), 28) : `<i class="tk t${X.role[i]}"></i>`}</span><span class="tn"><b>${esc(nameOfTx(i) || label(i))}</b><small>${esc([label(i), season(i)].filter(Boolean).join(', '))}</small></span><span class="tw1">${X.r[i] ? d1(X.r[i]) : ''}</span><span class="tw2">${X.ra[i] ? rar(X.ra[i]) : ''}</span><span class="tw3">${esc(X.w[i] >= 0 ? person(X.w[i]) : '')}</span><span class="tg1">${g ? tag(g.kind === '160' ? '160' : 'Swap', cls(i)) : ''}${nt && nt[1] ? '<i class="bmk" title="Bookmarked"></i>' : ''}${nt && nt[0] ? '<i class="nte" title="Has a note"></i>' : ''}</span><time>${dt(X.day[i], X.day[i] < X.today - 300)}<small>${clock(X.at[i])}</small></time><span class="ta ${z ? 'mu' : tone(amt(i))}">${z ? (a ? `(${N(a)})` : '–') : sg(amt(i))}${X.pr[i] != null ? `<small class="${tone(X.pr[i])}">${sg(X.pr[i])} profit</small>` : ''}</span></button>`;
+    name = title(i),
+    kind = label(i) === name ? '' : esc(label(i)),
+    face = `<span class="txf">${P1(i) >= 0 ? pface(P1(i), 32) : `<i class="txk k${X.role[i]}"></i>`}</span>`,
+    tags = `${g ? tag(g.kind === '160' ? '160' : 'Swap', cls(i)) : ''}${nt && nt[1] ? tag('Bookmarked') : ''}${nt && nt[0] ? tag('Note') : ''}`,
+    profit = X.pr[i] != null ? `<span class="${tone(whole(X.pr[i]))}">${sg(whole(X.pr[i]))} profit</span>` : '',
+    bid = z && X.x[i] ? `bid ${N(X.x[i])}` : '',
+    money = z
+      ? `<span class="txa mu">0${wide && bid ? `<small>${bid}</small>` : ''}</span>`
+      : `<span class="txa ${tone(amt(i))}">${sg(amt(i))}${wide ? `<small>${profit}</small>` : ''}</span>`,
+    when1 = byDay ? clock(X.at[i]) : dt(X.day[i]);
+  const inner = wide
+    ? `${face}<span class="txn"><b>${esc(name)}</b><small>${[kind, esc(season(i))].filter(Boolean).join(', ')}</small></span><span class="txc">${X.ra[i] ? rar(X.ra[i]) : ''}${X.r[i] ? `<small>rated ${d1(X.r[i])}</small>` : ''}</span><span class="txp">${esc(X.w[i] >= 0 ? person(X.w[i]) : '')}</span><span class="txt">${tags}</span><time>${when1}${byDay ? '' : `<small>${clock(X.at[i])}</small>`}</time>${money}`
+    : `${face}<span class="txn"><b>${esc(name)}</b></span>${money}<span class="txm">${[kind, when1, X.r[i] ? `rated ${d1(X.r[i])}` : ''].filter(Boolean).join(', ')}</span><span class="txx">${[season(i) ? `<span>${esc(season(i))}</span>` : '', X.ra[i] ? rar(X.ra[i]) : '', bid ? `<span>${bid}</span>` : '', profit, tags].join('')}</span>`;
+  return `<button type="button" class="txr" data-i="${i}">${inner}</button>`;
 }
 
-/* One record: what Real sent, what it belongs to, how its cost was worked out, and your own notes and corrections. */
+/* What happened, in one sentence. */
+function story(i) {
+  const X = D(),
+    ty = X.TY[X.ty[i]],
+    v = `<b>${N(Math.abs(amt(i)))} rax</b>`,
+    bid = X.x[i] ? `${N(X.x[i])} rax` : '',
+    who = X.w[i] >= 0 ? esc(person(X.w[i])) : '',
+    card = P1(i) >= 0 || X.t[i] >= 0 ? `the ${esc(nameOfTx(i))} card` : 'a card',
+    from = who ? ` from ${who}` : '',
+    to = who ? ` to ${who}` : '',
+    pack = () => {
+      const n = packName(i);
+      return /^(general|starter) pack$/i.test(n) ? n.toLowerCase() : n === 'Pack' ? 'pack' : `pack (${esc(n)})`;
+    };
+  if (X.role[i] && !amt(i) && ty !== 'pack_free') return `${X.d[i] >= 0 ? esc(X.str[X.d[i]]) : esc(label(i))}. No rax changed hands.`;
+  return (
+    {
+      pack: `You opened a ${pack()} for ${v}.`,
+      pack_free: `You opened a free ${pack()}.`,
+      pass_buy: `You bought ${P1(i) >= 0 ? `the ${esc(nameOfTx(i))} pass` : 'a pass'} for ${v}.`,
+      buy_auction: `You won ${card} at auction${from} and paid ${v}.`,
+      buy_offer: `You bought ${card}${from} by offer for ${v}.`,
+      fee: `You paid a ${v} fee${P1(i) >= 0 ? ` on ${card}` : ''}.`,
+      other_out: `You paid ${v}.`,
+      sell_auction: `You sold ${card} at auction${to} and received ${v}.`,
+      sell_offer: `You sold ${card}${to} by offer and received ${v}.`,
+      quick: `You quick sold ${card} and received ${v}.`,
+      refund: `A refund put ${v} back in your balance.`,
+      earn_game: `Your passes earned you ${v}.`,
+      earn_otd: `On This Day paid you ${v}.`,
+      earn_prestige: `A prestige reward paid you ${v}.`,
+      earn_reward: `A reward paid you ${v}.`,
+      other_in: `You received ${v}.`,
+      lost: `You ${bid ? `bid ${bid}` : 'bid'} on ${card} and someone else won it, so no rax changed hands.`,
+      unsold: `You listed ${card}${bid ? ` at ${bid}` : ''} and it ended without a buyer, so no rax changed hands.`,
+    }[ty] || `${esc(label(i))}.`
+  );
+}
+
+/* One record: what happened, the figures, where to go from it, how its cost was worked out, and your own notes and corrections. */
 function txSheet(i) {
   const X = D(),
     id = X.id[i],
@@ -75,24 +211,36 @@ function txSheet(i) {
     ps = passAt(i),
     rowf = (a, b) => (b == null || b === '' ? '' : `<div><dt>${a}</dt><dd>${b}</dd></div>`),
     body = h('<div class="txs"></div>'),
-    src = { L: 'Rax ledger', P: 'Pack history', B: 'Closed bids', U: 'Closed listings' }[id[0]];
-  body.innerHTML = `<div class="txh">${P1(i) >= 0 ? pface(P1(i), 52) : ''}<div><b>${esc(nameOfTx(i) || label(i))}</b><span>${esc(season(i))}</span></div><strong class="${tone(amt(i))}">${X.role[i] ? sg(amt(i)) : X.x[i] ? `(${N(X.x[i])})` : '0'}</strong></div>${X.role[i] ? '' : `<p class="kd kr">No rax changed hands. ${X.ty[i] === T('lost') ? 'Someone else won this auction.' : X.ty[i] === T('unsold') ? 'It ended without a buyer.' : ''}</p>`}<dl class="dl2">${rowf('Kind', esc(label(i)) + (X.ov[i] ? ' ' + tag('Changed by you') : ''))}${rowf('When', when(X.at[i]))}${rowf('With', X.w[i] >= 0 ? `<button type="button" class="lk" data-w="${X.w[i]}">${esc(person(X.w[i]))}</button>` : '')}${rowf('Card', X.c[i] ? `${rar(X.ra[i])} ${X.r[i] != null ? d1(X.r[i]) + ' rating' : ''}<small>#${X.c[i]} on Real</small>` : '')}${rowf('Price', X.x[i] != null && X.role[i] ? N(X.x[i]) : '')}${rowf("Real's cut", X.f[i] ? N(X.f[i]) : '')}${rowf('Bids', X.bd[i])}${rowf('Cards in the pack', X.nc[i] ? `${X.nc[i]}, ${d1(X.r[i])} rating in all` : '')}${rowf('Real says', X.d[i] >= 0 ? esc(X.str[X.d[i]]) : '')}${rowf('From', src)}${rowf('Record', `<code>${id}</code>`)}</dl>`;
+    src = { L: 'Rax ledger', P: 'Pack history', B: 'Closed bids', U: 'Closed listings' }[id[0]],
+    pack = X.pk[i] ? h('<section tabindex="-1"><h3>The pack</h3><div class="wait sm"><i></i></div></section>') : null,
+    link = (k, t) =>
+      `<button type="button" class="txl" ${k}><span>${t}</span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m8 5 5 5-5 5"/></svg></button>`,
+    links = [
+      ps != null
+        ? link('data-pass', `${esc(nameOfTx(i))}, ${esc(season(i))} pass`)
+        : P1(i) >= 0
+          ? link('data-pl', `All records for ${esc(nameOfTx(i))}`)
+          : '',
+      X.w[i] >= 0 ? link(`data-w="${X.w[i]}"`, `Your trades with ${esc(person(X.w[i]))}`) : '',
+      pack ? link('data-pk', 'Cards in this pack') : X.fr[i] >= 0 ? link(`data-t="${X.fr[i]}"`, 'Where this card came from') : '',
+      g ? link(`data-g="${X.g[i]}"`, g.kind === '160' ? 'The whole 160' : 'The whole swap') : '',
+    ].join('');
+  body.innerHTML = `<div class="txh">${P1(i) >= 0 ? pface(P1(i), 52) : ''}<div><b>${esc(title(i))}</b><span>${esc(season(i))}</span></div>${X.role[i] ? `<strong class="${tone(amt(i))}">${sg(amt(i))}</strong>` : ''}</div><p class="txq">${story(i)}</p><dl class="dl2">${rowf('Kind', esc(label(i)) + (X.ov[i] ? ' ' + tag('Changed by you') : ''))}${rowf('When', when(X.at[i]))}${rowf('With', X.w[i] >= 0 ? esc(person(X.w[i])) : '')}${rowf('Card', X.c[i] ? `${rar(X.ra[i])} ${X.r[i] != null ? d1(X.r[i]) + ' rating' : ''}<small>#${X.c[i]} on Real</small>` : '')}${rowf('Price', X.x[i] != null && X.role[i] ? N(X.x[i]) : '')}${rowf("Real's cut", X.f[i] ? N(X.f[i]) : '')}${rowf('Bids', X.bd[i])}${rowf('Cards in the pack', X.nc[i] ? `${X.nc[i]}, ${d1(X.r[i])} rating in all` : '')}${rowf('Real says', X.d[i] >= 0 ? esc(X.str[X.d[i]]) : '')}${rowf('From', src)}${rowf('Record', `<code>${id}</code>`)}</dl>${links ? `<nav class="txls" aria-label="Go to">${links}</nav>` : ''}`;
   if (X.b[i] != null || X.pr[i] != null)
     body.append(
       h(
-        `<section><h3>Cost and profit</h3><p>This exact card came from ${X.v[i] >= 0 ? { pack: 'a pack', 'free pack': 'a free pack', auction: 'an auction', offer: 'an offer', swap: 'a swap', 160: 'a 160' }[X.str[X.v[i]]] || X.str[X.v[i]] : 'an earlier trade'}${X.h[i] != null ? ` and was held for ${span(X.h[i])}` : ''}.</p><table class="tb mini"><tr><td class="l">Received after fees</td><td>${N(amt(i))}</td></tr><tr><td class="l">Its cost</td><td>−${N(X.b[i])}</td></tr><tr class="tot"><td class="l">Profit</td><td>${money(X.pr[i])}</td></tr></table>${X.fr[i] >= 0 ? `<button type="button" class="lk" data-t="${X.fr[i]}">Where it came from</button>` : ''}</section>`,
+        `<section><h3>Cost and profit</h3><p>This exact card came from ${X.v[i] >= 0 ? { pack: 'a pack', 'free pack': 'a free pack', auction: 'an auction', offer: 'an offer', swap: 'a swap', 160: 'a 160' }[X.str[X.v[i]]] || X.str[X.v[i]] : 'an earlier trade'}${X.h[i] != null ? ` and was held for ${span(X.h[i])}` : ''}.</p><table class="tb mini"><tr><td class="l">Received after fees</td><td>${N(amt(i))}</td></tr><tr><td class="l">Its cost</td><td>${X.b[i] >= 0.5 ? '−' : ''}${N(X.b[i])}</td></tr><tr class="tot"><td class="l">Profit</td><td>${money(whole(X.pr[i]))}</td></tr></table></section>`,
       ),
     );
   else if (/^sell_/.test(X.TY[X.ty[i]]) && !g)
     body.append(h("<section><h3>Cost and profit</h3><p>Where this card came from isn't on record, so no profit is claimed.</p></section>"));
   if (g) body.append(groupBox(g));
-  if (X.pk[i]) {
-    const s = h('<section><h3>The pack</h3><div class="wait sm"><i></i></div></section>');
-    body.append(s);
+  if (pack) {
+    body.append(pack);
     A.loadC().then(() => {
       const q = A.CD.packs.byTx.get(i);
-      s.lastElementChild.remove();
-      s.append(q == null || A.CD.packs.n[q] < 0 ? h("<p>Its cards haven't been read from Real yet.</p>") : packCards(q));
+      pack.lastElementChild.remove();
+      pack.append(q == null || A.CD.packs.n[q] < 0 ? h('<p>There is no card list for this pack.</p>') : packCards(q));
     });
   }
   const nx = X.id.length,
@@ -101,11 +249,11 @@ function txSheet(i) {
   if (sold.length)
     body.append(
       h(
-        `<section><h3>Same card</h3>${sold.map(j => `<button type="button" class="rl" data-t="${j}"><span>${esc(label(j))}</span><time>${dt(X.day[j])}</time><b class="${tone(amt(j))}">${X.role[j] ? sg(amt(j)) : '–'}</b></button>`).join('')}</section>`,
+        `<section><h3>Same card</h3>${sold.map(j => `<button type="button" class="rl" data-t="${j}"><span>${esc(label(j))}</span><time>${dt(X.day[j])}</time><b class="${tone(amt(j))}">${X.role[j] ? sg(amt(j)) : '0'}</b></button>`).join('')}</section>`,
       ),
     );
   const f = h(
-      `<section class="own"><h3>Yours</h3><textarea rows="2" maxlength="2000" placeholder="Add a note" aria-label="Note"${A.RO ? ' disabled' : ''}>${esc(nt[0])}</textarea><div class="ownr"><label class="tgl"><input type="checkbox"${nt[1] ? ' checked' : ''}> Bookmark</label></div>${X.role[i] || id[0] === 'L' ? `<label class="fl">Kind of record<select>${X.TY.map((t, k) => `<option value="${t}"${k === X.ty[i] ? ' selected' : ''}>${esc(X.types[t])}</option>`).join('')}</select></label>` : ''}<p class="mu">Your changes are kept apart from Real's records, survive every sync, and are listed under Data &amp; Sync.</p></section>`,
+      `<section class="own"><h3>Yours</h3><textarea rows="2" maxlength="2000" placeholder="Add a note" aria-label="Note"${A.RO ? ' disabled' : ''}>${esc(nt[0])}</textarea><div class="ownr"><label class="tgl"><input type="checkbox"${nt[1] ? ' checked' : ''}${A.RO ? ' disabled' : ''}> Bookmark</label></div>${!A.RO && (X.role[i] || id[0] === 'L') ? `<label class="fl">Kind of record<select>${X.TY.map((t, k) => `<option value="${t}"${k === X.ty[i] ? ' selected' : ''}>${esc(X.types[t])}</option>`).join('')}</select></label>` : ''}<p class="mu">Your changes are kept apart from Real's records, survive every sync, and are listed under Data &amp; Sync.</p></section>`,
     ),
     ta = $('textarea', f),
     ck = $('input', f),
@@ -139,32 +287,28 @@ function txSheet(i) {
         },
         e => toast(e.message, 1),
       );
-  const foot = [];
-  if (ps != null)
-    foot.push(
-      btn('Open pass', () => {
-        d.close();
-        goPass(X.passes[ps]);
-      }),
-    );
-  if (X.u[i])
-    foot.push(
-      h(`<a class="bt" target="_blank" rel="noopener noreferrer" href="https://www.realapp.com/${encodeURIComponent(X.u[i])}">See it on Real</a>`),
-    );
-  const d = sheet(label(i), body, { foot: foot.length ? foot : null });
-  body.addEventListener('click', e => {
-    const t = e.target.closest('[data-t]'),
-      w = e.target.closest('[data-w]'),
-      gg = e.target.closest('[data-g]');
-    if (t) {
-      d.close();
-      txSheet(+t.dataset.t);
-    } else if (w) {
-      d.close();
-      go('swaps/' + w.dataset.w);
-    } else if (gg) {
-      d.close();
-      groupSheet(X.groups[+gg.dataset.g]);
+  const foot = X.u[i]
+      ? h(`<a class="bt" target="_blank" rel="noopener noreferrer" href="https://www.realapp.com/${encodeURIComponent(X.u[i])}">See it on Real</a>`)
+      : null,
+    d = sheet(label(i), body, { foot });
+  body.addEventListener('click', ev => {
+    const b = ev.target.closest('[data-t],[data-w],[data-g],[data-pass],[data-pl],[data-pk]');
+    if (!b) return;
+    const q = b.dataset;
+    if ('pk' in q) {
+      pack.scrollIntoView({ block: 'start' });
+      pack.focus({ preventScroll: true });
+      return;
+    }
+    d.close();
+    if (q.t) txSheet(+q.t);
+    else if (q.w) go('swaps/' + q.w);
+    else if (q.g) groupSheet(X.groups[+q.g]);
+    else if ('pass' in q) goPass(X.passes[ps]);
+    else {
+      set({ pl: P1(i) }, 1);
+      A.bar();
+      go('transactions');
     }
   });
 }
@@ -190,20 +334,33 @@ export function rebuilt() {
 }
 
 /* ---------- Every record ---------- */
+const BLANK = { r0: '', r1: '', a0: '', a1: '', p0: '', p1: '', src: '', mk: 0 };
+/* The kind picked here stays while the dates and filters change, and is dropped on leaving the page. */
+let kindNow = '';
+addEventListener('hashchange', () => {
+  if (!location.hash.startsWith('#transactions')) kindNow = '';
+});
 page(
   'transactions',
   () => {
     const X = D(),
       x = ctx();
-    let f = { q: '', r0: '', r1: '', a0: '', a1: '', p0: '', p1: '', src: '', mk: 0, sort: 'new', ...LS.get('txf', {}) };
+    let f = { q: '', kind: '', ...BLANK, sort: 'new', ...LS.get('txf', {}) };
     f.q = '';
+    const kinds = new Map();
+    for (const i of x.ix) kinds.set(X.ty[i], (kinds.get(X.ty[i]) || 0) + 1);
+    f.kind = f.kind !== '' ? f.kind : kindNow;
+    if (!kinds.has(+f.kind)) f.kind = '';
     const holder = h('<div></div>'),
-      sum = h('<p class="tsum" role="status"></p>'),
-      n = v => (v === '' ? null : +v);
+      sum = h('<div role="status"></div>'),
+      n = v => (v === '' ? null : +v),
+      ranged = () => Object.keys(BLANK).filter(k => f[k] !== BLANK[k]).length;
     let cur = [];
     const run = () => {
-      LS.set('txf', { ...f, q: '' });
+      kindNow = f.kind;
+      LS.set('txf', { ...f, q: '', kind: '' });
       const q = f.q.toLowerCase(),
+        kd = f.kind === '' ? null : +f.kind,
         r0 = n(f.r0),
         r1 = n(f.r1),
         a0 = n(f.a0),
@@ -211,6 +368,7 @@ page(
         p0 = n(f.p0),
         p1 = n(f.p1);
       cur = x.ix.filter(i => {
+        if (kd != null && X.ty[i] !== kd) return false;
         if (r0 != null && !(X.r[i] >= r0)) return false;
         if (r1 != null && !(X.r[i] <= r1)) return false;
         const a = Math.abs(X.role[i] ? amt(i) : X.x[i] || 0);
@@ -241,8 +399,31 @@ page(
       for (const i of cur) {
         if (X.role[i]) amt(i) < 0 ? (o -= amt(i)) : (s += amt(i));
       }
-      sum.innerHTML = `<b>${N(cur.length)}</b> records <span>${N(o)} out</span><span>${N(s)} in</span><span class="${tone(s - o)}">${sg(s - o)}</span>`;
-      holder.replaceChildren(txList(cur, { full: 1 }));
+      const net = s - o,
+        nar = ranged(),
+        all = !q && kd == null && !nar;
+      more.textContent = nar ? `More (${nar} on)` : 'More';
+      rg.textContent = nar ? `Ranges (${nar} on)` : 'Ranges';
+      sum.replaceChildren(
+        lead(
+          cur.length
+            ? `<b>${count(cur.length)}</b>. <b>${N(o)} rax</b> went out and <b>${N(s)} rax</b> came in, ${net ? `which is <b class="${tone(net)}">${sg(net)}</b> overall` : 'which comes out even'}.`
+            : 'No records match these filters.',
+        ),
+      );
+      /* Overview takes pass earnings from each pass, so its figure can differ from the records added up. */
+      if (all && cur.length && x.T.net !== net)
+        sum.append(h(`<p class="txnote">Overview says ${sg(x.T.net)} because it counts pass earnings as Real shows them on each pass.</p>`));
+      if (!cur.length && !all)
+        sum.append(
+          btn('Clear search, kind and ranges', () => {
+            Object.assign(f, BLANK, { q: '', kind: '' });
+            se.value = '';
+            ks.value = '';
+            run();
+          }),
+        );
+      holder.replaceChildren(...(cur.length ? [txList(cur, { full: 1 })] : []));
     };
     const se = h('<input type="search" class="inp" placeholder="Search names, people, notes, IDs" aria-label="Search records">');
     let tm;
@@ -253,23 +434,39 @@ page(
         run();
       }, 160);
     };
-    const so = h(
-      `<label class="sel"><select aria-label="Sort">${[
+    const pick = (label1, cls1, opts, val, on) => {
+      const e = h(
+        `<label class="sel ${cls1}"><select aria-label="${label1}">${opts.map(([v, l]) => `<option value="${v}"${String(val) === String(v) ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>`,
+      );
+      e.onchange = ev => {
+        on(ev.target.value);
+        run();
+      };
+      return e;
+    };
+    const kf = pick(
+        'Kind of record',
+        'txkind',
+        [['', 'All kinds'], ...[...kinds].sort((a, b) => b[1] - a[1]).map(([k, c]) => [k, `${X.types[X.TY[k]]} (${N(c)})`])],
+        f.kind,
+        v => (f.kind = v),
+      ),
+      ks = $('select', kf);
+    const so = pick(
+      'Sort',
+      'txsort',
+      [
         ['new', 'Newest'],
         ['old', 'Oldest'],
         ['big', 'Biggest'],
         ['profit', 'Most profit'],
         ['loss', 'Most loss'],
         ['rating', 'Highest rating'],
-      ]
-        .map(([v, l]) => `<option value="${v}"${f.sort === v ? ' selected' : ''}>${l}</option>`)
-        .join('')}</select></label>`,
+      ],
+      f.sort,
+      v => (f.sort = v),
     );
-    so.onchange = e => {
-      f.sort = e.target.value;
-      run();
-    };
-    const more = btn('Ranges', () => {
+    const ranges = () => {
       const b = h(
         `<div class="flt">${[
           ['r', 'Rating'],
@@ -299,7 +496,7 @@ page(
       const d = sheet('Ranges', b, {
         foot: [
           btn('Reset', () => {
-            Object.assign(f, { r0: '', r1: '', a0: '', a1: '', p0: '', p1: '', src: '', mk: 0 });
+            Object.assign(f, BLANK);
             d.close();
             run();
           }),
@@ -323,8 +520,8 @@ page(
         else f.mk = +q.dataset.mk;
         $$('button', q.parentElement).forEach(z => z.setAttribute('aria-pressed', z === q));
       };
-    });
-    const sv = btn('Saved', () => {
+    };
+    const saved = () => {
       const l = LS.get('saved', []),
         b = h(
           `<div><label class="fl">Save these filters as<input type="text" maxlength="40" placeholder="Name"></label><div class="svl">${l.map((s, i) => `<div class="rl"><button type="button" class="lk" data-o="${i}">${esc(s.n)}</button><button type="button" class="ib" data-x1="${i}" aria-label="Delete ${esc(s.n)}"><svg viewBox="0 0 20 20"><path d="m6 6 8 8M14 6l-8 8"/></svg></button></div>`).join('') || '<p class="nil">Nothing saved yet.</p>'}</div></div>`,
@@ -348,6 +545,7 @@ page(
         if (o) {
           const s = l[o.dataset.o];
           LS.set('txf', s.f);
+          kindNow = s.f.kind || '';
           d.close();
           set(s.S);
         } else if (z) {
@@ -357,9 +555,9 @@ page(
           toast('Deleted');
         }
       };
-    });
-    const ex = btn('Export', () => {
-      const d = sheet('Export', h(`<div><p>${N(cur.length)} records, just as they're filtered now.</p></div>`), {
+    };
+    const out = () => {
+      const d = sheet('Export', h(`<div><p>${count(cur.length)}, just as they're filtered now.</p></div>`), {
         foot: [
           btn('Print', () => {
             d.close();
@@ -379,9 +577,38 @@ page(
           ),
         ],
       });
-    });
+    };
+    /* A computer has room for all three; a phone puts them behind More. */
+    const rg = btn('Ranges', ranges, 'txwide'),
+      sv = btn('Saved', saved, 'txwide'),
+      ex = btn('Export', out, 'txwide'),
+      more = btn(
+        'More',
+        () => {
+          const b = h('<div class="txls"></div>'),
+            d = sheet('More', b);
+          b.append(
+            ...[
+              [ranged() ? `Ranges (${ranged()} on)` : 'Ranges, source and bookmarks', ranges],
+              ['Saved filters', saved],
+              ['Export or print', out],
+            ].map(([t, fn]) =>
+              btn(
+                `<span>${t}</span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m8 5 5 5-5 5"/></svg>`,
+                () => {
+                  d.close();
+                  fn();
+                },
+                'txl',
+              ),
+            ),
+          );
+          $$('.bt', b).forEach(z => z.classList.remove('bt'));
+        },
+        'txmore',
+      );
     run();
-    return [h1('Transactions', ''), notice(), box('tl', se, so, more, sv, ex), sum, holder];
+    return [h1('Transactions'), sum, box('txtools', se, kf, so, more, rg, sv, ex), holder];
   },
   {},
 );

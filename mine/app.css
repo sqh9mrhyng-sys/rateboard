@@ -489,7 +489,8 @@ svg {
   align-self: flex-start;
 }
 .bk::before {
-  content: '‹ ';
+  content: '‹';
+  margin-right: 7px;
 }
 
 /* Building blocks */
@@ -2135,7 +2136,7 @@ label.rl:hover {
 }
 .tls {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   border-block: 1px solid var(--ln2);
 }
 .tls > div {
@@ -3133,5 +3134,31 @@ button.tle:hover {
   }
   .alls small {
     display: none;
+  }
+}
+
+.tls.n4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+@media (max-width: 860px) {
+  .tls.n4 {
+    grid-template-columns: 1fr 1fr;
+    border-bottom: 0;
+  }
+  .tls.n4 > div {
+    border-bottom: 1px solid var(--ln2);
+  }
+  .tls.n4 > div:nth-child(odd) {
+    border-left: 0;
+  }
+}
+@media (max-width: 899px) {
+  .hn {
+    white-space: normal;
+  }
+  .hn b {
+    overflow: visible;
+    overflow-wrap: anywhere;
+    line-height: 1.3;
   }
 }
