@@ -1,0 +1,21 @@
+/* The Ask helper's season split (lib/aitools.js seasonSplit), on a small made-up season. node server/tests/season-split.mjs */
+import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { D1 } from '../shims.mjs';
+import { seasonSplit, golfDay, AI_TOOLS, runAiTool } from '../../lib/aitools.js';
+const db = new D1(path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'split-')), 'a.db')); let bad = 0; const eq = (n, a, b) => { const ok = JSON.stringify(a) === JSON.stringify(b); if (!ok) bad++; console.log(ok ? 'ok  ' : 'FAIL', n, ok ? '' : JSON.stringify(a) + ' wanted ' + JSON.stringify(b)); };
+db.raw.exec(`CREATE TABLE gamelog (sport TEXT, season INTEGER, playerId INTEGER, gameId INTEGER, player TEXT, day TEXT, seasonType TEXT, rating REAL, rax INTEGER, min INTEGER, PRIMARY KEY (sport, season, playerId, gameId)); CREATE TABLE tournament (sport TEXT, season INTEGER, gameId INTEGER, name TEXT, course TEXT, day TEXT, PRIMARY KEY (sport, season, gameId));`);
+const G = db.raw.prepare('INSERT INTO gamelog VALUES (?,?,?,?,?,?,?,?,?,?)'), T = db.raw.prepare('INSERT INTO tournament (sport, season, gameId, name) VALUES (?,?,?,?)');
+const ev = (y, g, name, day, rax) => { T.run('golf', y, g, name); rax.forEach((r, p) => r != null && G.run('golf', y, p + 1, g, 'P' + (p + 1), day, 'regularseason', 1, r, null)); };
+ev(2023, 1, 'The RSM Classic', '2023-11-20', [10, 5]);   // played Nov 20, 2022: before the Masters
+ev(2023, 2, 'Sony Open', '2023-01-15', [10, 5]); ev(2023, 3, 'Masters Tournament', '2023-04-09', [20, null]); ev(2023, 4, 'U.S. Open', '2023-06-18', [30, 10]); ev(2023, 5, 'The RSM Classic', '2023-11-19', [30, 40, 9]); ev(2023, 6, 'US Open Qualifier Classic', '2023-06-18', [0, 0]);
+eq('fall 2022 goes back a year', [golfDay(2023, '2023-11-20'), golfDay(2023, '2023-11-19'), golfDay(2019, '2019-10-07'), golfDay(2026, '2026-10-04')], ['2022-11-20', '2023-11-19', '2018-10-07', '2026-10-04']);
+let r = await seasonSplit(db, { sport: 'golf', seasons: [2023], event: 'the masters', top: 2 }), a = r.allSeasonsTogether; eq('before, at, on, after', [a.totalRax, a.before, a.atIt, a.fromItOnward, a.afterIt], [160, '18.8%', '12.5%', '81.2%', '68.7%']);
+r = await seasonSplit(db, { sport: 'golf', seasons: [2023], event: 'masters', top: 1 }); eq('only the top earner', [r.allSeasonsTogether.totalRax, r.allSeasonsTogether.gamesPlayed], [100, { before: 2, atIt: 1, afterIt: 3 }]);
+r = await seasonSplit(db, { sport: 'golf', seasons: [2023], event: 'US Open', top: 5 }); eq('U.S. Open, not the qualifier', r.splitAt, 'U.S. Open');
+r = await seasonSplit(db, { sport: 'golf', seasons: [2023], event: 'majors', top: 5 }); eq('majors share', [r.allSeasonsTogether.allFourMajors, r.allSeasonsTogether.share.Masters], ['35.5%', '11.8% (20 rax a start)']);
+r = await seasonSplit(db, { sport: 'golf', seasons: [2023], event: 'Nowhere Open' }); eq('unknown event lists the names', [!!r.error, r.eventNames.includes('Sony Open')], [true, true]);
+for (const [d, x, t] of [['2025-11-01', 5, 'regularseason'], ['2025-12-25', 10, 'regularseason'], ['2026-02-01', 20, 'regularseason'], ['2026-04-20', 65, 'postseason']]) G.run('nba', 2026, 1, Number(d.replace(/-/g, '')), 'N', d, t, 1, x, 30);
+r = await seasonSplit(db, { sport: 'nba', seasons: [2026], date: '12-25' }); eq('a date in a two-year season', [r.bySeason[0].date, r.allSeasonsTogether.before, r.allSeasonsTogether.fromItOnward], ['2025-12-25', '5%', '95%']);
+r = await seasonSplit(db, { sport: 'nba', seasons: [2026], event: 'playoffs' }); eq('playoffs', [r.allSeasonsTogether.before, r.allSeasonsTogether.fromItOnward], ['35%', '65%']);
+eq('asks for a date', !!(await seasonSplit(db, { sport: 'nba', seasons: [2026], event: 'all-star break' })).error, true); eq('needs something', !!(await seasonSplit(db, { sport: 'golf', seasons: [2023] })).error, true);
+const j = JSON.parse(await runAiTool('season_split', { sport: 'golf', season: '2023', event: 'Masters' }, { env: {}, db, swaps: async () => ({ rows: [] }) })); eq('through the helper', j.allSeasonsTogether && j.allSeasonsTogether.fromItOnward, '82.2%'); eq('listed once', AI_TOOLS.filter(t => t.name === 'season_split').length, 1);
+console.log(bad ? bad + ' failed' : 'all passed'); process.exit(bad ? 1 : 0);
