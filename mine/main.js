@@ -1,1 +1,14 @@
-import './pages.js'; import './pages2.js'; import { start } from './app.js'; start();
+import './s-overview.js';
+import './s-portfolio.js';
+import './s-players.js';
+import './s-sports.js';
+import './s-tx.js';
+import './s-swaps.js';
+import './s-packs.js';
+import './s-market.js';
+import './s-earnings.js';
+import './s-records.js';
+import './s-insights.js';
+import './s-data.js';
+import { start } from './app.js';
+start();
