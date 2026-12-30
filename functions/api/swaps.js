@@ -4991,9 +4991,9 @@ export async function aiCheck1218n(env) {
 }
 /* Live check (2026-12-29): the Masters question and two like it, answered by the real bot. Nothing about any member in them. */
 export async function aiSplitCheck1229(env) {
-  const kv = env.RATEBOARD_KV, K = 'ai_split_check_1229'; try { if (await kv.get(K) || !(await kv.get('datakey_anthropic'))) return; } catch (e) { return; }
+  const kv = env.RATEBOARD_KV, K = 'ai_split_check_1230'; try { if (await kv.get(K) || !(await kv.get('datakey_anthropic'))) return; } catch (e) { return; }
   await kv.put(K, JSON.stringify({ pending: true })); const out = [];
-  for (const q of ['How much in a % do golfers (top 100 earners) make before masters vs including masters and after it', 'What percent of a golfers rax comes from majors', 'how much of their rax do nba players make before christmas vs after']) {
+  for (const q of ['Go based on the top 100 golf earners since 2014 excluding 2022 and 2020. How much does the average earn just outright before masters, and after']) {
     try { const req = new Request('https://raxacademy.app/api/swaps?op=ai', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ messages: [{ role: 'user', content: q }], cid: 'check1229s' }) });
       INTERNAL_AS.set(req, 'dennis'); const j = await (await onRequest({ request: req, env, waitUntil: () => {} })).json(); out.push(j.error ? { q, error: true } : { q, tools: j.tools, ms: j.ms, cost: j.cost, text: String(j.text || '').slice(0, 1500) }); } catch (e) { out.push({ q, error: true }); }
   }
