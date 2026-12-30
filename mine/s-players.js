@@ -7,7 +7,6 @@ import { txList } from './s-tx.js';
 const {
   S,
   ctx,
-  set,
   facts,
   tiles,
   lead,
@@ -47,13 +46,14 @@ const pcols = () => [
     v: o => (o.p.own ? (o.p.rar || 0) * 1e6 + (o.p.rating || 0) : -1),
     hide: 1,
   },
-  { k: 'rt', n: 'Rating', f: o => d1(o.p.rating), v: o => o.p.rating, hide: 1 },
+  /* Real only gives a rating for passes you hold; for the rest it would be left-over sums. */
+  { k: 'rt', n: 'Rating', f: o => (o.p.own ? d1(o.p.rating) : '–'), v: o => (o.p.own ? o.p.rating : null), hide: 1 },
   { k: 'i', n: 'Invested', f: o => N(o.inv), v: o => o.inv, t: 'What the pass cost you, after swaps moved costs' },
   { k: 'e', n: 'Earned', f: o => N(o.earn), v: o => o.earn },
-  { k: 's', n: 'From sales', f: o => N(o.sale), v: o => o.sale, hide: 1 },
+  { k: 's', n: 'Sold for', f: o => N(o.sale), v: o => o.sale, hide: 1 },
   { k: 'd', n: 'Profit', f: o => money(o.profit), v: o => o.profit },
-  { k: 'x', n: 'ROI', f: o => `<span class="${tone(o.roi)}">${pc(o.roi)}</span>`, v: o => o.roi, hide: 1 },
-  { k: 'v', n: 'Value est.', f: o => (o.val ? N(o.val) : '–'), v: o => o.val, hide: 1 },
+  { k: 'x', n: 'Return', f: o => `<span class="${tone(o.roi)}">${pc(o.roi)}</span>`, v: o => o.roi, hide: 1 },
+  { k: 'v', n: 'Worth now, est.', f: o => (o.val ? N(o.val) : '–'), v: o => o.val, hide: 1 },
 ];
 const open = (p, all) => go('players/' + encodeURIComponent(p.k) + (all ? '/all' : ''));
 let kept = null /* the list as you left it, for Back */,
@@ -205,7 +205,7 @@ function list() {
           'folds',
           fold(
             'pl_dots',
-            'Which ones paid off, on a chart',
+            'Which ones paid off',
             () =>
               fig(
                 'Rax in against rax back',
@@ -215,7 +215,7 @@ function list() {
                   { yn: 'Earned and sold', label: 'What each pass cost against what it brought back', go: p => open(p.o.p) },
                 ),
               ),
-            { note: 'What each pass cost against what it brought back' },
+            { note: 'Every pass on one chart' },
           ),
           fold(
             'pl_sum',
@@ -224,10 +224,10 @@ function list() {
               facts([
                 ['Invested', N(s.inv), { ex: 'alloc' }],
                 ['Earned', N(s.earn), { ex: x.all ? 'life' : 'est' }],
-                ['From sales', N(s.sale), { go: () => sums('From sales', s) }],
+                ['Sold for', N(s.sale), { go: () => sums('Sold for', s) }],
                 ['Profit', sg(s.profit), { c: tone(s.profit) }],
                 ['Paid off', n && ok ? pc((w / n) * 100) : '–', { s: ok ? `${N(w)} of ${N(n)}` : NF }],
-                ['Value of what you hold', N(s.val), { k: 'e', ex: 'value' }],
+                ['Worth now', N(s.val), { k: 'e', ex: 'value' }],
               ]),
             { note: 'Invested, earned, sales and value' },
           ),
@@ -241,7 +241,7 @@ function list() {
 const sums = (t, s) =>
   sheet(
     t,
-    `<p>What the pass earned and what sales brought in, less what it cost. Swaps move a card's cost to the player you got for it.</p><table class="tb mini"><tr><td class="l">Earned</td><td>${N(s.earn)}</td></tr><tr><td class="l">From sales</td><td>${sg(s.sale)}</td></tr><tr><td class="l">Invested</td><td>−${N(s.inv)}</td></tr><tr class="tot"><td class="l">Profit</td><td>${sg(s.profit)}</td></tr></table>`,
+    `<p>What the pass earned and what sales brought in, less what it cost. Swaps move a card's cost to the player you got for it.</p><table class="tb mini"><tr><td class="l">Earned</td><td>${N(s.earn)}</td></tr><tr><td class="l">Sold for</td><td>${sg(s.sale)}</td></tr><tr><td class="l">Invested</td><td>−${N(s.inv)}</td></tr><tr class="tot"><td class="l">Profit</td><td>${sg(s.profit)}</td></tr></table>`,
   );
 page('players', (id, all) => (id ? player(id, all === 'all') : list()), { need: 'F' });
 
@@ -340,7 +340,7 @@ function compare() {
           : 'Side by side.',
       ),
       h(
-        `<table class="cmp2" role="table" style="--n:${l.length}"><thead role="rowgroup"><tr role="row"><td role="cell"></td>${l.map((p, i) => `<th role="columnheader" scope="col">${passface(p, 44)}<b>${esc(p.name)}</b><small><i class="sw" style="--c:${cs[i]}"></i>${esc(p.sn2)} ${C.SPN[p.sport]}</small></th>`).join('')}</tr></thead><tbody role="rowgroup">${R1('Profit', q => money(q.profit))}${R1('Invested', q => N(q.inv))}${R1('Earned', q => N(q.earn))}${R1('From sales', q => N(q.sale))}${R1('ROI', q => pc(q.roi))}${R1('Value est.', q => (q.p.val ? N(q.p.val) : '–'))}${R1('Rarity', q => (q.p.own ? rar(q.p.rar) || 'General' : 'Not held'))}${R1('Rating', q => (q.p.own ? d1(q.p.rating) : '–'))}${R1('Rax per rating point', (q, i) => (g[i].all > 0 ? d1(inCost(q) / g[i].all) : '–'))}</tbody></table>`,
+        `<table class="cmp2" role="table" style="--n:${l.length}"><thead role="rowgroup"><tr role="row"><td role="cell"></td>${l.map((p, i) => `<th role="columnheader" scope="col">${passface(p, 44)}<b>${esc(p.name)}</b><small><i class="sw" style="--c:${cs[i]}"></i>${esc(p.sn2)} ${C.SPN[p.sport]}</small></th>`).join('')}</tr></thead><tbody role="rowgroup">${R1('Profit', q => money(q.profit))}${R1('Invested', q => N(q.inv))}${R1('Earned', q => N(q.earn))}${R1('Sold for', q => N(q.sale))}${R1('Return', q => pc(q.roi))}${R1('Worth now, est.', q => (q.p.val ? N(q.p.val) : '–'))}${R1('Rarity', q => (q.p.own ? rar(q.p.rar) || 'General' : 'Not held'))}${R1('Rating', q => (q.p.own ? d1(q.p.rating) : '–'))}${R1('Rax per rating point', (q, i) => (g[i].all > 0 ? d1(inCost(q) / g[i].all) : '–'))}</tbody></table>`,
       ),
       ser.some(v => v[v.length - 1] > 0)
         ? fig(
@@ -442,7 +442,7 @@ function player(id, every) {
       inD = heldD ? Math.min(heldD, x.R.len) : null,
       life = P.reduce((a, q) => a + (q.earned || 0), 0),
       val = P.reduce((a, q) => a + (q.val || 0), 0),
-      kinds = k => new Set(rel.filter(i => X.g[i] >= 0 && X.groups[X.g[i]].kind === k).map(i => X.g[i])).size,
+      kinds = k => new Set(rel.filter(i => X.g[i] >= 0 && X.groups[X.g[i]].kind === k && X.cf[i] >= 2).map(i => X.g[i])).size,
       packs = rel.filter(i => X.ty[i] === T('pack') && (team ? 1 : X.p[i] >= 0)),
       days = P.flatMap(q => F().d[q.k] || []).sort((a, b) => a[0] - b[0]),
       // Real gives some earnings only as a total for the pass, with no day.
@@ -511,9 +511,7 @@ function player(id, every) {
     const xl = bk.map(b => xlab(b, by)),
       xf = bk.map(b => xfull(b, by)),
       pk = i => {
-        set({ pre: 'custom', a: C.iso(bk[i][0]), b: C.iso(bk[i][1]), pl: p.p, tm: team ? p.t : -1, se: one ? p.se : 0, sp: [p.sp] }, 1);
-        A.bar();
-        go('transactions');
+        A.records({ pl: p.p, tm: team ? p.t : -1, se: one ? p.se : 0, sp: [p.sp] }, bk[i]);
       };
     const buys = { auc: 0, off: 0 };
     for (let q = 0; q < fl.k.length; q++)
@@ -586,7 +584,7 @@ function player(id, every) {
               ? line(
                   xl,
                   [
-                    { n: 'Put in', c: c1, v: ci },
+                    { n: 'Invested', c: c1, v: ci },
                     { n: undated ? (dated > 0 ? 'Got back, where dated' : 'Got back from sales') : 'Got back', c: c2, v: cb, area: 1 },
                   ],
                   { xt: xf, h: 260, marks, onPick: pk, label: 'What went in and what came back, added up' },
@@ -596,7 +594,12 @@ function player(id, every) {
           ...(mode !== 'earn' && marks.length ? [h('<p class="gap">Dots along the top are when the rarity went up.</p>')] : []),
         );
     drawC();
-    const chart = fig('What came back', '', ch, { nofull: 1, cls: 'hero', tools: [bySeg()] });
+    const chart = fig('What came back', '', ch, {
+      nofull: 1,
+      cls: 'hero',
+      tools: [bySeg()],
+      table: () => ch.firstElementChild?._table?.() || { cols: [], rows: [] },
+    });
     ch.before(
       seg(
         [
@@ -624,7 +627,9 @@ function player(id, every) {
           few ? btn(`See all ${N(rv.length)}`, () => sheet(esc(p.name), txList(rv, { h: Math.round(innerHeight * 0.7) })), 'wd') : null,
         ),
       );
-    const sales = ['From sales', N(s.sale), { go: () => sums('From sales', s) }];
+    const sales = ['Sold for', N(s.sale), { go: () => sums('Sold for', s) }],
+      /* A row with nothing to say isn't shown. */
+      some = l => facts(l.filter(r => r && r[1] !== '–' && r[1] !== '0'));
     root.replaceChildren(
       ...[
         hd,
@@ -653,9 +658,9 @@ function player(id, every) {
                 box(
                   'col',
                   h('<h2 class="h3">Profit</h2>'),
-                  facts([
+                  some([
                     sales,
-                    ['Profit on cards sold', sg(s.real), { c: tone(s.real), ex: 'realized' }],
+                    ['Profit on sales', sg(s.real), { c: tone(s.real), ex: 'realized' }],
                     [
                       'Worth now',
                       val ? N(val) : '–',
@@ -668,8 +673,8 @@ function player(id, every) {
                             : '',
                       },
                     ],
-                    ['ROI', pc(s.roi, 1), { c: tone(s.roi) }],
-                    ['Got back so far', s.inv > 0 && X.full ? pc(((s.earn + s.sale) / s.inv) * 100, 1) : '–', { ex: 'back' }],
+                    ['Return', pc(s.roi, 1), { c: tone(s.roi) }],
+                    ['Got back', s.inv > 0 && X.full ? pc(((s.earn + s.sale) / s.inv) * 100, 1) : '–', { ex: 'back' }],
                     x.all && s.inv > 0
                       ? left > 0
                         ? ['Breaks even around', dl ? dt(X.today + Math.ceil(dl)) : '–', { k: 'p', s: `${N(left)} rax to go` }]
@@ -682,7 +687,7 @@ function player(id, every) {
                 box(
                   'col',
                   h('<h2 class="h3">What it cost</h2>'),
-                  facts([
+                  some([
                     ['Packs', N(g('pack')), { ex: 'alloc' }],
                     ['Auctions', N(buys.auc), {}],
                     ['Offers outside swaps', N(buys.off), {}],
@@ -705,7 +710,7 @@ function player(id, every) {
             () => [
               undated ? h(`<p class="gap">${N(loose)} rax has no day on Real, so the season, best day and average figures leave it out.</p>`) : null,
               row(
-                facts([
+                some([
                   ['Lifetime, from Real', N(life), { ex: 'life' }],
                   ['Regular season', tot.n ? N(tot.s - tot.po) : '–', { ex: 'est' }],
                   ['Postseason', tot.n ? N(tot.po) : '–', { ex: 'est' }],
@@ -715,14 +720,14 @@ function player(id, every) {
                   ['Seen day by day on Real', tot.s ? pc((tot.v / tot.s) * 100) : '–', { ex: 'est', s: tot.s ? 'the rest worked out' : '' }],
                   ['Next 30 days', P.some(q => q.live) && rec30 ? N(rec30 * 30) : '–', { k: 'p' }],
                 ]),
-                facts([
+                some([
                   ['First bought', isFinite(made) ? dt(X.dayOf(made)) : '–', {}],
                   ['Last activity', rel.length ? dt(X.day[rel[rel.length - 1]]) : '–', {}],
                   ['Days held', heldD ? N(heldD) : '–', {}],
                 ]),
               ),
             ],
-            { note: 'Best day, averages and what is next' },
+            { note: 'Best day, averages and dates' },
           ),
           fold(
             'plr_rate',
@@ -738,7 +743,7 @@ function player(id, every) {
                 run && one ? ['Highest rating', d1(run.top), {}] : null,
                 one && own && p.sn ? ['Pass number', '#' + N(p.sn), {}] : null,
                 [
-                  'Rax per rating point gained',
+                  'Rax per rating point',
                   gn.all > 0 ? d1(inCost({ pack: g('pack'), buy: g('buy'), swapIn: g('swapIn'), in160: g('in160') }) / gn.all) : '–',
                   {},
                 ],

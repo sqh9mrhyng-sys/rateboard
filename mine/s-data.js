@@ -2,14 +2,14 @@
 import * as C from './calc.js';
 import * as A from './app.js';
 import { N, esc, h, fig } from './charts.js';
-import { D, h1, P1, btn } from './kit.js';
+import { D, h1, P1, btn, noCards } from './kit.js';
 import { txList } from './s-tx.js';
 import { openSheet, how } from './s-swaps.js';
 import { rebuilt } from './s-tx.js';
 const { facts, tiles, lead, fold, table, box, sheet, go, page, sg, pc, dt, when, span, api, toast, LS, $ } = A;
 /* ---------- Your data (the section is still #data). Collecting from Real is off for good. ---------- */
 const SRC = {
-    ledger: ['Rax ledger', 'Every rax in and out. All the money figures come from here.'],
+    ledger: ['Rax history', 'Every rax in and out. All the money figures come from here.'],
     predictions: ['Predictions', 'Kept only so your balance adds up.'],
     offers_in: ['Offers you accepted', 'Who bought, and which card'],
     offers_out: ['Offers they accepted', 'Who sold, and which card'],
@@ -188,8 +188,8 @@ page(
               ? table(
                   'au',
                   [
-                    { k: 'a', n: 'When', l: 1, f: a => when(a.at) },
-                    { k: 'w', n: 'What', l: 1, f: a => esc(a.what), m: 1 },
+                    { k: 'w', n: 'What', l: 1, f: a => esc(a.what[0].toUpperCase() + a.what.slice(1)) },
+                    { k: 'a', n: 'When', l: 1, f: a => (A.PH.matches ? `<small>${when(a.at)}</small>` : when(a.at)), m: 1, pl: '' },
                     { k: 'k', n: 'Record', l: 1, f: a => `<code>${esc(a.k || '')}</code>`, hide: 1 },
                     { k: 'o', n: 'From', l: 1, f: a => esc(X.types[a.old] || a.old || '–') },
                     { k: 'n', n: 'To', l: 1, f: a => esc(X.types[a.new] || a.new || '–') },
@@ -208,7 +208,7 @@ page(
     };
     const led = q.src.find(s => s.n === 'ledger') || {},
       bal = q.balance != null ? q.balance - q.ledSum : null,
-      noList = Math.max(0, q.ledPacks - q.packRead),
+      noList = noCards(),
       okAt = Math.max(0, ...q.src.map(s => s.ok || 0)),
       newest = X.n ? X.at[X.n - 1] : 0,
       adds = Math.abs(r.diff) < 1,
@@ -238,7 +238,7 @@ page(
           },
         ],
         ['Spending traced to players', pc(known, 1), { ex: 'alloc' }],
-        ['Pass earnings with a real date', pe ? pc((q.earnActual / pe) * 100, 1) : '–', { s: "the rest is estimated; lifetime totals are Real's" }],
+        ['Pass earnings with a real date', pe ? pc((q.earnActual / pe) * 100, 1) : '–', { s: 'the days of the rest are worked out' }],
         ['Packs with no card list', N(noList), { s: noList ? 'left out of pack results' : '' }],
         ['Trades missing a player', N(thin), {}],
         [
@@ -332,7 +332,7 @@ page(
           },
           { k: 's', n: 'Records', f: s => N(s.added || s.seen) },
           { k: 'o', n: 'Back to', f: s => (s.old ? dt(X.dayOf(s.old)) : '–'), hide: 1 },
-          { k: 'd', n: 'State', f: state, m: 1 },
+          { k: 'd', n: 'State', f: state, m: 1, pl: '' },
         ],
         q.src.filter(s => SRC[s.n] && (s.added || s.seen)),
         {},
@@ -344,10 +344,11 @@ page(
           { k: 'n', n: 'Season', l: 1, f: s => esc(s.nm), v: s => s.nm },
           { k: 's', n: 'Packs', f: s => N(s.added), v: s => s.added, m: 1 },
           { k: 'o', n: 'From', f: s => (s.old ? dt(X.dayOf(s.old)) : '–'), v: s => s.old, hide: 1 },
-          { k: 'd', n: 'State', f: state },
+          /* On a phone only a list that isn't complete says so. */
+          { k: 'd', n: 'State', f: s => (A.PH.matches && s.done && !s.err ? '' : state(s)), pl: '' },
         ],
         packs,
-        { sort: 's', nil: 'No pack lists were saved.' },
+        { sort: 's', pn: 6, nil: 'No pack lists were saved.' },
       ),
       facts([
         ['Items saved from Real, cards included', N(q.src.reduce((a, s) => a + (s.added || 0), 0) + q.cards), {}],
@@ -368,7 +369,7 @@ page(
         ['Last updated', okAt ? dt(X.dayOf(okAt), 0) : '–', { s: okAt ? ago(okAt) : '' }],
         [
           'Packs with a card list',
-          q.ledPacks ? pc(Math.min(100, (q.packRead / q.ledPacks) * 100), noList ? 1 : 0) : '–',
+          q.ledPacks ? pc((1 - noList / q.ledPacks) * 100, noList ? 1 : 0) : '–',
           { s: noList ? `${N(noList)} have none` : '' },
         ],
         [
@@ -397,7 +398,7 @@ page(
           'Matching rules',
           () => [
             h(`<p class="mu">Offers within ${X.rules.window} minutes of each other are matched into swaps.</p>`),
-            box('btnr', btn('Rules and window', how)),
+            box('btnr', btn('How it works', how)),
           ],
           { note: 'How swaps and 160s are paired' },
         ),

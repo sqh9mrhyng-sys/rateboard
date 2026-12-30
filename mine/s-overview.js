@@ -4,7 +4,7 @@ import * as A from './app.js';
 import { N, h, fig, line, cols, donut, calendar } from './charts.js';
 import { c1, c2, c3, T, D, money, h1, lab, full, bySeg, ser, amt, earnSer, pick, PASS, sportRows, NF, notice, beven } from './kit.js';
 import { insightList } from './s-insights.js';
-const { ctx, facts, tiles, lead, fold, table, seg, row, box, records, go, goPass, page, sg, tone, pc, dt, sc, spn, LS } = A;
+const { ctx, facts, tiles, lead, fold, table, seg, row, box, records, go, goPass, page, sg, tone, pc, dt, sc, spn, LS, PH } = A;
 page(
   'overview',
   () => {
@@ -56,7 +56,7 @@ page(
       };
     draw();
     const up = t.net >= 0,
-      per = x.all ? '' : ' in this period',
+      per = x.all ? '' : ' in these dates',
       parts1 = `<table class="tb mini"><tr><td class="l">Earnings</td><td>${N(t.earn)}</td></tr><tr><td class="l">Sales</td><td>+${N(t.sales)}</td></tr><tr><td class="l">Spending</td><td>−${N(t.spend)}</td></tr><tr class="tot"><td class="l">Net</td><td>${sg(t.net)}</td></tr></table>`,
       say = lead(
         !t.spend && !t.earn && !t.sales
@@ -66,7 +66,7 @@ page(
       key = tiles([
         ['Net cash flow', sg(t.net), { ex: 'net', more: parts1, c: tone(t.net), now: t.net, p: p.net }],
         ['Pass earnings', N(t.pass), { ex: t.life ? 'life' : 'passes', now: t.pass, p: p.pass }],
-        ['What you hold is worth', N(val), { k: 'e', ex: 'value' }],
+        ['Worth now', N(val), { k: 'e', ex: 'value', s: 'the cards you hold' }],
         x.all && D().led
           ? ['If you sold it all', sg(t.net + val), { k: 'e', c: tone(t.net + val), ex: 'ret' }]
           : ['Spent', N(t.spend), { ex: 'spend', now: t.spend, p: p.spend, good: 0 }],
@@ -75,6 +75,7 @@ page(
         cls: 'hero',
         nofull: 1,
         tools: [bySeg()],
+        table: () => holder.firstElementChild._table(),
       });
     holder.before(
       seg(
@@ -100,13 +101,22 @@ page(
       ['Pass earnings', N(t.pass), { ex: t.life ? 'life' : 'passes', now: t.pass, p: p.pass, s: t.life ? 'lifetime, from your passes' : '' }],
       ['Prestige and rewards', N(t.other), { ex: 'earn', now: t.other, p: p.other }],
       [
-        'Realized sale profit',
+        'Profit on sales',
         sg(t.profit),
         { c: tone(t.profit), ex: 'realized', now: t.profit, p: p.profit, s: `${N(t.flips)} sales with a known cost` },
       ],
-      ['Value of what you hold', N(val), { k: 'e', ex: 'value' }],
-      ['Portfolio return', D().led ? sg(t.net + val) : '–', { k: 'e', c: D().led ? tone(t.net + val) : '', ex: 'ret', s: D().led ? '' : NF }],
-      ['ROI', D().led && t.spend ? pc(((t.net + val) / t.spend) * 100, 1) : '–', { k: 'e', c: D().led ? tone(t.net + val) : '', ex: 'roi' }],
+      ['Worth now', N(val), { k: 'e', ex: 'value', s: 'the cards you hold' }],
+      /* All time only: what you hold wasn't built up in one short period, so set against that period's spending these mislead. */
+      x.all && [
+        'If you sold it all',
+        D().led ? sg(t.net + val) : '–',
+        { k: 'e', c: D().led ? tone(t.net + val) : '', ex: 'ret', s: D().led ? '' : NF },
+      ],
+      x.all && [
+        'Return',
+        D().led && t.spend ? pc(((t.net + val) / t.spend) * 100, 1) : '–',
+        { k: 'e', c: D().led ? tone(t.net + val) : '', ex: 'roi' },
+      ],
       [
         'Break-even',
         !D().led ? '–' : be.days == null ? 'Not at this pace' : be.days === 0 ? 'Already there' : dt(D().today + Math.ceil(be.days)),
@@ -135,11 +145,13 @@ page(
         { s: t.busy ? `${N(t.busyN)} buys, packs and sales` : '', go: t.busy ? () => records({}, [t.busy, t.busy]) : null },
       ],
     ]);
-    const M = [...x.pass().values()].filter(o => o.inv > 0 || o.earn > 0),
+    const M = [...x.pass().values()].filter(o => o.inv > 0 || o.earn > 0 || o.sale > 0),
+      traced = M.reduce((a, o) => a + o.earn, 0),
       day = new Map();
     for (const i of x.ix) if (D().role[i] === 1) day.set(D().day[i], (day.get(D().day[i]) || 0) - amt(i));
-    const best = C.top(M, o => o.profit, 5),
-      worst = C.top(M, o => -o.profit, 5),
+    const few = PH.matches ? 3 : 5,
+      best = C.top(M, o => o.profit, few),
+      worst = C.top(M, o => -o.profit, few),
       ls = (l, t1) =>
         fig(
           t1,
@@ -193,7 +205,7 @@ page(
               ),
               fig(
                 'Where it came from',
-                'What passes earned, by sport',
+                traced < t.pass * 0.98 ? `Only the ${N(traced)} of ${N(t.pass)} that can be traced to a pass` : 'What passes earned, by sport',
                 donut(
                   C.gather(
                     [...x.pass().values()],
@@ -204,7 +216,7 @@ page(
                 ),
               ),
             ),
-          { note: 'Where the rax went and where it came from' },
+          { note: 'Spending and pass earnings' },
         ),
         fold(
           'ov_cal',

@@ -2,7 +2,7 @@
 import * as C from './calc.js';
 import * as A from './app.js';
 import { N, esc, h, fig, line, cols, bars, calendar } from './charts.js';
-import { c2, T, D, h1, nb, lab, full, amt, pick, rateOf, notice, covered, P1, btn, packName, passAt, season } from './kit.js';
+import { c2, T, D, h1, nb, lab, full, amt, pick, rateOf, notice, covered, P1, H2, btn, packName, passAt, season } from './kit.js';
 import { txSheet } from './s-tx.js';
 import { streak } from './s-swaps.js';
 const { ctx, set, facts, tiles, lead, fold, parts, table, sheet, row, box, records, page, pc, d1, dt, pname, rar, pface, spn, RC } = A;
@@ -19,11 +19,19 @@ const cardsOf = i => {
   const q = A.CD.packs.byTx.get(i);
   return q == null ? [] : A.CD.packs.cards[q];
 };
-/* What a pack's cards have done since: sold for rax, still held, or gone another way (traded or unknown). */
+/* Still his as far as anyone can tell: never sold or traded, and on a pass he holds now, which is what "What you hold is worth"
+   counts everywhere. Real doesn't say which cards were quick sold, so a card on no pass he holds may be long gone. */
+const isKept = k => {
+  const X = D(),
+    c = A.CD.c,
+    p = c.h[k] && c.p[k] >= 0 && X.passes[X.pi.get(`${X.sports[c.sp[k]]}:${c.se[k]}:${X.players[c.p[k]][1]}`)];
+  return !!p && !!p.own && p.rating > 0;
+};
+/* What a pack's cards have done since: sold for rax, still held, traded, or on no pass he holds now (lost). */
 function outcome(i) {
   const X = D(),
     c = A.CD.c,
-    o = { i, c: -amt(i), r: 0, top: 0, rar: 0, sold: 0, ns: 0, kept: 0, nk: 0, traded: 0 };
+    o = { i, c: -amt(i), r: 0, top: 0, rar: 0, sold: 0, ns: 0, kept: 0, nk: 0, traded: 0, lost: 0 };
   for (const k of cardsOf(i)) {
     o.r += rating(k);
     o.top = Math.max(o.top, rating(k));
@@ -34,10 +42,10 @@ function outcome(i) {
         o.sold += amt(t);
         o.ns++;
       } else o.traded++;
-    } else if (c.h[k]) {
+    } else if (isKept(k)) {
       o.kept += cardVal(k) || 0;
       o.nk++;
-    }
+    } else o.lost++;
   }
   o.back = o.sold + o.kept;
   o.net = o.back - o.c;
@@ -65,7 +73,7 @@ function packCards(q) {
   const fate = k => {
     const t = c.out[k];
     if (t >= 0) return `<button type="button" class="lk" data-t="${t}">${X.g[t] >= 0 ? 'Traded away' : `Sold for ${N(amt(t))} rax`}</button>`;
-    if (!c.h[k]) return '';
+    if (!isKept(k)) return '<small>Not on a pass you hold, maybe quick sold</small>';
     const v = cardVal(k);
     return `<small>Still yours${v ? `, worth about ${N(v)} rax` : ''}. Cost ${N(c.b[k])}.</small>`;
   };
@@ -94,7 +102,7 @@ function packSheet(i) {
           ['Cost', o.c ? `${N(o.c)} rax` : 'Free'],
           has && ['Total rating', d1(o.r)],
           o.ns && ['Cards sold for', `${N(o.sold)} rax`],
-          o.nk && ['Cards you kept are worth', `${N(o.kept)} rax`, { k: 'e', ex: 'value' }],
+          o.nk && ['Cards you kept', `${N(o.kept)} rax`, { k: 'e', ex: 'value' }],
           o.traded && ['Cards traded away', N(o.traded)],
         ].filter(Boolean),
       ),
@@ -169,7 +177,7 @@ function bestPacks(read) {
           col('per', 'Back per rax', o => (o.c > 0 && o.back ? d1(o.back / o.c) : '–'), { hide: lead1 !== 'per' }),
         ],
         C.top(all, f, 60),
-        { n: 8, pn: 8, go: o => packSheet(o.i) },
+        { n: 8, pn: 5, go: o => packSheet(o.i) },
       ),
     );
   };
@@ -182,7 +190,7 @@ function bestPacks(read) {
     draw();
   };
   draw();
-  return fig('Best packs', 'Tap a pack to see its cards', holder, { tools: [pickBy] });
+  return fig('Best packs', '', holder, { tools: [pickBy] });
 }
 
 page(
@@ -205,6 +213,7 @@ page(
       kept = sum('kept'),
       back = sold + kept,
       nTraded = sum('traded'),
+      nLost = sum('lost'),
       tr = sum('r'),
       missing = ix.length - read.length;
     // Luck: player packs with cards on file, against that player's own pool.
@@ -244,23 +253,29 @@ page(
       }).length;
 
     let tabs = null;
-    const share = readCost > 0 ? (back / readCost) * 100 : null,
+    const nAll = outs.reduce((a, o) => a + cardsOf(o.i).length, 0),
+      untold = nLost > nAll * 0.1, // too many cards with no known end to call it a loss
+      share = readCost > 0 ? (back / readCost) * 100 : null,
       say = !read.length
         ? lead(`You opened <b>${N(ix.length)} packs</b>, but Real sent no card lists for them, so there are no results to show.`)
         : !readCost
-          ? lead(`Your free packs have brought <b>${N(back)} rax</b> in cards sold or still yours.`)
+          ? lead(`Your free packs have brought <b>${N(back)} rax</b> in cards sold or on passes you hold.`)
           : lead(
-              `${back >= readCost ? 'Your packs paid off.' : "Your packs haven't paid off yet."} For every 100 rax spent, their cards have <b class="${back >= readCost ? 'up' : 'dn'}">${N(share)} rax</b> in sales and estimated value, before anything your passes earned.`,
+              back >= readCost
+                ? `Your packs paid off. For every 100 rax spent, their cards have <b class="up">${N(share)} rax</b> in sales and estimated value, before anything your passes earned.`
+                : untold
+                  ? `For every 100 rax spent on packs, <b>at least ${N(share)} rax</b> came back in card sales and cards you hold. Real doesn't say what happened to ${N(nLost)} other cards, so it could be more.`
+                  : `Your packs haven't paid off. For every 100 rax spent, their cards have <b class="dn">${N(share)} rax</b> in sales and estimated value, before anything your passes earned.`,
             ),
       key = read.length
         ? tiles([
             [
               'Spent on these packs',
               N(readCost),
-              { go: () => records(P), s: cost - readCost > 0.5 ? `${N(cost)} on every pack` : `${N(ix.length)} opened` },
+              { go: () => records(P), s: cost - readCost > 0.5 ? `${N(cost)} on all packs` : `${N(ix.length)} opened` },
             ],
             ['Their cards sold for', N(sold), { s: `${N(sum('ns'))} cards` }],
-            ['Cards you kept are worth', N(kept), { k: 'e', ex: 'value', s: `${N(sum('nk'))} cards` }],
+            ['Cards you kept', N(kept), { k: 'e', ex: 'value', s: `${N(sum('nk'))} cards` }],
             [
               'Your luck',
               beat ? `${beat.replace('more than ', 'over ').replace('fewer than ', 'under ')} in 100` : '–',
@@ -292,8 +307,9 @@ page(
       return row(
         box(
           'col',
+          H2('Packs'),
           facts([
-            ['Opened', N(ix.length), { go: () => records(P) }],
+            ['Packs opened', N(ix.length), { go: () => records(P) }],
             ['Paid packs', N(paid.length)],
             ['Free packs', N(ix.length - paid.length), { go: () => records({ ty: [T('pack_free')] }) }],
             ['Rax spent', N(cost), { ex: 'spend' }],
@@ -303,17 +319,20 @@ page(
         ),
         box(
           'col',
+          H2('Cards'),
           facts([
             ['Cards pulled', N(read.reduce((a, i) => a + cardsOf(i).length, 0))],
             ['Total rating', d1(tr)],
             ['Average rating a pack', d1(C.avg(rs))],
             ['Middle rating a pack', d1(C.med(rs))],
-            ['Rax spent per rating point', tr > 0 ? d1(cp / tr) : '–'],
+            ['Rax per rating point', tr > 0 ? d1(cp / tr) : '–'],
             ['Cards traded away', N(nTraded)],
+            ['Cards not tracked further', N(nLost), { s: 'on no pass you hold, maybe quick sold' }],
           ]),
         ),
         box(
           'col',
+          H2('Best and busiest'),
           facts([
             ['Best pack', bp ? d1(bp.r) + ' rating' : '–', one(bp)],
             ['Weakest pack', wp ? d1(wp.r) + ' rating' : '–', one(wp)],
@@ -334,7 +353,7 @@ page(
       read.length ? bestPacks(read) : null,
       box(
         'folds',
-        fold('pk_all', 'All the pack numbers', numbers, { note: 'Counts, averages, best and busiest' }),
+        fold('pk_all', 'All the numbers', numbers, { note: 'Counts, averages, best and busiest' }),
         fold(
           'pk_cal',
           'Every day',
@@ -342,14 +361,17 @@ page(
             const day = new Map();
             for (const i of ix) day.set(X.day[i], (day.get(X.day[i]) || 0) + 1);
             return fig(
-              'Pack calendar',
+              'Packs by day',
               'Brighter means more packs. Tap a day to see them.',
               calendar(x.R.a, x.R.b, day, { wday: C.wday, iso: C.iso, unit: 'Packs', go: d => records(P, [d, d]), label: 'Packs by day' }),
             );
           },
           { note: 'A calendar of the packs you opened' },
         ),
-        fold('pk_list', 'Every pack record', () => btn(`Open all ${N(ix.length)} in Transactions`, () => records(P)), { note: 'The full list' }),
+      ),
+      box(
+        '',
+        btn(`See all ${N(ix.length)} packs`, () => records(P), A.PH.matches ? 'wd' : ''),
       ),
     ];
 
@@ -519,7 +541,7 @@ page(
           `Share of ${N(nc)} cards pulled`,
           bars(
             rr.map(o => ({ n: C.RAR[o.r], s: N(o.n) + ' pulled', v: o.p, c: RC[o.r] })),
-            { fmt: share, xn: 'Rarity', vn: 'Share %' },
+            { fmt: share, xn: 'Rarity', vn: 'Share %', all: 1 },
           ),
         ),
         fig(
@@ -560,9 +582,10 @@ page(
                   { k: 'a', n: 'Usual wait in packs', f: o => d1(o.a), v: o => o.a },
                   { k: 'd', n: 'Longest wait', f: o => N(o.d), v: o => o.d },
                   { k: 'w', n: 'Most rax without one', f: o => N(o.w), v: o => o.w, hide: 1 },
-                  { k: 'l', n: 'Latest', f: o => `${day(o.l)}<small>First ${day(o.f)}</small>`, v: o => (o.l == null ? null : X.day[o.l]) },
-                  { k: 'b', n: 'Best rating', f: o => `${d1(rating(o.b))}<small>${esc(who(o.b))}</small>`, v: o => rating(o.b), hide: 1 },
-                  { k: 'v', n: 'Value, est.', f: o => N(o.v), v: o => o.v, hide: 1 },
+                  { k: 'l', n: 'Latest', f: o => day(o.l), v: o => (o.l == null ? null : X.day[o.l]) },
+                  { k: 'f', n: 'First', f: o => day(o.f), v: o => (o.f == null ? null : X.day[o.f]), hide: 1 },
+                  { k: 'b', n: 'Best rating', f: o => `${d1(rating(o.b))} <small>${esc(who(o.b))}</small>`, v: o => rating(o.b), hide: 1 },
+                  { k: 'v', n: 'Worth now, est.', f: o => N(o.v), v: o => o.v, hide: 1 },
                 ],
                 rr.filter(o => o.r),
                 {},
@@ -611,6 +634,9 @@ page(
     const gap = [
       missing && read.length ? `${N(missing)} of ${N(ix.length)} packs have no card list from Real, so results, luck and pulls leave them out.` : '',
       nTraded ? `Cards you traded away (${N(nTraded)}) aren't counted as money back.` : '',
+      nLost
+        ? `Another ${N(nLost)} cards are on no pass you hold now. Many were quick sold, but Real doesn't say which, so they count as nothing back.`
+        : '',
     ]
       .filter(Boolean)
       .join(' ');
@@ -619,4 +645,4 @@ page(
   { need: 'FC' },
 );
 
-export { cardVal, packCards, packSheet };
+export { cardVal, packCards, packSheet, packTitle };

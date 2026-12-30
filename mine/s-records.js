@@ -6,6 +6,7 @@ import { T, D, h1, amt, P1, nameOfTx, packName, season, rateOf } from './kit.js'
 import { txSheet } from './s-tx.js';
 import { minBox } from './s-market.js';
 import { dayPasses, dayEarn, bestSpan } from './s-earnings.js';
+import { sportRow } from './s-sports.js';
 const { ctx, set, records, go, goPass, page, lead, fold, parts, box, sg, pc, d1, dt, pname, person, rar, pface, est, spn, LS, PH, S } = A;
 /* ---------- Records ---------- */
 const GROUPS = [
@@ -67,7 +68,11 @@ page(
         M.filter(o => o.p.p >= 0),
         o => o.p.p,
       ),
-      sp = by(M, o => o.p.sp),
+      /* The same sums as the Sports section, so the two agree. */
+      sp = [...new Set([...x.ix.map(i => X.sp[i]), ...M.map(o => o.p.sp)])]
+        .filter(s => s >= 0)
+        .map(s => sportRow(s, x, M))
+        .map(r => ({ k: r.s, inv: r.spend, earn: r.earn, profit: r.net })),
       se = by(M, o => o.p.sp + ':' + o.p.se),
       seOf = k => String(k).split(':').map(Number),
       seN = k => {
@@ -194,11 +199,13 @@ page(
         i => X.r[i] || 0,
       ),
       pulls = A.CD ? pk.flatMap(i => (A.CD.packs.byTx.has(i) ? A.CD.packs.cards[A.CD.packs.byTx.get(i)].map(k => [k, i]) : [])) : [],
+      /* Real signs some ratings (a strikeout is negative); a card counts for the size of the number. */
+      size = k => Math.abs(A.CD.c.v[k]),
       /* Rating x price x 0.9, the same as the value of anything you hold. */
       worth = k => {
         const c = A.CD.c,
           r = rateOf(c.sp[k], c.se[k], c.p[k]);
-        return r && c.v[k] > 0 ? r * c.v[k] * 0.9 : null;
+        return r && size(k) > 0 ? r * size(k) * 0.9 : null;
       },
       pull = (title, f, show, note) =>
         rec(
@@ -308,9 +315,7 @@ page(
                 o => seN(o.k),
                 o => {
                   const [s, y] = seOf(o.k);
-                  set({ sp: [s], se: y }, 1);
-                  A.bar();
-                  go('players');
+                  A.visit({ sp: [s], se: y }, 'players');
                 },
               ),
               spRec(
@@ -392,13 +397,12 @@ page(
                 sw,
                 o => o.n,
                 o => N(o.n),
-                ', sure or likely swaps',
               ),
               rec(
                 best(meth, o => o.r),
                 'Best way to get cards, on earnings',
                 b => pc(b.o.r) + ' back',
-                o => `${o.n}: ${N(o.e)} earned on ${N(o.c)} spent, sales not counted, worked out`,
+                o => `${o.n}: ${N(o.e)} earned on ${N(o.c)} spent, sales not counted`,
                 () => go('portfolio'),
               ),
             ],
@@ -439,21 +443,21 @@ page(
               ),
               pull(
                 'Rarest pull',
-                r => A.CD.c.r[r[0]] * 1000 + A.CD.c.v[r[0]],
-                k => d1(A.CD.c.v[k]) + ' rating',
+                r => A.CD.c.r[r[0]] * 1000 + size(r[0]),
+                k => d1(size(k)) + ' rating',
                 k => ` ${rar(A.CD.c.r[k])}`,
               ),
               rec(
                 best(pkD, o => o.v),
                 'Most rating from packs in a day',
                 b => d1(b.o.v) + ' rating',
-                o => `${dt(o.k)}, ${N(o.n)} packs`,
+                o => `${dt(o.k)}, ${N(o.n)} packs with a card list`,
                 o => records({ ty: [T('pack'), T('pack_free')] }, [o.k, o.k]),
               ),
               plRec(
                 'Most packs of one player',
                 C.gather(
-                  pk.filter(i => P1(i) >= 0),
+                  x.ix.filter(i => (X.ty[i] === T('pack') || X.ty[i] === T('pack_free')) && P1(i) >= 0),
                   i => P1(i),
                 ),
                 o => (o.n > 1 ? o.n : null),
@@ -468,7 +472,7 @@ page(
               end != null && {
                 title: 'Longest wait for a Legendary or better',
                 fig: N(dry) + (dry === 1 ? ' pack' : ' packs'),
-                who: 'Ended ' + dt(X.day[end]),
+                who: end === pk[pk.length - 1] ? 'Still going' : 'Ended ' + dt(X.day[end]),
                 go: () => txSheet(end),
               },
             ],
@@ -479,7 +483,7 @@ page(
     const group = k => {
         const subs = lists[k].map(([n, l]) => [n, l.filter(Boolean)]).filter(s => s[1].length),
           e = h(
-            `<div class="rgp">${k && !PH.matches ? `<h2>${GROUPS.find(g => g[0] === k)[1]}</h2>` : ''}${
+            `<div class="rgp">${k ? `<h2${PH.matches ? ' class="vh"' : ''}>${GROUPS.find(g => g[0] === k)[1]}</h2>` : ''}${
               subs
                 .map(
                   ([n, l], s) =>

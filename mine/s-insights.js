@@ -3,6 +3,7 @@ import * as C from './calc.js';
 import * as A from './app.js';
 import { N, esc, h, fig } from './charts.js';
 import { T, D, h1, amt, rateOf, beven, P1, PASS, money } from './kit.js';
+import { dayEarn } from './s-earnings.js';
 const { S, ctx, records, go, goPass, page, sg, pc, d1, dt, pname, person, spn, lead, table, sheet, explain } = A;
 /* ---------- Insights: rules over your own figures, nothing guessed ----------
    Each one is { w: weight, k: 'up' going well | 'dn' costing you | '' worth knowing, t: the finding, p: why it matters,
@@ -17,7 +18,7 @@ const passSheet = (title, note, id, rows, label, fig1) => {
       [
         { k: 'p', n: 'Pass', l: 1, f: m => PASS(m.p) },
         { k: 's', n: label, f: fig1, m: 1 },
-        { k: 'i', n: 'Put in', f: m => N(m.inv) },
+        { k: 'i', n: 'Invested', f: m => N(m.inv) },
         { k: 'b', n: 'Got back', f: m => N(m.earn + m.sale) },
       ],
       rows,
@@ -69,7 +70,7 @@ function insights() {
       7,
       'up',
       `Your best 10 passes made ${pc((prof.slice(0, 10).reduce((a, m) => a + m.profit, 0) / tp) * 100)} of your winnings`,
-      `${N(prof.length)} of ${N(inv.length)} passes are ahead${when}. The best is ${esc(prof[0].p.name)} at ${sg(prof[0].profit)}.`,
+      `${N(prof.length)} of ${N(inv.length)} passes you put rax into are ahead${when}. The best of them is ${esc(prof[0].p.name)} at ${sg(prof[0].profit)}.`,
       `Open ${esc(prof[0].p.name)}`,
       () => goPass(prof[0].p),
     );
@@ -77,8 +78,8 @@ function insights() {
     add(
       6,
       'up',
-      `${N(prof.length)} of ${N(inv.length)} passes ${prof.length === 1 ? 'is' : 'are'} ahead`,
-      `The best is ${esc(prof[0].p.name)} at ${sg(prof[0].profit)}${when}.`,
+      `${N(prof.length)} of ${N(inv.length)} passes you put rax into ${prof.length === 1 ? 'is' : 'are'} ahead`,
+      `The best of them is${esc(prof[0].p.name)} at ${sg(prof[0].profit)}${when}.`,
       `Open ${esc(prof[0].p.name)}`,
       () => goPass(prof[0].p),
     );
@@ -207,9 +208,9 @@ function insights() {
   const mon = C.narrow(S)
     ? []
     : C.gather(
-        x.ix.filter(i => X.role[i] === C.EARN),
-        i => C.ym(X.day[i]),
-        i => amt(i),
+        [...dayEarn()] /* by game day, the same as Earnings and Records */,
+        e => C.ym(e[0]),
+        e => e[1],
       ).sort((a, b) => b.v - a.v);
   if (mon.length > 2) {
     const m = new Date(mon[0].k + '-15').toLocaleDateString('en-US', { month: 'long', year: 'numeric' }),
@@ -218,7 +219,7 @@ function insights() {
       5,
       'up',
       `${m} was your best month for earnings`,
-      `${N(mon[0].v)} rax, ${pc((mon[0].v / all) * 100)} of the earnings in your rax history${when}.`,
+      `${N(mon[0].v)} rax by game day, ${pc((mon[0].v / all) * 100)} of the earnings in your rax history${when}.`,
       "See that month's earnings",
       () => {
         const a = C.dnum(mon[0].k + '-01'),
@@ -293,7 +294,7 @@ page(
       h1('Insights'),
       lead(l.length ? list(bits) + '.' : none()),
       ...by.filter(g => g[3].length).map(g => fig(g[1], '', rowsOf(g[3]))),
-      h('<p class="infine">Worked out from your own records by fixed rules. Tap one to see what is behind it.</p>'),
+      l.length ? h('<p class="infine">All worked out from your own records.</p>') : null,
     ];
   },
   { need: 'F' },

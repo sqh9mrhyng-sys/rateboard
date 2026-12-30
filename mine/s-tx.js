@@ -4,7 +4,7 @@ import * as A from './app.js';
 import { N, esc, h } from './charts.js';
 import { D, money, h1, amt, cls, P1, btn, label, nameOfTx, packName, passAt, season } from './kit.js';
 import { groupBox, groupSheet } from './s-swaps.js';
-import { packCards } from './s-packs.js';
+import { packCards, packTitle } from './s-packs.js';
 const { S, ctx, set, box, lead, sheet, go, goPass, page, sg, tone, d1, dt, when, clock, span, person, rar, pface, tag, spn, api, toast, LS, $, $$ } =
   A;
 /* ---------- Any list of records: only the rows on screen are drawn, so 100,000 scroll as easily as 100 ---------- */
@@ -14,7 +14,8 @@ const WIDE = 820,
   RHN = 86,
   DH = 36;
 const cap = s => (s ? s[0].toUpperCase() + s.slice(1) : ''),
-  title = i => cap(nameOfTx(i) || label(i)),
+  /* A pack with no one player or team in it says which pack it was. */
+  title = i => cap(/^pack/.test(D().TY[D().ty[i]]) && P1(i) < 0 && D().t[i] < 0 ? packTitle(i) : nameOfTx(i) || label(i)),
   dayName = d => new Date(C.iso(d) + 'T12:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }),
   whole = v => Math.round(v) || 0 /* profits carry fractions, and −0.3 must not print as −0 */,
   count = n => `${N(n)} ${n === 1 ? 'record' : 'records'}`;
@@ -211,7 +212,7 @@ function txSheet(i) {
     ps = passAt(i),
     rowf = (a, b) => (b == null || b === '' ? '' : `<div><dt>${a}</dt><dd>${b}</dd></div>`),
     body = h('<div class="txs"></div>'),
-    src = { L: 'Rax ledger', P: 'Pack history', B: 'Closed bids', U: 'Closed listings' }[id[0]],
+    src = { L: 'Rax history', P: 'Pack history', B: 'Closed bids', U: 'Closed listings' }[id[0]],
     pack = X.pk[i] ? h('<section tabindex="-1"><h3>The pack</h3><div class="wait sm"><i></i></div></section>') : null,
     link = (k, t) =>
       `<button type="button" class="txl" ${k}><span>${t}</span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m8 5 5 5-5 5"/></svg></button>`,
@@ -225,7 +226,7 @@ function txSheet(i) {
       pack ? link('data-pk', 'Cards in this pack') : X.fr[i] >= 0 ? link(`data-t="${X.fr[i]}"`, 'Where this card came from') : '',
       g ? link(`data-g="${X.g[i]}"`, g.kind === '160' ? 'The whole 160' : 'The whole swap') : '',
     ].join('');
-  body.innerHTML = `<div class="txh">${P1(i) >= 0 ? pface(P1(i), 52) : ''}<div><b>${esc(title(i))}</b><span>${esc(season(i))}</span></div>${X.role[i] ? `<strong class="${tone(amt(i))}">${sg(amt(i))}</strong>` : ''}</div><p class="txq">${story(i)}</p><dl class="dl2">${rowf('Kind', esc(label(i)) + (X.ov[i] ? ' ' + tag('Changed by you') : ''))}${rowf('When', when(X.at[i]))}${rowf('With', X.w[i] >= 0 ? esc(person(X.w[i])) : '')}${rowf('Card', X.c[i] ? `${rar(X.ra[i])} ${X.r[i] != null ? d1(X.r[i]) + ' rating' : ''}<small>#${X.c[i]} on Real</small>` : '')}${rowf('Price', X.x[i] != null && X.role[i] ? N(X.x[i]) : '')}${rowf("Real's cut", X.f[i] ? N(X.f[i]) : '')}${rowf('Bids', X.bd[i])}${rowf('Cards in the pack', X.nc[i] ? `${X.nc[i]}, ${d1(X.r[i])} rating in all` : '')}${rowf('Real says', X.d[i] >= 0 ? esc(X.str[X.d[i]]) : '')}${rowf('From', src)}${rowf('Record', `<code>${id}</code>`)}</dl>${links ? `<nav class="txls" aria-label="Go to">${links}</nav>` : ''}`;
+  body.innerHTML = `<div class="txh">${P1(i) >= 0 ? pface(P1(i), 52) : ''}<div><b>${esc(title(i))}</b><span>${esc(season(i))}</span></div>${X.role[i] ? `<strong class="${tone(amt(i))}">${sg(amt(i))}</strong>` : ''}</div><p class="txq">${story(i)}</p><dl class="dl2">${X.ov[i] ? rowf('Kind', `${esc(label(i))} ${tag('Changed by you')}`) : ''}${rowf('When', when(X.at[i]))}${rowf('With', X.w[i] >= 0 ? esc(person(X.w[i])) : '')}${rowf('Card', X.c[i] ? `${rar(X.ra[i])} ${X.r[i] != null ? d1(X.r[i]) + ' rating' : ''}<small>#${X.c[i]} on Real</small>` : '')}${rowf('Price', X.x[i] != null && X.role[i] ? N(X.x[i]) : '')}${rowf("Real's cut", X.f[i] ? N(X.f[i]) : '')}${rowf('Bids', X.bd[i])}${rowf('Cards in the pack', X.nc[i] ? `${X.nc[i]}, ${d1(X.r[i])} rating in all` : '')}${rowf('Real says', X.d[i] >= 0 ? esc(X.str[X.d[i]]) : '')}${rowf('Source', src)}${rowf('Record', `<code>${id}</code>`)}</dl>${links ? `<nav class="txls" aria-label="Go to">${links}</nav>` : ''}`;
   if (X.b[i] != null || X.pr[i] != null)
     body.append(
       h(
@@ -253,7 +254,7 @@ function txSheet(i) {
       ),
     );
   const f = h(
-      `<section class="own"><h3>Yours</h3><textarea rows="2" maxlength="2000" placeholder="Add a note" aria-label="Note"${A.RO ? ' disabled' : ''}>${esc(nt[0])}</textarea><div class="ownr"><label class="tgl"><input type="checkbox"${nt[1] ? ' checked' : ''}${A.RO ? ' disabled' : ''}> Bookmark</label></div>${!A.RO && (X.role[i] || id[0] === 'L') ? `<label class="fl">Kind of record<select>${X.TY.map((t, k) => `<option value="${t}"${k === X.ty[i] ? ' selected' : ''}>${esc(X.types[t])}</option>`).join('')}</select></label>` : ''}<p class="mu">Your changes are kept apart from Real's records, survive every sync, and are listed under Data &amp; Sync.</p></section>`,
+      `<section class="own"><h3>Yours</h3><textarea rows="2" maxlength="2000" placeholder="Add a note" aria-label="Note"${A.RO ? ' disabled' : ''}>${esc(nt[0])}</textarea><div class="ownr"><label class="tgl"><input type="checkbox"${nt[1] ? ' checked' : ''}${A.RO ? ' disabled' : ''}> Bookmark</label></div>${!A.RO && (X.role[i] || id[0] === 'L') ? `<label class="fl">Kind of record<select>${X.TY.map((t, k) => `<option value="${t}"${k === X.ty[i] ? ' selected' : ''}>${esc(X.types[t])}</option>`).join('')}</select></label>` : ''}<p class="mu">Your changes are kept apart from Real's records, and are listed under Your data.</p></section>`,
     ),
     ta = $('textarea', f),
     ck = $('input', f),
@@ -305,11 +306,7 @@ function txSheet(i) {
     else if (q.w) go('swaps/' + q.w);
     else if (q.g) groupSheet(X.groups[+q.g]);
     else if ('pass' in q) goPass(X.passes[ps]);
-    else {
-      set({ pl: P1(i) }, 1);
-      A.bar();
-      go('transactions');
-    }
+    else A.records({ pl: P1(i) });
   });
 }
 /* After a correction the server works everything out again; the page picks up the new files when they're ready. */
@@ -345,7 +342,7 @@ page(
   () => {
     const X = D(),
       x = ctx();
-    let f = { q: '', kind: '', ...BLANK, sort: 'new', ...LS.get('txf', {}) };
+    let f = { q: '', kind: '', ...BLANK, sort: 'new', ...LS.get('txf', {}), ...(A.RO ? { mk: 0 } : {}) };
     f.q = '';
     const kinds = new Map();
     for (const i of x.ix) kinds.set(X.ty[i], (kinds.get(X.ty[i]) || 0) + 1);
@@ -403,7 +400,7 @@ page(
         nar = ranged(),
         all = !q && kd == null && !nar;
       more.textContent = nar ? `More (${nar} on)` : 'More';
-      rg.textContent = nar ? `Ranges (${nar} on)` : 'Ranges';
+      rg.textContent = nar ? `More filters (${nar} on)` : 'More filters';
       sum.replaceChildren(
         lead(
           cur.length
@@ -416,7 +413,7 @@ page(
         sum.append(h(`<p class="txnote">Overview says ${sg(x.T.net)} because it counts pass earnings as Real shows them on each pass.</p>`));
       if (!cur.length && !all)
         sum.append(
-          btn('Clear search, kind and ranges', () => {
+          btn('Clear search and filters', () => {
             Object.assign(f, BLANK, { q: '', kind: '' });
             se.value = '';
             ks.value = '';
@@ -425,7 +422,7 @@ page(
         );
       holder.replaceChildren(...(cur.length ? [txList(cur, { full: 1 })] : []));
     };
-    const se = h('<input type="search" class="inp" placeholder="Search names, people, notes, IDs" aria-label="Search records">');
+    const se = h(`<input type="search" class="inp" placeholder="Name, person or ${A.RO ? 'ID' : 'note'}" aria-label="Search records">`);
     let tm;
     se.oninput = () => {
       clearTimeout(tm);
@@ -447,7 +444,7 @@ page(
     const kf = pick(
         'Kind of record',
         'txkind',
-        [['', 'All kinds'], ...[...kinds].sort((a, b) => b[1] - a[1]).map(([k, c]) => [k, `${X.types[X.TY[k]]} (${N(c)})`])],
+        [['', 'All kinds'], ...[...kinds].sort((a, b) => b[1] - a[1]).map(([k, c]) => [k, X.types[X.TY[k]] + (A.PH.matches ? '' : ` (${N(c)})`)])],
         f.kind,
         v => (f.kind = v),
       ),
@@ -479,13 +476,13 @@ page(
           )
           .join('')}<h3>Came from</h3><div class="opts">${[
           ['', 'Anywhere'],
-          ['L', 'Rax ledger'],
+          ['L', 'Rax history'],
           ['P', 'Pack history'],
           ['B', 'Closed bids'],
           ['U', 'Closed listings'],
         ]
           .map(([v, l]) => `<button type="button" data-src="${v}" aria-pressed="${f.src === v}">${l}</button>`)
-          .join('')}</div><h3>Yours</h3><div class="opts">${[
+          .join('')}</div><h3 class="own">Yours</h3><div class="opts own">${[
           [0, 'All'],
           [1, 'Bookmarked'],
           [2, 'With a note'],
@@ -493,7 +490,7 @@ page(
           .map(([v, l]) => `<button type="button" data-mk="${v}" aria-pressed="${f.mk === v}">${l}</button>`)
           .join('')}</div></div>`,
       );
-      const d = sheet('Ranges', b, {
+      const d = sheet('More filters', b, {
         foot: [
           btn('Reset', () => {
             Object.assign(f, BLANK);
@@ -579,7 +576,7 @@ page(
       });
     };
     /* A computer has room for all three; a phone puts them behind More. */
-    const rg = btn('Ranges', ranges, 'txwide'),
+    const rg = btn('More filters', ranges, 'txwide'),
       sv = btn('Saved', saved, 'txwide'),
       ex = btn('Export', out, 'txwide'),
       more = btn(
@@ -589,7 +586,7 @@ page(
             d = sheet('More', b);
           b.append(
             ...[
-              [ranged() ? `Ranges (${ranged()} on)` : 'Ranges, source and bookmarks', ranges],
+              [ranged() ? `More filters (${ranged()} on)` : 'More filters', ranges],
               ['Saved filters', saved],
               ['Export or print', out],
             ].map(([t, fn]) =>
@@ -608,7 +605,7 @@ page(
         'txmore',
       );
     run();
-    return [h1('Transactions'), sum, box('txtools', se, kf, so, more, rg, sv, ex), holder];
+    return [h1('Transactions'), sum, box('txtools', se, more, kf, so, rg, sv, ex), holder];
   },
   {},
 );
@@ -636,8 +633,7 @@ const rowOf = i => {
     part_of: X.g[i] >= 0 ? (X.groups[X.g[i]].kind === '160' ? '160 ' : 'Swap ') + X.groups[X.g[i]].k : '',
     match: X.g[i] >= 0 ? C.CONF[X.cf[i]] : '',
     source: { L: 'ledger', P: 'packs', B: 'bids', U: 'listings' }[X.id[i][0]],
-    bookmarked: (X.notes[X.id[i]] || [])[1] ? 'yes' : '',
-    note: (X.notes[X.id[i]] || [''])[0],
+    ...(A.RO ? {} : { bookmarked: (X.notes[X.id[i]] || [])[1] ? 'yes' : '', note: (X.notes[X.id[i]] || [''])[0] }),
   };
 };
 function save(kind, ix) {
@@ -677,4 +673,8 @@ function printTx(ix) {
   e.remove();
 }
 
-export { txList, txSheet };
+/* Records inside a section. A phone gets the newest few and a way to the rest, never a list that scrolls inside the page. */
+const txFew = (ix, height, all) =>
+  A.PH.matches && ix.length > 6 ? box('', txList(ix.slice(0, 5), { h: 900 }), btn(`See all ${N(ix.length)}`, all, 'wd')) : txList(ix, { h: height });
+
+export { txList, txFew, txSheet };

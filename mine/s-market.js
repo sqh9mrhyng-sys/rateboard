@@ -258,11 +258,7 @@ function against(l, deal, buy) {
             pc((k / n) * 100),
             { k: 'e', s: `${N(k)} of ${many(n, buy ? 'buy' : 'sale')}` },
           ],
-          [
-            buy ? `Paid ${more} than today's prices` : `Sold for ${more} than today's prices`,
-            N(Math.abs(d)),
-            { k: 'e', c: tone(buy ? -d : d), s: 'rax, all of them together' },
-          ],
+          [buy ? `Paid ${more} than today` : `Sold for ${more} than today`, N(Math.abs(d)), { k: 'e', c: tone(buy ? -d : d), s: 'rax in all' }],
         ])
       : h('<p class="nil">No card here has both a rating and a price today.</p>'),
   ];
@@ -278,7 +274,7 @@ function summary(m) {
     bk = nb(),
     rp = sum(re, i => X.pr[i]),
     rw = re.filter(i => X.pr[i] > 0).length,
-    per = x.all ? '' : ' in this period',
+    per = x.all ? '' : ' in these dates',
     kept = x.all && re.length < ob.length / 2,
     cut = sum(os, i => X.x[i] - amt(i)),
     list = sum(x.ix, i => (X.ty[i] === T('fee') ? -amt(i) : 0)),
@@ -312,7 +308,7 @@ function summary(m) {
       ['Received from sales', N(vs), { s: many(m.cards(os), 'card'), now: vs, p: p.vs }],
       ['Sales minus spending', sg(vs - vb), { c: tone(vs - vb), s: kept && vs < vb ? 'You kept most of what you bought' : '' }],
       [
-        'Profit on all sales',
+        'Profit on sales',
         dash(fl, () => sg(t.profit)),
         {
           c: tone(t.profit),
@@ -420,7 +416,7 @@ function summary(m) {
               ['hour', 'Busiest hours'],
             ],
           ),
-        { note: 'Players, partners, sports, seasons, cards, days and hours' },
+        { note: 'By player, partner, sport, day and more' },
       ),
     ),
   ];
@@ -435,7 +431,7 @@ function side(m, buy) {
     wonN = buy ? t.won : t.sold,
     was = buy ? p.vb : p.vs,
     key = buy ? 'mb' : 'ms';
-  if (!l.length) return [lead(`You ${buy ? 'bought' : 'sold'} no cards here${x.all ? '' : ' in this period'}.`)];
+  if (!l.length) return [lead(`You ${buy ? 'bought' : 'sold'} no cards here${x.all ? '' : ' in these dates'}.`)];
   return [
     lead(
       pt == null
@@ -458,7 +454,7 @@ function side(m, buy) {
         },
       ],
       [
-        'For each rating point',
+        'Rax per rating point',
         d1(pt),
         {
           ex: 'mk',
@@ -571,7 +567,7 @@ function profit(m) {
     x = ctx(),
     t = x.T,
     { fl } = m;
-  if (!fl.length) return [lead(`No sale here has a known cost${x.all ? '' : ' in this period'}, so there's no profit to show.`)];
+  if (!fl.length) return [lead(`No sale here has a known cost${x.all ? '' : ' in these dates'}, so there's no profit to show.`)];
   const hold = fl.map(i => X.h[i]).filter(v => v != null),
     won = l => l.filter(i => X.pr[i] > 0).length,
     fp = C.gather(
@@ -637,7 +633,7 @@ page(
   () => {
     const m = trades();
     return [
-      h1('Marketplace'),
+      h1('Market'),
       m.ob.length || m.os.length || m.fl.length
         ? parts('mk', [
             ['sum', 'Summary', () => summary(m)],

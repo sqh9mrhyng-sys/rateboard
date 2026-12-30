@@ -110,16 +110,22 @@ export const SC = {
   sc = i => SC[D.sports[i]] || '#6b7f9e',
   spn = i => C.SPN[D.sports[i]] || String(D.sports[i] || 'Not tied to a sport').toUpperCase();
 export const RC = ['#8594ab', '#4f9ee8', '#5fbf7a', '#f0913a', '#e5595d', '#a77bf0', '#f2c14e', '#e0559c'];
-export const sg = v => (v == null ? '–' : (v > 0 ? '+' : v < 0 ? '−' : '') + N(Math.abs(v))),
+export const sg = v => (v == null ? '–' : (Math.abs(v) < 0.5 ? '' : v > 0 ? '+' : v < 0 ? '−' : '') + N(Math.abs(v))),
   sk = v => (v == null ? '–' : (v > 0 ? '+' : v < 0 ? '−' : '') + K(Math.abs(v))),
   tone = v => (v > 0 ? 'up' : v < 0 ? 'dn' : ''),
   pc = (v, d = 0) => (v == null || !isFinite(v) ? '–' : (v < 0 ? '−' : '') + Math.abs(v).toFixed(d) + '%'),
   d1 = v => (v == null || !isFinite(v) ? '–' : (Math.round(v * 10) / 10 || 0).toLocaleString('en-US').replace('-', '−'));
 export const dt = (d, y = 1) =>
     new Date(C.iso(d) + 'T12:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(y ? { year: 'numeric' } : {}) }),
-  when = at =>
-    new Date(at).toLocaleString('en-US', { timeZone: S.tz, month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }),
-  clock = at => new Date(at).toLocaleTimeString('en-US', { timeZone: S.tz, hour: 'numeric', minute: '2-digit' });
+  when = at => zoned(at, { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }, 'w'),
+  clock = at => zoned(at, { hour: 'numeric', minute: '2-digit' }, 'c');
+/* One formatter for each kind and zone, kept: building one for every record made an export of the whole history take half a minute. */
+const FMT = new Map(),
+  zoned = (at, o, k) => {
+    let f = FMT.get(k + S.tz);
+    if (!f) FMT.set(k + S.tz, (f = new Intl.DateTimeFormat('en-US', { timeZone: S.tz, ...o })));
+    return f.format(at);
+  };
 export const span = ms => {
   if (ms == null) return '–';
   const s = Math.round(ms / 1000),
@@ -164,7 +170,8 @@ document.addEventListener(
   true,
 );
 export const tag = (t, c) => `<span class="tg${c ? ' ' + c : ''}">${t}</span>`,
-  est = '<abbr class="est" title="Estimated">est.</abbr>';
+  est = '<span class="est" title="Estimated"><span aria-hidden="true">est.</span><span class="vh">estimated</span></span>';
+const proj = '<span class="est" title="Projected"><span aria-hidden="true">proj.</span><span class="vh">projected</span></span>';
 
 /* Every headline figure explains itself: what kind of number it is and how it's worked out. */
 export const KIND = {
@@ -191,7 +198,7 @@ export const EX = {
   ],
   value: [
     'e',
-    "Rating of each pass you hold × the median price per rating point that player's cards sold for on Bulk in the last 45 days (his season's median price when he has fewer than 3 sales), less Real's 10%. Passes with no price are left out, and so are team passes, because their rating is the same player cards again.",
+    "The rating of each pass you hold, times what a rating point of that player usually sold for on Bulk in the last 45 days, less Real's 10%. With fewer than 3 sales, his season's usual price is used. Passes with no price are left out, and so are team passes, because they count the same player cards again.",
   ],
   ret: ['e', 'Net cash flow + estimated value of what you still hold.'],
   roi: ['e', '(Earnings + sales + estimated value − spending) ÷ spending.'],
@@ -206,7 +213,7 @@ export const EX = {
     'v',
     "The number Real shows on each pass, added up. It already includes On This Day claims. Passes you no longer had when the import began aren't in it.",
   ],
-  passes: ['v', "What your passes paid in these dates, from Real's ledger. For All time it's the number shown on each pass instead."],
+  passes: ['v', "What Real paid you for your passes in these dates. For All time it's the number shown on each pass instead."],
   est: [
     'r',
     "His games from the day you got the pass, each at the multiplier your rating gave you that day, fitted so the days add up to Real's total for the pass.",
@@ -222,10 +229,11 @@ export function explain(title, k, extra) {
 }
 
 /* ---- Sheets: a drawer on a computer, a bottom sheet on a phone ---- */
+let sheets = 0;
 export function sheet(title, body, o = {}) {
   hideTip();
   const d = h(
-      `<dialog class="sh${o.wide ? ' wide' : ''}" aria-label="${esc(title)}"><div class="shi"><header><h2>${title}</h2><button type="button" class="ib" aria-label="Close" data-x><svg viewBox="0 0 20 20"><path d="m5 5 10 10M15 5 5 15"/></svg></button></header><div class="shb"></div>${o.foot ? '<footer></footer>' : ''}</div></dialog>`,
+      `<dialog class="sh${o.wide ? ' wide' : ''}" aria-labelledby="shh${++sheets}"><div class="shi"><header><h2 id="shh${sheets}">${title}</h2><button type="button" class="ib" aria-label="Close" data-x><svg viewBox="0 0 20 20"><path d="m5 5 10 10M15 5 5 15"/></svg></button></header><div class="shb"></div>${o.foot ? '<footer></footer>' : ''}</div></dialog>`,
     ),
     b = $('.shb', d);
   typeof body === 'string' ? (b.innerHTML = body) : b.append(body);
@@ -259,14 +267,15 @@ export function toast(t, bad) {
 /* ---- Lists of figures: label, number, change on the period before ---- */
 export function facts(rows, o = {}) {
   const el = h(
-    `<dl class="fx${o.cls ? ' ' + o.cls : ''}">${rows
+    `<ul class="fx${o.cls ? ' ' + o.cls : ''}">${rows
       .filter(Boolean)
       .map((r, i) => {
         const [l, v, x = {}] = r,
           ch = x.p != null && ctx().R.prev && S.cmp && isFinite(x.now) ? delta(x.now, x.p, x.good) : '';
-        return `<div><button type="button" data-i="${i}"${x.go || x.ex ? '' : ' class="st" tabindex="-1"'}><dt>${esc(l)}${x.k === 'e' || x.k === 'p' ? ` ${x.k === 'p' ? '<abbr class="est" title="Projected">proj.</abbr>' : est}` : ''}</dt><dd class="${x.c || ''}">${v}${x.s ? `<small>${x.s}</small>` : ''}${ch}</dd></button></div>`;
+        const on = x.go || x.ex;
+        return `<li><${on ? `button type="button" data-i="${i}"` : 'div'} class="fxr${on ? '' : ' st'}"><span class="fxl">${esc(l)}${x.k === 'p' ? ' ' + proj : x.k === 'e' ? ' ' + est : ''}</span> <span class="fxv ${x.c || ''}">${v}${x.s ? `<small>${x.s}</small>` : ''}${ch}</span></${on ? 'button' : 'div'}></li>`;
       })
-      .join('')}</dl>`,
+      .join('')}</ul>`,
   );
   const l = rows.filter(Boolean);
   el.onclick = e => {
@@ -283,7 +292,7 @@ export function delta(a, b, good = 1) {
   if (!b) return '<small class="dl">new</small>';
   const p = ((a - b) / Math.abs(b)) * 100,
     c = Math.abs(p) < 0.5 ? '' : p > 0 === good > 0 ? 'up' : 'dn';
-  return `<small class="dl ${good ? c : ''}">${p > 0 ? '▲' : p < 0 ? '▼' : ''} ${Math.abs(p) > 999 ? '999%+' : Math.abs(p).toFixed(0) + '%'}</small>`;
+  return `<small class="dl ${good ? c : ''}">${p > 0 ? '<span aria-hidden="true">▲</span><span class="vh">up </span>' : p < 0 ? '<span aria-hidden="true">▼</span><span class="vh">down </span>' : ''} ${Math.abs(p) > 999 ? '999%+' : Math.abs(p).toFixed(0) + '%'}</small>`;
 }
 
 /* The 2 to 4 figures a section is about. Same rows as facts(); each one opens its records or explains itself. */
@@ -295,7 +304,7 @@ export function tiles(rows, o = {}) {
           const [t, v, x = {}] = r,
             ch = x.p != null && ctx().R.prev && S.cmp && isFinite(x.now) ? delta(x.now, x.p, x.good) : '',
             on = x.go || x.ex;
-          return `<div role="listitem"><${on ? `button type="button" data-i="${i}"` : 'div'} class="tle"><span class="tll">${esc(t)}${x.k === 'e' ? ' ' + est : x.k === 'p' ? ' <abbr class="est" title="Projected">proj.</abbr>' : ''}</span><b class="${x.c || ''}">${v}</b>${ch || x.s ? `<span class="tls2">${ch}${x.s || ''}</span>` : ''}</${on ? 'button' : 'div'}></div>`;
+          return `<div role="listitem"><${on ? `button type="button" data-i="${i}"` : 'div'} class="tle"><span class="tll">${esc(t)}${x.k === 'e' ? ' ' + est : x.k === 'p' ? ' ' + proj : ''}</span><b class="${x.c || ''}">${v}</b>${ch || x.s ? `<span class="tls2">${ch}${x.s || ''}</span>` : ''}</${on ? 'button' : 'div'}></div>`;
         })
         .join('')}</div>`,
     );
@@ -381,7 +390,8 @@ export function parts(id, list, label) {
 }
 
 /* ---- Tables. cols: [{ k, n, f (html), v (sort value), l (left), hide: 1 (left out on a phone unless picked), t (hint),
-   m: 1 (the figure a phone card leads with; without it, the column it's sorted by, else the last one) }]
+   m: 1 (the figure a phone card leads with; without it, the column it's sorted by, else the last one),
+   pl (its label on a phone card, '' for none) }]
    On a phone each row is a card: the first column is its name, the m column its figure, the rest go on a second line. ---- */
 export const PH = matchMedia('(max-width: 699px)');
 const drawn = new Set();
@@ -439,7 +449,7 @@ export function table(id, cols, rows, o = {}) {
       host.innerHTML = `<ul class="cds">${part
         .map((r, i) => {
           const li = rest.map(c => [c, c.f(r, i)]).filter(x => String(x[1]).trim() !== '' && x[1] !== '–');
-          return `<li class="cd${o.go ? ' go' : ''}" data-r="${i}"><div class="cd1">${o.go ? `<button type="button" class="cdt">${cols[0].f(r, i)}</button>` : `<div class="cdt">${cols[0].f(r, i)}</div>`}${L ? `<div class="cdv ${L.c ? L.c(r) : ''}"><b>${L.f(r, i)}</b>${L.n ? `<small>${L.n}</small>` : ''}</div>` : ''}</div>${li.length ? `<div class="cd2">${li.map(([c, v]) => `<span class="${c.c ? c.c(r) : ''}">${c.n ? `<small>${c.n}</small> ` : ''}${v}</span>`).join('')}</div>` : ''}</li>`;
+          return `<li class="cd${o.go ? ' go' : ''}" data-r="${i}"><div class="cd1">${o.go ? `<button type="button" class="cdt">${cols[0].f(r, i)}</button>` : `<div class="cdt">${cols[0].f(r, i)}</div>`}${L ? `<div class="cdv ${L.c ? L.c(r) : ''}"><b>${L.f(r, i)}</b>${(L.pl ?? L.n) ? `<small>${L.pl ?? L.n}</small>` : ''}</div>` : ''}</div>${li.length ? `<div class="cd2">${li.map(([c, v]) => `<span class="${c.c ? c.c(r) : ''}">${(c.pl ?? c.n) ? `<small>${c.pl ?? c.n}</small> ` : ''}${v}</span>`).join('')}</div>` : ''}</li>`;
         })
         .join('')}</ul>`;
     } else
@@ -454,6 +464,7 @@ export function table(id, cols, rows, o = {}) {
       sc
         ? `, by ${String(sc.n)
             .replace(/<[^>]+>/g, '')
+            .replace(/,? est\.$/, '')
             .toLowerCase()}`
         : ''
     }`;
@@ -496,9 +507,9 @@ export function table(id, cols, rows, o = {}) {
       now = () => cols.slice(1).filter(vis),
       body = h('<div></div>'),
       paint = () => {
-        body.innerHTML = `${sb.length > 1 ? `<h3>Sort by</h3><div class="opts">${sb.map(c => `<button type="button" data-by="${c.k}" aria-pressed="${sort === c.k}">${c.n}${sort === c.k ? (dir < 0 ? ' ↓' : ' ↑') : ''}</button>`).join('')}</div><p class="mu">Tap the same one again to turn the order round.</p>` : ''}${
+        body.innerHTML = `${sb.length > 1 ? `<h3>Sort by</h3><div class="opts">${sb.map(c => `<button type="button" data-by="${c.k}" aria-pressed="${sort === c.k}">${c.n}${sort === c.k ? `<span aria-hidden="true">${dir < 0 ? ' ↓' : ' ↑'}</span><span class="vh">, ${dir < 0 ? 'descending' : 'ascending'}</span>` : ''}</button>`).join('')}</div><p class="mu">Tap the same one again to turn the order round.</p>` : ''}${
           cols.length > 3
-            ? `<h3>Figures on each card</h3><div class="ck1">${cols
+            ? `<h3>Figures to show</h3><div class="ck1">${cols
                 .slice(1)
                 .map(c => `<label><input type="checkbox" value="${c.k}"${now().includes(c) ? ' checked' : ''}> ${c.n}</label>`)
                 .join('')}</div>`
@@ -555,6 +566,19 @@ export const row = (...c) => {
     e.append(...c.filter(Boolean));
     return e;
   };
+
+/* Redrawing a part of the page must not drop keyboard focus: the same control (or the nearest thing) gets it back. */
+function hold(root, sel) {
+  const a = document.activeElement;
+  if (!a || a === root || !root.contains(a)) return () => {};
+  const key = ['data-p', 'data-more', 'data-f', 'data-find', 'data-v', 'data-s', 'data-i'].find(k => a.hasAttribute(k)),
+    q = key ? `${a.tagName}[${key}="${CSS.escape(a.getAttribute(key))}"]` : a.tagName,
+    i = [...root.querySelectorAll(q)].indexOf(a);
+  return () => {
+    const l = root.querySelectorAll(q);
+    (l[i] || root.querySelector(sel) || root).focus({ preventScroll: true });
+  };
+}
 
 /* ---- What's picked right now ---- */
 let CX = null;
@@ -616,7 +640,8 @@ export function set(p, quiet) {
     show(1);
   }
 }
-export const clear = () => set({ sp: [], se: 0, pl: -1, tm: -1, ra: 0, ty: [], w: -1, me: '', cf: -1 });
+const NONE = { sp: [], se: 0, pl: -1, tm: -1, ra: 0, ty: [], w: -1, me: '', cf: -1 };
+export const clear = () => set({ ...NONE });
 export const xlab = (b, by) => {
     const d = new Date(C.iso(b[0]) + 'T12:00');
     return by === 'month'
@@ -637,9 +662,26 @@ export const records = (p = {}, days) => {
     q.a = C.iso(days[0]);
     q.b = C.iso(days[1]);
   }
+  visit(q, 'transactions');
+};
+/* Open a section with filters that are only for that visit: coming back to where you were brings your own ones back, unless you
+   changed them in between. */
+let trip = null;
+export const visit = (q, to) => {
+  const from = location.hash,
+    old = { ...S };
   set(q, 1);
   bar();
-  go('transactions');
+  trip = from === '#' + to ? null : { from, old, now: JSON.stringify(S) };
+  go(to);
+};
+const home = () => {
+  if (!trip || location.hash !== trip.from) return;
+  if (JSON.stringify(S) === trip.now) {
+    set(trip.old, 1);
+    bar();
+  }
+  trip = null;
 };
 
 /* ---- Moving around ---- */
@@ -649,7 +691,7 @@ export const NAV = [
   ['players', 'Players', 'M10 9.5a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM4 17c.4-3.2 2.7-5 6-5s5.600 1.800 6 5'],
   ['sports', 'Sports', 'M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM3 10h14M10 3c2.500 2 2.500 12 0 14M10 3c-2.500 2-2.500 12 0 14'],
   ['packs', 'Packs', 'M5 3.500h10v13H5zM5 6.500h10M8.500 11.500l1.500-2 1.500 2-1.500 2z'],
-  ['market', 'Marketplace', 'M3.500 7 5 3.500h10L16.500 7M4 7v9.500h12V7M3.500 7h13M8 16.500V11h4v5.500'],
+  ['market', 'Market', 'M3.500 7 5 3.500h10L16.500 7M4 7v9.500h12V7M3.500 7h13M8 16.500V11h4v5.500'],
   ['swaps', 'Swaps', 'M4 7.500h11l-3-3M16 12.500H5l3 3'],
   ['160s', '160s', 'M4 6h8M4 10h12M4 14h6M14.500 12.500v4M12.500 14.500h4'],
   [
@@ -724,7 +766,7 @@ const sibs = k => {
   const g = GRP.find(x => x[2].includes(k));
   return g && g[2].length > 1
     ? h(
-        `<nav class="sib" aria-label="${g[0]} sections">${g[2].map(x => `<a href="#${x}"${x === k ? ' aria-current="page"' : ''}>${x === 'market' ? 'Market' : NV(x)[1]}</a>`).join('')}</nav>`,
+        `<nav class="sib" aria-label="${g[0]} sections">${g[2].map(x => `<a href="#${x}"${x === k ? ' aria-current="page"' : ''}>${NV(x)[1]}</a>`).join('')}</nav>`,
       )
     : null;
 };
@@ -748,6 +790,16 @@ const spots = new Map(); /* where you were on each page, for Back */
 addEventListener('click', e => {
   if (e.target.closest && e.target.closest('a[href^="#"]')) tapped = 1;
 });
+/* Nothing to show because of what's picked: one tap back to everything. */
+function wayOut(v) {
+  const dates = S.pre !== 'all',
+    picked = chips().length > 0,
+    at = $('.lead', v);
+  if (!at || !(dates || picked) || (ctx().ix.length && $('.tls, .tbw, .txtools, .pts', v))) return;
+  const b = h(`<button type="button" class="bt">${picked ? (dates ? 'Clear dates and filters' : 'Clear filters') : 'Show all time'}</button>`);
+  b.onclick = () => set({ ...NONE, pre: 'all' });
+  at.after(box('', b));
+}
 export async function show(keep) {
   if (!D) return;
   const [k0, ...rest] = decodeURIComponent(location.hash.slice(1) || 'overview').split('/'),
@@ -772,9 +824,13 @@ export async function show(keep) {
     if (me !== seq) return;
   }
   try {
-    const l = [].concat(P.f(...rest)).filter(Boolean);
+    const back = keep ? hold(v, 'h1') : null,
+      l = [].concat(P.f(...rest)).filter(Boolean);
     v.replaceChildren(...[P.f && !rest.length ? sibs(k) : null, ...l].filter(Boolean));
     v.dataset.p = k;
+    if (!P.nobar && k !== 'portfolio') wayOut(v);
+    v.setAttribute('aria-label', $('h1', v)?.textContent || (NAV.find(x => x[0] === k) || [])[1]); /* read out when the page changes */
+    if (back) back();
   } catch (e) {
     console.error(e);
     v.innerHTML = `<div class="nil"><b>This section didn't load.</b><p>${esc(e.message)}</p></div>`;
@@ -817,13 +873,19 @@ export const loadF = () =>
       CD = x;
     }));
 export async function reload(quiet) {
+  const early = file('daily'); /* asked for alongside, so it isn't a second wait */
+  early.catch(() => {});
   const x = await file('core');
   D = C.prep(x, S.tz);
   CX = null;
   F = CD = pF = pC = null;
   for (const k of ['pl', 'tm', 'w']) if (S[k] >= 0 && LS.get('v') !== D.passes.length + ':' + D.players.length) S[k] = -1;
   LS.set('v', D.passes.length + ':' + D.players.length);
-  await loadF();
+  pF = early.then(y => {
+    F = y;
+    CX = null;
+  });
+  await pF;
   bar();
   if (!quiet) show(1);
 }
@@ -861,12 +923,14 @@ export function bar() {
       ytd: ['YTD', 'This year'],
       all: ['All', 'All time'],
     },
-    own = !P5[S.pre];
+    own = !P5[S.pre],
+    back = hold(b, '[data-f]');
   b.innerHTML = `<div class="fbi"><div class="pre" role="group" aria-label="Dates">${Object.entries(P5)
-    .map(([p, [n, t]]) => `<button type="button" data-p="${p}" aria-pressed="${S.pre === p}" aria-label="${t}">${n}</button>`)
+    .map(([p, [n, t]]) => `<button type="button" data-p="${p}" aria-pressed="${S.pre === p}" aria-label="${n}, ${t.toLowerCase()}">${n}</button>`)
     .join(
       '',
     )}<button type="button" data-more class="dm" aria-haspopup="dialog" aria-pressed="${own}" aria-label="${own ? 'Dates: ' + esc(preName(S.pre)) : 'More dates'}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.500 5h13v11.500h-13zM3.500 8.500h13M7 3v3.500M13 3v3.500"/></svg><span>${own ? esc(preName(S.pre)) : 'Dates'}</span></button></div><span class="rng">${dt(R.a)} – ${dt(R.b)}</span><div class="cps">${l.map((c, i) => `<button type="button" data-c="${i}" aria-label="Remove ${esc(c[0])}">${esc(c[0])}<svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 6 8 8M14 6l-8 8"/></svg></button>`).join('')}${l.length > 1 ? '<button type="button" data-clear class="cl">Clear</button>' : ''}</div><button type="button" class="bt" data-f aria-haspopup="dialog" aria-label="Filters${l.length ? `, ${l.length} on` : ''}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14M6 10h8M8.500 15h3"/></svg><span>Filters</span>${l.length ? ` <b>${l.length}</b>` : ''}</button><button type="button" class="bt pf1" data-find aria-haspopup="dialog" aria-label="Find a player"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.800" cy="8.800" r="5.300"/><path d="m13 13 4 4"/></svg></button></div>`;
+  back();
   b.onclick = e => {
     const t = e.target.closest('button');
     if (!t) return;
@@ -992,17 +1056,17 @@ export function filters() {
         'sp',
         sps.map(s => [s, spn(s), sc(s)]),
         1,
-      )}<h3>Season</h3><label class="sel"><select data-k="se" aria-label="Season"><option value="0">Every season</option>${ses.map(s => `<option value="${s}"${st.se === s ? ' selected' : ''}>${s}</option>`).join('')}</select></label><h3>Player</h3><div id="f1">${st.pl >= 0 ? `<button type="button" class="chipx" data-un="pl">${esc(pname(st.pl))} ✕</button>` : ''}</div><h3>Team</h3><div id="f2">${st.tm >= 0 ? `<button type="button" class="chipx" data-un="tm">${esc(D.teams[st.tm][2])} ✕</button>` : ''}</div><h3>Rarity</h3>${O(
+      )}<h3>Season</h3><label class="sel"><select data-k="se" aria-label="Season"><option value="0">Every season</option>${ses.map(s => `<option value="${s}"${st.se === s ? ' selected' : ''}>${s}</option>`).join('')}</select></label><h3>Player</h3><div id="f1">${st.pl >= 0 ? `<button type="button" class="chipx" data-un="pl" aria-label="Remove ${esc(pname(st.pl))}">${esc(pname(st.pl))} <span aria-hidden="true">✕</span></button>` : ''}</div><h3>Team</h3><div id="f2">${st.tm >= 0 ? `<button type="button" class="chipx" data-un="tm" aria-label="Remove ${esc(D.teams[st.tm][2])}">${esc(D.teams[st.tm][2])} <span aria-hidden="true">✕</span></button>` : ''}</div><h3>Rarity</h3>${O(
         'ra',
         C.RAR.slice(1).map((r, i) => [i + 1, r, RC[i + 1]]),
       )}<h3>Kind of record</h3>${O(
         'ty',
         D.TY.map((t, i) => [i, D.types[t]]).filter(x => used.has(x[0])),
         1,
-      )}<h3>Trading partner</h3><div id="f3">${st.w >= 0 ? `<button type="button" class="chipx" data-un="w">${esc(person(st.w))} ✕</button>` : ''}</div><h3>How you got it</h3>${O(
+      )}<h3>Trading partner</h3><div id="f3">${st.w >= 0 ? `<button type="button" class="chipx" data-un="w" aria-label="Remove ${esc(person(st.w))}">${esc(person(st.w))} <span aria-hidden="true">✕</span></button>` : ''}</div><h3>How you got it</h3>${O(
         'me',
         Object.entries(C.METHOD).filter(m => m[0] !== 'bulk'),
-      )}<h3>Swap and 160 confidence</h3>${O(
+      )}<h3>How sure a swap or 160 is</h3>${O(
         'cf',
         C.CONF.map((c, i) => [i, c]),
       )}`;
@@ -1087,7 +1151,10 @@ export async function start() {
   );
   addEventListener('hashchange', () => {
     clearTimeout(st);
+    /* A tap right after a scroll beats the timer above. */
+    if (here && here !== location.hash) spots.set(here, scrollY);
     $$('dialog[open]').forEach(d => d.close());
+    home();
     show();
   });
   $('#col').onclick = () => {
@@ -1122,8 +1189,9 @@ export async function start() {
       filters();
     } else if (e.key === '[' || e.key === ']') {
       const c = (location.hash.slice(1) || 'overview').split('/')[0],
-        i = NAV.findIndex(n => n[0] === c);
-      go(NAV[(i + (e.key === ']' ? 1 : -1) + NAV.length) % NAV.length][0]);
+        l = mine(),
+        i = l.findIndex(n => n[0] === c);
+      go(l[(i + (e.key === ']' ? 1 : -1) + l.length) % l.length][0]);
     }
   });
   if (RO) {

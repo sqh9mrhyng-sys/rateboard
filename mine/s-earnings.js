@@ -105,16 +105,16 @@ page(
         N(t.pass),
         {
           ex: t.life ? 'life' : 'passes',
-          s: t.life ? `shown by Real on ${N(PP.length)} passes` : nar ? 'from days worked out' : "from Real's ledger",
+          s: t.life ? `from ${N(PP.length)} passes` : nar ? 'from days worked out' : '',
         },
       ],
       l && [
-        `${l.now ? 'Last' : 'Final'} ${span}`,
+        `${l.now ? 'Last' : 'Final'} ${l.n === 1 ? 'full day' : `${l.n} full days`}`,
         N(l.cur),
         {
           ex: 'passes',
-          more: `<p>Full days only, so today is left out. ${nar ? 'Added up from the game days that can be tied to a pass, which are mostly worked out.' : "Game earnings and On This Day from Real's ledger, by game day."}</p>`,
-          s: l.prev == null ? '' : `${delta(l.cur, l.prev)} on the ${l.n} before`,
+          more: `<p>Full days only, so today is left out. ${nar ? 'Added up from the game days that can be tied to a pass, which are mostly worked out.' : 'Game earnings and On This Day, counted on the day of the game.'}</p>`,
+          s: l.prev == null ? '' : `${delta(l.cur, l.prev)} on the ${l.n === 1 ? 'day' : l.n} before`,
         },
       ],
       ['Prestige and rewards', N(t.other), { ex: 'earn', s: nar ? "can't be split this way" : '' }],
@@ -125,7 +125,7 @@ page(
       inB = m => bk.map(([a, b]) => [...m].reduce((s, [d, v]) => (d >= a && d <= b ? s + v : s), 0)),
       pv = inB(pay),
       main = fig(
-        `Paid by ${x.by}`,
+        'Over time',
         '',
         box(
           '',
@@ -138,15 +138,15 @@ page(
             { xt: full(), h: 240, onPick: i => pick({ ty: KINDS.map(k => T(k[0])) }, i), label: 'Earnings over time' },
           ),
           h(
-            `<p class="mu">${nar ? 'Only the earnings that can be tied to a game day, mostly worked out.' : "From Real's ledger, by game day."}${R.b === X.today && x.by !== 'day' ? ' The last bar is still filling.' : ''}</p>`,
+            `<p class="mu">${nar ? 'Only the earnings that can be tied to a game day, mostly worked out.' : 'Each game counts on the day it was played.'}${R.b === X.today && x.by !== 'day' ? ' The last bar is still filling.' : ''}</p>`,
           ),
         ),
-        { tools: [bySeg()] },
+        { tools: [bySeg()], table: () => main.querySelector('.ch')._table() },
       );
 
     const top = fig(
       'Top earning passes',
-      t.life ? 'Lifetime figures, as Real shows them on each pass.' : 'Worked out day by day for these dates.',
+      t.life ? 'Lifetime totals, as Real shows them.' : 'Worked out day by day for these dates.',
       table(
         'etop',
         [
@@ -194,7 +194,7 @@ page(
         : [
             fig(
               'By kind',
-              "Everything Real's ledger credited.",
+              'What Real paid out day by day, which can differ from the pass totals.',
               donut(
                 KINDS.map(([k, n, c]) => ({ n, v: t[k.slice(5)], c, go: () => records({ ty: [T(k)] }) })),
                 { unit: 'earned' },
@@ -214,7 +214,7 @@ page(
       }
       return [
         fig(
-          'Average pass pay by day',
+          'Average pass earnings by day',
           `By the day the game was played.${nar ? ' Mostly worked out.' : ''}`,
           bars(
             [1, 2, 3, 4, 5, 6, 0].map(d => ({
@@ -233,7 +233,7 @@ page(
         bm = bestSpan(all, 'month');
       return [
         facts([
-          ['Credited a day, on average', N(t.earn / R.len), {}],
+          ['Average a day', N(t.earn / R.len), {}],
           ['Best week', bw ? N(bw.v) : '–', { s: bw ? 'from ' + dt(bw.k) : '' }],
           ['Best month', bm ? N(bm.v) : '–', { s: bm ? monthName(bm.k) : '' }],
         ]),
@@ -335,14 +335,14 @@ page(
         fold('e_wday', 'By day of the week', byWeekday, { note: 'Which days pay most' }),
         fold(
           'e_cal',
-          'Calendar',
+          'Every day',
           () =>
             fig(
-              'Earnings calendar',
-              'Tap a day to see which passes earned.',
+              'Earnings by day',
+              'Brighter means more rax earned. Tap a day to see which passes earned it.',
               calendar(R.a, R.b, all, { wday: C.wday, iso: C.iso, unit: 'Earned', go: dayPasses }),
             ),
-          { note: 'Every day at a glance' },
+          { note: 'A calendar of what you earned' },
         ),
         fold('e_best', 'Best days', bests, { note: 'Best week, month and single games' }),
         fold('e_done', 'Finished seasons', finished, { note: 'Passes now earning through On This Day' }),

@@ -70,8 +70,9 @@ export function setTz(D, tz) {
   D.tz = tz;
   D.day = new Int32Array(n);
   D.hr = new Int8Array(n);
-  D.off = at => {
-    const h = Math.floor(at / 1800000);
+  /* Asking Intl for every half hour with a record in it is slow on a phone. A day that starts and ends on the same offset has no clock
+     change in it, so one answer does for all of it. */
+  const off = h => {
     let o = m.get(h);
     if (o === undefined) {
       const p = {};
@@ -80,6 +81,12 @@ export function setTz(D, tz) {
       m.set(h, o);
     }
     return o;
+  };
+  D.off = at => {
+    const h = Math.floor(at / 1800000),
+      s = h - (((h % 48) + 48) % 48),
+      o = off(s);
+    return o === off(s + 48) ? o : off(h);
   };
   D.dayOf = at => Math.floor((at + D.off(at) - DAY0) / DAY);
   D.hourOf = at => new Date(at + D.off(at)).getUTCHours();
@@ -428,6 +435,9 @@ export function perPass(D, F, st, a, b, all) {
   });
   // Until every cost is in, a profit would be wrong, so there isn't one.
   for (const o of M.values()) {
+    // Whole hundredths: costs that cancel out must come to 0, not to a speck that makes a return of trillions.
+    for (const m of ['inv', 'sale', 'earn', 'real', 'direct', 'pass', 'pack', 'buy', 'swapIn', 'in160', 'swapOut'])
+      o[m] = Math.round(o[m] * 100) / 100 || 0;
     o.profit = D.full ? o.earn + o.sale - o.inv : NaN;
     o.roi = o.inv > 0 ? (o.profit / o.inv) * 100 : null;
     o.back = o.inv > 0 && D.full ? ((o.earn + o.sale) / o.inv) * 100 : null;

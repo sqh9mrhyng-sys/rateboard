@@ -537,10 +537,10 @@ svg {
   padding-bottom: 7px;
   border-bottom: 1px solid var(--ln2);
 }
-.fx > div {
+.fx > li {
   border-bottom: 1px solid var(--ln);
 }
-.fx button {
+.fx .fxr {
   display: flex;
   width: 100%;
   justify-content: space-between;
@@ -549,20 +549,20 @@ svg {
   padding: 7px 4px;
   border-radius: 0;
 }
-.fx button:not(.st):hover {
+.fx button:hover {
   background: var(--sf);
 }
-.fx dt {
+.fx .fxl {
   color: var(--ink2);
   min-width: 0;
 }
-.fx dd {
+.fx .fxv {
   font-weight: 650;
   text-align: right;
   font-size: 15.5px;
   letter-spacing: -0.005em;
 }
-.fx dd small {
+.fx .fxv small {
   display: block;
   font-size: 12.5px;
   letter-spacing: 0;
@@ -570,7 +570,7 @@ svg {
   max-width: 26ch;
   margin-left: auto;
 }
-.fx dd .dl {
+.fx .fxv .dl {
   font-weight: 600;
 }
 .dl.up {
@@ -1238,19 +1238,19 @@ div.dn {
 }
 .cal .l1,
 .ck .l1 {
-  background: #1b4675;
+  background: #2d649f;
 }
 .cal .l2,
 .ck .l2 {
-  background: #2768ab;
+  background: #3b7dc4;
 }
 .cal .l3,
 .ck .l3 {
-  background: #3d8fe0;
+  background: #5ba2ea;
 }
 .cal .l4,
 .ck .l4 {
-  background: #93c8fb;
+  background: #b4dafd;
 }
 .ck {
   display: flex;
@@ -2249,6 +2249,8 @@ button.tle:hover {
 }
 .ptb button {
   min-height: 44px;
+  min-width: 44px;
+  text-align: center;
   padding: 0 2px;
   color: var(--mu);
   font-weight: 600;
@@ -2466,7 +2468,7 @@ button.tle:hover {
   h1 {
     font-size: 24px;
   }
-  .fx button {
+  .fx .fxr {
     padding: 10px 2px;
     min-height: 44px;
   }
@@ -2478,7 +2480,7 @@ button.tle:hover {
   .sel select,
   .inp,
   .mnb input {
-    height: 40px;
+    height: 44px;
   }
   .ib {
     width: 38px;
@@ -2931,7 +2933,7 @@ button.tle:hover {
     margin: -8px 0 -20px;
     font-size: 15px;
   }
-  .fx dt {
+  .fx .fxl {
     font-size: 15px;
   }
   .ck1 label,
@@ -2942,7 +2944,7 @@ button.tle:hover {
     margin-right: 0;
   }
   small,
-  .fx dd small,
+  .fx .fxv small,
   .rt,
   .tb th {
     font-size: 13px;
@@ -3091,15 +3093,18 @@ button.tle:hover {
   .at {
     font-size: 12.5px;
   }
-  .wk b {
-    font-size: 12px;
+  .wk b,
+  .tg {
+    font-size: 12.5px;
   }
   .est,
   .cg b {
     font-size: 12.5px;
   }
-  .fc {
-    font-size: 12px;
+  .fc,
+  .ck,
+  .dt2 {
+    font-size: 12.5px;
   }
 }
 @media (max-width: 350px) {
@@ -3125,6 +3130,8 @@ button.tle:hover {
     height: fit-content !important;
   }
   .fnd input,
+  .fl select,
+  .fl input,
   .two2 input {
     min-height: 46px;
   }
@@ -3160,5 +3167,1082 @@ button.tle:hover {
     overflow: visible;
     overflow-wrap: anywhere;
     line-height: 1.3;
+  }
+}
+
+/* Tablet, and a small computer window: two tables only side by side when both fit, and wide ones tighten up. */
+@media (min-width: 700px) {
+  .rw:has(.tbw) {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 450px), 1fr));
+  }
+}
+@media (min-width: 700px) and (max-width: 1040px) {
+  .tb {
+    font-size: 13px;
+  }
+  .tb :is(th, td) {
+    padding-inline: 4px;
+  }
+  .tb th {
+    white-space: normal;
+    vertical-align: bottom;
+  }
+  .tb .pn {
+    gap: 7px;
+  }
+  .tb .pn :is(b, small) {
+    white-space: normal;
+  }
+}
+/* A wide screen: short tables, lists of figures and bars don't stretch from one edge to the other. */
+@media (min-width: 900px) {
+  #view .tbw:has(> .tw > .tb):not(:has(thead th:nth-child(5))) {
+    max-width: 880px;
+  }
+  :is(.fob, .ptc) > .fx {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+    column-gap: 36px;
+    align-items: start;
+  }
+  :is(.fob, .ptc) > .fig .hb {
+    max-width: 880px;
+  }
+  :is(.fob, .ptc) > .mkr .hb {
+    max-width: none;
+  }
+}
+@media (min-width: 900px) and (max-width: 1040px) {
+  #view {
+    padding-inline: 14px;
+  }
+  .tb :is(th, td) {
+    padding-inline: 3px;
+  }
+}
+
+/* Keyboard focus stays clear of the top bar and the bottom tabs. */
+@media (max-width: 899px) {
+  html {
+    scroll-padding: calc(108px + env(safe-area-inset-top)) 0 calc(72px + env(safe-area-inset-bottom));
+  }
+}
+/* Fingers on a wide screen still get full-size targets. */
+@media (min-width: 900px) and (pointer: coarse) {
+  #nav a,
+  .bt,
+  .sel select,
+  .inp {
+    min-height: 44px;
+  }
+}
+@media (prefers-contrast: more) {
+  :root {
+    --mu: #b7c5da;
+    --ln: #44597d;
+    --ln2: #6d83a8;
+    --fld: #93a8cc;
+  }
+}
+/* High contrast themes repaint backgrounds and borders, so say what's picked with the system's own highlight. */
+@media (forced-colors: active) {
+  #tabs > *,
+  .ptb button,
+  .sib a {
+    border-color: Canvas;
+  }
+  #tabs > [aria-current],
+  .sib [aria-current],
+  #nav [aria-current],
+  .alls [aria-current],
+  .ptb [aria-selected='true'],
+  .pre [aria-pressed='true'],
+  .seg [aria-pressed='true'],
+  .opts [aria-pressed='true'],
+  .psn [aria-pressed='true'],
+  .tick.on {
+    forced-color-adjust: none;
+    background-color: Highlight !important;
+    border-color: Highlight;
+    color: HighlightText;
+  }
+  .pre button[aria-pressed='true']::before {
+    background: none;
+  }
+  #tabs > [aria-current] *,
+  .alls [aria-current] *,
+  #nav [aria-current] * {
+    color: HighlightText;
+  }
+  .sw,
+  .hz,
+  .hz i,
+  .cg i,
+  .ck i,
+  .wk i {
+    forced-color-adjust: none;
+  }
+}
+/* A chart turned to full screen fills the screen, and a finger can slide along it. */
+.fw > .fc {
+  place-items: normal;
+}
+dialog.full .pl svg {
+  touch-action: none !important;
+}
+.pl svg:focus:not(:focus-visible),
+.cal:focus:not(:focus-visible) {
+  outline: 0;
+}
+/* The small line under a figure always starts with a capital. */
+.tls2::first-letter,
+.fx .fxv small:not(.dl)::first-letter {
+  text-transform: uppercase;
+}
+.inx {
+  border-top: 1px solid var(--ln2);
+}
+.fnd ul {
+  margin-top: 8px;
+}
+.hbm {
+  display: none;
+}
+@media (max-width: 699px) {
+  .hb:not(.all) .hbx {
+    display: none;
+  }
+  .hb:not(.all) .hbm {
+    display: block;
+  }
+  .hb .hbm .more {
+    display: block;
+    text-align: center;
+  }
+  /* One left edge for headings, rows, bars and folds. */
+  .fold summary,
+  .hb li button,
+  .dn li button,
+  .ins button {
+    padding-inline: 2px;
+  }
+  .fob {
+    gap: 20px;
+    padding-top: 10px;
+  }
+  .fob > p + *,
+  .fob > .dh + * {
+    margin-top: -8px;
+  }
+  /* A chart's name sits level with its buttons, and the buttons end where the chart does. */
+  .fig > header {
+    margin-bottom: 8px;
+  }
+  .fig > header:not(:has(p)) {
+    align-items: center;
+  }
+  .fig > header:not(:has(p)) h2 {
+    padding-top: 0;
+  }
+  .fig > header:not(:has(p)) .ft .lk {
+    margin-top: 0;
+  }
+  .lg {
+    margin-left: -5px;
+  }
+  .lg button {
+    gap: 6px;
+    padding: 7px 5px;
+  }
+  /* With a menu in it, the buttons drop under a title that needs the room. */
+  .fig > header:has(.sel) {
+    flex-wrap: wrap;
+  }
+  .fig > header:has(.sel) > div:first-child {
+    flex: 1 1 auto;
+  }
+  .fig > header:has(.sel):has(p) > div:first-child {
+    flex-basis: 100%;
+  }
+  .fig > header .ft:has(> .ib:last-child) {
+    margin-right: -12px;
+  }
+  .fig > header .ft > .ib + .ib {
+    margin-left: -4px;
+  }
+}
+/* A name in the dates button ("Last month") gets its room from the five beside it. */
+@media (max-width: 899px) {
+  .pre .dm[aria-pressed='true'] {
+    flex: none;
+    font-size: 13.5px;
+  }
+  .pre:has(.dm[aria-pressed='true']) button:not(.dm) {
+    min-width: 32px;
+  }
+}
+/* Narrowest phones: four section tabs sit closer, and wrap only if they still don't fit. */
+@media (max-width: 379px) {
+  .sib {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .sib a {
+    padding: 0 7px;
+    font-size: 14px;
+  }
+}
+@media (max-width: 360px) {
+  .sib {
+    margin-inline: -12px;
+    padding-inline: 12px;
+  }
+}
+
+/* ---- data ---- */
+/* My Analytics: your data. */
+.dst b {
+  font-size: 20px;
+  margin-right: 8px;
+}
+.dh {
+  margin: 18px 0 8px;
+}
+.drc td {
+  white-space: normal;
+}
+.drc td + td {
+  white-space: nowrap;
+}
+.cds .blk {
+  display: block;
+}
+
+/* ---- insights ---- */
+/* My Analytics: insights. */
+.inx .ik {
+  flex: none;
+  width: 16px;
+  font-size: 12.5px;
+  line-height: 22px;
+  color: var(--mu);
+}
+.inx .ik.up,
+.inx .iw.up {
+  color: var(--up);
+}
+.inx .ik.dn,
+.inx .iw.dn {
+  color: var(--dn);
+}
+.inx button {
+  gap: 9px;
+  text-align: left;
+}
+.inx button > span:last-child {
+  flex: 1;
+  min-width: 0;
+}
+.inx .iw {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--mu);
+}
+.inx small {
+  margin-top: 2px;
+}
+.inx .ia {
+  display: block;
+  margin-top: 4px;
+  color: var(--act);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+.infine {
+  color: var(--mu);
+  font-size: 13px;
+}
+
+/* ---- market ---- */
+/* Marketplace: the ranked lists sit side by side on a computer; on a phone one shows at a time, picked from the menu. */
+.mk1 {
+  display: none;
+}
+@media (max-width: 699px) {
+  .mk1 {
+    display: block;
+    flex-basis: 100% !important;
+  }
+  .mkt .sel {
+    flex: 1 1 calc(50% - 5px);
+    min-width: 0;
+  }
+  .mkt select {
+    width: 100%;
+  }
+  .mkr > :not(.on),
+  .mkr .h3 {
+    display: none;
+  }
+}
+@media (min-width: 900px) {
+  .mkr:has(> :only-child) {
+    display: block;
+  }
+  .mkr > :only-child .hb {
+    display: grid;
+    grid-template: repeat(4, auto) / 1fr 1fr;
+    grid-auto-flow: column;
+    gap: 0 36px;
+  }
+}
+
+/* ---- packs ---- */
+/* Packs: the luck comparison, pack names that wrap, and the pack sheet. */
+.pks-lk {
+  max-width: 560px;
+}
+.pks-lk > p {
+  margin-top: 10px;
+}
+.pks-lk > .lkb {
+  margin: 0 0 10px;
+}
+[data-p='packs'] .pn > span:last-child,
+[data-p='packs'] .pn small {
+  white-space: normal;
+  max-width: none;
+  overflow: visible;
+}
+[data-p='packs'] .hb .hn {
+  flex-wrap: wrap;
+  white-space: normal;
+}
+.pco > small {
+  display: block;
+}
+.pks h3 {
+  margin-bottom: 0;
+}
+/* The waits table has many columns: on a computer let its headings wrap so it fits. */
+@media (min-width: 700px) {
+  [data-p='packs'] .fold .tb th {
+    white-space: normal;
+    vertical-align: bottom;
+  }
+  [data-p='packs'] .fold .tb :is(th, td) {
+    padding-inline: 6px;
+  }
+}
+
+/* ---- players ---- */
+/* Players */
+.pltl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+.pltl .inp {
+  flex: 0 1 300px;
+}
+.pkd {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.tick {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border: 2px solid var(--fld);
+  border-radius: 6px;
+}
+.tick.on {
+  border-color: var(--act);
+  background: var(--act)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%230a1220' stroke-width='3'%3E%3Cpath d='m5 10.500 3.500 3.500L15 7'/%3E%3C/svg%3E")
+    center/18px no-repeat;
+}
+.cmpb {
+  position: sticky;
+  z-index: 5;
+  bottom: calc(66px + env(safe-area-inset-bottom));
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 0;
+  background: var(--bg);
+  border-top: 1px solid var(--ln2);
+}
+.cmpb[hidden] {
+  display: none;
+}
+.cmpb span {
+  flex: 1;
+  font-weight: 600;
+}
+
+/* Side by side: on a phone each label sits above its row of figures, so nothing runs off the side */
+.cmpw {
+  display: grid;
+  gap: 22px;
+}
+.cmpw > * {
+  min-width: 0;
+}
+.cmp2 {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+.cmp2 th,
+.cmp2 td {
+  padding: 10px 8px;
+  text-align: right;
+  border-bottom: 1px solid var(--ln);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.cmp2 td {
+  font-weight: 650;
+  font-size: 15.5px;
+}
+.cmp2 tbody th {
+  text-align: left;
+  font-weight: 400;
+  color: var(--ink2);
+}
+.cmp2 thead th {
+  vertical-align: top;
+}
+.cmp2 thead b,
+.cmp2 thead small {
+  display: block;
+  line-height: 1.25;
+  margin-top: 4px;
+}
+.cmp2 thead .fc {
+  margin-left: auto;
+}
+
+/* One player */
+.pbk {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 4px;
+  min-height: 44px;
+  margin: -8px 0 -18px -6px;
+  padding: 0 14px 0 2px;
+  font-weight: 600;
+  font-size: 15px;
+}
+.pbk svg {
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+.pbk.end {
+  display: none;
+}
+.plh {
+  flex-wrap: nowrap;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 16px;
+}
+.plh > .fc {
+  flex: none;
+  font-size: 22px;
+  border: 1px solid var(--ln2);
+}
+.plh h1 {
+  overflow-wrap: anywhere;
+}
+.plq {
+  display: block;
+  color: var(--ink2);
+  font-weight: 600;
+  margin-top: 3px;
+}
+.psn {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.psn button,
+.pltl .seg button {
+  text-align: center;
+}
+.cmp2 .sw {
+  margin-right: 5px;
+}
+.cmp2 .rt {
+  white-space: normal;
+  font-size: 14px;
+}
+.psn button {
+  min-height: 40px;
+  padding: 0 16px;
+  border: 1px solid var(--ln2);
+  border-radius: 8px;
+  color: var(--ink2);
+  font-weight: 600;
+  font-size: 14.5px;
+}
+.psn button:hover {
+  color: var(--ink);
+}
+.psn [aria-pressed='true'] {
+  background: var(--act2);
+  border-color: var(--act);
+  color: var(--ink);
+}
+@media (min-width: 700px) {
+  .plr .tls.n4 {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@media (max-width: 699px) {
+  .cmp2 .rt {
+    font-size: 12.5px;
+  }
+  .cmp2[style*='--n:4'] .rt::before {
+    display: block;
+    margin: 0 0 4px;
+  }
+  .pltl .inp {
+    flex: 1 1 100%;
+  }
+  .pltl .seg {
+    flex: 1 1 auto;
+  }
+  .pltl .seg button {
+    flex: 1;
+    padding: 0 8px;
+  }
+  .plr {
+    gap: 22px;
+  }
+  .plr .wd {
+    width: 100%;
+    margin-top: 10px;
+  }
+  .psn {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(98px, 1fr));
+  }
+  .psn button {
+    min-height: 46px;
+    padding: 0 6px;
+  }
+  .pbk.end {
+    display: flex;
+    align-self: stretch;
+    justify-content: center;
+    min-height: 48px;
+    margin: 0;
+    border: 1px solid var(--ln2);
+    border-radius: 8px;
+  }
+  .cmp2,
+  .cmp2 thead,
+  .cmp2 tbody {
+    display: block;
+  }
+  .cmp2 tr {
+    display: grid;
+    grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+    gap: 2px 10px;
+    padding: 8px 0 9px;
+    border-bottom: 1px solid var(--ln);
+  }
+  .cmp2 th,
+  .cmp2 td {
+    padding: 0;
+    border: 0;
+    text-align: left;
+  }
+  .cmp2 thead td {
+    display: none;
+  }
+  .cmp2 tbody th {
+    grid-column: 1 / -1;
+    font-size: 14px;
+    color: var(--mu);
+  }
+  .cmp2 thead .fc {
+    margin-left: 0;
+  }
+  .cmp2 thead b {
+    font-size: 14px;
+  }
+}
+
+/* ---- portfolio ---- */
+/* Portfolio only */
+.pfs {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.pfs > .seg {
+  align-self: flex-start;
+}
+#view .wif h3 {
+  margin: 0;
+  padding: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+@media (max-width: 699px) {
+  .wif li {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 13px 2px;
+  }
+  .wif p {
+    font-size: 14px;
+  }
+}
+
+/* ---- records ---- */
+/* Records: a list of bests, one row each. */
+.recs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 8px 32px;
+  align-items: start;
+}
+.recs .rgp h2 {
+  margin: 16px 0 0;
+  font-size: 19px;
+}
+.rgp h3 {
+  margin: 18px 0 4px;
+  font-size: 14px;
+  color: var(--mu);
+}
+.rgp h3.bad {
+  color: var(--dn);
+}
+.rls {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--ln);
+}
+.rls li {
+  border-bottom: 1px solid var(--ln);
+}
+.rls button {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  width: 100%;
+  min-height: 60px;
+  padding: 9px 0;
+  background: none;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.rls button.st {
+  cursor: default;
+}
+.rls .rtx b {
+  display: block;
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.rls .rtx small {
+  display: block;
+  font-size: 13px;
+  line-height: 1.35;
+  color: var(--mu);
+}
+.rls strong {
+  font-size: 17px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+.rls.bad strong {
+  color: var(--dn);
+}
+.rmins {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.rls button.nf {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.rgp > h3:first-child {
+  margin-top: 4px;
+}
+
+/* ---- sports ---- */
+/* Sports */
+#view[data-p='sports'] .fig > .gap {
+  margin-top: 10px;
+}
+@media (max-width: 699px) {
+  #view[data-p='sports'] .bk {
+    position: relative;
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    margin: -12px 0 -28px;
+  }
+}
+
+/* ---- swaps ---- */
+/* One swap in a phone list: what you gave over what you got, each with its rating, then who, when and the difference. */
+.sx {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+}
+.sxl {
+  display: grid;
+  grid-template-columns: auto 28px minmax(0, 1fr) auto;
+  gap: 9px;
+  align-items: center;
+}
+.sxl i,
+.sxl em,
+.sxf em {
+  font-style: normal;
+}
+.sxl i {
+  min-width: 34px;
+  color: var(--mu);
+  font-weight: 500;
+  font-size: 14px;
+}
+/* "160 for" is the longest word, so every row leaves room for it and the names line up. */
+.six .sxl i {
+  min-width: 50px;
+}
+.sxl b {
+  grid-column: 3;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.sxl em {
+  color: var(--ink2);
+  font-weight: 550;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.sxf {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.sxf em {
+  margin-left: auto;
+  white-space: nowrap;
+}
+.sxn {
+  max-width: 70ch;
+  font-size: 14px;
+}
+.tbw .sx i,
+.wnd th,
+.wnd td {
+  white-space: nowrap;
+}
+#view[data-p='swaps'] .hn,
+#view[data-p='160s'] .hn {
+  white-space: normal;
+}
+@media (max-width: 899px) {
+  .opl .rl,
+  .gbs .rl,
+  .ckl {
+    min-height: 52px;
+  }
+}
+#view[data-p='swaps'] > .bk {
+  gap: 5px;
+}
+@media (max-width: 899px) {
+  .wnd ~ .fl input {
+    height: 46px;
+  }
+}
+#view[data-p='swaps'] .fig {
+  scroll-margin-top: 64px;
+}
+.shb > .gb > h3 {
+  margin-top: 0;
+}
+
+/* ---- tx ---- */
+/* Records list. Row heights match s-tx.js: 58 wide, 86 narrow, 36 for a day. */
+.txv {
+  height: var(--mh, 520px);
+  overflow-y: auto;
+  overflow-anchor: none;
+  border-top: 1px solid var(--ln2);
+  contain: strict;
+}
+.txv.full {
+  height: calc(100dvh - 230px);
+  min-height: 380px;
+}
+.txsp {
+  position: relative;
+  overflow: hidden;
+}
+.txd {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 36px;
+  padding: 0 4px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--ln2);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.txd b {
+  font-size: 14px;
+}
+.txd span {
+  flex: 1;
+  color: var(--mu);
+}
+.txd strong {
+  font-size: 14px;
+}
+.txd.txstick {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin-bottom: -36px;
+}
+.txr {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  align-content: center;
+  align-items: start;
+  column-gap: 10px;
+  width: 100%;
+  height: 86px;
+  overflow: hidden;
+  padding: 0 4px;
+  border-bottom: 1px solid var(--ln);
+  text-align: left;
+  font-size: 13px;
+  line-height: 18px;
+}
+.txr:hover {
+  background: var(--sf);
+}
+.txr:focus-visible {
+  outline-offset: -2px;
+}
+.txf {
+  grid-row: 1 / 4;
+  align-self: center;
+  display: grid;
+  place-items: center;
+}
+.txk {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--fld);
+}
+.txk.k1 {
+  background: var(--c1);
+}
+.txk.k2 {
+  background: var(--c3);
+}
+.txk.k3 {
+  background: var(--c2);
+}
+.txn {
+  min-width: 0;
+}
+.txn b {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 19px;
+}
+.txa {
+  text-align: right;
+  font-size: 16px;
+  font-weight: 650;
+  line-height: 19px;
+  white-space: nowrap;
+}
+.txa small {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.txm,
+.txx {
+  grid-column: 2 / 4;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.txm {
+  color: var(--ink2);
+}
+.txx {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  height: 20px;
+  color: var(--mu);
+}
+.txx .up,
+.txx .dn {
+  font-weight: 600;
+}
+
+/* One line of columns when the list is wide */
+.txv.wide .txr {
+  grid-template-columns: 32px minmax(180px, 2.2fr) 110px minmax(90px, 1fr) minmax(60px, auto) 96px 116px;
+  align-items: center;
+  height: 58px;
+  column-gap: 12px;
+}
+.txv.wide .txf {
+  grid-row: auto;
+}
+.txv.wide .txn b {
+  -webkit-line-clamp: 1;
+}
+.txv.wide small {
+  display: block;
+  font-size: 12.5px;
+}
+.txn small,
+.txc small,
+.txr time {
+  color: var(--mu);
+}
+.txp {
+  color: var(--mu);
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  max-height: 36px;
+}
+.txt {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  justify-content: flex-end;
+}
+.txr time {
+  text-align: right;
+}
+
+/* Search and controls */
+.txtools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.txtools .inp {
+  flex: 1 1 260px;
+}
+.txtools .txmore {
+  display: none;
+}
+.txnote {
+  margin-top: 6px;
+  font-size: 13.5px;
+  color: var(--mu);
+}
+[role='status'] > .lead + .bt {
+  margin-top: 10px;
+}
+
+/* One record */
+.txq {
+  margin-bottom: 12px;
+  font-size: 16px;
+}
+.shb .txq {
+  color: var(--ink);
+}
+.txls {
+  margin-top: 14px;
+}
+.txl {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  padding: 6px 2px;
+  border-bottom: 1px solid var(--ln);
+  text-align: left;
+  font-weight: 600;
+  color: var(--act);
+}
+.txl svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+}
+.txs .rl {
+  min-height: 44px;
+}
+.txs .lk {
+  min-height: 44px;
+}
+
+@media (max-width: 699px) {
+  /* Search and More on the first line, kind and order on the second. */
+  .txtools .inp {
+    flex: 1 1 calc(100% - 120px);
+    height: 44px;
+  }
+  .txtools .txkind {
+    flex: 1 1 54%;
+  }
+  .txtools .txsort {
+    flex: 1 1 38%;
+  }
+  .txtools .sel select {
+    width: 100%;
+    height: 44px;
+  }
+  .txtools .txwide {
+    display: none;
+  }
+  .txtools .txmore {
+    display: inline-flex;
+    justify-content: center;
+    min-width: 84px;
+    height: 44px;
+  }
+  .txv.full {
+    height: calc(100dvh - 128px - env(safe-area-inset-bottom));
+    scroll-margin-top: calc(58px + env(safe-area-inset-top));
   }
 }

@@ -14,7 +14,7 @@ const c1 = 'var(--c1)',
   /* The dates in play, in words. On a computer the bar above already shows them. */
   whenLine = () => {
     const x = ctx();
-    return x.all ? `All time, since ${dt(x.R.a)}` : `${dt(x.R.a, 0)} to ${dt(x.R.b)}`;
+    return x.all ? `All time, since ${dt(x.R.a)}` : x.R.a === x.R.b ? dt(x.R.a) : `${dt(x.R.a, 0)} to ${dt(x.R.b)}`;
   },
   h1 = (t, p, ...r) => {
     const e = h(
@@ -33,12 +33,14 @@ const nb = () => {
   bySeg = () => {
     const e = h(
       `<label class="sel by"><span class="vh">Group by</span><select>${[
-        ['', 'Auto'],
+        /* Until you pick, the menu shows what the dates call for. After that, Auto goes back to it. */
+        ['', S.by ? 'Auto' : 'By ' + ctx().by],
         ['day', 'By day'],
         ['week', 'By week'],
         ['month', 'By month'],
       ]
-        .map(([v, n]) => `<option value="${v}"${(S.by || '') === v ? ' selected' : ''}>${v ? n : 'By ' + ctx().by + ' (auto)'}</option>`)
+        .filter(([v]) => S.by || v !== ctx().by)
+        .map(([v, n]) => `<option value="${v}"${(S.by || '') === v ? ' selected' : ''}>${n}</option>`)
         .join('')}</select></label>`,
     );
     e.onchange = v => set({ by: v.target.value });
@@ -109,12 +111,14 @@ const rateOf = (sp, se, p) => {
   const i = D().pi.get(`${D().sports[sp]}:${se}:${p >= 0 ? D().players[p][1] : ''}`);
   return i == null ? null : D().passes[i].rate;
 };
+/* Packs with no cards on file: the list was never read, or Real sent an empty one. */
+const noCards = () => D().ty.reduce((a, t, i) => a + ((t === T('pack') || t === T('pack_free')) && !D().nc[i] ? 1 : 0), 0);
 /* What's missing from the figures, in one quiet line at the end of a section. Overview, Packs and Data only. */
 function notice() {
   const c = covered(),
     bits = [];
   if (!c.done) bits.push(`Your rax history goes back to ${c.from ? dt(D().dayOf(c.from)) : 'today'} so far, so totals will grow.`);
-  const un = c.q.packN ? c.q.ledPacks - c.q.packRead : 0;
+  const un = c.q.packN ? noCards() : 0;
   if (c.done && un > 0)
     bits.push(`${N(un)} of ${N(c.q.ledPacks)} packs have no card list (${pc((un / c.q.ledPacks) * 100, 1)}), so pack results leave those out.`);
   return bits.length ? h(`<p class="gap">${bits.join(' ')}</p>`) : null;
@@ -122,10 +126,15 @@ function notice() {
 const beven = () => {
   const x = ctx(),
     t = D().today,
+    nar = C.narrow(S),
+    ps = D().passes.filter(p => C.passOk(p, S)),
     r = C.totals(D(), C.pick(D(), { ...S }, t - 29, t)),
-    day = (r.earn + Math.max(0, r.profit)) / 30,
+    earn = nar && F() ? ps.reduce((a, p) => a + ((C.passEarn(F(), p.k, t - 29, t) || {}).s || 0), 0) : r.earn,
+    day = (earn + Math.max(0, r.profit)) / 30,
     all = C.totals(D(), C.pick(D(), S, D().first, t)),
-    left = -all.net;
+    /* The same all-time net Overview shows: pass earnings as Real shows them on each pass, plus prestige and rewards. */
+    got = ps.reduce((a, p) => a + (p.earned || 0), 0) + (nar ? 0 : all.earn - all.game - all.otd),
+    left = all.spend - all.sales - got;
   return !D().led ? { left: null, day, days: null, x } : { left, day, days: left <= 0 ? 0 : day > 0 ? left / day : null, x };
 };
 const cls = i => 'cf' + D().cf[i],
@@ -187,6 +196,7 @@ export {
   covered,
   rateOf,
   notice,
+  noCards,
   beven,
   cls,
   P1,

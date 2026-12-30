@@ -3,7 +3,7 @@ import * as C from './calc.js';
 import * as A from './app.js';
 import { N, esc, h, fig, cols, bars, week } from './charts.js';
 import { c1, c3, T, D, money, h1, nb, lab, full, bySeg, amt, rateOf, P1, H2, btn, label, nameOfTx } from './kit.js';
-import { txList, txSheet, rebuilt } from './s-tx.js';
+import { txFew, txSheet, rebuilt } from './s-tx.js';
 const {
   S,
   ctx,
@@ -123,7 +123,7 @@ const cell = l => `<span class="pn">${pface(P1(l[0]), 28)}<b>${esc(names(l))}</b
   word = g => (g.kind !== '160' ? 'Gave' : g.side === 'sold' ? 'Sold' : 'Bought'),
   duo = (g, mix) => {
     const ln = (w, l) => `<span class="sxl"><i>${w}</i>${pface(P1(l[0]), 28)}<b>${esc(names(l))}</b><em>${d1(rt(l))} rating</em></span>`;
-    return `<span class="sx">${ln(word(g), main(g))}${ln(g.kind === '160' ? '160 for' : 'Got', other(g))}<span class="sxf"><small>${mix ? '' : esc(person(g.w)) + ', '}${day(g.at)}</small>${g.conf === 3 ? '' : tag(C.CONF[g.conf], 'cf' + g.conf)}<em>${g.kind === '160' ? `<span class="${tone(g.recv - g.paid)}">${sg(g.recv - g.paid)}</span> rax` : gap(rIn(g) - rOut(g))}</em></span></span>`;
+    return `<span class="sx${mix || g.kind === '160' ? ' six' : ''}">${ln(word(g), main(g))}${ln(g.kind === '160' ? '160 for' : 'Got', other(g))}<span class="sxf"><small>${mix ? '' : esc(person(g.w)) + ', '}${day(g.at)}</small>${g.conf === 3 ? '' : tag(C.CONF[g.conf], 'cf' + g.conf)}<em>${g.kind === '160' ? `<span class="${tone(g.recv - g.paid)}">${sg(g.recv - g.paid)}</span> rax` : gap(rIn(g) - rOut(g))}</em></span></span>`;
   },
   gCols = k => {
     const six = k === '160',
@@ -346,11 +346,11 @@ page(
           H2('Rax'),
           facts([
             [
-              'Cards you got are worth',
+              'Cards you got',
               vals.length ? N(sum(vals, v => v[1])) : '–',
               { k: 'e', ex: 'value', s: vals.length < L.length ? `${N(L.length - vals.length)} swaps have no price and are left out` : '' },
             ],
-            ['Cards you gave are worth', vals.length ? N(sum(vals, v => v[2])) : '–', { k: 'e', ex: 'value' }],
+            ['Cards you gave', vals.length ? N(sum(vals, v => v[2])) : '–', { k: 'e', ex: 'value' }],
             ['Best value swap', bv ? sg(bv[1] - bv[2]) : '–', { k: 'e', s: bv ? esc(gTitle(bv[0])) : '', go: to(bv && bv[0]) }],
             ['Packs the cards you gave came from', N(np), {}],
             ['What those packs cost', N(cp), {}],
@@ -752,7 +752,9 @@ function partner(w) {
             { note: 'In swaps and 160s' },
           )
         : null,
-      fold('pt_tx', 'Every trade', () => txList([...ix].reverse(), { h: 420 }), { note: many(ix.length, 'record') + ', newest first' }),
+      fold('pt_tx', 'Every trade', () => txFew([...ix].reverse(), 420, () => records({ w, pre: 'all' })), {
+        note: many(ix.length, 'record') + ', newest first',
+      }),
     ),
   ];
 }
@@ -781,7 +783,7 @@ page(
       cv = A.CD.c.v,
       sw = gIn('swap').filter(g => sure(g) && g.known),
       pk = x.ix.filter(i => X.ty[i] === T('pack') && X.nc[i] && PK.byTx.has(i)),
-      us = x.ix.filter(i => (X.ty[i] === T('buy_offer') || X.ty[i] === T('buy_auction')) && X.g[i] < 0 && X.r[i]),
+      us = x.ix.filter(i => (X.ty[i] === T('buy_offer') || X.ty[i] === T('buy_auction')) && X.g[i] < 0 && X.r[i] > 0 && P1(i) >= 0),
       eff = [
         ['160s', cB, rB, bo.length],
         ['Swaps', sum(sw, g => g.cost), sum(sw, rIn), sw.length],
@@ -903,7 +905,7 @@ page(
           ],
           { note: 'Whose cards you bought and sold' },
         ),
-        fold('s6_ppl', 'People', () => prtTable(prt, 1), { note: 'Tap someone for your history together' }),
+        fold('s6_ppl', 'People you do 160s with', () => prtTable(prt, 1), { note: 'Tap someone for your history together' }),
       ),
     ];
   },

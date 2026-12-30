@@ -131,7 +131,7 @@ page(
       ),
       key = tiles([
         [
-          'What you hold is worth',
+          'Worth now',
           held.length && !byV.length ? '–' : N(val),
           {
             k: 'e',
@@ -144,7 +144,7 @@ page(
         ],
         ['If you sold it all', led ? sg(end) : '–', { k: 'e', c: led ? tone(end) : '', ex: 'ret', s: led ? 'after everything you spent' : NF }],
         [
-          'Come back so far',
+          'Got back',
           led && t.spend ? pc(((t.earn + t.sales) / t.spend) * 100) : '–',
           { ex: 'back', s: !led ? NF : t.spend ? `of ${N(t.spend)} spent` : 'nothing spent' },
         ],
@@ -253,9 +253,12 @@ function cheapest(L, ix) {
   const X = D(),
     pk = ix.filter(i => X.ty[i] === T('pack') && X.nc[i]),
     bu = ix.filter(i => (X.ty[i] === T('buy_auction') || X.ty[i] === T('buy_offer')) && X.g[i] < 0 && X.r[i] > 0 && X.p[i] >= 0),
-    sw = C.groupsIn(X, ix, 'swap'),
+    allS = C.groupsIn(X, ix, 'swap'),
+    /* The swaps the Swaps and 160s pages count, with a known cost. Earnings from swapped cards are cut down to match. */
+    sw = allS.filter(g => g.conf >= 2 && g.known),
     s1 = C.groupsIn(X, ix, '160').filter(g => g.side === 'bought'),
     sum = (l, f) => l.reduce((a, v) => a + f(v), 0),
+    part = sum(sw, g => g.rIn) / (sum(allS, g => g.rIn) || 1),
     rows = [
       ['Opening packs', 'rPack', sum(pk, i => -amt(i)), sum(pk, i => X.r[i] || 0)],
       ['Auctions and offers', 'rBuy', sum(bu, i => -amt(i)), sum(bu, i => X.r[i])],
@@ -263,7 +266,7 @@ function cheapest(L, ix) {
       ['160s', 'r160', sum(s1, g => g.paid - g.recv), sum(s1, g => g.rIn)],
     ]
       .map(([n, k, c, r]) => {
-        const e = sum(L, o => (o.rIn > 0 ? (o.earn * o[k]) / o.rIn : 0));
+        const e = sum(L, o => (o.rIn > 0 ? (o.earn * o[k]) / o.rIn : 0)) * (k === 'rSwap' ? part : 1);
         return { n, c, r, e, per: r > 0 && c > 0 ? c / r : null, back: c > 0 ? (e / c) * 100 : null };
       })
       .filter(o => o.c > 0),
@@ -283,7 +286,7 @@ function cheapest(L, ix) {
         'eff',
         [
           { k: 'n', n: 'Way', l: 1, f: o => `<b>${o.n}</b>` },
-          { k: 'p', n: 'Rax a point', f: o => d1(o.per), v: o => o.per, m: 1 },
+          { k: 'p', n: 'Rax per rating point', f: o => d1(o.per), v: o => o.per, m: 1 },
           { k: 'c', n: 'Cost', f: o => N(o.c), v: o => o.c },
           { k: 'r', n: 'Rating', f: o => N(o.r), v: o => o.r },
           { k: 'e', n: 'Earned', f: o => N(o.e), v: o => o.e },
@@ -413,16 +416,16 @@ function numbers(s, byV, held, val, conc) {
           'col',
           h('<h2 class="h3">Money on passes</h2>'),
           facts([
-            ['Put into passes', N(s.inv), { ex: 'alloc' }],
-            ['Pass earnings', N(s.earn), { ex: 'life' }],
-            ['Sales of their cards', N(s.sale), { ex: 'sales' }],
+            ['Invested', N(s.inv), { ex: 'alloc' }],
+            ['Earned', N(s.earn), { ex: 'life' }],
+            ['Sold for', N(s.sale), { ex: 'sales' }],
             [
-              'Still to win back',
+              'Still to get back',
               full ? N(Math.max(0, s.inv - rec)) : '–',
               { s: !full ? NF : s.inv ? pc((rec / s.inv) * 100) + ' has come back' : '' },
             ],
             [
-              'Passes alone, if sold',
+              'If you sold them',
               full ? sg(rec + val - s.inv) : '–',
               {
                 k: 'e',
@@ -443,7 +446,7 @@ function numbers(s, byV, held, val, conc) {
           ]),
         ),
       ),
-    { note: 'Put in, earned, sold and how much sits in your top passes' },
+    { note: 'Money on passes and your biggest ones' },
   );
 }
 /* Five things done differently, priced from his own history. + means it would have left more rax. */
@@ -543,6 +546,6 @@ function whatIf(L, ix) {
             ),
           ]
         : h('<p class="nil">Not enough history here to say.</p>'),
-    { note: o.length ? 'Buying instead of packs, keeping what you sold and more' : 'Not enough history here to say' },
+    { note: o.length ? 'Other ways it could have gone' : 'Not enough history here to say' },
   );
 }

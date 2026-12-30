@@ -39,22 +39,54 @@ function nice(lo, hi, n = 4) {
   for (let v = a; v <= b + st / 2; v += st) t.push(Math.abs(v) < st / 1e6 ? 0 : v);
   return { a, b, t };
 }
+/* The full screen chart lies on its side on a phone held upright: along it is down the screen. */
+const turned = () => (matchMedia('(orientation: portrait) and (max-width: 700px)').matches ? document.querySelector('dialog.full[open] .fw') : null),
+  /* Where a touch is on a chart drawn w wide, measured the way it was drawn. */
+  spot = (e, g, w) => {
+    const b = g.getBoundingClientRect(),
+      t = turned(),
+      sc = (t ? b.height : b.width) / w || 1;
+    return t ? [(e.clientY - b.top) / sc, (b.right - e.clientX) / sc] : [(e.clientX - b.left) / sc, (e.clientY - b.top) / sc];
+  };
 let tip;
 export function showTip(html, x, y) {
   tip = tip || document.body.appendChild(h('<div id="tip" role="status"></div>'));
-  (document.fullscreenElement || document.querySelector('dialog.full[open]') || document.body).appendChild(tip);
+  const t = turned();
+  (document.fullscreenElement || t || document.querySelector('dialog.full[open]') || document.body).appendChild(tip);
   tip.innerHTML = html;
   tip.hidden = false;
+  if (t) [x, y] = [y, innerWidth - x];
   const w = tip.offsetWidth,
     hh = tip.offsetHeight,
-    W = innerWidth;
+    W = t ? innerHeight : innerWidth,
+    H = t ? innerWidth : innerHeight;
   tip.style.left = Math.max(6, Math.min(W - w - 6, x + (x > W / 2 ? -w - 14 : 14))) + 'px';
-  tip.style.top = Math.max(6, Math.min(innerHeight - hh - 6, y - hh - 12 < 6 ? y + 16 : y - hh - 12)) + 'px';
+  tip.style.top = Math.max(6, Math.min(H - hh - 6, y - hh - 12 < 6 ? y + 16 : y - hh - 12)) + 'px';
 }
 export const hideTip = () => {
   if (tip) tip.hidden = true;
 };
-addEventListener('scroll', hideTip, { passive: true, capture: true });
+/* A finger leaves the figures up, to read once it's lifted. A scroll or a touch anywhere else puts them away. */
+let held = null;
+const hold = (e, g, end) => {
+    if (e.pointerType !== 'touch') return;
+    if (held && held.g !== g) held.end();
+    held = { g, end };
+  },
+  letGo = () => {
+    if (held) held.end();
+    held = null;
+    hideTip();
+  },
+  AGAIN = matchMedia('(hover: hover)').matches ? 'Click for the records' : 'Tap again for the records';
+addEventListener('scroll', letGo, { passive: true, capture: true });
+addEventListener(
+  'pointerdown',
+  e => {
+    if (held && !held.g.contains(e.target)) letGo();
+  },
+  true,
+);
 const ro = new ResizeObserver(l => {
   for (const e of l) {
     const el = e.target,
@@ -135,6 +167,11 @@ function full(title, chart, home) {
   };
   d.showModal();
 }
+/* A chart of nothing but zeros is a sentence, not an empty grid. */
+const empty = (pl, lg) => {
+  lg.hidden = true;
+  pl.innerHTML = '<p class="nil">Nothing to chart here.</p>';
+};
 const heightOf = (el, def) => (el._full ? Math.max(200, el.parentElement.clientHeight - 60) : def);
 
 /* Lines over time. series: [{ n, c, v: [..], dash, area }], x: [label], opt.xt: full label for the tooltip, onPick(i). Tap a
@@ -171,6 +208,7 @@ export function line(x, series, o = {}) {
       i1 = z ? z[1] : x.length - 1,
       on = series.filter(s => !off.has(s)),
       vals = on.flatMap(s => Array.from(s.v).slice(i0, i1 + 1)).filter(v => v != null);
+    if (!off.size && !vals.some(v => v)) return empty(pl, lg);
     let lo = Math.min(...vals),
       hi = Math.max(...vals);
     if (!vals.length) {
@@ -187,7 +225,15 @@ export function line(x, series, o = {}) {
       px = i => L + (n ? (i - i0) / n : 0.5) * (w - L - 8),
       py = v => 8 + (1 - (v - Y.a) / (Y.b - Y.a)) * (H - 34);
     pl.innerHTML = '';
-    const g = mk('svg', { width: w, height: H, role: 'img', 'aria-label': (o.label || 'Chart') + '. A table of the numbers is available.' }, pl);
+    const said = on.map(s => {
+        for (let i = i1; i >= i0; i--) if (s.v[i] != null) return `${s.n} ends at ${fmt(s.v[i])}`;
+        return `${s.n} has no figures`;
+      }),
+      g = mk(
+        'svg',
+        { width: w, height: H, role: 'img', 'aria-label': `${o.label || 'Chart'}. ${said.join(', ')}. Every figure is in the table view.` },
+        pl,
+      );
     for (const t of Y.t) {
       mk('line', { x1: L, x2: w, y1: py(t), y2: py(t), class: t === 0 ? 'ax0' : 'gl' }, g);
       mk('text', { x: L - 7, y: py(t) + 4, class: 'at', 'text-anchor': 'end' }, g).textContent = axis(t);
@@ -196,7 +242,7 @@ export function line(x, series, o = {}) {
     for (let i = i0; i <= i1; i += step) {
       const tx = px(i);
       if (tx > w - 26 && i !== i0) break;
-      mk('text', { x: Math.max(L, tx), y: H - 7, class: 'at', 'text-anchor': i === i0 ? 'start' : 'middle' }, g).textContent = x[i];
+      mk('text', { x: Math.max(24, tx), y: H - 7, class: 'at', 'text-anchor': 'middle' }, g).textContent = x[i];
     }
     for (const s of on) {
       let d = '',
@@ -232,11 +278,7 @@ export function line(x, series, o = {}) {
       dots = on.map(s => mk('circle', { r: 4, fill: s.c, class: 'dt', visibility: 'hidden' }, g));
     let down = null,
       at = null;
-    const idx = e => {
-      const b = g.getBoundingClientRect(),
-        sc = b.width / w || 1;
-      return Math.max(i0, Math.min(i1, Math.round(i0 + (((e.clientX - b.left) / sc - L) / (w - L - 8)) * n)));
-    };
+    const idx = e => Math.max(i0, Math.min(i1, Math.round(i0 + ((spot(e, g, w)[0] - L) / (w - L - 8)) * n)));
     const move = e => {
         const i = idx(e);
         at = i;
@@ -258,7 +300,7 @@ export function line(x, series, o = {}) {
         }
         const mm = (o.marks || []).filter(m => m.i === i).slice(0, 6);
         showTip(
-          `<b>${esc((o.xt || x)[i])}</b>${on.map(s => `<span>${swatch(s.c, s.dash)}${esc(s.n)}<em>${s.v[i] == null ? '–' : fmt(s.v[i])}</em></span>`).join('')}${mm.map(m => `<span class="mm">${esc(m.t)}</span>`).join('')}${o.onPick ? '<small>Tap for the records</small>' : ''}`,
+          `<b>${esc((o.xt || x)[i])}</b>${on.map(s => `<span>${swatch(s.c, s.dash)}${esc(s.n)}<em>${s.v[i] == null ? '–' : fmt(s.v[i])}</em></span>`).join('')}${mm.map(m => `<span class="mm">${esc(m.t)}</span>`).join('')}${o.onPick ? `<small>${AGAIN}</small>` : ''}`,
           e.clientX,
           e.clientY,
         );
@@ -266,18 +308,20 @@ export function line(x, series, o = {}) {
       end = () => {
         cur.setAttribute('visibility', 'hidden');
         dots.forEach(d => d.setAttribute('visibility', 'hidden'));
+        el._last = null;
         hideTip();
       };
     g.style.touchAction = 'pan-y';
     g.addEventListener('pointerdown', e => {
       down = idx(e);
+      hold(e, g, end);
       move(e);
       try {
         g.setPointerCapture(e.pointerId);
       } catch (x) {}
     });
     g.addEventListener('pointermove', move);
-    g.addEventListener('pointerleave', end);
+    g.addEventListener('pointerleave', e => e.pointerType !== 'touch' && end());
     g.addEventListener('pointercancel', () => {
       down = null;
       sel.setAttribute('visibility', 'hidden');
@@ -352,6 +396,7 @@ export function cols(x, series, o = {}) {
       hi = Math.max(hi, p);
       lo = Math.min(lo, m);
     }
+    if (!off.size && !lo && !hi) return empty(pl, lg);
     if (o.max) hi = Math.min(hi, o.max);
     const Y = nice(lo, hi || 1, o.max ? 4 : 3),
       L = Math.max(...Y.t.map(t => axis(t).length)) * 6.6 + 10,
@@ -360,8 +405,20 @@ export function cols(x, series, o = {}) {
       gap = bw > 6 ? 2 : bw > 3 ? 1 : 0,
       wd = Math.min(o.maxw || 34, Math.max(1, bw - gap));
     pl.innerHTML = '';
-    const g = mk('svg', { width: w, height: H, role: 'img', 'aria-label': (o.label || 'Chart') + '. A table of the numbers is available.' }, pl);
+    const said = on.map(s => {
+      let top = 0;
+      for (let i = 1; i < n; i++) if (Math.abs(s.v[i] || 0) > Math.abs(s.v[top] || 0)) top = i;
+      return n && s.v[top] ? `${s.n} is biggest at ${fmt(s.v[top])}, ${(o.xt || x)[top]}` : `${s.n} has nothing`;
+    });
+    const g = mk(
+      'svg',
+      { width: w, height: H, role: 'img', 'aria-label': `${o.label || 'Chart'}. ${said.join('. ')}. Every figure is in the table view.` },
+      pl,
+    );
+    /* Counts of whole things get no line at 1.5. */
+    const whole = on.every(s => Array.from(s.v).every(v => !v || v % 1 === 0));
     for (const t of Y.t) {
+      if (whole && t % 1) continue;
       mk('line', { x1: L, x2: w, y1: py(t), y2: py(t), class: t === 0 ? 'ax0' : 'gl' }, g);
       mk('text', { x: L - 7, y: py(t) + 4, class: 'at', 'text-anchor': 'end' }, g).textContent = axis(t);
     }
@@ -415,13 +472,12 @@ export function cols(x, series, o = {}) {
     for (let i = 0; i < n; i += step) {
       const tx = L + (i + 0.5) * bw;
       if (tx > w - 18 && i) break;
-      mk('text', { x: tx, y: H - 7, class: 'at', 'text-anchor': tx < L + 18 && n > 8 ? 'start' : 'middle' }, g).textContent = x[i];
+      mk('text', { x: Math.max(24, tx), y: H - 7, class: 'at', 'text-anchor': 'middle' }, g).textContent = x[i];
     }
-    let last = null;
-    const idx = e => {
-        const b = g.getBoundingClientRect();
-        return Math.max(0, Math.min(n - 1, Math.floor(((e.clientX - b.left) / (b.width / w || 1) - L) / bw)));
-      },
+    let last = null,
+      again = false,
+      touch = false;
+    const idx = e => Math.max(0, Math.min(n - 1, Math.floor((spot(e, g, w)[0] - L) / bw))),
       move = e => {
         const i = idx(e);
         hov.setAttribute('x', L + i * bw);
@@ -433,43 +489,62 @@ export function cols(x, series, o = {}) {
             .map(s => `<span>${on.length > 1 ? swatch(s.c) : ''}${esc(s.n)}<em>${fmt(s.v[i] || 0)}</em></span>`)
             .join(
               '',
-            )}${on.length > 1 && !o.group ? `<span class="tt">Total<em>${fmt(t)}</em></span>` : ''}${o.note ? `<small>${o.note(i)}</small>` : o.onPick ? '<small>Tap for the records</small>' : ''}`,
+            )}${on.length > 1 && !o.group ? `<span class="tt">Total<em>${fmt(t)}</em></span>` : ''}${o.note ? `<small>${o.note(i)}</small>` : o.onPick ? `<small>${AGAIN}</small>` : ''}`,
           e.clientX,
           e.clientY,
         );
         return i;
+      },
+      end = () => {
+        hov.setAttribute('visibility', 'hidden');
+        last = null;
+        hideTip();
       };
     g.style.touchAction = 'pan-y';
     g.addEventListener('pointerdown', e => {
+      hold(e, g, end);
       const i = move(e);
-      if (e.pointerType !== 'mouse' && last !== i) {
-        last = i;
-        return;
-      }
+      touch = e.pointerType !== 'mouse';
+      again = last === i;
       last = i;
-      if (o.onPick) o.onPick(i);
     });
-    g.addEventListener('pointermove', move);
-    g.addEventListener('pointerleave', () => {
-      hov.setAttribute('visibility', 'hidden');
-      hideTip();
+    g.addEventListener('pointermove', e => {
+      const i = move(e);
+      if (last != null && i !== last) {
+        last = i;
+        again = false;
+      }
     });
+    /* A click, so that a scroll that starts on a column never opens anything. */
+    g.addEventListener('click', () => {
+      if (o.onPick && last != null && (!touch || again)) o.onPick(last);
+    });
+    g.addEventListener('pointercancel', end);
+    g.addEventListener('pointerleave', e => e.pointerType !== 'touch' && end());
   });
   el._table = () => ({ cols: [o.xn || 'Date', ...series.map(s => s.n)], rows: x.map((l, i) => [(o.xt || x)[i], ...series.map(s => s.v[i] || 0)]) });
   return el;
 }
 
-/* Bars with names. rows: [{ n, v, c, s (small text), t (tooltip), go }]; negatives grow left from a middle line. */
+/* Bars with names. rows: [{ n, v, c, s (small text), t (tooltip), go }]; negatives grow left from a middle line.
+   A phone shows the first 5 of a long list, then the rest on a tap (o.all: always every one). */
 export function bars(rows, o = {}) {
   if (!rows.length) return h('<p class="nil">Nothing here for these filters.</p>');
-  const mx = Math.max(1e-9, ...rows.map(r => Math.abs(r.v))),
+  const few = rows.length > 7 && !o.all,
+    mx = Math.max(1e-9, ...rows.map(r => Math.abs(r.v))),
     neg = rows.some(r => r.v < 0),
     fmt = o.fmt || N,
     el = h(
-      `<ol class="hb${neg ? ' ng' : ''}">${rows.map((r, i) => `<li><button type="button" data-i="${i}"${r.go ? '' : ' tabindex="-1" class="st"'}><span class="hn">${r.pre || ''}<b>${esc(r.n)}</b>${r.s ? `<small>${esc(r.s)}</small>` : ''}</span><span class="hv">${fmt(r.v)}</span><span class="hz"><i style="--w:${((Math.abs(r.v) / mx) * 100).toFixed(1)}%;--c:${r.v < 0 ? 'var(--dn)' : r.c || 'var(--c1)'}"${r.v < 0 ? ' class="m"' : ''}></i></span></button></li>`).join('')}</ol>`,
+      `<ol class="hb${neg ? ' ng' : ''}">${rows.map((r, i) => `<li${few && i > 4 ? ' class="hbx"' : ''}><button type="button" data-i="${i}"${r.go ? '' : ' tabindex="-1" class="st"'}><span class="hn">${r.pre || ''}<b>${esc(r.n)}</b>${r.s ? `<small>${esc(r.s)}</small>` : ''}</span><span class="hv">${fmt(r.v)}</span><span class="hz"><i style="--w:${((Math.abs(r.v) / mx) * 100).toFixed(1)}%;--c:${r.v < 0 ? 'var(--dn)' : r.c || 'var(--c1)'}"${r.v < 0 ? ' class="m"' : ''}></i></span></button></li>`).join('')}${few ? `<li class="hbm"><button type="button" class="more">Show ${rows.length - 5} more</button></li>` : ''}</ol>`,
     );
   el.onclick = e => {
     const b = e.target.closest('button');
+    if (b && b.classList.contains('more')) {
+      el.classList.add('all');
+      const n = el.querySelector('.hbx button:not(.st)');
+      if (n) n.focus({ preventScroll: true });
+      return;
+    }
     if (b && rows[b.dataset.i].go) rows[b.dataset.i].go();
   };
   el._table = () => ({ cols: [o.xn || 'Name', o.vn || 'Rax'], rows: rows.map(r => [r.n, r.v]) });
@@ -485,7 +560,7 @@ export function donut(rows, o = {}) {
     C = 2 * Math.PI * R;
   let a = 0;
   const el = h(
-    `<div class="dn"><svg viewBox="0 0 160 160" role="img" aria-label="${esc(o.label || 'Shares')}"><g transform="rotate(-90 80 80)">${l
+    `<div class="dn"><svg viewBox="0 0 160 160" role="img" aria-label="${esc(o.label || 'Shares')}. ${esc(l.map(r => `${r.n} ${((r.v / T) * 100).toFixed(0)}%`).join(', '))}"><g transform="rotate(-90 80 80)">${l
       .map((r, i) => {
         const f = r.v / T,
           s = `<circle cx="80" cy="80" r="${R}" fill="none" stroke="${r.c}" stroke-width="22" stroke-dasharray="${Math.max(0.5, f * C - (l.length > 1 ? 2.5 : 0)).toFixed(2)} ${C}" stroke-dashoffset="${(-a * C).toFixed(2)}" data-i="${i}"/>`;
@@ -524,7 +599,7 @@ export function calendar(a, b, v, o = {}) {
     W = Math.ceil((b - s0 + 1) / 7),
     D = o.iso;
   const el = h(
-      `<div class="cal" tabindex="0" aria-label="${esc(o.label || 'Calendar')}"><div class="cg" style="--w:${W}"></div><div class="ck"><span>Less</span><i class="l0"></i><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l4"></i><span>More</span></div></div>`,
+      `<div class="cal" tabindex="0" role="group" aria-label="${esc(o.label || 'Calendar')}"><div class="cg" style="--w:${W}"></div><div class="ck"><span>Less</span><i class="l0"></i><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l4"></i><span>More</span></div></div>`,
     ),
     g = el.querySelector('.cg');
   let html = '<b style="grid-area:2/1">Mon</b><b style="grid-area:4/1">Wed</b><b style="grid-area:6/1">Fri</b>',
@@ -554,8 +629,11 @@ export function calendar(a, b, v, o = {}) {
     );
   };
   g.addEventListener('pointermove', mv);
-  g.addEventListener('pointerdown', mv);
-  g.addEventListener('pointerleave', hideTip);
+  g.addEventListener('pointerdown', e => {
+    hold(e, g, hideTip);
+    mv(e);
+  });
+  g.addEventListener('pointerleave', e => e.pointerType !== 'touch' && hideTip());
   g.onclick = e => {
     const c = e.target.closest('i[data-d]');
     if (c && o.go && v.get(+c.dataset.d)) o.go(+c.dataset.d);
@@ -574,11 +652,17 @@ export function calendar(a, b, v, o = {}) {
 }
 
 /* Hours of the day against days of the week. m[weekday][hour] = number. */
+const busiest = (m, W, unit) => {
+  let d = 0,
+    hr = 0;
+  m.forEach((r, i) => r.forEach((v, j) => v > m[d][hr] && ((d = i), (hr = j))));
+  return `${esc(unit)} by day and hour. Busiest: ${W[d]} at ${hr % 12 || 12}${hr < 12 ? 'am' : 'pm'}, ${N(m[d][hr])}. Every figure is in the table view.`;
+};
 export function week(m, o = {}) {
   const mx = Math.max(1, ...m.flat()),
     W = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
     el = h(
-      `<div class="wk"><span></span>${Array.from({ length: 24 }, (_, i) => `<b>${i % 6 ? '' : i === 0 ? '12a' : i === 12 ? '12p' : (i % 12) + (i < 12 ? 'a' : 'p')}</b>`).join('')}${[1, 2, 3, 4, 5, 6, 0].map(d => `<b class="d">${W[d]}</b>${m[d].map((v, i) => `<i data-d="${d}" data-h="${i}" style="--o:${v ? (0.14 + 0.86 * Math.sqrt(v / mx)).toFixed(2) : 0}"></i>`).join('')}`).join('')}</div>`,
+      `<div class="wk" role="img" aria-label="${busiest(m, W, o.unit || 'Trades')}"><span></span>${Array.from({ length: 24 }, (_, i) => `<b>${i % 6 ? '' : i === 0 ? '12a' : i === 12 ? '12p' : (i % 12) + (i < 12 ? 'a' : 'p')}</b>`).join('')}${[1, 2, 3, 4, 5, 6, 0].map(d => `<b class="d">${W[d]}</b>${m[d].map((v, i) => `<i data-d="${d}" data-h="${i}" style="--o:${v ? (0.45 + 0.55 * Math.sqrt(v / mx)).toFixed(2) : 0}"></i>`).join('')}`).join('')}</div>`,
     ),
     mv = e => {
       const c = e.target.closest('i');
@@ -591,8 +675,11 @@ export function week(m, o = {}) {
       );
     };
   el.addEventListener('pointermove', mv);
-  el.addEventListener('pointerdown', mv);
-  el.addEventListener('pointerleave', hideTip);
+  el.addEventListener('pointerdown', e => {
+    hold(e, el, hideTip);
+    mv(e);
+  });
+  el.addEventListener('pointerleave', e => e.pointerType !== 'touch' && hideTip());
   el._table = () => ({
     cols: ['Day and hour', o.unit || 'Trades'],
     rows: m
@@ -629,7 +716,16 @@ export function scatter(pts, o = {}) {
       L = 46,
       px = v => L + Math.max(0, (lg(v) - x0) / (x1 - x0 || 1)) * (w - L - 14),
       py = v => 10 + (1 - Math.max(0, (lg(v) - y0) / (y1 - y0 || 1))) * (H - 52),
-      g = mk('svg', { width: w, height: H, role: 'img', 'aria-label': (o.label || 'Scatter') + '. A table of the numbers is available.' }, pl);
+      g = mk(
+        'svg',
+        {
+          width: w,
+          height: H,
+          role: 'img',
+          'aria-label': `${o.label || 'Scatter'}. ${N(P.filter(p => p.y >= p.x).length)} of ${N(P.length)} are on or above the break-even line. Every figure is in the table view.`,
+        },
+        pl,
+      );
     for (let e = x0; e <= x1; e++) {
       const X = px(10 ** e);
       mk('line', { x1: X, x2: X, y1: 10, y2: H - 42, class: 'gl' }, g);
@@ -649,12 +745,10 @@ export function scatter(pts, o = {}) {
       const c = mk('circle', { cx: px(p.x), cy: py(p.y), r: P.length > 600 ? 3 : 4.5, fill: p.y >= p.x ? 'var(--up)' : 'var(--dn)', class: 'pt' }, g);
       return [px(p.x), py(p.y), c, p];
     });
-    let hot = null;
+    let hot = null,
+      open = false;
     const near = e => {
-      const r = g.getBoundingClientRect(),
-        sc = r.width / w || 1,
-        x = (e.clientX - r.left) / sc,
-        y = (e.clientY - r.top) / sc;
+      const [x, y] = spot(e, g, w);
       let m = null,
         md = 900;
       for (const c of C) {
@@ -673,22 +767,29 @@ export function scatter(pts, o = {}) {
       if (!c) return hideTip();
       c[2].classList.add('on');
       showTip(
-        `<b>${esc(c[3].n)}</b><span>${o.xn || 'Invested'}<em>${N(c[3].x)}</em></span><span>${o.yn || 'Earned'}<em>${N(c[3].y)}</em></span>`,
+        `<b>${esc(c[3].n)}</b><span>${o.xn || 'Invested'}<em>${N(c[3].x)}</em></span><span>${o.yn || 'Earned'}<em>${N(c[3].y)}</em></span>${o.go ? `<small>${AGAIN.replace('for the records', 'to open it')}</small>` : ''}`,
         e.clientX,
         e.clientY,
       );
     };
     g.style.touchAction = 'pan-y';
     g.addEventListener('pointermove', mv);
+    const end = () => {
+      if (hot) hot[2].classList.remove('on');
+      hot = null;
+      hideTip();
+    };
     g.addEventListener('pointerdown', e => {
       const was = hot;
+      hold(e, g, end);
       mv(e);
-      if (hot && o.go && (e.pointerType === 'mouse' || was === hot)) o.go(hot[3]);
+      open = e.pointerType === 'mouse' || was === hot;
     });
-    g.addEventListener('pointerleave', () => {
-      if (hot) hot[2].classList.remove('on');
-      hideTip();
+    g.addEventListener('click', () => {
+      if (hot && o.go && open) o.go(hot[3]);
     });
+    g.addEventListener('pointercancel', end);
+    g.addEventListener('pointerleave', e => e.pointerType !== 'touch' && end());
   });
   el._table = () => ({ cols: ['Pass', o.xn || 'Invested', o.yn || 'Earned'], rows: pts.map(p => [p.n, p.x, p.y]) });
   return el;
