@@ -169,7 +169,13 @@ const label = i => D().types[D().TY[D().ty[i]]],
   };
 const passAt = i => D().pi.get(`${D().sports[D().sp[i]]}:${D().se[i]}:${P1(i) >= 0 ? D().players[P1(i)][1] : ''}`),
   season = i => (D().sp[i] >= 0 ? `${C.seasonName(D().sports[D().sp[i]], D().se[i])} ${spn(D().sp[i])}`.trim() : '');
+/* A link that opens on Real, in the app when the phone has it. */
+const onReal = (url, text, name = '', cls = 'lk') =>
+  url
+    ? `<a class="${cls} rl0" target="_blank" rel="noopener noreferrer" href="${url}"${name ? ` aria-label="${text} on Real: ${esc(name)}"` : ''}>${text}<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8 5H5v10h10v-3M11 4h5v5M16 4l-7 7"/></svg></a>`
+    : '';
 export {
+  onReal,
   c1,
   c2,
   c3,

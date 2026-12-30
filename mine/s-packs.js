@@ -2,9 +2,11 @@
 import * as C from './calc.js';
 import * as A from './app.js';
 import { N, esc, h, fig, line, cols, bars, calendar } from './charts.js';
+import { realUrl, saleUrl, saleKind } from './links.js';
 import { c2, T, D, h1, nb, lab, full, amt, pick, rateOf, notice, covered, P1, H2, btn, packName, passAt, season } from './kit.js';
 import { txSheet } from './s-tx.js';
 import { streak } from './s-swaps.js';
+import { onReal } from './kit.js';
 const { ctx, set, facts, tiles, lead, fold, parts, table, sheet, row, box, records, page, pc, d1, dt, pname, rar, pface, spn, RC } = A;
 /* ---------- Packs ---------- */
 /* Real signs some ratings (a pitcher's strikeout is negative). The card's rating is the size of the number, as the pools count it. */
@@ -70,12 +72,18 @@ function packCards(q) {
     X = D(),
     l = [...A.CD.packs.cards[q]].sort((a, b) => c.r[b] - c.r[a] || rating(b) - rating(a));
   if (!l.length) return h("<p>Real sent no card list for this pack, so there's nothing to show.</p>");
+  /* The card itself on Real, and where it was sold. Not on the view-only page: they show who has it now. */
+  const seen = (k, t) =>
+    A.RO
+      ? ''
+      : `<span class="rlk">${onReal(realUrl('card', c.id[k]), 'See card', who(k))}${t >= 0 ? onReal(saleUrl(X.u[t]), 'See ' + saleKind(X.u[t]), who(k)) : ''}</span>`;
   const fate = k => {
     const t = c.out[k];
-    if (t >= 0) return `<button type="button" class="lk" data-t="${t}">${X.g[t] >= 0 ? 'Traded away' : `Sold for ${N(amt(t))} rax`}</button>`;
-    if (!isKept(k)) return '<small>Not on a pass you hold, maybe quick sold</small>';
+    if (t >= 0)
+      return `<button type="button" class="lk" data-t="${t}">${X.g[t] >= 0 ? 'Traded away' : `Sold for ${N(amt(t))} rax`}</button>${seen(k, t)}`;
+    if (!isKept(k)) return `<small>Not on a pass you hold, maybe quick sold</small>${seen(k)}`;
     const v = cardVal(k);
-    return `<small>Still yours${v ? `, worth about ${N(v)} rax` : ''}. Cost ${N(c.b[k])}.</small>`;
+    return `<small>Still yours${v ? `, worth about ${N(v)} rax` : ''}.${c.b[k] >= 0.5 ? ` Cost ${N(c.b[k])}.` : ''}</small>${seen(k)}`;
   };
   return h(
     `<ul class="pcl">${l

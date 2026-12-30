@@ -4246,3 +4246,22 @@ dialog.full .pl svg {
     scroll-margin-top: calc(58px + env(safe-area-inset-top));
   }
 }
+
+/* Links to Real */
+.rl0 {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.rl0 svg {
+  width: 15px;
+  height: 15px;
+}
+.rlk {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 20px;
+}
+.sh header h2:focus {
+  outline: 0;
+}

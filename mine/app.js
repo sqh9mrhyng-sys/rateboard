@@ -233,7 +233,7 @@ let sheets = 0;
 export function sheet(title, body, o = {}) {
   hideTip();
   const d = h(
-      `<dialog class="sh${o.wide ? ' wide' : ''}" aria-labelledby="shh${++sheets}"><div class="shi"><header><h2 id="shh${sheets}">${title}</h2><button type="button" class="ib" aria-label="Close" data-x><svg viewBox="0 0 20 20"><path d="m5 5 10 10M15 5 5 15"/></svg></button></header><div class="shb"></div>${o.foot ? '<footer></footer>' : ''}</div></dialog>`,
+      `<dialog class="sh${o.wide ? ' wide' : ''}" aria-labelledby="shh${++sheets}"><div class="shi"><header><h2 tabindex="-1" id="shh${sheets}">${title}</h2><button type="button" class="ib" aria-label="Close" data-x><svg viewBox="0 0 20 20"><path d="m5 5 10 10M15 5 5 15"/></svg></button></header><div class="shb"></div>${o.foot ? '<footer></footer>' : ''}</div></dialog>`,
     ),
     b = $('.shb', d);
   typeof body === 'string' ? (b.innerHTML = body) : b.append(body);
@@ -247,6 +247,8 @@ export function sheet(title, body, o = {}) {
   });
   document.body.append(d);
   d.showModal();
+  /* Start at the title: a phone would otherwise ring the close button as if it had been picked. */
+  $('h2', d).focus({ preventScroll: true });
   return d;
 }
 let tt;

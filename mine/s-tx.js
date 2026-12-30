@@ -2,9 +2,11 @@
 import * as C from './calc.js';
 import * as A from './app.js';
 import { N, esc, h } from './charts.js';
+import { realUrl, saleUrl, saleKind } from './links.js';
 import { D, money, h1, amt, cls, P1, btn, label, nameOfTx, packName, passAt, season } from './kit.js';
 import { groupBox, groupSheet } from './s-swaps.js';
 import { packCards, packTitle } from './s-packs.js';
+import { onReal } from './kit.js';
 const { S, ctx, set, box, lead, sheet, go, goPass, page, sg, tone, d1, dt, when, clock, span, person, rar, pface, tag, spn, api, toast, LS, $, $$ } =
   A;
 /* ---------- Any list of records: only the rows on screen are drawn, so 100,000 scroll as easily as 100 ---------- */
@@ -176,7 +178,7 @@ function story(i) {
     to = who ? ` to ${who}` : '',
     pack = () => {
       const n = packName(i);
-      return /^(general|starter) pack$/i.test(n) ? n.toLowerCase() : n === 'Pack' ? 'pack' : `pack (${esc(n)})`;
+      return /^(general|starter|game) pack$/i.test(n) ? n.toLowerCase() : n === 'Pack' ? 'pack' : `pack (${esc(n)})`;
     };
   if (X.role[i] && !amt(i) && ty !== 'pack_free') return `${X.d[i] >= 0 ? esc(X.str[X.d[i]]) : esc(label(i))}. No rax changed hands.`;
   return (
@@ -226,7 +228,7 @@ function txSheet(i) {
       pack ? link('data-pk', 'Cards in this pack') : X.fr[i] >= 0 ? link(`data-t="${X.fr[i]}"`, 'Where this card came from') : '',
       g ? link(`data-g="${X.g[i]}"`, g.kind === '160' ? 'The whole 160' : 'The whole swap') : '',
     ].join('');
-  body.innerHTML = `<div class="txh">${P1(i) >= 0 ? pface(P1(i), 52) : ''}<div><b>${esc(title(i))}</b><span>${esc(season(i))}</span></div>${X.role[i] ? `<strong class="${tone(amt(i))}">${sg(amt(i))}</strong>` : ''}</div><p class="txq">${story(i)}</p><dl class="dl2">${X.ov[i] ? rowf('Kind', `${esc(label(i))} ${tag('Changed by you')}`) : ''}${rowf('When', when(X.at[i]))}${rowf('With', X.w[i] >= 0 ? esc(person(X.w[i])) : '')}${rowf('Card', X.c[i] ? `${rar(X.ra[i])} ${X.r[i] != null ? d1(X.r[i]) + ' rating' : ''}<small>#${X.c[i]} on Real</small>` : '')}${rowf('Price', X.x[i] != null && X.role[i] ? N(X.x[i]) : '')}${rowf("Real's cut", X.f[i] ? N(X.f[i]) : '')}${rowf('Bids', X.bd[i])}${rowf('Cards in the pack', X.nc[i] ? `${X.nc[i]}, ${d1(X.r[i])} rating in all` : '')}${rowf('Real says', X.d[i] >= 0 ? esc(X.str[X.d[i]]) : '')}${rowf('Source', src)}${rowf('Record', `<code>${id}</code>`)}</dl>${links ? `<nav class="txls" aria-label="Go to">${links}</nav>` : ''}`;
+  body.innerHTML = `<div class="txh">${P1(i) >= 0 ? pface(P1(i), 52) : ''}<div><b>${esc(title(i))}</b><span>${esc(season(i))}</span></div>${X.role[i] ? `<strong class="${tone(amt(i))}">${X.TY[X.ty[i]] === 'pack_free' ? 'Free' : sg(amt(i))}</strong>` : ''}</div><p class="txq">${story(i)}</p><dl class="dl2">${X.ov[i] ? rowf('Kind', `${esc(label(i))} ${tag('Changed by you')}`) : ''}${rowf('When', when(X.at[i]))}${rowf('With', X.w[i] >= 0 ? esc(person(X.w[i])) : '')}${rowf('Card', X.c[i] ? `${rar(X.ra[i])} ${X.r[i] != null ? d1(X.r[i]) + ' rating' : ''}<small>#${X.c[i]} on Real</small>` : '')}${rowf('Price', X.x[i] != null && X.role[i] ? N(X.x[i]) : '')}${rowf("Real's cut", X.f[i] ? N(X.f[i]) : '')}${rowf('Bids', X.bd[i])}${rowf('Cards in the pack', X.nc[i] ? `${X.nc[i]}, ${d1(X.r[i])} rating in all` : '')}${rowf('Real says', X.d[i] >= 0 ? esc(X.str[X.d[i]]) : '')}${rowf('Source', src)}${rowf('Record', `<code>${id}</code>`)}</dl>${links ? `<nav class="txls" aria-label="Go to">${links}</nav>` : ''}`;
   if (X.b[i] != null || X.pr[i] != null)
     body.append(
       h(
@@ -288,10 +290,16 @@ function txSheet(i) {
         },
         e => toast(e.message, 1),
       );
-  const foot = X.u[i]
-      ? h(`<a class="bt" target="_blank" rel="noopener noreferrer" href="https://www.realapp.com/${encodeURIComponent(X.u[i])}">See it on Real</a>`)
-      : null,
-    d = sheet(label(i), body, { foot });
+  /* His card and its sale on Real. Not on the view-only page: they show who has the card now. */
+  const foot = A.RO
+      ? []
+      : [
+          [realUrl('card', X.c[i]), 'See the card'],
+          [saleUrl(X.u[i]), 'See the ' + saleKind(X.u[i])],
+        ]
+          .filter(x => x[0])
+          .map(([u, t]) => h(onReal(u, t, '', 'bt'))),
+    d = sheet(label(i), body, { foot: foot.length ? foot : null });
   body.addEventListener('click', ev => {
     const b = ev.target.closest('[data-t],[data-w],[data-g],[data-pass],[data-pl],[data-pk]');
     if (!b) return;
