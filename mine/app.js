@@ -904,7 +904,7 @@ export const preName = p => C.PRE[p] || String(p).slice(1);
 export function chips() {
   const l = [];
   for (const s of S.sp) l.push([spn(s), () => set({ sp: S.sp.filter(x => x !== s) })]);
-  if (S.se) l.push(['Season ' + S.se, () => set({ se: 0 })]);
+  if (S.se) l.push(['Season ' + (S.sp.length === 1 ? C.seasonName(D.sports[S.sp[0]], S.se) : S.se), () => set({ se: 0 })]);
   if (S.pl >= 0) l.push([pname(S.pl), () => set({ pl: -1 })]);
   if (S.tm >= 0) l.push([(D.teams[S.tm] || [])[2] || 'Team', () => set({ tm: -1 })]);
   if (S.ra) l.push([C.RAR[S.ra], () => set({ ra: 0 })]);
@@ -931,7 +931,7 @@ export function bar() {
     .map(([p, [n, t]]) => `<button type="button" data-p="${p}" aria-pressed="${S.pre === p}" aria-label="${n}, ${t.toLowerCase()}">${n}</button>`)
     .join(
       '',
-    )}<button type="button" data-more class="dm" aria-haspopup="dialog" aria-pressed="${own}" aria-label="${own ? 'Dates: ' + esc(preName(S.pre)) : 'More dates'}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.500 5h13v11.500h-13zM3.500 8.500h13M7 3v3.500M13 3v3.500"/></svg><span>${own ? esc(preName(S.pre)) : 'Dates'}</span></button></div><span class="rng">${dt(R.a)} – ${dt(R.b)}</span><div class="cps">${l.map((c, i) => `<button type="button" data-c="${i}" aria-label="Remove ${esc(c[0])}">${esc(c[0])}<svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 6 8 8M14 6l-8 8"/></svg></button>`).join('')}${l.length > 1 ? '<button type="button" data-clear class="cl">Clear</button>' : ''}</div><button type="button" class="bt" data-f aria-haspopup="dialog" aria-label="Filters${l.length ? `, ${l.length} on` : ''}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14M6 10h8M8.500 15h3"/></svg><span>Filters</span>${l.length ? ` <b>${l.length}</b>` : ''}</button><button type="button" class="bt pf1" data-find aria-haspopup="dialog" aria-label="Find a player"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.800" cy="8.800" r="5.300"/><path d="m13 13 4 4"/></svg></button></div>`;
+    )}<button type="button" data-more class="dm" aria-haspopup="dialog" aria-pressed="${own}" aria-label="${own ? 'Dates: ' + esc(preName(S.pre)) : 'More dates'}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.500 5h13v11.500h-13zM3.500 8.500h13M7 3v3.500M13 3v3.500"/></svg><span>${own ? esc(preName(S.pre)) : 'Dates'}</span></button></div><span class="rng">${dt(R.a)} – ${dt(R.b)}</span><div class="cps">${l.map((c, i) => `<button type="button" data-c="${i}" aria-label="Remove ${esc(c[0])}">${esc(c[0])}<svg viewBox="0 0 20 20" aria-hidden="true"><path d="m6 6 8 8M14 6l-8 8"/></svg></button>`).join('')}${l.length > 1 ? '<button type="button" data-clear class="cl">Clear</button>' : ''}</div><button type="button" class="bt" data-f aria-haspopup="dialog" aria-label="Filters${l.length ? `, ${l.length} on` : ''}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14M6 10h8M8.500 15h3"/></svg><span>Filters</span>${l.length ? ` <b>${l.length}</b>` : ''}</button><button type="button" class="bt pf1" data-find aria-haspopup="dialog" aria-label="Find a player or season"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.800" cy="8.800" r="5.300"/><path d="m13 13 4 4"/></svg></button></div>`;
   back();
   b.onclick = e => {
     const t = e.target.closest('button');
@@ -982,7 +982,11 @@ export function finder(ph, list, on, o = {}) {
       return;
     }
     const l = list()
-      .filter(x => x.n.toLowerCase().includes(q))
+      .filter(x => {
+        if (!q) return !x.q;
+        const n = `${x.n} ${x.also || ''}`.toLowerCase();
+        return n.includes(q) || q.split(/\s+/).every(w => n.includes(w)); /* "golf 2023" finds 2023 Golf */
+      })
       .sort((a, b) => b.n.toLowerCase().startsWith(q) - a.n.toLowerCase().startsWith(q) || (b.w || 0) - (a.w || 0))
       .slice(0, o.max || 8);
     u._l = l;
@@ -1033,6 +1037,28 @@ const act = () =>
     for (const p of D.passes) if (p.t >= 0) t.set(p.t, (t.get(p.t) || 0) + 1);
     return { m, t, w };
   })());
+/* "2023 Golf", "2025-26 NBA". UFC has a single season, so it goes by its sport alone. */
+export const seasonOf = (sp, se) => (D.sports[sp] === 'ufc' ? spn(sp) : `${C.seasonName(D.sports[sp], se)} ${spn(sp)}`);
+/* Every season with a pass or a record in it. */
+const seasonsIn = sps => {
+  const m = new Map(),
+    ok = s => s >= 0 && (!sps || !sps.length || sps.includes(s));
+  for (let i = 0; i < D.n; i++) if (D.se[i] && ok(D.sp[i])) m.set(D.sp[i] * 1e4 + D.se[i], (m.get(D.sp[i] * 1e4 + D.se[i]) || 0) + 1);
+  for (const p of D.passes) if (p.se && ok(p.sp) && !m.has(p.sp * 1e4 + p.se)) m.set(p.sp * 1e4 + p.se, 0);
+  return [...m].map(([k, n]) => ({ sp: Math.floor(k / 1e4), se: k % 1e4, n }));
+};
+/* Seasons and sports for the search box. They only show once something is typed. */
+const seasonList = () => {
+  const l = seasonsIn(),
+    dot = s => `<i class="sw big" style="--c:${sc(s)}"></i>`,
+    sp = [...new Set(l.map(x => x.sp))];
+  return [
+    ...sp.map(s => ({ go: 'sports/' + s, n: spn(s), s: 'All seasons', w: 2e9, q: 1, pre: dot(s) })),
+    ...l
+      .filter(x => D.sports[x.sp] !== 'ufc')
+      .map(x => ({ go: `sports/${x.sp}/${x.se}`, n: seasonOf(x.sp, x.se), s: 'Season', also: `${x.se}`, w: 1e9 + x.se, q: 1, pre: dot(x.sp) })),
+  ];
+};
 export const playerList = () => {
   const a = act().m,
     s = new Set(D.passes.map(p => p.p));
@@ -1048,7 +1074,21 @@ export function filters() {
   const st = { ...S, sp: [...S.sp], ty: [...S.ty] },
     cnt = s => D.passes.reduce((n, p) => n + (p.sp === s), 0),
     sps = [...new Set(D.passes.map(p => p.sp).concat([...new Set(D.sp)]))].filter(s => s >= 0).sort((a, b) => cnt(b) - cnt(a)),
-    ses = [...new Set(D.passes.map(p => p.se))].sort((a, b) => b - a),
+    /* With one sport picked its seasons go by name; otherwise by year, since a year means different months in different sports. */
+    seasons = () => {
+      const l = seasonsIn(st.sp),
+        ses = [...new Set(l.map(x => x.se))].sort((a, b) => b - a);
+      if (!ses.includes(st.se)) st.se = 0;
+      return (
+        '<option value="0">Every season</option>' +
+        ses
+          .map(
+            s =>
+              `<option value="${s}"${st.se === s ? ' selected' : ''}>${st.sp.length === 1 ? esc(C.seasonName(D.sports[st.sp[0]], s)) : s}</option>`,
+          )
+          .join('')
+      );
+    },
     used = new Set(D.ty),
     body = h('<div class="flt"></div>'),
     draw = () => {
@@ -1058,7 +1098,7 @@ export function filters() {
         'sp',
         sps.map(s => [s, spn(s), sc(s)]),
         1,
-      )}<h3>Season</h3><label class="sel"><select data-k="se" aria-label="Season"><option value="0">Every season</option>${ses.map(s => `<option value="${s}"${st.se === s ? ' selected' : ''}>${s}</option>`).join('')}</select></label><h3>Player</h3><div id="f1">${st.pl >= 0 ? `<button type="button" class="chipx" data-un="pl" aria-label="Remove ${esc(pname(st.pl))}">${esc(pname(st.pl))} <span aria-hidden="true">✕</span></button>` : ''}</div><h3>Team</h3><div id="f2">${st.tm >= 0 ? `<button type="button" class="chipx" data-un="tm" aria-label="Remove ${esc(D.teams[st.tm][2])}">${esc(D.teams[st.tm][2])} <span aria-hidden="true">✕</span></button>` : ''}</div><h3>Rarity</h3>${O(
+      )}<h3>Season</h3><label class="sel"><select data-k="se" aria-label="Season">${seasons()}</select></label><h3>Player</h3><div id="f1">${st.pl >= 0 ? `<button type="button" class="chipx" data-un="pl" aria-label="Remove ${esc(pname(st.pl))}">${esc(pname(st.pl))} <span aria-hidden="true">✕</span></button>` : ''}</div><h3>Team</h3><div id="f2">${st.tm >= 0 ? `<button type="button" class="chipx" data-un="tm" aria-label="Remove ${esc(D.teams[st.tm][2])}">${esc(D.teams[st.tm][2])} <span aria-hidden="true">✕</span></button>` : ''}</div><h3>Rarity</h3>${O(
         'ra',
         C.RAR.slice(1).map((r, i) => [i + 1, r, RC[i + 1]]),
       )}<h3>Kind of record</h3>${O(
@@ -1119,6 +1159,7 @@ export function filters() {
       const y = isNaN(x.dataset.v) || x.dataset.v === '' ? x.dataset.v : +x.dataset.v;
       x.setAttribute('aria-pressed', Array.isArray(st[k]) ? st[k].includes(y) : st[k] === y);
     });
+    if (k === 'sp') $('[data-k="se"]', body).innerHTML = seasons();
   };
   body.onchange = e => {
     if (e.target.dataset.k === 'se') st.se = +e.target.value;
@@ -1167,12 +1208,13 @@ export async function start() {
   if (LS.get('slim', 0)) document.body.classList.add('slim');
   $('#find').onclick = () => {
     const d = sheet(
-      'Find a player',
+      'Find a player or season',
       finder(
-        'Player name',
-        playerList,
+        'Try a name, or 2023 golf',
+        () => [...seasonList(), ...playerList()],
         x => {
           d.close();
+          if (x.go) return go(x.go);
           const p = D.passes.filter(q => q.p === x.i).sort((a, b) => b.se - a.se)[0];
           p ? goPass(p) : set({ pl: x.i });
         },

@@ -2,7 +2,7 @@
 import os, sys, json, urllib.request
 from playwright.sync_api import sync_playwright
 B=os.environ.get('BASE','http://127.0.0.1:8941'); OUT=os.environ.get('OUT','/tmp/shots'); W=[int(x) for x in os.environ.get('WIDTHS','360,390,1440').split(',')]
-PG=os.environ.get('PAGES','overview,portfolio,players,players/*,sports,sports/0,packs,market,swaps,swaps/3,160s,earnings,records,transactions,insights,data').split(','); os.makedirs(OUT,exist_ok=True)
+PG=os.environ.get('PAGES','overview,portfolio,players,players/*,sports,sports/0,sports/0/2026,packs,market,swaps,swaps/3,160s,earnings,records,transactions,insights,data').split(','); os.makedirs(OUT,exist_ok=True)
 def tok(k):
     r=urllib.request.Request(B+'/api/kv',json.dumps({'op':'auth','key':k,'name':k,'hash':'s:'+k}).encode(),{'content-type':'application/json'}); return json.load(urllib.request.urlopen(r))['token']
 T=tok('dennis'); bad=0; opened=[0,0]

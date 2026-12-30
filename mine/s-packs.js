@@ -151,6 +151,115 @@ function expected() {
   return i => (PK.e[PK.byTx.get(i)] && cardsOf(i).length ? m.get(key(i)) : null);
 }
 
+const isPack = i => D().ty[i] === T('pack') || D().ty[i] === T('pack_free'),
+  one = (n, of) => (!n || !of ? '' : of / n >= 1.5 ? `1 in ${N(of / n)} packs` : `${d1(n / of)} a pack`);
+/* What a set of packs held: how many, how many have their cards on file, and the cards by rarity. */
+function haul(ix) {
+  const X = D(),
+    c = A.CD.c,
+    o = { packs: 0, free: 0, read: 0, cost: 0, n: 0, tot: Array(8).fill(0), cards: [] };
+  for (const i of ix) {
+    if (!isPack(i)) continue;
+    o.packs++;
+    o.cost -= amt(i);
+    if (X.ty[i] === T('pack_free')) o.free++;
+    const l = cardsOf(i);
+    if (l.length) o.read++;
+    for (const k of l) {
+      o.n++;
+      o.tot[c.r[k]]++;
+      o.cards.push({ k, i });
+    }
+  }
+  o.ic = o.tot[7];
+  return o;
+}
+/* Pulls as a list, rarest first. Each opens its pack. */
+const pullTable = (id, cards, o = {}) => {
+  const X = D(),
+    c = A.CD.c;
+  return table(
+    id,
+    [
+      {
+        k: 'p',
+        n: 'Card',
+        l: 1,
+        f: o =>
+          `<span class="pn">${pface(c.p[o.k], 28)}<span><b>${esc(who(o.k))}</b><small>${esc(c.lb[o.k] >= 0 ? X.str[c.lb[o.k]] : '')}</small></span></span>`,
+      },
+      { k: 'y', n: 'Rarity', f: o => rar(c.r[o.k]) || 'General' },
+      { k: 'r', n: 'Rating', f: o => d1(rating(o.k)), m: 1 },
+      { k: 'd', n: 'Pulled', f: o => dt(X.day[o.i]) },
+    ],
+    C.top(cards, o => c.r[o.k] * 1000 + rating(o.k), o.top || 50),
+    { n: 6, pn: 6, go: o => packSheet(o.i), ...o },
+  );
+};
+/* How many of each rarity came out, and how many packs each took. Tap one to see the cards. */
+function rarityBars(hl) {
+  const c = A.CD.c;
+  return bars(
+    [7, 6, 5, 4, 3, 2, 1, 0]
+      .filter(r => hl.tot[r])
+      .map(r => ({
+        n: C.RAR[r] || 'General',
+        s: one(hl.tot[r], hl.read),
+        v: hl.tot[r],
+        c: RC[r],
+        go: () =>
+          sheet(
+            `${N(hl.tot[r])} ${C.RAR[r] || 'General'} ${hl.tot[r] === 1 ? 'card' : 'cards'}`,
+            pullTable(
+              'hr',
+              hl.cards.filter(o => c.r[o.k] === r),
+              { top: 1e5, n: 25, pn: 25 },
+            ),
+          ),
+      })),
+    { xn: 'Rarity', vn: 'Cards', all: 1 },
+  );
+}
+/* Packs and Iconics for each season of each sport. */
+function seasonList(ix, id, o = {}) {
+  const X = D(),
+    m = new Map();
+  let none = 0;
+  for (const i of ix) {
+    if (!isPack(i)) continue;
+    if (X.sp[i] < 0 || !X.se[i]) {
+      none++;
+      continue;
+    }
+    const k = X.sp[i] + ':' + X.se[i];
+    (m.get(k) || m.set(k, []).get(k)).push(i);
+  }
+  const rows = [...m]
+      .map(([k, l]) => {
+        const [sp, se] = k.split(':').map(Number);
+        return { sp, se, ...haul(l) };
+      })
+      .sort((a, b) => b.se - a.se),
+    t = table(
+      id,
+      [
+        {
+          k: 'n',
+          n: 'Season',
+          l: 1,
+          f: r => `<span class="pn"><i class="sw big" style="--c:${A.sc(r.sp)}"></i><b>${esc(A.seasonOf(r.sp, r.se))}</b></span>`,
+          v: r => A.seasonOf(r.sp, r.se),
+        },
+        { k: 'k', n: 'Packs', f: r => N(r.packs), v: r => r.packs },
+        { k: 'c', n: 'Pack cost', f: r => N(r.cost), v: r => r.cost },
+        { k: 'o', n: 'One every', f: r => (r.ic ? `${N(r.read / r.ic)} packs` : '–'), v: r => (r.ic ? r.read / r.ic : null) },
+        { k: 'i', n: 'Iconics', f: r => N(r.ic), v: r => r.ic, m: 1 },
+      ],
+      rows,
+      { sort: 'k', go: r => A.go(`sports/${r.sp}/${r.se}`), ...o },
+    );
+  return none ? [t, h(`<p class="gap">${N(none)} older packs have no season on record, so they aren't in this list.</p>`)] : [t];
+}
 function bestPacks(read) {
   const all = read.map(outcome),
     holder = h('<div></div>'),
@@ -207,8 +316,7 @@ page(
     const X = D(),
       x = ctx(),
       c = A.CD.c,
-      isP = i => X.ty[i] === T('pack') || X.ty[i] === T('pack_free'),
-      ix = x.ix.filter(isP),
+      ix = x.ix.filter(isPack),
       read = ix.filter(i => cardsOf(i).length),
       P = { ty: [T('pack'), T('pack_free')] };
     if (!ix.length) return [h1('Packs'), lead('No packs were opened here. Try longer dates or fewer filters.')];
@@ -261,6 +369,7 @@ page(
       }).length;
 
     let tabs = null;
+    const hl = haul(ix);
     const nAll = outs.reduce((a, o) => a + cardsOf(o.i).length, 0),
       untold = nLost > nAll * 0.1, // too many cards with no known end to call it a loss
       share = readCost > 0 ? (back / readCost) * 100 : null,
@@ -277,18 +386,10 @@ page(
             ),
       key = read.length
         ? tiles([
-            [
-              'Spent on these packs',
-              N(readCost),
-              { go: () => records(P), s: cost - readCost > 0.5 ? `${N(cost)} on all packs` : `${N(ix.length)} opened` },
-            ],
+            ['Packs opened', N(ix.length), { go: () => records(P), s: `${N(cost)} rax spent` }],
+            ['Iconics pulled', N(hl.ic), { go: () => tabs._to(hl.ic ? 'pulls' : 'seasons'), s: one(hl.ic, hl.read) || 'none yet' }],
             ['Their cards sold for', N(sold), { s: `${N(sum('ns'))} cards` }],
             ['Cards you kept', N(kept), { k: 'e', ex: 'value', s: `${N(sum('nk'))} cards` }],
-            [
-              'Your luck',
-              beat ? `${beat.replace('more than ', 'over ').replace('fewer than ', 'under ')} in 100` : '–',
-              { k: beat ? 'e' : '', go: () => tabs._to('luck'), s: beat ? 'people you beat' : 'needs player packs' },
-            ],
           ])
         : tiles([
             ['Packs opened', N(ix.length), { go: () => records(P) }],
@@ -311,7 +412,7 @@ page(
         oth = ix.filter(i => P1(i) < 0 && X.t[i] < 0).length,
         team = ix.filter(i => X.t[i] >= 0 && P1(i) < 0).length,
         cp = read.filter(i => X.ty[i] === T('pack')).reduce((a, i) => a - amt(i), 0),
-        one = o => (o ? { s: esc(packTitle(o.i)), go: () => packSheet(o.i) } : {});
+        link = o => (o ? { s: esc(packTitle(o.i)), go: () => packSheet(o.i) } : {});
       return row(
         box(
           'col',
@@ -342,8 +443,8 @@ page(
           'col',
           H2('Best and busiest'),
           facts([
-            ['Best pack', bp ? d1(bp.r) + ' rating' : '–', one(bp)],
-            ['Weakest pack', wp ? d1(wp.r) + ' rating' : '–', one(wp)],
+            ['Best pack', bp ? d1(bp.r) + ' rating' : '–', link(bp)],
+            ['Weakest pack', wp ? d1(wp.r) + ' rating' : '–', link(wp)],
             ['Most opened player', mp ? esc(pname(mp.k)) : '–', mp ? { s: N(mp.n) + ' packs', go: () => set({ pl: mp.k }) } : {}],
             ['Most opened sport', ms ? spn(ms.k) : '–', { s: ms ? N(ms.n) + ' packs' : '' }],
             [
@@ -548,31 +649,11 @@ page(
           'How rare your cards were',
           `Share of ${N(nc)} cards pulled`,
           bars(
-            rr.map(o => ({ n: C.RAR[o.r], s: N(o.n) + ' pulled', v: o.p, c: RC[o.r] })),
+            rr.map(o => ({ n: C.RAR[o.r], s: `${N(o.n)} pulled, ${one(o.n, read.length)}`, v: o.p, c: RC[o.r] })),
             { fmt: share, xn: 'Rarity', vn: 'Share %', all: 1 },
           ),
         ),
-        fig(
-          'Your biggest pulls',
-          'Rarest first, then highest rating. Tap one to see its pack.',
-          table(
-            'bc',
-            [
-              {
-                k: 'p',
-                n: 'Card',
-                l: 1,
-                f: o =>
-                  `<span class="pn">${pface(c.p[o.k], 28)}<span><b>${esc(who(o.k))}</b><small>${esc(c.lb[o.k] >= 0 ? X.str[c.lb[o.k]] : '')}</small></span></span>`,
-              },
-              { k: 'y', n: 'Rarity', f: o => rar(c.r[o.k]) },
-              { k: 'r', n: 'Rating', f: o => d1(rating(o.k)), m: 1 },
-              { k: 'd', n: 'Pulled', f: o => dt(X.day[o.i]) },
-            ],
-            C.top(cards, o => c.r[o.k] * 1000 + rating(o.k), 50),
-            { n: 6, pn: 6, go: o => packSheet(o.i) },
-          ),
-        ),
+        fig('Your biggest pulls', 'Rarest first, then highest rating. Tap one to see its pack.', pullTable('bc', cards)),
         box(
           'folds',
           fold(
@@ -634,6 +715,7 @@ page(
       'packs',
       [
         ['results', 'Results', results],
+        ['seasons', 'By season', () => [h('<p class="mu">Tap a season for its cards, players and profit.</p>'), ...seasonList(ix, 'pks')]],
         ['luck', 'Luck', luckPart],
         ['pulls', 'Pulls', pulls],
       ],
@@ -653,4 +735,4 @@ page(
   { need: 'FC' },
 );
 
-export { cardVal, packCards, packSheet, packTitle };
+export { cardVal, packCards, packSheet, packTitle, haul, rarityBars, pullTable, seasonList, isPack, one };
