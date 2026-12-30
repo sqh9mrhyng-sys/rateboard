@@ -1,0 +1,8 @@
+/* What the view-only link gives away. node server/tests/mine-share.mjs <built test folder> (mine-seed.mjs + build.mjs) */
+import fs from 'node:fs'; import zlib from 'node:zlib'; import path from 'node:path';
+const dir = path.join(process.argv[2], 'mine'), rd = f => zlib.gunzipSync(fs.readFileSync(path.join(dir, f))).toString(), a = JSON.parse(rd('core.json.gz')), txt = rd('core-share.json.gz'), b = JSON.parse(txt), rest = rd('cards.json.gz') + rd('daily.json.gz'); let bad = 0; const ck = (n, ok, x = '') => { if (!ok) bad++; console.log(ok ? 'ok  ' : 'FAIL', n, x); };
+const seen = a.people.filter(n => n && n.length > 2); ck('test data has names, a note and a purchase', seen.length > 5 && /SECRETNOTE/.test(JSON.stringify(a)) && /Purchased 50,000/.test(JSON.stringify(a)) && a.str.some(s => /^Gift from /.test(s)));
+ck('no trading partner is named, in any of the three files', !seen.some(n => (txt + rest).includes(n)), seen.length + ' names checked'); ck('partners still counted apart', new Set(b.people).size === a.people.length && b.people[0] === 'Collector 1');
+ck('no notes, bookmarks, account id, purchase wording or posts', !/SECRETNOTE|MYID99|Purchased 50|Gift from/.test(txt + rest) && !Object.keys(b.notes).length && b.tx.u.every(x => !x) && !/Rax bought/.test(txt));
+ck('every figure is the same', ['a', 'at', 'ty', 'b', 'pr', 'p', 'w', 'g'].every(k => JSON.stringify(a.tx[k]) === JSON.stringify(b.tx[k])) && JSON.stringify(a.passes) === JSON.stringify(b.passes) && JSON.stringify(a.recon) === JSON.stringify(b.recon) && b.q.balance === a.q.balance);
+console.log(bad ? bad + ' failed' : 'all passed'); process.exit(bad ? 1 : 0);

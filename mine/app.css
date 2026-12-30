@@ -97,3 +97,5 @@ dialog.sh{border:0;padding:0;margin:0 0 0 auto;width:min(500px,100vw);height:100
 @media(max-width:360px){.hn1 b{font-size:36px}.pre button{font-size:13px}#view{padding-inline:12px}}
 @media(prefers-reduced-motion:reduce){*{animation-duration:0s!important;transition:none!important}}
 @media(min-width:1900px){body{font-size:15.5px}#view,.fbi{max-width:none}#view{padding-inline:40px}.fbi{padding-inline:40px}.rw{gap:32px 56px}.tb{font-size:15px}.cg{min-width:0;grid-template:18px repeat(7,17px)/32px repeat(var(--w),17px)}}
+
+.ro .own{display:none}
