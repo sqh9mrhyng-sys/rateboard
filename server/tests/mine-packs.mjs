@@ -4,8 +4,9 @@ import { D1, KV } from '../shims.mjs'; import fs from 'node:fs'; import os from 
 const st0 = globalThis.setTimeout; globalThis.setTimeout = (f, ms, ...a) => st0(f, ms > 1000 && ms < 5000 ? 0 : ms, ...a);
 const asked = []; let bad = 0, reply = () => ({}); const ck = (n, ok, x) => { if (!ok) bad++; console.log(ok ? 'ok  ' : 'FAIL', n, ok ? '' : JSON.stringify(x)); };
 globalThis.fetch = async u => { const p = String(u).replace('https://web.realapp.com/', ''); if (p.startsWith('collectingpacks/')) asked.push(p); const r = reply(p); return new Response(JSON.stringify(r.body || r), { status: r.st || 200 }); };
-const S = await import('../../lib/mine/sync.js'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mine-')), db = new D1(dir + '/m.db'), env = { MINE_DB: db, RATEBOARD_KV: new KV(dir + '/k.db'), RS_AUTH_TOKEN: 'test-token-not-real-0123456789' };
-await S.sdb(env); const lists = () => [...new Set(asked.filter(p => /packhistory/.test(p)).map(p => p.split('/packhistory')[0].replace('collectingpacks/', '').replace('/season/', ' ')))].sort();
+const C = await import('../../lib/mine/core.js'), S = await import('../../lib/mine/sync.js'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mine-')), db = new D1(dir + '/m.db'), env = { MINE_DB: db, RATEBOARD_KV: new KV(dir + '/k.db'), RS_AUTH_TOKEN: 'test-token-not-real-0123456789' };
+await S.sdb(env); let calls = 0; { const f0 = globalThis.fetch; globalThis.fetch = (...a) => { calls++; return f0(...a); }; await S.syncTick(env, 5000); await C.probe(env); await C.realGet(env, 'x').catch(() => {}); globalThis.fetch = f0; } ck('collecting is off: Real is never asked for anything', C.IMPORT_ON === false && calls === 0, calls); C.setImport(true);
+const lists = () => [...new Set(asked.filter(p => /packhistory/.test(p)).map(p => p.split('/packhistory')[0].replace('collectingpacks/', '').replace('/season/', ' ')))].sort();
 await S.syncTick(env, 20000); ck('nothing on the account: asks for no pack history at all', !lists().length, lists());
 const led = (id, sp, se, pack, at = 1000) => db.prepare('INSERT INTO led (id, at, val, sport, season, pack) VALUES (?,?,?,?,?,?)').bind(id, at, -5, sp, se, pack).run();
 await led(1, 'nfl', 2026, 11); await led(2, 'golf', 2016, 12); await led(3, 'nfl', null, 13); await db.prepare("INSERT INTO pass (id, sport, season) VALUES (1,'soccer',2026),(2,'nfl',2026)").run();
