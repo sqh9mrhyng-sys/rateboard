@@ -6183,17 +6183,21 @@ async function otdGamesFor(env, db, me, passes, extra, fresh) {
   const out = {}; let pending = 0;
   if (teams.length) {
     await db.prepare(OTD_TEAM_DDL).run();
-    const have = new Map(); for (const r of ((await db.prepare('SELECT sport, season, teamId, days, at FROM swap_teamrax').all()).results || [])) have.set(`${r.sport}:${r.season}:${r.teamId}`, r);
-    const want = [];
-    for (const t of teams) { const r = have.get(`${t.sport}:${t.season}:${t.id}`); const days = r ? parse(r.days, []) : null;
+    const want = [], one = db.prepare('SELECT days FROM swap_teamrax WHERE sport=? AND season=? AND teamId=?');   // only this member's teams (it used to read everyone's)
+    for (const t of teams) { const r = await one.bind(t.sport, Number(t.season), Number(t.id)).first(); const days = r ? parse(r.days, []) : null;
       if (days && days.length) out[t.key] = days; if (!r) { pending++; want.push(`${t.sport}:${t.season}:${t.id}`); } }
     if (want.length) { try { const Q = JSON.parse((await env.RATEBOARD_KV.get('otd_team_queue_v1')) || '[]') || []; const set = new Set(Q); want.forEach(w => set.add(w)); await env.RATEBOARD_KV.put('otd_team_queue_v1', JSON.stringify([...set].slice(-3000))); } catch (e) {} }
   }
-  for (const [g, ids] of Object.entries(groups)) { const [sp, se] = g.split('|'); const games = await otdSeason(env, db, sp, Number(se)); for (const id of ids) { const v = games[id]; if (v && v.length) out[`${sp}:${se}:${id}`] = v; } }
+  for (const [g, ids] of Object.entries(groups)) { const [sp, se] = g.split('|'), m = await seasonPack(env, db, sp, Number(se)); for (const id of ids) { const v = unpackGames(m.get(Number(id))); if (v) out[`${sp}:${se}:${id}`] = v; } }
   const rec = { sig, at: Date.now(), pending, games: out };
-  if (!extra) try { await env.RATEBOARD_KV.put(gKey, JSON.stringify(rec), { expirationTtl: 7 * 86400 }); } catch (e) {}
+  if (!extra) try { await env.RATEBOARD_KV.put(gKey, JSON.stringify(rec), { expirationTtl: 7 * 86400 }); await db.prepare(OTD_BUILT_DDL).run(); await db.prepare('INSERT OR REPLACE INTO otd_built (who, at, pending) VALUES (?, ?, ?)').bind(String(me).toLowerCase(), rec.at, pending).run(); } catch (e) {}
   return rec;
 }
+/* When each member's copy was built, so the background can tell what's due without opening the copies (2026-12-31: it opened and
+   unpacked every member's copy every minute, and rebuilt 7 members in 52 seconds by unpacking each of their seasons again, with no
+   pause. The jobs process stood still for 25 to 60 seconds at a time: live odds came once a minute and swap DMs waited). */
+const OTD_BUILT_DDL = 'CREATE TABLE IF NOT EXISTS otd_built (who TEXT PRIMARY KEY, at INTEGER, pending INTEGER) WITHOUT ROWID';
+const otdRest = () => new Promise(r => setTimeout(r, 15)), OTD_SEASON_AT = new Map(); let otdTeamIx = false;
 /* Background, every minute (not awaited by the tick):
    1. Team and UFC numbers from Real, a few at a time with the bot: anything never fetched; a live team season again
       after a day. UFC (Dennis, 2026-11-25: "only rescan and refresh UFC numbers Sunday after fights and only what
@@ -6207,7 +6211,9 @@ export async function otdBackground(env) {
   const t0 = Date.now(), soon = ms => Date.now() - t0 < ms;
   const st = { at: Date.now(), fetched: 0, failed: 0, seasons: 0, users: 0 };
   try {
-    await db.prepare(OTD_TEAM_DDL).run();
+    await db.prepare(OTD_TEAM_DDL).run(); await db.prepare(OTD_BUILT_DDL).run();
+    // Which teams are due, without reading every team's list of days.
+    if (!otdTeamIx) { otdTeamIx = true; await db.prepare('CREATE INDEX IF NOT EXISTS swap_teamrax_at ON swap_teamrax (at, sport, season, teamId)').run(); }
     const auth = swapToken(env); let hold = false; try { hold = !!(await env.RATEBOARD_KV.get('swaps_hold')); } catch (e) {}
     let Q = []; try { Q = JSON.parse((await env.RATEBOARD_KV.get('otd_team_queue_v1')) || '[]') || []; } catch (e) {}
     // Live team seasons over a day old go back in the queue (not UFC: Sundays only, below).
@@ -6247,14 +6253,18 @@ export async function otdBackground(env) {
     }
     try { await env.RATEBOARD_KV.put('otd_team_queue_v1', JSON.stringify(Q.slice(0, 3000))); } catch (e) {}
     st.queued = Q.length;
-    // 2. Live seasons due a rebuild.
-    for (const job of OTD_LIVE) { if (!soon(45000)) break; try { const c = JSON.parse((await env.RATEBOARD_KV.get('otdseason_v2_' + job)) || 'null'); if (c && Date.now() - c.at < 3600000) continue; const [sp, se] = job.split(':'); await otdSeason(env, db, sp, Number(se), true); st.seasons++; } catch (e) {} }
-    // 3. Members who opened OTD in the last two weeks: copy missing or due.
+    // 2. Live seasons due a rebuild, one a minute at most (each reads a season's game log).
+    for (const job of OTD_LIVE) { if (st.seasons || !soon(45000)) break; await otdRest();
+      try { let at = OTD_SEASON_AT.get(job); if (at == null) { const c = JSON.parse((await env.RATEBOARD_KV.get('otdseason_v2_' + job)) || 'null'); at = (c && c.at) || 0; OTD_SEASON_AT.set(job, at); }
+        if (Date.now() - at < 3600000) continue; const [sp, se] = job.split(':'); await otdSeason(env, db, sp, Number(se), true); OTD_SEASON_AT.set(job, Date.now()); st.seasons++; } catch (e) {} }
+    // 3. Members who opened OTD in the last three days, latest first: copy missing or due. Anyone else's is built when they open it.
     let L = {}; try { L = JSON.parse((await env.RATEBOARD_KV.get('otd_users_v1')) || '{}') || {}; } catch (e) {}
     if (!L.dennis || Date.now() - L.dennis > 86400000) L.dennis = Date.now();   // the page is his for now: always kept built
-    for (const [who, seen] of Object.entries(L)) { if (!soon(52000)) break; if (Date.now() - seen > 14 * 86400000) continue;
-      try { const c = JSON.parse((await env.RATEBOARD_KV.get('otd_games_u2_' + who)) || 'null'); if (c && Date.now() - c.at < (c.pending ? 3 * 60000 : 5 * 3600000)) continue;
-        const u = await db.prepare('SELECT passes FROM swap_users WHERE LOWER(key)=?').bind(who).first(); if (!u) continue;
+    const built = new Map(((await db.prepare('SELECT who, at, pending FROM otd_built').all()).results || []).map(r => [r.who, r])), t3 = Date.now();
+    for (const [who, seen] of Object.entries(L).sort((a, b) => b[1] - a[1])) { const c = built.get(who), age = c ? Date.now() - c.at : Infinity, ago = Date.now() - seen;
+      if (ago > 3 * 86400000) break; if (age < 3 * 60000 || (age < 5 * 3600000 && !(c.pending && ago < 3600000))) continue;
+      st.due = (st.due || 0) + 1; if (st.users >= 30 || Date.now() - t3 > 12000 || !soon(52000)) continue; await otdRest();
+      try { const u = await db.prepare('SELECT passes FROM swap_users WHERE LOWER(key)=?').bind(who).first(); if (!u) { await db.prepare('INSERT OR REPLACE INTO otd_built (who, at, pending) VALUES (?, ?, 0)').bind(who, Date.now()).run(); continue; }
         await otdGamesFor(env, db, who, parse(u.passes, []), '', true); st.users++; } catch (e) {} }
   } catch (e) { st.err = String(e.message || e).slice(0, 120); }
   st.ms = Date.now() - t0; try { await env.RATEBOARD_KV.put('otd_bg_last', JSON.stringify(st), { expirationTtl: 86400 }); } catch (e) {}
@@ -6280,6 +6290,7 @@ export async function otdSeason(env, db, sp, se, force) {
    process and kept packed: two numbers a game (day of the year, rax). Same games, same numbers. A finished season stays;
    a live one is read again after an hour. Nothing is saved per member and nobody is added to the OTD rebuild list. */
 const MMDD = (() => { const a = []; for (let d = new Date(Date.UTC(2024, 0, 1)); d.getUTCFullYear() === 2024; d = new Date(+d + 86400000)) a.push(d.toISOString().slice(5, 10)); return a; })(), MMDD_AT = new Map(MMDD.map((k, i) => [k, i]));
+const unpackGames = f => { if (!f || !f.length) return null; const L = []; for (let i = 0; i < f.length; i += 2) L.push([MMDD[f[i]], f[i + 1]]); return L; };
 const SEASON_PACK = new Map(); let packLine = Promise.resolve();   // one season is opened at a time: each is megabytes while it's being read
 async function seasonPack(env, db, sp, se) {
   const k = `${sp}:${se}`, c = SEASON_PACK.get(k); if (c && (c.busy || !OTD_LIVE.has(k) || Date.now() - c.at < 3600000)) return c.busy || c.m;
@@ -6297,7 +6308,7 @@ export async function otdGamesLite(env, db, passes) {
       const r = await db.prepare('SELECT days FROM swap_teamrax WHERE sport=? AND season=? AND teamId=?').bind(t.sport, Number(t.season), Number(t.id)).first(); if (!r) { want.push(k); continue; }
       const d = parse(r.days, []); if (d.length) games[t.key] = d; }
     if (want.length) { try { const Q = JSON.parse((await env.RATEBOARD_KV.get('otd_team_queue_v1')) || '[]') || [], S = new Set(Q), n = S.size; want.forEach(w => S.add(w)); if (S.size > n) await env.RATEBOARD_KV.put('otd_team_queue_v1', JSON.stringify([...S].slice(-3000))); } catch (e) {} } }
-  for (const [k, ids] of by) { const [sp, se] = k.split('|'), m = await seasonPack(env, db, sp, Number(se)); for (const id of ids) { const f = m.get(id); if (!f || !f.length) continue; const L = []; for (let i = 0; i < f.length; i += 2) L.push([MMDD[f[i]], f[i + 1]]); games[`${sp}:${se}:${id}`] = L; } }
+  for (const [k, ids] of by) { const [sp, se] = k.split('|'), m = await seasonPack(env, db, sp, Number(se)); for (const id of ids) { const L = unpackGames(m.get(id)); if (L) games[`${sp}:${se}:${id}`] = L; } }
   return games;
 }
 // ESPN photos for college players Real has none for, remembered so a popular player is looked up once.
