@@ -328,6 +328,10 @@ async function resolveHashId(username, auth) {
    or with before=<how many so far>, as the shop does), until a page brings
    nothing new. A season with fewer cards costs no extra call. */
 const passCursor = o => o && typeof o === 'object' && !Array.isArray(o) ? (o.nextCursor || o.cursor || o.next || o.nextPage || (o.meta && (o.meta.nextCursor || o.meta.cursor)) || null) : null;
+/* Real can say "high volume" inside a 200 reply. That's a read that failed, never "no passes in that season" (2026-12-30:
+   the daily re-read took it as empty, and every pass of that season left the member's list until their next scan). */
+const passFail = d => d && typeof d === 'object' && !Array.isArray(d) && !rowsOf(d).length
+  && (d.error || Number(d.statusCode) >= 400 || /high volume|rate limit|too many/i.test(String(d.message || ''))) ? `Real said: ${String(d.message || d.error || d.statusCode).slice(0, 80)}` : null;
 async function morePassPages(base, tok, first, rows) {
   const seen = new Set(rows.map(r => String(r && r.id))), extra = [];
   let d = first, n = rows.length;
@@ -340,6 +344,7 @@ async function morePassPages(base, tok, first, rows) {
     const res = await fetch(u, { headers: rsHeaders(tok) });
     if (!res.ok) throw new Error(`Real ${res.status} (page ${i + 2})`);
     try { d = JSON.parse(await res.text()); } catch (e) { break; }
+    if (passFail(d)) throw new Error(`${passFail(d)} (page ${i + 2})`);
     const page = rowsOf(d), fresh = page.filter(r => r && !seen.has(String(r.id)));
     if (!fresh.length) break;
     for (const r of fresh) { seen.add(String(r.id)); extra.push(r); }
@@ -351,7 +356,7 @@ async function morePassPages(base, tok, first, rows) {
 // Reads every player pass a member has, one sport-season at a time, one
 // request at a time.
 async function scanPasses(hashId, auth, only) {
-  const out = [], errors = [];
+  const out = [], errors = [], blank = new Set();   // blank: seasons Real answered with nothing readable
   let sample = null;
   for (const [sport, seasons] of Object.entries(only || SWAP_SEASONS)) {
     for (const season of seasons) {
@@ -360,6 +365,8 @@ async function scanPasses(hashId, auth, only) {
         try {
           const base = `https://web.realapp.com/userpasses/${encodeURIComponent(hashId)}/passes?entityType=${kind}&season=${season}&sport=${sport}`;
           const d = await rsGetJson(base, auth);
+          if (d == null) blank.add(`${sport}:${season}`);
+          if (passFail(d)) throw new Error(passFail(d));
           const rows = rowsOf(d);
           rows.push(...(await morePassPages(base, auth, d, rows)));
           if (rows.length && !sample) sample = { sport, season, keys: Object.keys(d || {}), first: rows[0] };
@@ -369,8 +376,13 @@ async function scanPasses(hashId, auth, only) {
       }
     }
   }
-  return { passes: out, errors, sample };
+  return { passes: out, errors, sample, blank };
 }
+/* The server's own re-reads put into a member's list: only the player passes of seasons that were really read are replaced.
+   Team passes aren't in these reads, so they stay (they used to be dropped with the season, 2026-12-30). */
+export const mergeRead = (prev, seasons, r) => { const fresh = new Set([...seasons].filter(k => !(r.blank && r.blank.has(k))));
+  return prev.filter(p => p.kind === 'team' || !fresh.has(`${p.sport}:${p.season}`)).concat(r.passes); };
+export const scanPassesForTest = scanPasses;
 
 /* A signed-out visitor's Real account for Boosts (2026-12-10): username -> Real id (kept a week), that sport's
    current passes (kept 30 minutes). Shape matches a swap_users row: { rsUser, hashId, passes (JSON), scannedAt }. */
@@ -1003,22 +1015,66 @@ async function rateRecheck(env, db) {
    member's save refresh) each made the same swap - Dennis got Pete
    Crow-Armstrong to give twice to one partner. A lock row in D1; the hourly
    run waits for it, a save refresh just skips. */
-async function runMatching(db, env, wait = false, late = null) {
+/* One run at a time (2026-12-30, two members: "I had a Draisaitl swap an hour ago and now another Draisaitl swap"). The lock
+   was 90 seconds with nothing renewing it, a slow run takes longer (102 s measured), the retry of a cut-off run opened it by
+   force, and a run that had lost it still opened it for everyone when it ended. Two runs side by side each read the swaps
+   before the other had saved, so both could give the same member's pack that day. Now the run renews its lock every 15 s, for
+   up to MATCH_MAX_MS; until is also its ticket: only the run holding it can renew it, save under it or give it back. */
+const MATCH_LOCK_MS = 60000, MATCH_MAX_MS = 6 * 60000;
+export async function matchLock(db, wait = false) {
   await db.prepare('CREATE TABLE IF NOT EXISTS run_lock (k TEXT PRIMARY KEY, until INTEGER)').run();
+  // Never the same number as another run's: the last three digits are this run's own.
+  const mine = () => Math.floor((Date.now() + MATCH_LOCK_MS) / 1000) * 1000 + own, own = Math.floor(Math.random() * 1000), t0 = Date.now();
+  let until = 0;
   for (let i = 0; ; i++) {
-    const now = Date.now();
-    const c = await db.prepare("INSERT INTO run_lock (k, until) VALUES ('match', ?) ON CONFLICT(k) DO UPDATE SET until=excluded.until WHERE run_lock.until < ?").bind(now + 90000, now).run();
-    if (c.meta && c.meta.changes) break;
-    if (!wait || i >= 20) { const e = []; e.skipped = true; return e; }
+    const u = mine(), c = await db.prepare("INSERT INTO run_lock (k, until) VALUES ('match', ?) ON CONFLICT(k) DO UPDATE SET until=excluded.until WHERE run_lock.until < ?").bind(u, Date.now()).run();
+    if (c.meta && c.meta.changes) { until = u; break; }
+    if (!wait || i >= 20) return null;
     await sleep(1000);
   }
-  try { return await runMatchingInner(db, env, late); }
-  finally { try { await db.prepare("UPDATE run_lock SET until=0 WHERE k='match'").run(); } catch (e) {} }
+  const L = { lost: false, renew: async () => { if (L.lost) return false; const u = mine();
+      const c = await db.prepare("UPDATE run_lock SET until=? WHERE k='match' AND until=?").bind(u, until).run();
+      if (c.meta && c.meta.changes) until = u; else L.lost = true; return !L.lost; },
+    free: async () => { clearInterval(tm); if (!L.lost) { L.lost = true; await db.prepare("UPDATE run_lock SET until=0 WHERE k='match' AND until=?").bind(until).run(); } } };
+  const tm = setInterval(() => { if (Date.now() - t0 > MATCH_MAX_MS) return clearInterval(tm); L.renew().catch(() => {}); }, 15000); if (tm.unref) tm.unref();
+  return L;
+}
+async function runMatching(db, env, wait = false, late = null) {
+  const L = await matchLock(db, wait); if (!L) { const e = []; e.skipped = true; return e; }
+  try { return await runMatchingInner(db, env, late, L); }
+  finally { try { await L.free(); } catch (e) {} }
+}
+export const matchForTest = (db, env) => runMatching(db, env);
+export async function prepForTest(db) { await db.prepare(PUSH_DDL).run(); await matchCols(db); await db.prepare('SELECT 1').first(); }
+/* Each pass a member gives goes out once a swap day. These are the swaps and 160s that use it up: any still on, and a called-off
+   one whose giver had already been told to buy (or did it by hand while the bot was down). [who|pass|day, ...] */
+const GAVE_LIVE = new Set(['pending', 'sending', 'warned', 'sent']);
+const gaveOf = m => { const d = swapDay(sideDue(m)), on = GAVE_LIVE.has(m.status) || (/^called off: the swap bot/.test(m.note || '') && sideDue(m) < Date.UTC(2026, 10, 19, 16, 30));
+  return [(on || m.warnB || m.doneB) && `${m.b}|${m.aGets}|${d}`, (on || m.warnA || m.doneA) && `${m.a}|${m.bGets}|${d}`].filter(Boolean); };
+const gave160 = r => r.status !== 'cancelled' || r.warnS ? [`${r.seller}|${r.pass}|${swapDay(Number(r.dueAt))}`] : [];
+/* Safety net, run after each hour's matching and before its warnings: a swap or 160 nobody has been told about yet, whose giver
+   is already giving that same pass that swap day in another one, is called off. The earlier hour stays; swaps go before 160s. */
+export async function giveSweep(db, now = Date.now()) {
+  const from = now - 2 * 86400000, seen = new Set(), soon = [];
+  const ms = ((await db.prepare('SELECT id, a, b, aGets, bGets, slot, createdAt, dueAt, status, note, warnA, warnB, doneA, doneB FROM swap_matches WHERE createdAt > ?').bind(from).all()).results) || [];
+  let rs = []; try { rs = ((await db.prepare("SELECT id, seller, pass, dueAt, status, warnS, warnB FROM swap_160 WHERE createdAt > ? AND (kind IS NULL OR kind <> 'niche')").bind(from).all()).results) || []; } catch (e) {}
+  const out = { at: now, swaps: 0, s160: 0, was: [] }, first = new Map();
+  for (const m of ms) { if (m.status === 'pending' && !m.warnA && !m.warnB && !m.doneA && !m.doneB && sideDue(m) > now + 60000) soon.push({ m, due: sideDue(m), k: 0 });
+    else for (const g of gaveOf(m)) { if (seen.has(g) && first.has(g) && m.status !== 'cancelled') out.was.push([first.get(g), Number(m.createdAt), sideDue(m)]); seen.add(g); if (m.status !== 'cancelled' && !first.has(g)) first.set(g, Number(m.createdAt)); } }
+  for (const r of rs) { if (r.status === 'pending' && !r.warnS && !r.warnB && Number(r.dueAt) > now + 60000) soon.push({ r, due: Number(r.dueAt), k: 1 }); else for (const g of gave160(r)) seen.add(g); }
+  soon.sort((x, y) => x.k - y.k || x.due - y.due || (x.m || x.r).id - (y.m || y.r).id);
+  for (const { m, r } of soon) { const g = m ? gaveOf(m) : gave160(r);
+    if (!g.some(k => seen.has(k))) { for (const k of g) seen.add(k); continue; }
+    const c = await db.prepare(m ? "UPDATE swap_matches SET status='cancelled', note='called off: that pack is already going out today' WHERE id=? AND status='pending' AND warnA IS NULL AND warnB IS NULL"
+      : "UPDATE swap_160 SET status='cancelled', note='called off: that pack is already going out today' WHERE id=? AND status='pending' AND warnS IS NULL AND warnB IS NULL").bind((m || r).id).run();
+    if (c.meta && c.meta.changes) out[m ? 'swaps' : 's160']++; }
+  if (out.swaps + out.s160) await stat(db, 'give_twice_off', out.swaps + out.s160);
+  return out;
 }
 /* late (Dennis, 2026-12-25) = { due, me }: a member who opted in to late swaps set their hours after the hour locked. The
    same run, narrowed to that one hour, to members who opted in too, and to pairs that member is in - so every other rule
    (passes given that day, blacklists, goals, caps, untouchables, the 25 a sport + season) is the matcher's own. */
-async function runMatchingInner(db, env, late = null) {
+async function runMatchingInner(db, env, late = null, lock = null) {
   // Each step's time is logged as it finishes, so a run that's cut off shows where (2026-11-08).
   const T = [Date.now()], lap = () => { T.push(Date.now()); const n = T.length - 1;
     return db.prepare("INSERT INTO bot_log (at, kind, msg) VALUES (?, 'match', ?)").bind(Date.now(), `step ${n} at ${((T[n] - T[0]) / 1000).toFixed(1)}s`).run().catch(() => {}); };
@@ -1173,8 +1229,8 @@ async function runMatchingInner(db, env, late = null) {
   const freshAt = new Map(); let freshMs = 0;
   if (env) { try { const tok = scanTok(env), t0 = Date.now();
     const gl = users.filter(u => u.hashId && u.wants.some(w => Number(u.caps[w] && u.caps[w].g) > 0 || Number(u.goal) > 0)).slice(0, 100);
-    let qi = 0, slow = false;
-    await Promise.all([0, 1, 2, 3].map(async () => { while (qi < gl.length && !slow && Date.now() - t0 < 25000) { const u = gl[qi++];
+    let qi = 0, slow = false, bad = 0;   // bad: tries in a row with no answer. When Real isn't answering at all (every hour of Dec 30's day), 30+ seconds went on nothing
+    await Promise.all([0, 1, 2, 3].map(async () => { while (qi < gl.length && !slow && !(bad >= 8 && !freshAt.size) && Date.now() - t0 < 25000) { const u = gl[qi++]; bad++;
       try { const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 6000);
         const r = await fetch(`https://web.realapp.com/userpasses/${encodeURIComponent(u.hashId)}/passes`, { headers: rsHeaders(tok), signal: ac.signal }); clearTimeout(tm);
         if (r.status === 429) { slow = true; break; } if (!r.ok) continue;
@@ -1383,7 +1439,17 @@ async function runMatchingInner(db, env, late = null) {
   // Read again right before saving (not the copy from the start of the run).
   /* Swaps called off while the bot was down count as done for this (2026-11-19, js4: "it's tryna get me to swap a lot of
      people that I already did earlier" - members swapped them by hand). */
-  const fresh = ((await db.prepare(`SELECT a, b, aGets, bGets, slot, createdAt, dueAt FROM swap_matches WHERE createdAt > ? AND (status IN ('pending','sending','warned','sent') OR (status IN ('cancelled','cancelling') AND note LIKE 'called off: the swap bot%' AND dueAt < ?))`).bind(Date.now() - 2 * 86400000, Date.now()).all()).results) || [];
+  /* The lock is checked first (2026-12-30): a run that lost it saves nothing, the one that has it does. And every pass each
+     member gives is checked against what's saved by now, whoever they give it to - not only the very same swap. */
+  if (lock && !(await lock.renew())) throw new Error('another matching run took over - nothing saved');
+  const now2 = ((await db.prepare(`SELECT a, b, aGets, bGets, slot, createdAt, dueAt, status, note, warnA, warnB, doneA, doneB FROM swap_matches WHERE createdAt > ?`).bind(Date.now() - 2 * 86400000).all()).results) || [];
+  const fresh = now2.filter(x => GAVE_LIVE.has(x.status) || (/^(cancelled|cancelling)$/.test(x.status) && /^called off: the swap bot/.test(x.note || '') && Number(x.dueAt) < Date.now()));
+  const gaveNow = new Set(now2.flatMap(gaveOf));
+  try { for (const r of (((await db.prepare(`SELECT seller, pass, dueAt, status, warnS FROM swap_160 WHERE createdAt > ?`).bind(Date.now() - 2 * 86400000).all()).results) || [])) for (const g of gave160(r)) gaveNow.add(g); } catch (e) {}
+  { const n0 = made.length + made160.length, free = (k, w, due) => !gaveNow.has(`${k}|${w}|${swapDay(due)}`);
+    const keep1 = made.filter(m => free(m.b, m.aGets, m.due) && free(m.a, m.bGets, m.due)), keep2 = made160.filter(m => free(m.seller, m.pass, m.due));
+    made.splice(0, made.length, ...keep1); made160.splice(0, made160.length, ...keep2);
+    const off = n0 - made.length - made160.length; if (off) await stat(db, 'give_twice_stopped', off); }
   const seen = new Set(fresh.map(x => sig(x.a, x.b, x.aGets, x.bGets, swapDay(sideDue(x)))));
   const ins = [], saved = [], saved160 = [];
   for (const m of made) { const k = sig(m.a, m.b, m.aGets, m.bGets, swapDay(m.due)); if (seen.has(k)) continue; seen.add(k);
@@ -3331,7 +3397,7 @@ async function fullRescan(env, db, auth) {
   const r = await scanPasses(u.hashId, scanTok(env), only);
   if ((r.errors || []).length) { await stat(db, 'rescan_fail'); return { key: u.key, part, skipped: r.errors.length }; }   // that part keeps its old passes
   const fresh = new Set(chunk.map(([sp, se]) => `${sp}:${se}`));
-  const merged = parse(u.passes, []).filter(p => !fresh.has(`${p.sport}:${p.season}`)).concat(r.passes);
+  const merged = mergeRead(parse(u.passes, []), fresh, r);
   await fillNames(db, merged);
   await db.prepare(`UPDATE swap_users SET passes=?${done ? ', autoAt=?' : ''} WHERE key=?`)
     .bind(...(done ? [JSON.stringify(merged), Date.now(), u.key] : [JSON.stringify(merged), u.key])).run();
@@ -3360,7 +3426,7 @@ async function autoRescan(env, db, auth) {
   const r = await scanPasses(u.hashId, scanTok(env), only);
   if ((r.errors || []).length) { await stat(db, 'rescan_fail'); return { key: u.key, skipped: r.errors.length }; }   // try again tomorrow rather than drop passes
   const fresh = new Set(Object.entries(only).flatMap(([k, v]) => v.map(se => `${k}:${se}`)));
-  const merged = prev.filter(p => !fresh.has(`${p.sport}:${p.season}`)).concat(r.passes);
+  const merged = mergeRead(prev, fresh, r);
   await fillNames(db, merged);
   await db.prepare('UPDATE swap_users SET passes=?, autoAt=? WHERE key=?').bind(JSON.stringify(merged), Date.now(), u.key).run();   // never starts their scan timer
   await stat(db, 'rescans');
@@ -3469,8 +3535,7 @@ async function scanWork(env, db, me, job, auth) {
     let d = null; try { d = JSON.parse(text); } catch (e) {}
     // Only a reply that says it's an error counts as a failure; an empty or
     // differently-shaped reply just means no passes in that season.
-    if (d && typeof d === 'object' && !Array.isArray(d) && !rowsOf(d).length
-        && (d.error || (Number(d.statusCode) >= 400) || /high volume|rate limit|too many/i.test(String(d.message || '')))) throw new Error(`Real said: ${String(d.message || d.error || d.statusCode).slice(0, 80)}`);
+    if (passFail(d)) throw new Error(passFail(d));
     const rows = rowsOf(d); job.okReads = (job.okReads || 0) + 1;
     rows.push(...(await morePassPages(base, tok, d, rows)));
     for (const r of rows) { const p = passOf(r, sport, season, kind); if (p) job.passes.push(p); }
@@ -3491,6 +3556,7 @@ async function scanWork(env, db, me, job, auth) {
       if (res.status === 429) TOK_COOL.set(tok, Date.now() + 3 * 60000);
       if (!res.ok) throw new Error(`Real ${res.status}`);
       const d = JSON.parse(await res.text()), rows = rowsOf(d);
+      if (passFail(d)) throw new Error(passFail(d));
       const want = new Set(SCAN_STEPS.map(([sp, se, k]) => `${sp}:${se}:${k}`)), got = [];
       for (const x of rows) {
         const e = (x && (x.pass || x.entity)) || x || {};
@@ -5524,8 +5590,8 @@ export async function swapTick(env) {
         if (r && !done && Number(r.at) < Date.now() - 180000) {
           const u = await db.prepare('UPDATE swap_runs SET at=? WHERE hour=? AND at=?').bind(Date.now(), hour, r.at).run();
           mine = !!(u && u.meta && u.meta.changes);
-          if (mine) { try { await db.prepare("UPDATE run_lock SET until=0 WHERE k='match'").run(); } catch (e) {}
-            try { await db.prepare("INSERT INTO bot_log (at, kind, msg) VALUES (?, 'match', ?)").bind(Date.now(), 'retrying: the last run was cut off').run(); } catch (e) {} }
+          // (It used to open the run lock by force here. A run that really died stops renewing it, so it opens by itself within a minute.)
+          if (mine) { try { await db.prepare("INSERT INTO bot_log (at, kind, msg) VALUES (?, 'match', ?)").bind(Date.now(), 'retrying: the last run was cut off').run(); } catch (e) {} }
         }
       } } catch (e) {}
   }
@@ -5537,6 +5603,7 @@ export async function swapTick(env) {
       if (!made.skipped) { try { await db.prepare('INSERT OR IGNORE INTO swap_runs (hour, at) VALUES (?, ?)').bind(hour + ':done', Date.now()).run(); } catch (e) {} }
       try { await db.prepare("INSERT INTO bot_log (at, kind, msg) VALUES (?, 'match', ?)").bind(Date.now(), `run done: ${made.length} swaps in ${((Date.now() - t0) / 1000).toFixed(1)}s (${made.timing || ''})`).run(); } catch (e) {} }
     catch (e) { await botFail(db, 'matching', `after ${((Date.now() - t0) / 1000).toFixed(1)}s: ${e.message}`); }
+    try { const g = await giveSweep(db); await env.RATEBOARD_KV.put('give_sweep_v1', JSON.stringify({ at: g.at, swaps: g.swaps, s160: g.s160, past: g.was.length, sample: g.was.slice(-40).map(x => x.map(t => new Date(t).toISOString().slice(5, 19))) })); } catch (e) { await botFail(db, 'give_sweep', e.message); }
   }
   // One-time (2026-11-03): a match sent early by hand goes back on schedule.
   try {
@@ -5781,8 +5848,9 @@ const MOD_AUTO = true;   // false: the 10-minute run only previews (counts kept 
 const MOD_EARLY = 10 * 60000;          // (old) a report may come up to 10 min before the swap's time
 /* Revenge and rushed reports (Dennis, 2026-11-16, "well documented that there's revenge reports"):
    - a no-show report only counts from 20 min after the swap time (people get a fair chance to show);
-   - two members reporting each other over the same swap: neither counts until Dennis decides;
-   - a report against someone who reported you first, within 3 days: held for Dennis as likely payback;
+   - two members reporting each other over the same swap: neither counts;
+   - a report against someone who reported you first, within 3 days: held as likely payback, never counted;
+     (held ones left the admin pages on 2026-12-30: nothing for Dennis to decide)
    - a warning or strike Dennis removes on appeal stays removed (its reports never count again). */
 const MOD_GRACE = 20 * 60000;
 const MOD_VOIDED_KV = 'mod_voided_v1', MOD_FORCE_KV = 'mod_force_v1', MOD_HELD_KV = 'mod_held_v1';
@@ -11092,15 +11160,14 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
         const theirs = acc.admin ? Number(c.lastM) || 0 : Number(c.lastD) || 0; x.unread = theirs > (Number(seen[x.ref]) || 0);
         const lm = lastM.get(x.ref); if (lm) x.lastMsg = { who: lm.who, text: String(lm.text || '').slice(0, 400), ts: lm.ts }; }
       list.sort((a, b) => (a.status === 'open' ? 0 : 1) - (b.status === 'open' ? 0 : 1) || b.last - a.last);
-      // Whoever opens the admin page also gets what isn't a conversation: strike appeals, Swaps unban requests, held reports.
+      // Whoever opens the admin page also gets what isn't a conversation: strike appeals and Swaps unban requests.
+      // Held reports (likely payback) stay held and uncounted, and aren't shown (Dennis, 2026-12-30: "if they're held they're held for a reason, my feedback isn't needed").
       if (acc.admin && url.searchParams.get('hub') === '1') { await modReady(db); await db.prepare(APPEAL_DDL).run();
         const appeals = ((await db.prepare("SELECT a.id, a.key, a.kind, a.n, a.text, a.ts, a.period, u.rsUser FROM mod_appeals a LEFT JOIN swap_users u ON u.key = a.key WHERE a.status='open' ORDER BY a.id DESC LIMIT 100").all()).results) || [];
         const unban = ((await db.prepare("SELECT r.id, r.key, r.text, r.ts, u.rsUser FROM unban_requests r LEFT JOIN swap_users u ON u.key = r.key WHERE r.status='open' ORDER BY r.id DESC LIMIT 100").all()).results) || [];
-        let held = []; try { held = JSON.parse((await env.RATEBOARD_KV.get(MOD_HELD_KV)) || '[]') || []; } catch (e) {} const f = await kvObj(env, MOD_FORCE_KV);
         let feeds = {}; try { feeds = JSON.parse((await env.RATEBOARD_KV.get('feedwatch_state')) || '{}') || {}; } catch (e) {}
         return json({ admin: true, items: list.slice(0, 900).map(({ replies, chat, ...x }) => x), feeds: Object.keys(feeds),
-          mod: [...appeals.map(r => ({ t: 'appeal', id: r.id, by: r.rsUser || r.key, ts: Number(r.ts), text: r.text, kind: r.kind, n: r.n, when: modTime(r.period) })), ...unban.map(r => ({ t: 'unban', id: r.id, by: r.rsUser || r.key, ts: Number(r.ts), text: r.text })),
-            ...held.filter(h => !f[h.k]).map(h => ({ t: 'held', id: h.k, by: h.byName, about: h.tgtName, ts: Number(h.period) || 0, when: modTime(h.period), why: h.why }))] }); }
+          mod: [...appeals.map(r => ({ t: 'appeal', id: r.id, by: r.rsUser || r.key, ts: Number(r.ts), text: r.text, kind: r.kind, n: r.n, when: modTime(r.period) })), ...unban.map(r => ({ t: 'unban', id: r.id, by: r.rsUser || r.key, ts: Number(r.ts), text: r.text }))] }); }
       return json({ admin: !!acc.admin, items: list.slice(0, 400).map(({ replies, chat, ...x }) => x) });
     }
     const ref = String((request.method === 'POST' ? (await request.clone().json().catch(() => ({}))).ref : url.searchParams.get('ref')) || '');

@@ -186,14 +186,14 @@ const isData = x => x.src === 'feature' && /· data$/i.test(x.kind);   // 'Data 
 const srcOf = x => isBug(x) ? 'bug' : isData(x) ? 'data' : x.src;
 const isIdea = x => (x.src === 'feature' && !isBug(x) && !isData(x)) || !!x.idea;
 const kindOf = x => isBug(x) ? 'Site problem' : isData(x) ? 'Wrong data' : x.src === 'feature' ? 'Request' + (/·/.test(x.kind) ? ' · ' + x.kind.split('·')[1].trim() : '') : x.kind;
-const MODK = { appeal: 'Strike appeal', unban: 'Swaps unban request', held: 'Held report' };
+const MODK = { appeal: 'Strike appeal', unban: 'Swaps unban request' };
 const plain = s => String(s || '').replace(/\s+/g, ' ').trim();
 async function loadInbox() {
   const j = await sw('rplist', null, '&hub=1');
   if (j.error) { if (!LOADED) $('#list').innerHTML = `<div class="empty">${esc(j.error)}<br><br><button class="btn" type="button" id="again">Try again</button></div>`; return j; }
   LOADED = true;
   ITEMS = (j.items || []).concat((j.mod || []).map(m => ({ ref: 'mod:' + m.t + ':' + m.id, src: 'mod', mod: m, by: m.by, target: m.about || null, ts: m.ts, last: m.ts, status: 'open', kind: MODK[m.t],
-    detail: m.t === 'held' ? `Might be payback, so it isn't counted: ${m.why || 'both sides reported each other'}. Swap: ${m.when}.` : m.text })));
+    detail: m.text })));
   ITEMS.sort((a, b) => (b.last || b.ts) - (a.last || a.ts)); FEEDS = j.feeds || []; draw(); return j;
 }
 const inView = x => F.v === 'done' ? x.status !== 'open' : x.status === 'open' && (F.v === 'ideas') === isIdea(x);
@@ -242,8 +242,7 @@ function detail() {
   const thr = m ? '' : `<div class="thr">${!d ? '<div class="sys">Loading…</div>' : d.error ? `<div class="sys">${esc(d.error)}</div>` : msgs.map(t => t.who === 'system' ? `<div class="sys">${esc(t.text)} · ${full(t.ts)}</div>` : `<div class="bb${t.who === 'dennis' ? ' me' : ''}">${esc(t.text)}<small>${t.who === 'dennis' ? 'You' : '@' + esc(t.who)} · ${full(t.ts)}</small></div>`).join('') || '<div class="sys">No replies yet.</div>'}</div>`;
   const ta = ph => `<textarea data-ta="${esc(x.ref)}" rows="1" maxlength="2000" placeholder="${ph}" aria-label="${ph}">${esc(DRAFT[x.ref] || '')}</textarea>`;
   let foot;
-  if (m) foot = m.t === 'held' ? `<div class="btns"><button class="btn bad" type="button" data-do="heldcount">Count it against @${esc(m.about)}</button></div>`
-    : `${ta('Note to them (optional)')}<div class="btns"><button class="btn good" type="button" data-do="modyes">${m.t === 'appeal' ? 'Accept, remove it' : 'Give Swaps back'}</button><button class="btn bad" type="button" data-do="modno">Decline</button></div>`;
+  if (m) foot = `${ta('Note to them (optional)')}<div class="btns"><button class="btn good" type="button" data-do="modyes">${m.t === 'appeal' ? 'Accept, remove it' : 'Give Swaps back'}</button><button class="btn bad" type="button" data-do="modno">Decline</button></div>`;
   else if (!x.by) foot = `${mail ? `<a class="btn pri" href="mailto:${encodeURIComponent(mail).replace(/%40/g, '@')}?subject=${encodeURIComponent('Your message to Rax Academy')}">Email ${esc(mail)}</a>` : '<p class="note" style="margin:0">They weren\'t signed in and left no email, so there\'s no way to answer.</p>'}${open ? '<div class="btns"><button class="btn good" type="button" data-do="done">Mark done</button><button class="btn bad" type="button" data-do="delete">Delete</button></div>' : ''}`;
   else foot = `${ta('Reply to @' + esc(x.by))}<div class="btns"><button class="btn pri" type="button" data-do="send">Send</button>${open ? '<button class="btn good" type="button" data-do="done">Resolve</button><button class="btn bad" type="button" data-do="declined">Deny</button>' : ''}</div>
     ${open ? `<details><summary class="note">More</summary><div class="more"><span class="note">Resolve and Deny send whatever you've typed along with the result.</span><label><input type="checkbox" data-quiet> Close it without telling them</label>
@@ -284,9 +283,8 @@ $('#det').addEventListener('click', async e => {
   if (b.dataset.ref2) { if (!sure(b, 'Refunded and close?')) return; if (await lock(() => sw('inboxact', { src: x.src, id: x.id, action: 'refunded', matchId: Number(b.dataset.ref2), notify: true }))) { x.status = 'resolved'; gone(x.ref, 'Marked refunded. They were told.'); } return; }
   const a = b.dataset.do; if (!a) return; const box = $('#det [data-ta]'), text = box ? box.value.trim() : '';
   if (x.mod) { const m = x.mod;
-    if (a === 'heldcount') { if (!sure(b)) return; if (!await lock(() => sw('modheld', { k: m.id }))) return; }
-    else if (!await lock(() => sw(m.t === 'appeal' ? 'modappeals' : 'modunban', { id: Number(m.id), approve: a === 'modyes', answer: text }))) return;
-    DRAFT[x.ref] = ''; const rf = x.ref; const l = rows(), i = l.findIndex(y => y.ref === rf), nx = l[i + 1] || l[i - 1]; ITEMS = ITEMS.filter(y => y !== x); toast(a === 'heldcount' ? 'It counts now.' : a === 'modyes' ? 'Accepted. They were told.' : 'Declined. They were told.');
+    if (!await lock(() => sw(m.t === 'appeal' ? 'modappeals' : 'modunban', { id: Number(m.id), approve: a === 'modyes', answer: text }))) return;
+    DRAFT[x.ref] = ''; const rf = x.ref; const l = rows(), i = l.findIndex(y => y.ref === rf), nx = l[i + 1] || l[i - 1]; ITEMS = ITEMS.filter(y => y !== x); toast(a === 'modyes' ? 'Accepted. They were told.' : 'Declined. They were told.');
     if (innerWidth < 960) { draw(); back(); } else if (nx && nx !== x) openItem(nx.ref); else shut(); return; }
   if ((a === 'send' || a === 'replyabout') && !text) { say('Write a message first.'); if (box) box.focus(); return; }
   if (['delete', 'restrict', 'ban', 'replyabout'].includes(a) && !sure(b)) return;

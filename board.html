@@ -299,18 +299,23 @@
   .suggest li.it2 .l2 b{color:var(--ink)}
   .bpicked{margin-top:8px;font-size:13px;color:var(--mute)} .bpicked b{color:var(--ink)}
   .sellcfg{display:grid;gap:0;margin-top:8px;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--panel-2)}
-  .sellcfg .sr{display:flex;align-items:center;gap:10px;padding:10px 12px;border-top:1px solid var(--line)}
-  .sellcfg .sr:first-child{border-top:0}
-  .sellcfg .sr .sw{display:flex;align-items:center;gap:10px;margin:0;font-weight:700;color:var(--ink);min-width:78px;cursor:pointer}
-  .sellcfg .sr .sw input{position:absolute;opacity:0;pointer-events:none}
-  .sellcfg .sr .sw .tg{width:34px;height:20px;border-radius:999px;background:var(--line);position:relative;flex-shrink:0;transition:background .15s}
-  .sellcfg .sr .sw .tg::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;transition:transform .15s}
-  .sellcfg .sr .sw input:checked + .tg{background:var(--accent)} .sellcfg .sr .sw input:checked + .tg::after{transform:translateX(14px)}
-  .sellcfg .sr .ss{display:flex;flex-wrap:wrap;gap:6px;margin-left:auto;justify-content:flex-end}
-  .sellcfg .sr.off .ss{opacity:.45}
-  .sellcfg .sr .ss button{padding:5px 10px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--mute);font-size:12.5px;font-weight:600;line-height:1.2}
-  .sellcfg .sr .ss button[aria-pressed="true"]{background:color-mix(in srgb,var(--accent) 18%,transparent);border-color:var(--accent);color:var(--ink)}
-  .sellcfg .sr .ss button .bc{color:var(--mute);font-weight:500;margin-left:5px;font-size:11.5px}
+  /* Not "sr": that is the page's screen-reader-only class, and it hid every one of these rows from 2026-12-22 to 12-30. */
+  .sellcfg .sellrow{display:flex;align-items:center;gap:10px;padding:4px 12px;border-top:1px solid var(--line)}
+  .sellcfg .sellrow:first-child{border-top:0}
+  .sellcfg .sellrow .sw{display:flex;align-items:center;gap:10px;margin:0;font-weight:700;color:var(--ink);min-width:78px;min-height:40px;cursor:pointer;position:relative}
+  .sellcfg .sellrow .sw input{position:absolute;opacity:0;pointer-events:none}
+  .sellcfg .sellrow .sw .tg{width:34px;height:20px;border-radius:999px;background:var(--line);position:relative;flex-shrink:0;transition:background .15s}
+  .sellcfg .sellrow .sw .tg::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;transition:transform .15s}
+  .sellcfg .sellrow .sw input:checked + .tg{background:var(--accent)} .sellcfg .sellrow .sw input:checked + .tg::after{transform:translateX(14px)}
+  .sellcfg .sellrow .ss{display:flex;flex-wrap:wrap;gap:6px;margin-left:auto;justify-content:flex-end}
+  .sellcfg .sellrow.off .ss{opacity:.7}
+  .sellcfg .sellrow .ss button{padding:5px 10px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--mute);font-size:12.5px;font-weight:600;line-height:1.2}
+  .sellcfg .sellrow .ss button[aria-pressed="true"]{background:color-mix(in srgb,var(--accent) 18%,transparent);border-color:var(--accent);color:var(--ink)}
+  .sellcfg .sellrow .ss button .bc{color:var(--mute);font-weight:500;margin-left:5px;font-size:11.5px}
+  .sellcfg .sellrow .sw input:focus-visible + .tg{outline:2px solid var(--accent);outline-offset:2px}
+  @media(max-width:899px),(pointer:coarse){.sellcfg .sellrow{padding:7px 12px} .sellcfg .sellrow .sw{min-height:44px} .sellcfg .sellrow .ss button{min-height:40px;min-width:40px;padding:5px 12px} .spf button{min-height:40px}}
+  #sellnote{margin:4px 0 0}
+  .bsport{padding:12px 14px 0} @media(min-width:900px){.bsport{padding:4px 18px 4px}}
   .sellcfg .nob{padding:10px 12px;border-top:1px solid var(--line);font-size:12.5px;color:var(--mute)}
   .cscan{display:flex;gap:8px;align-items:center;margin-top:6px} .cscan select{flex:1;min-width:0}
   .cscan .lk{background:none;border:0;color:var(--accent);font-weight:600;font-size:13px;padding:6px 4px;cursor:pointer;white-space:nowrap}
@@ -1040,7 +1045,8 @@
             </div>
             <div>
               <div class="sellhd"><label>What you sell</label><span class="note">number = buyers</span></div>
-              <div id="sellcfg" class="sellcfg"></div>
+              <p class="note" id="sellnote" aria-live="polite"></p>
+              <div id="sellcfg" class="sellcfg" role="group" aria-label="Sports and seasons you sell"></div>
               <div class="sellhd"><label>Custom scan</label></div>
               <div class="cscan"><select id="cscan" class="field"></select><button type="button" class="lk" id="cscan-save">Save</button><button type="button" class="lk x" id="cscan-del" hidden>Delete</button></div>
             </div>
@@ -1066,6 +1072,7 @@
           <span class="count" id="board-count"></span>
         </div>
         <!-- Find and sort (2026-12-22, for everyone; visitors browse here too). -->
+        <div class="bsport hide" id="bd-sports"></div>
         <div class="bfind"><input id="bd-q" class="field" type="search" placeholder="Find a player" aria-label="Find a player or buyer" autocomplete="off">
           <select id="bd-sort" class="field" aria-label="Sort offers"><option value="rate">Highest rate</option><option value="new">Newest</option><option value="name">Player A-Z</option></select></div>
         <ul class="board" id="board"></ul>
@@ -3676,7 +3683,9 @@ function setMode(m){
   $('#tab-buy').setAttribute('aria-pressed', m==='buy');
   $('#tab-sell').setAttribute('aria-pressed', m==='sell');
   $('#buysub').classList.toggle('hide', m!=='buy');
-  $('#spf').classList.toggle('hide', m!=='buy');   // the sport chips are for buying; sellers pick below
+  /* The sport chips narrow the offers list, so on the Seller side they sit on that list: hidden there, a list left on
+     NFL from the Buyer side could not be changed (2026-12-30). What gets pulled is picked in What you sell. */
+  { const f = $('#spf'), slot = $('#bd-sports'); slot.classList.toggle('hide', m==='buy' || G16); m==='buy' ? $('#buysub').parentNode.querySelector('.seg').after(f) : slot.append(f); }
   document.querySelectorAll('#buysub [data-bsub]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.bsub === bsub)));
   $('#pane-buy').classList.toggle('hide', m!=='buy' || bsub!=='new');
   $('#pane-mine').classList.toggle('hide', m!=='buy' || bsub!=='mine');
@@ -3709,7 +3718,7 @@ if(window.rbOnWide) rbOnWide(() => { guestPlace(); applyBoardVisibility(); });
 setMode(G16 && new URLSearchParams(location.search).get('g16') === 'sell' ? 'sell' : 'buy');   // draws the Buyer sides (Create a buy offer | Your buys)
 // 2016 golf view: its page has the Buyer / Seller / Packs tabs, so the board's own mode switch and sport chips go.
 if(G16){ const st = document.createElement('style'); st.textContent = '#spf{display:none!important}.seg[aria-label="Mode"]{display:none!important}header.topbar,.bdbar,#packcall{display:none!important}'
-    + '#b-guide-toggle,#b-guide,#b-top,#sellcfg,.sellhd,.cscan,#rs-fresh,#s-exowned-note,#s-hide-board{display:none!important}label:has(#s-exowned){display:none!important}#page-board{max-width:640px;margin:0 auto}'; document.head.appendChild(st);
+    + '#b-guide-toggle,#b-guide,#b-top,#sellcfg,#sellnote,.sellhd,.cscan,#rs-fresh,#s-exowned-note,#s-hide-board{display:none!important}label:has(#s-exowned){display:none!important}#page-board{max-width:640px;margin:0 auto}'; document.head.appendChild(st);
   // Its own words (Dennis, 2026-12-04: "make the 2016 screen feel like its own thing").
   const tx = (sel, t) => { const e = document.querySelector(sel); if(e) e.textContent = t; };
   tx('#pane-buy .panel-hd h2', 'Make a 2016 golf offer'); tx('#buysub [data-bsub="new"]', 'Make an offer'); tx('#buysub [data-bsub="mine"]', 'My offers');
@@ -4820,7 +4829,7 @@ async function showMatches(raw){
 // keep list — i.e. safe to quicksell. Advice only; nothing is sold from here.
 function showQuicksells(list){
   const box = modal('Recommended quicksells', `
-    <p class="note">Nobody on the board is buying these and none of them are on the ${SPORTS[sport]} keep list, so they're the safest ones to quicksell. Worth a second look yourself before you dump anything — the board only knows about offers people have actually posted.</p>
+    <p class="note">Nobody on the board is buying these and none of them are on the ${[...new Set(list.map(p => spLbl(p.sport)))].join(', ')} keep list, so they're the safest ones to quicksell. Worth a second look yourself before you dump anything — the board only knows about offers people have actually posted.</p>
     <div>${list.map(p => `
       <div class="hit" style="grid-template-columns:1fr auto">
         <span class="player">${esc(p.name)}</span>
@@ -5775,7 +5784,9 @@ const hasBuyer = (B, s, se) => (B.get(s + '|' + se) || new Set()).size;
 const SELL_ORDER = G16 ? ['GOLF'] : ['FC', ...SP_ORDER.filter(s => s !== 'FC')], SELL_MAX = 3;
 const sellCount = c => { const B = buyerMap(); return SELL_ORDER.reduce((n, s) => n + (c[s] ? ((BSEAS[s] || []).length ? c[s].filter(se => hasBuyer(B, s, se)).length : (hasBuyer(B, s, '') ? 1 : 0)) : 0), 0); };
 function drawSellCfg(){ const box = $('#sellcfg'); if(!box) return; const c = sellCfg(), B = buyerMap(), ready = !!(market && market.offers && market.offers.length);
-  if(!ready){ box.innerHTML = '<div class="nob">Loading who\'s buying…</div>'; drawCscan(); return; }
+  if(!ready){ $('#sellnote').textContent = '';
+    box.innerHTML = pulledOnce && lastGetFailed ? '<div class="nob">Could not load who\'s buying. <button type="button" class="linkbtn" data-sellretry>Try again</button></div>'
+      : pulledOnce ? '<div class="nob">No one is buying anything right now.</div>' : '<div class="nob">Loading who\'s buying…</div>'; drawCscan(); return; }
   // Older picks with more than 3 seasons on (the old default was every sport): keep the first 3, FC first.
   if(sellCount(c) > SELL_MAX){ let n = 0; for(const s of SELL_ORDER){ if(!c[s]) continue; const SL = BSEAS[s] || [];
       const l = SL.length ? c[s].filter(se => hasBuyer(B, s, se)) : (hasBuyer(B, s, '') ? [''] : []);
@@ -5784,20 +5795,27 @@ function drawSellCfg(){ const box = $('#sellcfg'); if(!box) return; const c = se
   const rows = [], none = [];
   for(const s of SELL_ORDER){ const SL = BSEAS[s] || [], live = SL.length ? SL.filter(se => hasBuyer(B, s, se)) : (hasBuyer(B, s, '') ? [''] : []);
     if(!live.length){ none.push(spLbl(s)); continue; }
-    const on = !!c[s];
-    rows.push(`<div class="sr${on ? '' : ' off'}"><label class="sw"><input type="checkbox" data-sellsp="${s}"${on ? ' checked' : ''}><span class="tg"></span>${spLbl(s)}</label><div class="ss">`
-      + live.map(se => { const n = hasBuyer(B, s, se); return se ? `<button type="button" data-sellse="${s}|${se}" aria-pressed="${on && c[s].includes(se)}">${se}<span class="bc">${n}</span></button>` : `<span class="note" style="margin:0">${n} buyer${n === 1 ? '' : 's'}</span>`; }).join('')
+    const on = !!c[s] && (!SL.length || live.some(se => c[s].includes(se)));   // a saved season nobody is buying any more doesn't count as on
+    rows.push(`<div class="sellrow${on ? '' : ' off'}"><label class="sw"><input type="checkbox" data-sellsp="${s}"${on ? ' checked' : ''}><span class="tg"></span>${spLbl(s)}</label><div class="ss">`
+      + live.map(se => { const n = hasBuyer(B, s, se); return se ? `<button type="button" data-sellse="${s}|${se}" aria-pressed="${on && c[s].includes(se)}" aria-label="${spLbl(s)} ${se}, ${n} buyer${n === 1 ? '' : 's'}">${se}<span class="bc">${n}</span></button>` : `<span class="note" style="margin:0">${n} buyer${n === 1 ? '' : 's'}</span>`; }).join('')
       + '</div></div>'); }
   tidyCscans();
+  const n = sellCount(c), at = box.contains(document.activeElement) ? document.activeElement.dataset : null;   // redrawn on every tap: keep the keyboard where it was
+  $('#sellnote').textContent = !n ? 'Turn on the sports you want to sell.' : n >= SELL_MAX ? `${n} of ${SELL_MAX} seasons on. Turn one off to add another.` : `Tap a sport to turn it on or off. ${n} of ${SELL_MAX} seasons on.`;
   box.innerHTML = (rows.join('') || '<div class="nob">No one is buying anything right now.</div>') + (none.length ? `<div class="nob">No buyers yet: ${esc(none.join(', '))}</div>` : '');
+  if(at){ const el = at.sellsp ? box.querySelector(`[data-sellsp="${at.sellsp}"]`) : at.sellse ? box.querySelector(`[data-sellse="${at.sellse}"]`) : null; if(el) el.focus({ preventScroll: true }); }
   drawCscan(); }
+// Said where the tap was too: the line under the Pull button can be off the screen, and the switch just looked stuck.
+const sellFull = () => { const t = `Up to ${SELL_MAX} seasons at once - turn one off first.`; toast(t); rsMsg(t, true); };
 $('#sellcfg').addEventListener('change', e => { const s = e.target.dataset.sellsp; if(!s) return; const c = sellCfg(), B = buyerMap();
-  if(e.target.checked && sellCount(c) >= SELL_MAX){ e.target.checked = false; return rsMsg(`Up to ${SELL_MAX} seasons at once - turn one off first.`, true); }
+  if(e.target.checked && sellCount(c) >= SELL_MAX){ e.target.checked = false; return sellFull(); }
+  rsMsg('');
   if(e.target.checked){ const SL = BSEAS[s] || []; const live = SL.filter(se => hasBuyer(B, s, se)); c[s] = SL.length ? [live.includes(curSeason(s)) ? curSeason(s) : (live[0] || curSeason(s))] : ['']; }
   else delete c[s]; saveSellCfg(c); setCscanSel(''); drawSellCfg(); });
-$('#sellcfg').addEventListener('click', e => { const b = e.target.closest('[data-sellse]'); if(!b) return; const [s, se] = b.dataset.sellse.split('|'), c = sellCfg();
+$('#sellcfg').addEventListener('click', e => { if(e.target.closest('[data-sellretry]')){ $('#sellcfg').innerHTML = '<div class="nob">Loading who\'s buying…</div>'; render(); return; }
+  const b = e.target.closest('[data-sellse]'); if(!b) return; const [s, se] = b.dataset.sellse.split('|'), c = sellCfg();
   const l = new Set(c[s] || []);
-  if(!l.has(se) && sellCount(c) >= SELL_MAX) return rsMsg(`Up to ${SELL_MAX} seasons at once - turn one off first.`, true);
+  if(!l.has(se) && sellCount(c) >= SELL_MAX) return sellFull();
   rsMsg(''); l.has(se) ? l.delete(se) : l.add(se);
   if(l.size) c[s] = (BSEAS[s] || []).filter(x => l.has(x)); else delete c[s]; saveSellCfg(c); setCscanSel(''); drawSellCfg(); });
 /* Custom scans (Dennis, 2026-11-28): save the sports and seasons you scan as named picks, as many as you like,

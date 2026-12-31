@@ -133,14 +133,14 @@
   .card{border-radius:14px;padding:14px}
   .grid{gap:12px}
   /* What needs you */
-  .needs{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin:0 0 16px}
+  .needs{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:0 0 16px}
   .nd{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:12px 14px;border-radius:14px;border:1px solid var(--line);background:var(--panel);text-align:left;min-height:0}
   .nd b{font-size:24px;font-weight:850;letter-spacing:-.02em;line-height:1.1;color:var(--mute)}
   .nd span{font-size:12px;font-weight:700;color:var(--mute)}
   .nd.hot{border-color:color-mix(in srgb,var(--accent) 55%,transparent);background:color-mix(in srgb,var(--accent) 8%,var(--panel))}
   .nd.hot b{color:var(--accent)}
   .nd:hover{border-color:var(--accent)}
-  @media (max-width:760px){ .needs{grid-template-columns:repeat(3,1fr)} .nd b{font-size:20px} .tabs{top:54px} }
+  @media (max-width:760px){ .needs{grid-template-columns:repeat(6,1fr)} .needs .nd{grid-column:span 2} .needs .nd:nth-child(n+4){grid-column:span 3} .nd b{font-size:20px} .tabs{top:54px} }
   /* Report cards */
   .ibx{border-radius:14px;padding:14px 16px;background:var(--panel2);border-color:color-mix(in srgb,var(--line) 85%,transparent)}
   .ibx .tag{font-size:11px;letter-spacing:.04em;text-transform:uppercase}
@@ -148,7 +148,7 @@
   .ibx .party{border-radius:12px;background:color-mix(in srgb,var(--bg) 35%,transparent)}
   .ibx .foot button{min-height:34px}
   .ucard{padding:12px 2px}
-  #ib-list > .note, #md-ap, #md-req, #md-held, #rp-data, #co-list{font-size:14px}
+  #ib-list > .note, #md-ap, #md-req, #rp-data, #co-list{font-size:14px}
   /* Folded DM-era tools */
   details.legacy{margin-top:18px;border:1px dashed var(--line);border-radius:16px;padding:6px 14px}
   details.legacy > summary{padding:10px 0;font-weight:800;color:var(--mute);list-style:none} details.legacy > summary::-webkit-details-marker{display:none}
@@ -199,7 +199,6 @@
         <button class="nd" data-go="sec-unban"><b id="nd-ub">–</b><span>Unban requests</span></button>
         <button class="nd" data-go="sec-data"><b id="nd-dr">–</b><span>Data reports</span></button>
         <button class="nd" data-go="sec-refund"><b id="nd-co">–</b><span>Refunds owed</span></button>
-        <button class="nd" data-go="sec-held"><b id="nd-hd">–</b><span>Held reports</span></button>
       </div>
 <section id="sec-inbox"><h2>Reports &amp; requests <span class="note" id="ib-n"></span></h2><p class="note sub" style="margin:-2px 0 10px">Every swap report, board report and feature request. Reply to either side, mark refunds, restrict or ban, then complete or decline - the sender gets a notification. <a href="/reports" target="_blank" rel="noopener">Open the conversation view ↗</a></p>
         <div class="bar"><select id="ib-f"><option value="">All</option><option value="swap">Swaps reports</option><option value="board">Board reports</option><option value="feature">Feature requests</option></select><button id="ib-load" class="sm">Refresh</button></div>
@@ -211,7 +210,6 @@
         <div class="bar"><label class="note"><input type="checkbox" id="co-told" checked> only people told to buy</label><button id="co-load" class="sm">Refresh</button></div>
         <div id="co-list" class="note">Loading…</div></section>
 <section id="sec-data"><h2>Data reports <span class="note" id="rp-dn"></span></h2><div id="rp-data" class="note">Loading…</div></section>
-<section id="sec-held"><h2>Held reports <span class="note">possible payback - not counted unless you say so</span></h2><div id="md-held" class="note">Loading…</div></section>
     </div>
     <div id="t-users" class="hide">
 <section>
@@ -1007,21 +1005,18 @@ async function loadPush(){ const j = await api('/api/swaps?op=pushusers'); if (j
 $('#pu-load').addEventListener('click', loadPush); $('#pu-q').addEventListener('input', drawPush);
 setTimeout(loadPush, 300);
 /* ---------- moderation ---------- */
-/* Appeals and held reports (2026-11-16). */
+/* Appeals (2026-11-16). Held reports aren't shown since 2026-12-30. */
 async function loadAppeals(){
-  const [a, h] = await Promise.all([api('/api/swaps?op=modappeals'), api('/api/swaps?op=modheld')]);
+  const a = await api('/api/swaps?op=modappeals');
   const ap = (a.rows || []), open = ap.filter(r => r.status === 'open');
   $('#ap-n').textContent = open.length ? `${open.length} waiting` : '';
   $('#md-ap').innerHTML = a.error ? esc(a.error) : ap.length ? ap.slice(0, 30).map(r => `<div style="padding:8px 0;border-bottom:1px solid var(--line)"><b>@${esc(r.rsUser || r.key)}</b> <span class="note">${r.kind === 'warn' ? 'warning' : 'strike ' + r.n} · ${esc(r.when)} · ${esc(r.status)}</span>
       <div style="margin:4px 0;white-space:pre-wrap">${esc(r.text)}</div>${r.answer ? `<div class="note">Your answer: ${esc(r.answer)}</div>` : ''}
       ${r.status === 'open' ? `<input data-apans="${r.id}" placeholder="Note to them (optional)" style="width:100%;margin:6px 0"><button class="sm" data-apok="${r.id}">Accept - remove it</button> <button class="sm" data-apno="${r.id}">Decline</button>` : ''}</div>`).join('') : 'None.';
-  $('#md-held').innerHTML = h.error ? esc(h.error) : (h.rows || []).length ? h.rows.map(r => `<div style="padding:6px 0;border-bottom:1px solid var(--line)"><b>@${esc(r.byName)}</b> reported <b>@${esc(r.tgtName)}</b> <span class="note">· swap ${esc(r.when)} · ${esc(r.why)}</span> <button class="sm" data-heldk="${esc(r.k)}">Count it anyway</button></div>`).join('') : 'None.';
 }
 $('#md-ap').addEventListener('click', async e => { const ok = e.target.closest('[data-apok]'), no = e.target.closest('[data-apno]'); const b = ok || no; if (!b) return;
   const id = b.dataset.apok || b.dataset.apno, ans = (document.querySelector(`[data-apans="${id}"]`) || {}).value || ''; b.disabled = true;
   await api('/api/swaps?op=modappeals', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: Number(id), approve: !!ok, answer: ans }) }); loadAppeals(); loadMod(); });
-$('#md-held').addEventListener('click', async e => { const b = e.target.closest('[data-heldk]'); if (!b) return; b.disabled = true;
-  await api('/api/swaps?op=modheld', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ k: b.dataset.heldk }) }); loadAppeals(); });
 async function loadMod(){
   loadAppeals();
   const j = await api('/api/swaps?op=modlist');
@@ -1439,13 +1434,13 @@ $('#sp-save').addEventListener('click', () => {
 (function(){
   const n = (sel, q) => { const el = document.querySelector(sel); return el ? el.querySelectorAll(q).length : 0; };
   const paint = () => {
-    const v = { ib: n('#ib-list', '.ibx'), ap: n('#md-ap', '[data-apok]'), ub: n('#md-req', '[data-mdok]'), dr: n('#rp-data', '[data-dr][data-st="fixed"]'), co: n('#co-list', '[data-co]'), hd: n('#md-held', '[data-heldk]') };
-    let tot = 0; for (const [k, x] of Object.entries(v)) { const b = document.getElementById('nd-' + k); if (!b) continue; b.textContent = x; b.parentNode.classList.toggle('hot', x > 0); if (k !== 'hd') tot += x; }
+    const v = { ib: n('#ib-list', '.ibx'), ap: n('#md-ap', '[data-apok]'), ub: n('#md-req', '[data-mdok]'), dr: n('#rp-data', '[data-dr][data-st="fixed"]'), co: n('#co-list', '[data-co]') };
+    let tot = 0; for (const [k, x] of Object.entries(v)) { const b = document.getElementById('nd-' + k); if (!b) continue; b.textContent = x; b.parentNode.classList.toggle('hot', x > 0); tot += x; }
     const t = document.getElementById('tb-n'); if (t) t.textContent = tot ? String(tot) : '';
     const h = document.getElementById('hd-sum'); if (h) h.textContent = tot ? `${tot} waiting on you` : 'Nothing waiting';
   };
   const mo = new MutationObserver(() => { clearTimeout(paint.t); paint.t = setTimeout(paint, 120); });
-  for (const id of ['ib-list', 'md-ap', 'md-req', 'rp-data', 'co-list', 'md-held']) { const el = document.getElementById(id); if (el) mo.observe(el, { childList: true, subtree: true }); }
+  for (const id of ['ib-list', 'md-ap', 'md-req', 'rp-data', 'co-list']) { const el = document.getElementById(id); if (el) mo.observe(el, { childList: true, subtree: true }); }
   document.getElementById('needs').addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (!b) return; const t = document.getElementById(b.dataset.go); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
 })();
 

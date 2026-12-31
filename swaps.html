@@ -122,6 +122,7 @@
   .res{max-height:240px;overflow:auto;margin-top:6px}
   .res div{padding:6px 4px;border-bottom:1px solid var(--line);cursor:pointer}
   .res div:hover{background:var(--panel2)}
+  .res .wno{margin:6px 4px 10px;line-height:1.5}
   pre{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px;overflow:auto;font-size:12px;max-height:50vh;white-space:pre-wrap;word-break:break-word}
   table{width:100%;border-collapse:collapse;font-size:13.5px}
   td,th{padding:7px 6px;border-bottom:1px solid var(--line);text-align:left}
@@ -924,6 +925,11 @@ const api = async (u, o) => { for(let i = 0; ; i++){ const r = await fetch(u, o)
 
 let prof = { rsUser: '', passes: [], keep: [], wants: [], slots: [], touch: [] };
 let wantNames = {};
+/* Finding a pass by name (2026-12-30): accents, apostrophes (a phone types a curly one), dots, hyphens and extra spaces
+   don't matter, and the words can come in any order - "jose ramirez", "shesterkin igor". */
+const plainNm = v => String(v || '').replace(/[øØ]/g, 'o').replace(/[łŁ]/g, 'l').replace(/[đĐ]/g, 'd').replace(/[æÆ]/g, 'ae').replace(/ß/g, 'ss')
+  .normalize('NFD').replace(/[\u0300-\u036f'\u2018\u2019\u02bc`.]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+const nameHit = (name, q) => { const w = plainNm(q).split(' ').filter(Boolean), n = plainNm(name), j = n.replace(/ /g, ''); return w.length > 0 && (w.every(x => n.includes(x)) || j.includes(w.join(''))); };
 const keyLbl = k => { const [sp, se] = k.split(':'); return `${SPORT[sp] || sp} ${seasonLbl(sp, se)}`; };
 
 // --- hours: shown local, stored as UTC hours
@@ -1093,7 +1099,7 @@ function drawPasses(){
   if(collapsed){ $('#passes').innerHTML = ''; return; }
   if(!prof.passes.length){ $('#passes').innerHTML = prof.scannedAt ? '<p class="note">No player passes found.</p>' : ''; return; }
   const view = $('#pview').value, rar = $('#prar').value, psp = $('#psport').value, sort = $('#psort').value, q = $('#pq').value.trim().toLowerCase();
-  let list = prof.passes.filter(p => !NO_SWAP.has(p.sport) && !isTeam(p) && !offSeason(p) && (!psp || p.sport === psp) && (rar === '' || String(tierOf(p)) === rar) && (!q || String(p.name || '').toLowerCase().includes(q)));
+  let list = prof.passes.filter(p => !NO_SWAP.has(p.sport) && !isTeam(p) && !offSeason(p) && (!psp || p.sport === psp) && (rar === '' || String(tierOf(p)) === rar) && (!q || nameHit(p.name, q)));
   // Your locked passes (2026-11-17): ticked to keep, or untouchable on Real.
   if(view === 'locked') list = list.filter(p => keep.has(p.key) || (!!p.untouchable && !(prof.touch || []).includes(p.key)));
   const cmp = sort === 'name' ? (a, b) => String(a.name).localeCompare(String(b.name))
@@ -1249,20 +1255,35 @@ const crowdCol = n => n >= 10 ? 'var(--bad)' : n >= 4 ? 'var(--accent)' : 'var(-
 $('#wq').addEventListener('input', e => {
   const q = e.target.value.trim().toLowerCase();
   if(q.length < 2){ $('#wres').innerHTML = ''; return; }
-  const own = prof.passes.filter(p => !NO_SWAP.has(p.sport) && !isTeam(p) && !offSeason(p) && String(p.name || '').toLowerCase().includes(q))
+  const own = prof.passes.filter(p => !NO_SWAP.has(p.sport) && !isTeam(p) && !offSeason(p) && nameHit(p.name, q))
     .sort((x, y) => (y.rating || 0) - (x.rating || 0)).slice(0, 30);
   if(!prof.passes.length){ $('#wres').innerHTML = '<div class="note">Scan your passes first, under Your passes.</div>'; return; }
   // Players under 30 collectible plays can't be picked: shown greyed out with why.
   const low = new Set(prof.lowPlays || []);
   $('#wres').innerHTML = own.map(p => { const n = othersOn(p.key), lo = low.has(p.key);
     return `<div data-k="${p.key}" data-n="${esc(p.name || 'Player ' + p.id)}"${lo ? ' data-low="1" style="opacity:.45;cursor:not-allowed"' : ''}>${esc(p.name || 'Player ' + p.id)}${!lo && isNiche(p.key) ? NICHE_TAG : ''}${!lo && (prof.thinPlays || []).includes(p.key) ? ' <span class="note" style="color:var(--accent);font-weight:700">10-29 plays · each member gives it once per 168h</span>' : ''}
-      <span class="note">· ${esc(keyLbl(p.key))}${ownTxt(p.key) ? ' · ' + ownTxt(p.key) : ''} · </span>${lo ? '<span class="note" style="color:var(--bad);font-weight:700">under 30 plays - can\'t be swapped</span>' : `<span style="font-size:13px;font-weight:700;color:${crowdCol(n)}">${crowdTxt(n)}</span>`}</div>`; }).join('') || '<div class="note">None of your passes match.</div>';
+      <span class="note">· ${esc(keyLbl(p.key))}${ownTxt(p.key) ? ' · ' + ownTxt(p.key) : ''} · </span>${lo ? '<span class="note" style="color:var(--bad);font-weight:700">under 30 plays - can\'t be swapped</span>' : `<span style="font-size:13px;font-weight:700;color:${crowdCol(n)}">${crowdTxt(n)}</span>`}</div>`; }).join('') || noPassHTML(q);
 });
+/* Nothing to pick for that name: say why. He's in the list but can't be swapped, or he wasn't there at the last scan -
+   a player got since then shows up only after a new one (2026-12-30: "he doesn't show up even though I own him"). */
+function noPassHTML(q){
+  const hid = prof.passes.filter(p => nameHit(p.name, q)).slice(0, 5);
+  if(hid.length) return hid.map(p => `<p class="note wno"><b>${esc(p.name)}</b> · ${esc(keyLbl(p.key))}${isTeam(p) ? ' team' : ''} - ${isTeam(p) ? 'team passes can\'t be swapped' : NO_SWAP.has(p.sport) ? `${esc(SPORT[p.sport] || p.sport)} passes can't be swapped` : 'this season can\'t be swapped yet'}.</p>`).join('');
+  const at = prof.scannedAt ? new Date(prof.scannedAt).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
+  return `<p class="note wno">No pass by that name in your last scan${at ? ` (${esc(at)})` : ''}. Check the spelling, or if you got this player since then, scan again.</p><button type="button" class="ghost" id="wrescan">Scan my passes</button>`;
+}
+$('#wres').addEventListener('click', async e => { const b = e.target.closest('#wrescan'); if(!b) return;
+  b.disabled = true; b.textContent = 'Scanning…'; const box = b.previousElementSibling, sc = $('#scan'); sc.click();
+  // The scan button is off while a scan runs; its message (place in line, next scan allowed) is shown here too.
+  while(sc.disabled){ await new Promise(r => setTimeout(r, 400)); if(sc.disabled && box.isConnected) box.textContent = $('#scanmsg').textContent; }
+  if(!b.isConnected) return;
+  const said = $('#scanmsg').textContent; $('#wq').dispatchEvent(new Event('input'));
+  const again = $('#wrescan'); if(again) again.previousElementSibling.textContent = 'Still no pass by that name. ' + said; });
 $('#wres').addEventListener('click', e => {
   const d = e.target.closest('[data-k]'); if(!d) return;
   if(d.dataset.low){ $('#savemsg').textContent = 'Only players with 30+ collectible plays can be swapped for.'; return; }
   if(!prof.wants.includes(d.dataset.k)){
-    if(prof.wants.length >= 10){ $('#savemsg').textContent = 'Up to 10 players - remove one first.'; return; }
+    if(prof.wants.length >= 10){ $('#savemsg').textContent = 'Up to 10 players - remove one first.'; $('#wres').innerHTML = '<p class="note wno">You already have 10 players picked. Remove one below, then add this one.</p>'; return; }
     prof.wants.push(d.dataset.k);
   }
   wantNames[d.dataset.k] = d.dataset.n; drawWants(); saveWants();
@@ -1630,7 +1651,7 @@ let packOpts = [];
 function drawPackDD(){
   const q = ($('#packq').value || '').trim().toLowerCase(), dd = $('#packdd');
   if(!q){ dd.hidden = true; return; }
-  const l = packOpts.filter(p => String(p.name).toLowerCase().includes(q)).slice(0, 30);
+  const l = packOpts.filter(p => nameHit(p.name, q)).slice(0, 30);
   dd.innerHTML = l.length ? l.map(p => `<button type="button" data-pk="${esc(p.key)}">${esc(p.name)} <span class="note">· ${esc(keyLbl(p.key))}</span></button>`).join('') : '<div class="note" style="padding:10px 12px">No pass matches.</div>';
   dd.hidden = false;
 }
