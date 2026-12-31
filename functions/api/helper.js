@@ -136,6 +136,11 @@ export async function onRequest({ request, env }) {
     if (b.state === 'building') { await set(db, x.ref, { state: 'building' }); return json({ ok: true }); }
     if (b.state !== 'done' || !s(b.result, 600)) return json({ error: 'Say what was added.' }, 400);
     await K.closeItem(env, db, x, 'done'); await set(db, x.ref, { state: 'done', result: s(b.result, 600), doneAt: Date.now() }); await sys(db, x.ref, 'Completed'); await tell(env, db, x, 'Your feature request is done', `Your feature request "${short(x)}" has been completed.`); await log(db, 'feature added', x.ref, b.result); return json({ ok: true }); }
+  // A Board report: the reported member's listings are read again now, and the site's own rules act on what Real says.
+  if (op === 'recheck') { const x = await find(b.ref); if (!x || x.src !== 'board' || x.status !== 'open') return json({ error: 'Not an open Board report.' }, 404); await K.boardRecheck(env, x.id, x.target); await log(db, 'Board listings checked again', x.ref, x.detail); return json({ ok: true }); }
+  // Someone sent an idea as Ask AI feedback or a message: it goes on Dennis's form under their name instead of being closed.
+  if (op === 'asidea') { const x = await find(b.ref), title = s(b.title, 120); if (!x || !['ai', 'contact', 'swap', 'data'].includes(x.src) || x.status !== 'open' || !x.by || !title) return json({ error: 'Not something to move.' }, 400);
+    await db.prepare("INSERT INTO features (id, ts, by_user, kind, title, detail, status) VALUES (?, ?, ?, 'feature', ?, ?, 'open')").bind('m' + Date.now().toString(36) + crypto.randomBytes(3).toString('hex'), x.ts, x.by, title, s(x.detail, 1000)).run(); await K.closeItem(env, db, x, 'done'); await log(db, 'moved to the feature form', x.ref, title); return json({ ok: true }); }
   if (op === 'errfixed') { await db.prepare("UPDATE js_errors SET fixed=? WHERE page=? AND msg=? AND (fixed IS NULL OR fixed='')").bind('Claude', String(b.page || ''), String(b.msg || '')).run(); await log(db, 'page error fixed', null, `${s(b.page, 60)}: ${s(b.msg, 200)}`); return json({ ok: true }); }
   return json({ error: 'Unknown.' }, 404);
 }

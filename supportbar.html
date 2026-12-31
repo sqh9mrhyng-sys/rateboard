@@ -184,6 +184,6 @@ $('#save').onclick = async () => { const items = readItems(); const t = tok(); $
   if (r.error) { $('#saved').textContent = r.error; return; } B = r; drawBud(); drawItems(); $('#saved').textContent = 'Saved'; };
 try { if (sessionStorage.getItem('sb_tab') === 'bud' || location.hash === '#budget') document.querySelector('#tabs [data-t="bud"]').click(); } catch (e) {}
 </script>
-<script src="/tabs.js?v=11" defer></script>
+<script src="/tabs.js?v=12" defer></script>
 </body>
 </html>

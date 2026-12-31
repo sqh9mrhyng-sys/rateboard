@@ -1,7 +1,11 @@
 /* Rax Academy: bottom tab bar on phones and supporter badges (2026-12-17). */
 /* Script errors on members' phones go to Admin (2026-12-17): page, message, file and line - no username. At most 5 a page. */
 (function(){ if (window.__rbErrHook) return; window.__rbErrHook = 1; var n = 0, seen = {};
-  function send(msg, src, line){ try { if (n >= 5) return; var k = msg + '|' + src + '|' + line; if (seen[k]) return; seen[k] = 1; n++;
+  /* Not ours (2026-12-30): Firefox on iPhone's own scripts (__firefox__), user scripts and wallet extensions, code run from an
+     extension, a "Script error." the browser won't say more about, the phone failing to re-check the notification worker,
+     and a page animation the browser skipped. Everything else is still sent. */
+  var NOISE = /__firefox__|unsafeWindow|\bethereum\b|failed to update a serviceworker|skipping view transition|(?:chrome|moz|safari|safari-web)-extension:|webkit-masked-url/i;
+  function send(msg, src, line){ try { if (n >= 5) return; if (NOISE.test(msg + ' ' + src) || !src && /^\s*script error\.?\s*$/i.test(msg)) return; var k = msg + '|' + src + '|' + line; if (seen[k]) return; seen[k] = 1; n++;
     var body = JSON.stringify({ page: location.pathname, msg: String(msg || '').slice(0, 300), src: String(src || ''), line: line || 0 });
     if (navigator.sendBeacon) navigator.sendBeacon('/api/swaps?op=jserr', new Blob([body], { type: 'application/json' }));
     else fetch('/api/swaps?op=jserr', { method: 'POST', headers: { 'content-type': 'application/json' }, body: body, keepalive: true }); } catch (e) {} }
@@ -42,7 +46,9 @@
   css.textContent = '.rbtab{display:none}@media (max-width:820px){body.rbtab-on{padding-bottom:calc(84px + env(safe-area-inset-bottom))!important}'
     /* Bars pinned to the bottom sit just above the tab bar, not behind it (2026-12-18, @heychason: Swaps Save hidden). */
     + 'body.rbtab-on .savebar{bottom:calc(80px + env(safe-area-inset-bottom))!important;padding-bottom:12px!important;border-radius:16px}body.rbtab-on .pbar{bottom:calc(80px + env(safe-area-inset-bottom))!important}'
-    + '.rbtab{display:flex;position:fixed;left:50%;transform:translateX(-50%);width:min(calc(100% - 24px),440px);box-sizing:border-box;bottom:max(16px,calc(8px + env(safe-area-inset-bottom)));z-index:9000;justify-content:center;align-items:stretch;gap:0;padding:4px;border-radius:20px;background:color-mix(in srgb,var(--panel,#161c28) 86%,transparent);-webkit-backdrop-filter:blur(18px) saturate(170%);backdrop-filter:blur(18px) saturate(170%);border:1px solid var(--line,#2a3346);box-shadow:0 10px 30px rgba(0,0,0,.35)}'
+    + '.rbtab{display:flex;position:fixed;left:0;right:0;margin:0 auto;transform:translateZ(0);width:min(calc(100% - 24px),440px);box-sizing:border-box;bottom:max(16px,calc(8px + env(safe-area-inset-bottom)));z-index:9000;justify-content:center;align-items:stretch;gap:0;padding:4px;border-radius:20px;background:color-mix(in srgb,var(--panel,#161c28) 86%,transparent);-webkit-backdrop-filter:blur(18px) saturate(170%);backdrop-filter:blur(18px) saturate(170%);border:1px solid var(--line,#2a3346);box-shadow:0 10px 30px rgba(0,0,0,.35);transition:opacity .16s}'
+    // Out of the way while the keyboard is up, or while the page is zoomed in (see the end of this file).
+    + 'html.rb-tabaway .rbtab{visibility:hidden;opacity:0;pointer-events:none}'
     + '.rbtab a,.rbtab button{flex:0 0 calc(100% / 6);min-width:0;min-height:44px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border:0;background:none;color:var(--mute,#9aa3b5);text-decoration:none;font:600 10.5px system-ui,-apple-system,sans-serif;border-radius:14px;padding:4px 2px;cursor:pointer}'
     + '.rbtab svg{width:20px;height:20px}.rbtab span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rbtab a.on{color:var(--accent,#E8A33D)}.rbtab a.on svg{filter:drop-shadow(0 0 6px color-mix(in srgb,var(--accent,#E8A33D) 45%,transparent))}'
     + '.rbtab .plus{color:var(--ink,#e8ecf3)}.rbtab .plus svg{width:22px;height:22px}}@media (max-width:820px) and (display-mode:standalone){.rbtab{bottom:max(26px,calc(10px + env(safe-area-inset-bottom)))}body.rbtab-on{padding-bottom:calc(96px + env(safe-area-inset-bottom))!important}}'
@@ -117,25 +123,50 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else go();
 })();
 
-/* The bar in the middle of the screen (Dennis, 2026-12-26, iPhone, /graphics): after the keyboard closes, iPhones can go on
-   laying the page out as if it were still open, so everything pinned to the screen (this bar, the clouds) stops a keyboard's
-   height too high. Once nobody is typing any more, the page is laid out again: a 1px scroll and back, the bar redrawn, and if
-   the screen still measures short, the viewport tag is set again, which makes the phone measure from scratch. */
+/* The bar in the middle of the screen (Dennis, 2026-12-26, iPhone, /graphics; a member on Swaps, 2026-12-23): after the keyboard
+   closes, iPhones can go on laying the page out as if it were still open, so everything pinned to the screen (this bar, the
+   clouds) stops a keyboard's height too high. Once nobody is typing any more, the page is laid out again: a 1px scroll and back,
+   the bar redrawn, and if the screen still measures short, the viewport tag is set again, which makes the phone measure from
+   scratch. 2026-12-30, the other ways it got there:
+   - iPhones zoom in on a text box with letters under 16px (nearly all of ours) and stay zoomed after it, which leaves the bar
+     floating over the page until you pinch back out. That zoom is off now; pinching still works.
+   - The bar steps out of the way while you type, and while the page is zoomed in.
+   - The 1px scroll did nothing: the site scrolls smoothly, so each step cancelled the one before. Now it's instant.
+   - If an iPhone still measures short after all that, the bar is moved down by what's missing. */
 (function () {
   if (window.rbSettle || !window.matchMedia || !matchMedia('(pointer:coarse)').matches) return;
+  var H = document.documentElement, vv = window.visualViewport, ua = navigator.userAgent;
+  var IOS = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1), IPHONE = /iPhone|iPod/.test(ua), APP = navigator.standalone === true;
   var typing = function () { var a = document.activeElement; return !!(a && (a.isContentEditable || /^(TEXTAREA|SELECT)$/.test(a.tagName) || a.tagName === 'INPUT' && !/^(checkbox|radio|button|submit|range|file|color)$/i.test(a.type))); };
-  var most = {}, tall = function () { return Math.round(window.visualViewport ? Math.min(innerHeight, visualViewport.height * visualViewport.scale) : innerHeight); };
-  var note = function () { if (!typing()) most[innerWidth] = Math.max(most[innerWidth] || 0, tall()); };
+  // A box that brings up the keyboard (a list or a date opens a picker instead).
+  var texty = function (a) { return !!(a && (a.isContentEditable || a.tagName === 'TEXTAREA' || a.tagName === 'INPUT' && !/^(checkbox|radio|button|submit|reset|range|file|color|date|time|month|week|datetime-local|image|hidden)$/i.test(a.type)) && !a.readOnly && !a.disabled); };
+  var most = {}, scale = function () { return vv ? vv.scale : 1; }, tall = function () { return Math.round(vv ? Math.min(innerHeight, vv.height * vv.scale) : innerHeight); };
+  var short = function () { return tall() <= (most[innerWidth] || 0) - 120; };
+  var bar = function () { return document.querySelector('.rbtab'); };
+  var tag = function () { return document.querySelector('meta[name=viewport]'); };
+  var drop = function (px) { var b = bar(); if (b) b.style.transform = px ? 'translate3d(0,' + px + 'px,0)' : ''; };
+  var since = 0;
+  // Away while a text box has the keyboard. Right after a tap the keyboard isn't up yet, so that counts too; with a real keyboard (nothing covers the page) the bar comes back.
+  var place = function () { H.classList.toggle('rb-tabaway', scale() > 1.1 || (texty(document.activeElement) && (short() || Date.now() - since < 900))); if (!short()) drop(0); };
+  var note = function () { if (!typing()) most[innerWidth] = Math.max(most[innerWidth] || 0, tall()); place(); };
   var poll = 0, open = false;
   window.rbSettle = function () {
-    if (typing()) return; var y = scrollY, x = scrollX, b = document.querySelector('.rbtab');
-    scrollTo(x, y + 1); scrollTo(x, Math.max(0, y - 1)); scrollTo(x, y);
-    if (b) { b.style.display = 'none'; void b.offsetHeight; b.style.display = ''; }
-    setTimeout(function () { if (typing() || tall() > (most[innerWidth] || 0) - 120) return; var m = document.querySelector('meta[name=viewport]'); if (!m) return; var c = m.content;
-      m.content = c.replace(/,?\s*viewport-fit=cover/, '') + ',height=' + most[innerWidth]; requestAnimationFrame(function () { m.content = c; scrollTo(x, y); }); }, 350); };
+    if (typing()) return; var y = scrollY, x = scrollX, b = bar(), go = function (t) { scrollTo({ left: x, top: Math.max(0, t), behavior: 'instant' }); };
+    if (scale() <= 1.1) { go(y + 1); go(y - 1); go(y); }
+    if (b) { b.style.display = 'none'; void b.offsetHeight; b.style.display = ''; } place();
+    setTimeout(function () { var m = tag(), stuck = function () { return !typing() && scale() <= 1.1 && (short() || (vv && vv.offsetTop > 2)); }; if (!m || !stuck()) return; var c = m.content;
+      m.content = c.replace(/,?\s*viewport-fit=cover/, '') + ',height=' + most[innerWidth]; requestAnimationFrame(function () { m.content = c; go(y);
+        if (IPHONE) setTimeout(function () { if (stuck() && short()) drop(most[innerWidth] - tall()); }, 300); }); }, 350); };
   var done = function () { clearInterval(poll); poll = 0; open = false; setTimeout(window.rbSettle, 120); setTimeout(window.rbSettle, 700); };
-  addEventListener('focusin', function () { if (!typing() || open) return; open = true; poll = setInterval(function () { if (!typing()) done(); }, 300); });   // polled: a box closed with the cursor still in it sends no focusout
+  addEventListener('focusin', function () { if (texty(document.activeElement)) { since = Date.now(); setTimeout(place, 950); } place(); if (!typing() || open) return; open = true; poll = setInterval(function () { if (!typing()) done(); }, 300); });   // polled: a box closed with the cursor still in it sends no focusout
+  addEventListener('focusout', function () { setTimeout(place, 60); });   // a moment later: moving from one box to the next keeps it away
+  if (vv) vv.addEventListener('resize', place);
   addEventListener('pageshow', function () { note(); setTimeout(window.rbSettle, 400); });
   document.addEventListener('visibilitychange', function () { if (!document.hidden) setTimeout(window.rbSettle, 400); });
-  addEventListener('resize', note); addEventListener('orientationchange', function () { most = {}; setTimeout(note, 600); }); note();
+  addEventListener('resize', note); addEventListener('orientationchange', function () { most = {}; drop(0); setTimeout(note, 600); }); note();
+  /* No zooming in on a text box (iPhone, iPad): Safari doesn't apply maximum-scale to pinching, only to this. The home screen app
+     does apply it to pinching, so there it's on only while a box is in use. */
+  if (IOS) { var cap = function (on) { var m = tag(); if (!m) return; var c = m.content.replace(/,\s*maximum-scale=1\b/, ''); if (on) c += ',maximum-scale=1'; if (c !== m.content) m.content = c; };
+    if (!APP) cap(true); else { document.addEventListener('touchstart', function (e) { var a = e.target, l = a && a.closest && a.closest('label'); if (a && a.tagName !== 'SELECT' && l && l.control) a = l.control; if (texty(a) || a && a.tagName === 'SELECT') cap(true); }, { capture: true, passive: true });
+      addEventListener('focusout', function () { setTimeout(function () { if (!typing()) cap(false); }, 400); }); } }
 })();

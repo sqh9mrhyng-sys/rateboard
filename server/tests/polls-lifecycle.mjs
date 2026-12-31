@@ -69,7 +69,7 @@ await tick(0); await tick(1);
 // Failures of every kind change nothing.
 clock = T + 7 * MIN;
 for (const m of ['net', '500', 'null', 'junk']) { R.mode = m; await tick(0.5); R.mode = 'ok'; const l = await live(); is(`${m}: nothing closes`, l.live.length, 9); is(`${m}: nothing archived`, (await closed()).items.length, 0); }
-{ R.mode = '429'; const n0 = R.calls; await tick(1); is('429: one call, then stop', R.calls - n0, 1); await tick(1); is('429: waits before trying again', R.calls - n0, 1); R.mode = 'ok'; is('429: nothing closes', (await live()).live.length, 9); }
+{ R.mode = '429'; const n0 = R.calls; await tick(1.9); is('429: one call, then stop', R.calls - n0, 1); await tick(0.1); is('429: waits before trying again', R.calls - n0, 1); R.mode = 'ok'; is('429: nothing closes', (await live()).live.length, 9); }
 
 // In-game poll passes its own lock time (6:12pm): off the active list at once, before any tick.
 clock = T + 12 * MIN + 1000; { const l = await (await rq('op=polls&view=live&_=1')).json(); is('in-game poll gone the moment it locks', ids(l.live).includes(201), false); is('game going on does not close the other one', ids(l.live).includes(202)); is('gone from Karma too', ids((await day()).karma).includes(201), false); }
@@ -124,6 +124,19 @@ for (let i = 0; i < 12; i++) await tick(16);
 
 // The page as the server sends it, for each tab.
 { const html = fs.readFileSync(path.join(ROOT, 'polls.html'), 'utf8'); clock += 5001; const c = await P.pollsPage(env, html, 'closed'); is('closed polls written into the page', [/Loading…<\/p><\/div><button/.test(c), (c.split('id="more"')[0].match(/class="pc"/g) || []).length], [false, 20]); is('tab marked', /data-t="closed" aria-pressed="true"/.test(c) && /data-t="otd" aria-pressed="false"/.test(c)); }
+
+/* ---------- in-game polls that are only open a few minutes (2026-12-30) ----------
+   24 games on at once; each posts one poll at a random minute, open for 3 minutes. Every one has to be on the page while it can still be
+   answered, within 40 calls a minute. Read every 10 minutes, as before, most had closed before they were seen. */
+{ const N0 = Date.parse('2026-12-29T00:30:00Z'), day2 = '2026-12-28', G = {}, KEYS = Object.keys((await import(pathToFileURL(path.join(ROOT, 'lib/teams.js')).href)).ODDS_TEAMS.nba);
+  clock = N0; for (const k in R.polls) delete R.polls[k]; for (const k in R.posts) delete R.posts[k];
+  for (let i = 0; i < 24; i++) { G[500 + i] = { sp: 'nba', gid: 500 + i, at: new Date(N0 - 60 * MIN).toISOString(), home: KEYS[0], away: KEYS[1], postsAt: N0 - 60 * MIN }; R.posts[500 + i] = []; }
+  G[600] = { sp: 'nba', gid: 600, at: new Date(N0 - 100 * MIN).toISOString(), fin: 1, postsAt: N0 - 5 * MIN };
+  await kv.put('polls_v1_' + day2, JSON.stringify({ day: day2, games: G, polls: {}, gamesAt: N0 })); await kv.put('polls_v1_2026-12-29', JSON.stringify({ day: '2026-12-29', games: {}, polls: {}, gamesAt: N0 }));
+  const open = {}, shown = new Set(); let most = 0; const seenAt = {}; let s600 = 0; const f0 = globalThis.fetch; globalThis.fetch = async (u, o) => { if (String(u).includes('games/600/')) s600++; return f0(u, o); };
+  for (let m = 0; m < 20; m++) { clock = N0 + m * MIN; for (let i = 0; i < 24; i++) if ((i * 7) % 16 === m) { const id = 8000 + i; poll(id, 500 + i, 'nba', 'BOS', 'NY', { day: day2, header: 'Next basket', additionalInfo: { type: 'midgame', isMidgame: true }, locksAt: new Date(clock + 3 * MIN).toISOString() }); open[id] = m; }
+    const n0 = R.calls; await tick(0); most = Math.max(most, R.calls - n0); const l = await live(); for (const r of l.live) if (r.cls === 'ingame') { shown.add(r.id); seenAt[r.id] ??= m - open[r.id]; } if (m === 3) is('says how many games are on', l.counts.playing, 24); }
+  globalThis.fetch = f0; is('every short in-game poll shows while it is open', [Object.keys(open).length, shown.size], [24, 24]); is('at the latest 2 minutes after Real posts it', Math.max(...Object.values(seenAt)) <= 2); is('never more than 40 calls a minute', most <= 40); is('a finished game is not read every minute', s600 <= 2); console.log('in-game: most calls in a minute', most, 'latest shown', Math.max(...Object.values(seenAt)), 'min'); }
 
 /* ---------- same prices as before ---------- */
 if (process.argv[2]) { const O = await import(pathToFileURL(path.resolve(process.argv[2])).href), mk = d => ({ ...env, RATEBOARD_DB: new D1(path.join(DIR, d + '.db')), RATEBOARD_KV: new KV(path.join(DIR, d + '-kv.db')) }), e1 = mk('old'), e2 = mk('new');

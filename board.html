@@ -287,6 +287,7 @@
   .tp-shows input{margin:0;accent-color:var(--accent)}
   .suggest li{flex-wrap:wrap}
   .spf{display:flex;flex-wrap:wrap;gap:6px}
+  .mine-all{display:block;margin:12px auto 0;min-height:44px;padding:8px 18px}
   .spf button{padding:6px 12px;border-radius:999px;border:1px solid var(--line);background:var(--panel-2);color:var(--mute);font-weight:700;font-size:13px}
   .spf button[aria-pressed="true"]{background:color-mix(in srgb,var(--accent) 20%,transparent);border-color:var(--accent);color:var(--ink)}
   .bsub button{font-size:13.5px}
@@ -3542,7 +3543,9 @@ function drawSpf(){ const b = $('#spf'); if(!b) return;
 $('#spf').addEventListener('click', e => { const b = e.target.closest('[data-spf]'); if(!b) return; const s = b.dataset.spf;
   if(!s) spSel.clear(); else { spSel.has(s) ? spSel.delete(s) : spSel.add(s); if(spSel.size === SP_ORDER.length) spSel.clear(); }
   try{ localStorage.setItem(SPF_KEY, JSON.stringify([...spSel])); }catch(e2){}
-  drawSpf(); render(); if(document.activeElement === $('#b-player')) runSuggest($('#b-player').value.trim()); });
+  drawSpf(); { const n = $(`#spf [data-spf="${s}"]`); if(n) n.focus({ preventScroll: true }); }   // redrawn: keyboard focus stays on the chip
+  render(); if(document.activeElement === $('#b-player')) runSuggest($('#b-player').value.trim()); });
+$('#mine').addEventListener('click', e => { if(e.target.closest('#mine-all')){ const b = $('#spf [data-spf=""]'); if(b) b.click(); } });
 drawSpf();
 const LV_RANK = { owner: 9, goat: 8, silver: 7, bronze: 6, legend: 5, elite: 4, vet: 3, trusted: 2, rising: 1 };
 const lvOf = u => (market.users[u] || {}).lv;
@@ -3772,9 +3775,11 @@ async function render(kept){
     </li>`).join('')
     : fq ? `<li class="empty"><b>No offers match</b>Try another name, or tap All sports.</li>` : `<li class="empty"><b>Nothing on the board yet</b>Post the first offer and sellers will see it.</li>`;
 
-  const mine = all.filter(o => o.user===me.toLowerCase()).sort((a, b) => SP_ORDER.indexOf(a.sport) - SP_ORDER.indexOf(b.sport) || b.rate - a.rate);
-  $('#mine-count').textContent = mine.length ? `${mine.length} up` : '';
-  { const bb = document.querySelector('#buysub [data-bsub="mine"]'); if(bb) bb.textContent = mine.length ? `Your buys (${mine.length})` : 'Your buys'; }
+  // The sport chips narrow Your buys too (2026-12-30: a member - they only worked on the other side). The button keeps the full count.
+  const mineAll = all.filter(o => o.user===me.toLowerCase()), mine = mineAll.filter(o => spOn(o.sport)).sort((a, b) => SP_ORDER.indexOf(a.sport) - SP_ORDER.indexOf(b.sport) || b.rate - a.rate);
+  const spTxt = [...spSel].map(spLbl).join(', ');
+  $('#mine-count').textContent = !mineAll.length ? '' : mine.length === mineAll.length ? `${mine.length} up` : `${mine.length} of ${mineAll.length} up`;
+  { const bb = document.querySelector('#buysub [data-bsub="mine"]'); if(bb) bb.textContent = mineAll.length ? `Your buys (${mineAll.length})` : 'Your buys'; }
   $('#mine').innerHTML = mine.length ? mine.map(o => `
     <li class="row">
       <span class="rate num">${o.rate}<small>/1</small></span>
@@ -3784,6 +3789,7 @@ async function render(kept){
         <button class="btn-ghost btn-danger" data-del="${o.id}">Remove</button>
       </span>
     </li>`).join('')
+    : mineAll.length && !G16 ? `<li class="empty"><b>None of your buys are ${esc(spTxt)}</b>You have ${mineAll.length} in other sports.<button type="button" class="btn-ghost mine-all" id="mine-all">Show every sport</button></li>`
     : `<li class="empty"><b>No buy offers yet</b>Anything you post shows up here.</li>`;
 }
 

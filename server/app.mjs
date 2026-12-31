@@ -74,7 +74,9 @@ if (ROLE === 'jobs' || ROLE === 'all') env.RATEBOARD_KV.startCleaner(m => { try 
 const fetch0 = globalThis.fetch;
 globalThis.fetch = async function (input, init) {
   const u = typeof input === 'string' ? input : (input && input.url) || String(input);
-  if (!ESPN_RE.test(u)) return fetch0(input, init);
+  /* No call to another site may wait for ever (2026-12-30: an answer from Real that stopped half way held a swaps run for 19
+     minutes, and stuck odds reads left old prices up). 2 minutes for the whole answer, unless the caller set its own limit. */
+  if (!ESPN_RE.test(u)) return fetch0(input, /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])[:/]/i.test(u) || (init && init.signal) || (input && typeof input === 'object' && input.signal && !(input instanceof URL)) ? init : { ...init, signal: AbortSignal.timeout(/anthropic\.com/.test(u) ? 300000 : 120000) });
   const h = await espnHoldNow(), now = Date.now();
   if (h.until > now) { espnSt.held++; return new Response('ESPN paused', { status: 503 }); }
   if (h.until && h.until <= now) {
@@ -89,7 +91,7 @@ globalThis.fetch = async function (input, init) {
   if (espnLog.length >= cap) { espnSt.capped++; return new Response('ESPN cap', { status: 503 }); }
   espnLog.push(now);
   let r;
-  try { r = await fetch0(input, init); } catch (e) { espnSt.err++; espnProbe = false; throw e; }
+  try { r = await fetch0(input, init && init.signal ? init : { ...init, signal: AbortSignal.timeout(30000) }); } catch (e) { espnSt.err++; espnProbe = false; throw e; }
   espnSt.last = { at: now, st: r.status };
   if (r.status === 403 || r.status === 429) {
     espnSt.refused++;

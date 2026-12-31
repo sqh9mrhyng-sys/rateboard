@@ -167,6 +167,8 @@ function lcard(r){
     ${old ? `<div class="sub">Last checked on Real ${left(now() - r.readAt)} ago</div>` : ''}</div>`);
 }
 const LF = { cls: '', sp: '', sort: 'soon' };
+// 0 in-game polls (2026-12-30): said why, since Real's are only open a few minutes and there are gaps between them.
+const NOIN = () => { const g = (L.counts && L.counts.playing) || 0; return `No in-game poll is open right now.${g ? ` ${g} game${g === 1 ? ' is' : 's are'} being played.` : ' No game with polls is being played.'} Real opens these for a few minutes at a time, and this list checks for new ones by itself while it's open.`; };
 function drawLive(){
   const open = L.live.filter(r => !gone(r)), sps = [...new Set(open.map(r => r.sp))]; if (LF.sp && !sps.includes(LF.sp)) sps.push(LF.sp);
   $('#lsp').innerHTML = '<option value="">All sports</option>' + sps.map(s => `<option value="${esc(s)}"${s === LF.sp ? ' selected' : ''}>${esc(SP[s] || s)}</option>`).join('');
@@ -175,7 +177,7 @@ function drawLive(){
   const by = { soon: (a, b) => ends(a) - ends(b) || a.id - b.id, ev: (a, b) => (b.best ? b.best.ev : -9) - (a.best ? a.best.ev : -9) || ends(a) - ends(b), p: (a, b) => top(b) - top(a) || ends(a) - ends(b) }[LF.sort];
   const X = open.filter(r => (!LF.sp || r.sp === LF.sp) && (!LF.cls || r.cls === LF.cls)).sort((a, b) => by(a, b) || 0);   // Infinity - Infinity is no order
   const part = (t, c) => { const R = byDone(X.filter(r => r.cls === c)); return R.length ? `<h2 class="sh">${t} (${R.length})</h2>` + R.map(lcard).join('') : ''; };
-  $('#list').innerHTML = part('In-game polls', 'ingame') + part('Pregame polls', 'pregame') + part('Game time not known', null) || `<p class="empty">${open.length ? 'No open polls match these filters.' : 'No open polls right now.'}</p>`;
+  $('#list').innerHTML = part('In-game polls', 'ingame') + part('Pregame polls', 'pregame') + part('Game time not known', null) || `<p class="empty">${LF.cls === 'ingame' && !open.some(r => r.cls === 'ingame') ? NOIN() : open.length ? 'No open polls match these filters.' : 'No open polls right now.'}</p>`;
   const n = c => open.filter(r => r.cls === c).length, paused = open.filter(r => r.life === 'suspended').length;
   $('#upd').textContent = `${open.length} open poll${open.length === 1 ? '' : 's'}: ${n('ingame')} in-game, ${n('pregame')} pregame` + (n(null) ? `, ${n(null)} game time not known` : '') + (paused ? ` (${paused} of them paused on Real)` : '') + (X.length !== open.length ? ` · showing ${X.length}` : '');
 }

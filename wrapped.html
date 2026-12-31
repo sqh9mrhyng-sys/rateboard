@@ -220,6 +220,6 @@ const state = h => { $('#scw').hidden = true; $('#state').hidden = false; $('#st
 window.RBW = { song: () => ({ cue: SG.cue, lead: SG.lead, bpm: SG.bpm, len: SG.len, an: SG.an, at: SG.a ? SG.a.currentTime : null, playing: !!(SG.a && !SG.a.paused), T: st && FM.flow ? clock() : null }), flow: () => FM.flow, run: () => !!(st && st.run), seek: s => { cancelAnimationFrame(raf); st = s; marks(); ink(); $('#end').classList.toggle('off', !FM.scenes[s.i].end); FM.draw(s); }, go, at: () => st && st.i, time: () => st && st.t, get n() { return FM.scenes.length; }, get ms() { return FM.scenes.map(s => s.ms); }, faces: () => FM.faces(), gfx: () => FM.gfx(), cover: (t, r) => { cancelAnimationFrame(craf); const c = $('#cov'); FM.cover(c, c.clientWidth, c.clientHeight, 1, t, r); }, open: openShow, stop: () => cancelAnimationFrame(raf) };   // for tests
 }
 </script>
-<script src="/tabs.js?v=11" defer></script>
+<script src="/tabs.js?v=12" defer></script>
 </body>
 </html>

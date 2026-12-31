@@ -325,11 +325,16 @@ async function markFinals(env, S, now) {
 /* Every minute (collector tick), at most 40 calls to Real, 0.8 s apart, in this order (2026-12-22):
    1. open in-game polls and polls within 5 minutes of locking, about once a minute, and paused ones every 3 (up to 20 calls, longest wait first),
       and one read right after a lock time to confirm it wasn't moved
-   2. game post lists every 40 minutes (10 while a game is near or on), then polls never read, then team names
+   2. post lists of games being played, about once a minute (longest wait first), each new poll read at once; then the
+      other games' lists every 40 minutes (10 near a start), polls never read, team names
+      (2026-12-30: Real's in-game polls are only open a few minutes. Read every 10, 121 of 160 had closed before we saw them.)
    3. closed polls still waiting on a result (10 min, 30 min, 1h, 3h, then every 6h, up to 7 days), past midnight too
    4. every other open poll each 15 minutes (their pick counts move). Odds every 20.
    A 429 stops the calls and waits 2 minutes, doubling to 30 while it lasts. */
 const BUDGET = 40;
+// How long a game can still post in-game polls when nothing has said it's final (hours from its listed start).
+const PLAY_H = { nba: 3, ncaam: 2.75, nhl: 3.25, nfl: 3.75, ncaaf: 4, soccer: 2.25 };
+const playing = (g, t) => { const s = Date.parse(g.at); return !g.fin && Number.isFinite(s) && t >= s && t < s + (PLAY_H[g.sp] || 3) * 3600000; };
 export async function pollsTick(env) {
   const kv = env.RATEBOARD_KV, db = env.RATEBOARD_DB; if (!db) return null;
   try { if (await kv.get('polls_lock')) return null; await kv.put('polls_lock', '1', { expirationTtl: 90 }); } catch (e) { return null; }
@@ -369,18 +374,28 @@ export async function pollsTick(env) {
       if (life === 'suspended') return age / 170000;
       return clsOf(S, x, t) === 'ingame' || (lock && lock - t <= 5 * 60000) ? age / 40000 : 0; };
     const hot = all().map(a => [due(a), a[1]]).filter(a => a[0] >= 1).sort((a, b) => b[0] - a[0]); st.hot = hot.length;
-    for (const [, x] of hot) { if (!can(20)) break; await readPoll(x); }
+    // Games being played whose list is due, longest wait first. They keep at least 26 of the 40 calls.
+    const on = order.flatMap(d => Object.values(D.get(d).games).map(g => [D.get(d), g])).filter(([, g]) => playing(g, now)), onDue = on.filter(([, g]) => now - (g.postsAt || 0) >= 50000 && !(g.failAt && now - g.failAt < 2 * 60000)).sort((a, b) => (a[1].postsAt || 0) - (b[1].postsAt || 0));
+    st.playing = on.length; st.playWait = onDue.length ? Math.round((now - Math.max(onDue[0][1].postsAt || 0, Date.parse(onDue[0][1].at))) / 1000) : 0;
+    for (const [, x] of hot) { if (!can(onDue.length > 6 ? 14 : 20)) break; await readPoll(x); }
     // 2. Post lists.
-    for (const day of order) for (const g of Object.values(D.get(day).games)) { const S = D.get(day); if (!can(BUDGET - 4)) break; const t = Date.now();
-      const start = Date.parse(g.at); if (Number.isFinite(start) && t > start + 4 * 3600000 && g.postsAt) continue;   // finished
-      if (g.postsAt && t - g.postsAt < (t > start - 30 * 60000 ? 10 : 40) * 60000) continue; if (g.failAt && t - g.failAt < 5 * 60000) continue;
-      const j = await real(`games/${g.gid}/sport/${g.sp}/posts`); if (!j) { if (!stop) g.failAt = Date.now(); continue; } g.postsAt = Date.now(); g.failAt = 0; if (j.game && j.game.status === 'final') g.fin = 1;
+    const readPosts = async (S, g) => { const fresh = [];
+      const j = await real(`games/${g.gid}/sport/${g.sp}/posts`); if (!j) { if (!stop) g.failAt = Date.now(); return fresh; } g.postsAt = Date.now(); g.failAt = 0; if (j.game && j.game.status === 'final') g.fin = 1;
       for (const ps of (j.posts || [])) { const ai = ps.additionalInfo || {}; if (!ai.pollId) continue; noteShape(st, null, ps);
         const pid = Number(ai.pollId), o = S.polls[pid] || {}, moved = o.postLock !== undefined && ps.pollsLockAt && ps.pollsLockAt !== o.postLock;
         // The poll's own lock time wins once it has been read; a changed one on the post means read the poll again now.
-        S.polls[pid] = { ...o, id: pid, post: ps.id, gid: g.gid, sp: g.sp, header: ps.header || null, type: ai.type || null, mid: !!ai.isMidgame || ai.type === 'midgame' || !!ai.isAnytimePlay, midF: !!ai.isMidgame || ai.type === 'midgame', stat: ai.stat || null, lockAt: (o.opts && o.lockAt) || ps.pollsLockAt || o.lockAt || null, postLock: ps.pollsLockAt || null, ...(moved ? { again: 1 } : {}) }; } }
-    // Polls never read, and ones whose lock time just changed.
-    for (const [, x] of all()) { if (!can(BUDGET - 4)) break; if ((x.readAt && !x.again) || waiting(x)) continue; if (await readPoll(x)) x.again = 0; }
+        S.polls[pid] = { ...o, id: pid, post: ps.id, gid: g.gid, sp: g.sp, header: ps.header || null, type: ai.type || null, mid: !!ai.isMidgame || ai.type === 'midgame' || !!ai.isAnytimePlay, midF: !!ai.isMidgame || ai.type === 'midgame', stat: ai.stat || null, lockAt: (o.opts && o.lockAt) || ps.pollsLockAt || o.lockAt || null, postLock: ps.pollsLockAt || null, ...(moved ? { again: 1 } : {}) };
+        const x = S.polls[pid], lock = msOf(x.lockAt); if ((!x.readAt || x.again) && !waiting(x) && (!lock || lock > Date.now())) fresh.push(x); }
+      return fresh; };
+    for (const [S, g] of onDue) { if (!can(BUDGET - 4)) break; let got = 0;
+      for (const x of await readPosts(S, g)) { if (!can(BUDGET - 2)) break; if (await readPoll(x)) { x.again = 0; got++; } }
+      if (got) await save(S); }   // on the page now, not after the rest of this minute's calls
+    for (const day of order) for (const g of Object.values(D.get(day).games)) { const S = D.get(day); if (!can(BUDGET - 4)) break; const t = Date.now();
+      const start = Date.parse(g.at); if (Number.isFinite(start) && t > start + 4 * 3600000 && g.postsAt) continue;   // finished
+      if (g.postsAt && t - g.postsAt < (t > start - 30 * 60000 ? 10 : 40) * 60000) continue; if (g.failAt && t - g.failAt < 5 * 60000) continue; await readPosts(S, g); }
+    // Polls never read, and ones whose lock time just changed. Ones that can still be answered first, closing soonest first.
+    const ends = x => { const l = msOf(x.lockAt), t = Date.now(); return !l ? t : l > t ? l : l + 1e13; };
+    for (const [, x] of all().filter(a => !a[1].readAt || a[1].again).sort((a, b) => ends(a[1]) - ends(b[1]))) { if (!can(BUDGET - 4)) break; if ((x.readAt && !x.again) || waiting(x)) continue; if (await readPoll(x)) x.again = 0; }
     // Team names for college and FC games (the odds feed spells names out; polls only carry codes): once a game.
     for (const [S, x] of all()) { if (!can(BUDGET - 4)) break; const g = S.games[x.gid];
       if (!g || g.nm || !x.post || !x.homeId || !['ncaam', 'ncaaf', 'soccer'].includes(x.sp)) continue;
@@ -495,15 +510,15 @@ export async function pollsView(env, day) {
    game that has started gets no price here rather than one made for before the game. */
 export async function pollsLive(env) {
   const now = Date.now(), st = (await kvj(env, 'polls_stat')) || {}, days = [...new Set([...(st.extraDays || []), etDay(now - 86400000), etDay(now), etDay(now + 86400000)])].sort(), rows = [];
-  let read = 0;
-  for (const d of days) { const S = await kvj(env, 'polls_v1_' + d); if (!S) continue; if (S.gamesAt) read = Math.max(read, S.gamesAt); const m = refs(S);
+  let read = 0, games = 0;
+  for (const d of days) { const S = await kvj(env, 'polls_v1_' + d); if (!S) continue; games += Object.values(S.games).filter(g => playing(g, now)).length; if (S.gamesAt) read = Math.max(read, S.gamesAt); const m = refs(S);
     for (const x of Object.values(S.polls)) { if (!x.opts) continue; const r = buildRow(S, x, now, m); if (r.life !== 'open' && r.life !== 'suspended') continue;
       const cls = clsOf(S, x, now), g = S.games[x.gid] || {}, start = msOf(g.at), on = !!(start && now >= start), live = cls === 'ingame' && (on || !start), player = r.kind === 'player';
       const none = live ? 'live' : whyNone(r);
       rows.push({ id: r.id, sp: r.sp, teams: r.teams, home: r.home, kind: r.kind, spread: r.spread, line: r.line, what: r.what, header: r.header, url: r.url, lockAt: r.lockAt, life: r.life, cls, game: { k: g.fin ? 'final' : !start ? 'unknown' : on ? 'started' : 'before', at: start }, readAt: x.readAt || null,
         sides: r.sides.slice(0, 12).map(s => live ? { ...s, p: null, ev: null } : s), nSides: r.sides.length, best: live || player || r.life !== 'open' ? null : r.best, none, props: live || !player ? null : (r.props || []).slice(0, 10), nProps: live || !r.props ? 0 : r.props.length, how: live ? null : r.how, books: live ? 0 : r.books }); } }
   rows.sort((a, b) => (Date.parse(a.lockAt || '9999') - Date.parse(b.lockAt || '9999')) || a.id - b.id);
-  return { at: read || null, live: rows, counts: { open: rows.length, pregame: rows.filter(r => r.cls === 'pregame').length, ingame: rows.filter(r => r.cls === 'ingame').length } };
+  return { at: read || null, live: rows, counts: { open: rows.length, pregame: rows.filter(r => r.cls === 'pregame').length, ingame: rows.filter(r => r.cls === 'ingame').length, playing: games } };
 }
 
 /* One answer for everybody (2026-12-22): worked out once per process and shared for 4 seconds, or until the next lock

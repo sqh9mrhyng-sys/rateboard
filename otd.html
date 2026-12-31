@@ -1002,7 +1002,7 @@ function openEd(lo, quiet) {
   $('#ed-cmp').innerHTML = `<div class="stats">${Array(4).fill(`<div>${skLn('70%', 12, 3)}${skLn('60%', 18, 8)}</div>`).join('')}</div>`; $('#ed-adds').innerHTML = `<div style="padding:4px 14px 14px">${Array(Math.min(8, Math.max(3, ED.adds.length))).fill(skLn('100%', 30, 10)).join('')}</div>`;
   $('#ed-del').hidden = !ED.id; if (!quiet) toY(0); document.querySelectorAll('#lo-list .lc').forEach(b => b.dataset.lo === ED.id ? b.setAttribute('aria-current', 'true') : b.removeAttribute('aria-current')); drawCtx(); const e0 = ED; drawEd().then(() => { if (ED === e0) suggest(); });
 }
-function edDirty(v) { ED.dirty = v !== false; const same = ED.dirty && ED.ref && ED.ref.kind === 'saved' && !edDiff().length && $('#ed-name').value.trim() === ((LOADS.find(l => l.id === ED.id) || {}).name || ''); if (same) ED.dirty = false;   // put back as it was: nothing to save
+function edDirty(v) { if (!ED) return; ED.dirty = v !== false; const same = ED.dirty && ED.ref && ED.ref.kind === 'saved' && !edDiff().length && $('#ed-name').value.trim() === ((LOADS.find(l => l.id === ED.id) || {}).name || ''); if (same) ED.dirty = false;   // put back as it was: nothing to save
   $('#ed-save').disabled = !ED.adds.length || (!ED.dirty && !!ED.id); $('#ed-save').textContent = ED.id && !ED.dirty ? 'Saved ✓' : 'Save'; }
 // What's different from ref: [{ t: 'add' | 'cut' | 'lv', x, i, from }].
 function edDiff() { if (!ED || !ED.ref) return []; const A = new Map(ED.ref.adds.map(x => [adK(x), x])), B = new Set(ED.adds.map(adK)), out = [];
@@ -1045,7 +1045,7 @@ function drawChg(diff, r, dv0, rt, dc, gains, vs) { const el = $('#ed-chg'); if 
   el.innerHTML = `<div class="ph"><h2>${ED.ref.kind === 'copy' ? 'Changed from the prebuilt' : 'Changes before saving'} <span class="note" style="font-weight:500;margin-left:6px">${parts}</span></h2><span class="note" style="margin-left:auto">${dv0 == null ? '' : `<b class="${cls(dv0)}">${sg(dv0)}</b> claimable a year vs ${vs}`}${dc ? `, <b style="color:var(--ink)">${sg(dc)}</b> cost` : ''}</span><button type="button" class="btn sm" id="ed-undo">Undo all</button></div>`
     + show.map(c => { const v = c.t === 'add' ? gains[c.i] : back(c), L = ladderFor(c.x.sport); return `<div class="chg"><b class="${c.t === 'add' ? 'pos' : c.t === 'cut' ? 'neg' : 'up2'}" aria-hidden="true">${c.t === 'add' ? '+' : c.t === 'cut' ? '\u2212' : '\u2195'}</b><div><b style="font-weight:600">${esc(c.x.name || 'Player ' + c.x.id)}</b> <span class="m">${esc(SPORT[c.x.sport])} ${esc(seasonLbl(c.x.sport, c.x.season))}, ${c.t === 'add' ? `added at ${esc(L[c.x.lv] ? L[c.x.lv][0] : 'General')}` : c.t === 'cut' ? 'removed' : `${esc((L[c.from] || ['General'])[0])} to ${esc((L[c.x.lv] || ['General'])[0])}`}</span></div><span class="num ${cls(v)}">${sg(v)}</span></div>`; }).join('')
     + (diff.length > show.length ? `<div class="gnote">And ${diff.length - show.length} more.</div>` : ''); }
-$('#ed-chg').addEventListener('click', e => { if (!e.target.closest('#ed-undo')) return; ED.adds = copyAdds(ED.ref.adds); ED.dirty = ED.ref.kind !== 'saved' || $('#ed-name').value.trim() !== (LOADS.find(l => l.id === ED.id) || {}).name; drawEd().then(() => runSearch($('#ed-q').value.trim())); });
+$('#ed-chg').addEventListener('click', e => { if (!e.target.closest('#ed-undo') || !ED) return; ED.adds = copyAdds(ED.ref.adds); ED.dirty = ED.ref.kind !== 'saved' || $('#ed-name').value.trim() !== (LOADS.find(l => l.id === ED.id) || {}).name; drawEd().then(() => { if (ED) runSearch($('#ed-q').value.trim()); }); });
 // Compare the loadout on screen with any other.
 let ECMP = null; function edCmp(v) { $('#ed-cb').setAttribute('aria-expanded', String(!!v)); $('#ed-cmpbox').hidden = !v; if (v) edCompare(); else cmpN++; }
 $('#ed-cb').addEventListener('click', () => edCmp($('#ed-cmpbox').hidden));
@@ -1303,9 +1303,9 @@ $('#ed-res').addEventListener('click', async e => {
   const L = ladderFor(r.sport), lv = Math.min(edLv(), L.length - 1), up = baseOf(ED).some(p => p.key === `${r.sport}:${r.season}:${r.id}`);
   if (!ED) return; ED.adds.unshift({ sport: r.sport, season: Number(r.season), id: Number(r.id), name: r.name, team: r.team || '', lv, up }); ED.dirty = true;
   b.outerHTML = `<span class="held">${up ? 'Upgraded' : 'Added'}</span>`; const e0 = ED; await drawEd(); if (ED === e0) runSearch($('#ed-q').value.trim()); });
-$('#ed-adds').addEventListener('change', e => { const s = e.target.closest('[data-lv]'); if (!s) return; ED.adds[Number(s.dataset.lv)].lv = Number(s.value); ED.dirty = true; drawEd(); });
-$('#ed-adds').addEventListener('click', e => { const b = e.target.closest('[data-rm]'); if (!b) return; ED.adds.splice(Number(b.dataset.rm), 1); ED.dirty = true; drawEd().then(() => { if (ED) runSearch($('#ed-q').value.trim()); }); });
-$('#ed-name').addEventListener('input', () => { ED.name = $('#ed-name').value; edDirty(true); drawCtx(); });
+$('#ed-adds').addEventListener('change', e => { const s = e.target.closest('[data-lv]'); if (!s || !ED) return; ED.adds[Number(s.dataset.lv)].lv = Number(s.value); ED.dirty = true; drawEd(); });
+$('#ed-adds').addEventListener('click', e => { const b = e.target.closest('[data-rm]'); if (!b || !ED) return; ED.adds.splice(Number(b.dataset.rm), 1); ED.dirty = true; drawEd().then(() => { if (ED) runSearch($('#ed-q').value.trim()); }); });
+$('#ed-name').addEventListener('input', () => { if (!ED) return; ED.name = $('#ed-name').value; edDirty(true); drawCtx(); });
 // A yes/no sheet (2026-11-25): resolves true for Yes, false for No or a tap outside.
 function askYesNo(title, note, yes = 'Yes', no = 'No', danger = false) { return new Promise(res => {
   $('#cftitle').textContent = title; $('#cfnote').textContent = note || ''; $('#cf-yes').textContent = yes; $('#cf-no').textContent = no;
@@ -1331,18 +1331,21 @@ async function saveLoads(list) {
   const j = await api2('/api/swaps?op=otdloadouts', { loadouts: list }); if (j.error) { toast(j.error); return false; } LOADS = j.loadouts || list; ls.set('otd_loads_v1', JSON.stringify(LOADS)); return true; }
 const api2 = async (u, body) => { try { const r = await fetch(u, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); const j = await r.json().catch(() => ({})); if (!r.ok && !j.error) j.error = 'Error ' + r.status; return j; } catch (e) { return { error: 'Could not reach the site.' }; } };
 $('#ed-save').addEventListener('click', () => saveEd());
-async function saveEd() { if (!ED.adds.length) return false; const b = $('#ed-save'); b.disabled = true; b.textContent = 'Saving…';
+async function saveEd() { if (!ED || !ED.adds.length) return false; const e0 = ED;   // e0: the editor can be closed, or show another one, by the time the save is back (2026-12-30: "null is not an object (evaluating 'ED.id')")
+  const b = $('#ed-save'); b.disabled = true; b.textContent = 'Saving…';
   const name = (ED.name || '').trim(); if (!name) { toast('Give it a name first'); $('#ed-name').focus(); edDirty(true); return false; }
   const id = ED.id || Math.random().toString(36).slice(2, 10);
   const lo = { id, name, base: ED.base, adds: ED.adds }, list = ED.id ? LOADS.map(l => l.id === id ? lo : l) : LOADS.concat(lo);
-  if (await saveLoads(list)) { ED.id = id; ED.name = name; $('#ed-name').value = name; $('#ed-del').hidden = false; ED.dirty = false; ED.ref = { kind: 'saved', base: ED.base, adds: copyAdds(ED.adds) }; ls.set(LAST, id); edDirty(false); drawLoSel(); drawEd().then(() => { if (!$('#t-l').hidden) paintLoadouts(); }); toast('Saved'); if (ACTIVE === id) applyActive(); return true; }
-  edDirty(true); return false; }
+  if (await saveLoads(list)) { if (ED !== e0) { drawLoSel(); if (!$('#t-l').hidden) paintLoadouts(); toast('Saved'); if (ACTIVE === id) applyActive(); return true; }
+    ED.id = id; ED.name = name; $('#ed-name').value = name; $('#ed-del').hidden = false; ED.dirty = false; ED.ref = { kind: 'saved', base: ED.base, adds: copyAdds(ED.adds) }; ls.set(LAST, id); edDirty(false); drawLoSel(); drawEd().then(() => { if (!$('#t-l').hidden) paintLoadouts(); }); toast('Saved'); if (ACTIVE === id) applyActive(); return true; }
+  if (ED === e0) edDirty(true); return false; }
 $('#ed-show').addEventListener('click', async () => {
   // Shows what's on screen: a saved loadout, or this draft once it's saved.
-  if (!ED.id || ED.dirty) { if (!ED.adds.length) { ACTIVE = 'acct'; } else { $('#ed-save').click(); await new Promise(r => setTimeout(r, 400)); if (!ED.id) return; ACTIVE = ED.id; } } else ACTIVE = ED.id;
+  if (!ED) return; if (!ED.id || ED.dirty) { if (!ED.adds.length) { ACTIVE = 'acct'; } else { $('#ed-save').click(); await new Promise(r => setTimeout(r, 400)); if (!ED || !ED.id) return; ACTIVE = ED.id; } } else ACTIVE = ED.id;
   ls.set(AK(), ACTIVE); if (!GUEST) applyActive(); goTab('b'); toY(0); });
-$('#ed-del').addEventListener('click', async () => { const b = $('#ed-del'); if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'Tap to delete'; setTimeout(() => { delete b.dataset.sure; b.textContent = 'Delete'; }, 3000); return; }
-  if (await saveLoads(LOADS.filter(l => l.id !== ED.id))) { if (ACTIVE === ED.id) { ACTIVE = 'acct'; ls.set(AK(), 'acct'); applyActive(); } drawLoSel(); toast('Deleted'); delete LOT[ED.id]; dropEd(); drawLoadouts(); } });
+$('#ed-del').addEventListener('click', async () => { const b = $('#ed-del'), e0 = ED, id = ED && ED.id; if (!id || b.dataset.busy) return; if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'Tap to delete'; setTimeout(() => { delete b.dataset.sure; b.textContent = 'Delete'; }, 3000); return; }
+  b.dataset.busy = '1'; const ok = await saveLoads(LOADS.filter(l => l.id !== id)); delete b.dataset.busy;   // one delete at a time, and the editor may be closed when it's done
+  if (ok) { if (ACTIVE === id) { ACTIVE = 'acct'; ls.set(AK(), 'acct'); applyActive(); } drawLoSel(); toast('Deleted'); delete LOT[id]; if (!ED || ED === e0) { dropEd(); drawLoadouts(); } } });
 /* ---------- Optimized (Dennis, 2026-11-25) ----------
    "Enter rax you want to spend and based on bulk data and swaps and pack a day it shows best players to upgrade to
    each rarity to increase the loadout the most efficiently within your rax." Starts from a loadout (or your account).

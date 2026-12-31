@@ -6,7 +6,7 @@ import { watchEnv, readSlow, readUse, jobOverBudget, addJobUse, jobUse, jobHisto
 import { packAllowed } from './kv.js';
 import { testerPagesFor } from '../../lib/testers.js';
 import { pollsTick } from './polls.js';
-import { ODDS_TEAMS, ODDS_SPORT } from '../../lib/teams.js';
+import { ODDS_TEAMS, ODDS_SPORT, ODDS_ALT } from '../../lib/teams.js';
 import { pushTo } from '../../lib/webpush.js';
 import { PLAYED_SQL, PAID_RATING } from '../../lib/played.js';
 
@@ -917,6 +917,30 @@ const socCompat = (code, name) => { const c = socPlain(code).replace(/[^a-z0-9]/
   const words = socPlain(name).split(/[^a-z0-9]+/).filter(Boolean), core = words.filter(w => !SOC_PFX.has(w)); const lead = (core[0] || words[0] || '')[0];
   if (!lead || c[0] !== lead) return false;
   const n = (core.length ? core : words).join(''); let i = 0; for (const ch of n) { if (ch === c[i]) i++; if (i === c.length) return true; } return false; };
+/* A side's crest (2026-12-31, member report x2: "Manchester United logo is Bayern Munich's logo", MUN @ LIV). Club codes
+   mean different clubs in different leagues and the crest store kept one per code, the last league read: MUN was
+   Bayern's. Now a crest follows the club the books matched, by name. With no match, a soccer code gives a crest only
+   when every league's list and our own agree on the club. When it isn't certain there's no crest (the page shows the
+   code on the team's colour), never another club's. */
+const SOC_LG = { soccer_epl: 'eng.1', soccer_efl_champ: 'eng.2', soccer_spain_la_liga: 'esp.1', soccer_italy_serie_a: 'ita.1', soccer_germany_bundesliga: 'ger.1', soccer_france_ligue_one: 'fra.1', soccer_usa_mls: 'usa.1', soccer_mexico_ligamx: 'mex.1', soccer_netherlands_eredivisie: 'ned.1', soccer_portugal_primeira_liga: 'por.1', soccer_uefa_champs_league: 'uefa.champions', soccer_uefa_europa_league: 'uefa.europa' };
+function predCrest(odds, sp, key, name, other, gk) {
+  const L = odds.logo || {}, own = (ODDS_TEAMS[sp] || {})[key], by = n => (n && L[`${sp}:${normTeam(n)}`]) || null;
+  if (sp !== 'soccer') { const n = name || own, c = L[`${sp}:${key}`], al = (odds.abbr || {})[`${sp}:${key}`]; return by(n) || (c && !(n && al && !sideHits(al, n)) ? c : null); }
+  const A = odds.abbrL || {}, clubs = Object.keys(A).filter(lg => A[lg][key]).map(lg => A[lg][key]);
+  if (name) { const w = normTeam(name).split(' ').filter(x => x.length > 3), l = (A[SOC_LG[gk]] || {})[key];
+    if (by(name)) return by(name); if (l && w.some(x => normTeam(l.join(' ')).split(' ').includes(x))) return by(l[0]);
+    const hit = new Set(clubs.filter(c => sideHits(c, name)).map(c => c[0])); return hit.size === 1 ? by([...hit][0]) : null; }
+  const uniq = new Set(clubs.map(c => normTeam(c[0]))); if (own) return clubs.every(c => sideHits(c, own)) ? by(own) || (uniq.size === 1 ? by([...uniq][0]) : null) : null;
+  return uniq.size === 1 && Object.keys(A).some(lg => A[lg][key] && A[lg][other]) ? by([...uniq][0]) : null;
+}
+/* The same two teams on consecutive days (2026-12-31): the books list both games, and with two starts for one market it
+   used to get no odds at all. The market keeps the game it was first matched to; a new one gets the next to start, but
+   only while that hasn't started and Real has one market for the pair. Anything else stays without odds. */
+function predSameGame(found, sp, start, pair, now) {
+  const at = f => Date.parse(f.start || ''), ts = found.map(at).filter(Number.isFinite); if (sp === 'soccer' || ts.length < 2 || Math.max(...ts) - Math.min(...ts) <= 3 * 3600000) return found;
+  const w = Date.parse(start || ''), near = t => found.filter(f => Math.abs(at(f) - t) <= 3 * 3600000);
+  if (Number.isFinite(w) && near(w).length) return near(w); const t0 = Math.min(...ts); return pair === 1 && t0 > now ? near(t0) : [];
+}
 const isDraw = s => /^(draw|tie|x)$/i.test(String(s || '').trim());
 /* UFC and FC (Dennis, 2026-11-21: "Add UFC and FC to predictions"). Real's UFC sides are the fighters'
    initials ("KV"), so a book's fighter name counts when its first and last initials match. Real's FC
@@ -1112,7 +1136,9 @@ async function predReadReal(env, sp, tok) {
     // Results for placed bets (2026-11-16): which side won each settled market, kept a week.
     const st = mk.filter(m => m.isSettled && Array.isArray(m.outcomes) && m.outcomes.some(o => o.isWinner));
     if (st.length) { try { const S = JSON.parse((await env.RATEBOARD_KV.get('pred_settled_v1')) || '{}') || {}; let ch = false;
-      for (const m of st) { const w = m.outcomes.findIndex(o => o.isWinner); if (S[m.id] == null || S[m.id].w !== w) { S[m.id] = { w, at: Date.now() }; ch = true; } }
+      // One winner only, kept with every side's label so a bet is matched to its side by name, not position (2026-12-31).
+      for (const m of st) { if (m.outcomes.filter(o => o.isWinner).length !== 1) continue; const w = m.outcomes.findIndex(o => o.isWinner), l = m.outcomes.map(o => String(o.label || '').slice(0, 120)), was = S[m.id];
+        if (!was || was.w !== w || JSON.stringify(was.l) !== JSON.stringify(l)) { S[m.id] = { w, l, at: was && was.w === w ? was.at : Date.now() }; ch = true; } }
       if (ch) { for (const k of Object.keys(S)) if (Date.now() - S[k].at > 90 * 86400000) delete S[k]; await env.RATEBOARD_KV.put('pred_settled_v1', JSON.stringify(S)); } } catch (e) {} }
     // Totals (over/under) aren't priced yet, so they're skipped; spreads get their own fair below (2026-11-23).
     mk = mk.filter(m => !m.isSettled && Array.isArray(m.outcomes) && m.outcomes.length >= 2 && !isTotalMk(m) && !(m.outcomes.some(x => spLine(x.label) != null) && !isSpreadMk(m))); 
@@ -1171,18 +1197,21 @@ async function predPublish(env) {
     const mk = PS.sp[sp].mk; if (mk.length) out.ra[sp] = PS.sp[sp].at;
     out.oa[sp] = sp === 'soccer' ? Math.max(0, ...(odds.keys || []).filter(k => /^soccer_/.test(k)).map(k => ((odds.api || {})[k] || {}).at || 0)) : (((odds.api || {})[ODDS_SPORT[sp]] || {}).at || null);
     const names = ODDS_TEAMS[sp] || {}, abbr = odds.abbr || {};
-    const aliasOf = oc => [oc.key, oc.label, names[oc.key], ...(abbr[`${sp}:${oc.key}`] || [])].filter(Boolean);
+    const aliasOf = oc => [oc.key, oc.label, names[oc.key], ...((ODDS_ALT[sp] || {})[names[oc.key]] || []), ...(abbr[`${sp}:${oc.key}`] || [])].filter(Boolean);
     open[sp] = (mk || []).filter(m => !m.isLocked && !isSpreadMk(m)).map(m => ({ id: m.id, sides: m.outcomes.map(oc => ({ label: oc.label, al: aliasOf(oc) })) }));
     open._spread = open._spread || {}; open._spread[sp] = (mk || []).some(m => !m.isLocked && isSpreadMk(m));
     const ssrcs = sp === 'soccer' ? (odds.keys || []).filter(k => /^soccer_/.test(k)).flatMap(k => ((odds.api || {})[k] || {}).spreads || []) : (((odds.api || {})[ODDS_SPORT[sp]] || {}).spreads || []);
     const srcs = [];
     if (sp === 'soccer') { for (const k of (odds.keys || []).filter(k => /^soccer_/.test(k))) srcs.push(...(((odds.api || {})[k] || {}).games || [])); }
     else srcs.push(...(((odds.api || {})[ODDS_SPORT[sp]] || {}).games || []));
+    // How many open markets Real has for the same two teams, and the start this market was matched to before.
+    const pk = m => (isSpreadMk(m) ? 's' : 'm') + m.outcomes.map(x => x.key).sort().join('|'), pairs = {}; for (const m of (mk || [])) if (!m.isLocked) pairs[pk(m)] = (pairs[pk(m)] || 0) + 1;
+    const same = (l, m) => predSameGame(l, sp, (PS.recent[m.id] || {}).start, pairs[pk(m)] || 1, now);
     for (const m of (mk || [])) {
       if (isSpreadMk(m)) {
         const oc = m.outcomes, L = oc.map(x => spLine(x.label)), hit = (x, n) => sideHits(aliasOf(x), n);
-        let ev = null, map = null;
-        for (const g of ssrcs) { const mp = oc.map(x => g.names.find(n => hit(x, n))); if (mp.some(x => !x) || mp[0] === mp[1]) continue; ev = g; map = mp; break; }
+        const evs = []; for (const g of ssrcs) { const mp = oc.map(x => g.names.find(n => hit(x, n))); if (mp.some(x => !x) || mp[0] === mp[1]) continue; evs.push({ g, mp, start: g.start }); if (sp === 'soccer') break; }
+        const e0 = same(evs, m)[0], ev = e0 ? e0.g : null, map = e0 ? e0.mp : null;
         seenAt(m, sp, ev ? [ev] : []);
         const bk = [];
         if (ev) for (const b of ev.bk) { const a = spAt(sp, b.p[map[0]], b.pt[map[0]], L[0], ev.live); if (!a || !(a.p > 0 && a.p < 1)) continue;
@@ -1197,7 +1226,7 @@ async function predPublish(env) {
         out.games.push({ sport: sp, id: m.id, kind: 'spread', line: L[0], game: ((m.gameDisplay || {}).display || oc.map(x => x.key).join(' vs ')) + ' · Spread', path: (m.gameDisplay || {}).path || null,
           link: `https://www.realapp.com/${routeId([36, 0, 0, Number(m.id)])}`, locked: !!m.isLocked, volume: m.volumeDisplay || null, vn: (() => { for (const k of ['volume', 'totalVolume', 'volumeAmount', 'totalAmount']) if (m[k] !== null && m[k] !== '' && Number.isFinite(Number(m[k]))) return Number(m[k]); return null; })(), start: ev ? ev.start : null, oddsAt, live: !!(ev && ev.live), hist,
           sources: okBk.length ? [{ src: okBk.length === 1 ? okBk[0].t : `${okBk.length} books`, p: fair.map(v => Math.round(v * 1000) / 1000), books: okBk.map(b => b.t), bk: okBk }] : [], refs: [],
-          sides: oc.map((x, i) => ({ oid: x.id, key: x.key, label: x.label, logo: ((odds.logo || {})[`${sp}:${x.key}`]) || ((odds.logo || {})[`${sp}:${normTeam(tn(i))}`]) || null, name: `${fmtL(L[i])} ${tn(i)}`, color: x.backgroundColor || null, price: x.probability, fair: fair[i], ev: fair[i] != null && x.probability > 0 ? fair[i] / x.probability - 1 : null })) });
+          sides: oc.map((x, i) => ({ oid: x.id, key: x.key, label: x.label, logo: predCrest(odds, sp, x.key, map && map[i], oc[1 - i].key, ev && PS.gk.get(ev)), name: `${fmtL(L[i])} ${tn(i)}`, color: x.backgroundColor || null, price: x.probability, fair: fair[i], ev: fair[i] != null && x.probability > 0 ? fair[i] / x.probability - 1 : null })) });
         continue;
       }
       m._inf = 0; const oc = m.outcomes, found = [], inferred = new Set();
@@ -1219,6 +1248,7 @@ async function predPublish(env) {
       /* Two different games matched one Real market (2026-11-25: MUN @ SCP got Bayern Munich v SC Paderborn and another
          game averaged together - club codes like MUN mean different clubs in different leagues): sources more than
          3 hours apart are different games, so nothing is priced rather than a blend. */
+      if (sp !== 'soccer') { const k = same(found, m); if (k.length !== found.length) found.splice(0, found.length, ...k); }
       { const ts = found.map(f => Date.parse(f.start || '')).filter(Number.isFinite);
         if (ts.length > 1 && Math.max(...ts) - Math.min(...ts) > 3 * 3600000) found.length = 0; }   // same-league pick removed: it chose Bayern v Paderborn for Real's MUN @ SCP, which isn't that game
       if (m._inf && found.length) out.inferred = (out.inferred || 0) + 1;   // a count only, for health
@@ -1236,7 +1266,7 @@ async function predPublish(env) {
       out.games.push({ sport: sp, id: m.id, game: (m.gameDisplay || {}).display || oc.map(x => x.label).join(' vs '), path: (m.gameDisplay || {}).path || null,
         link: `https://www.realapp.com/${routeId([36, 0, 0, Number(m.id)])}`, locked: !!m.isLocked, volume: m.volumeDisplay || null, vn: (() => { for (const k of ['volume', 'totalVolume', 'volumeAmount', 'totalAmount']) if (m[k] !== null && m[k] !== '' && Number.isFinite(Number(m[k]))) return Number(m[k]); return null; })(), start: st, oddsAt, live: !!(found.find(f => f.live)), hist,
         sources: fnd.map(f => ({ src: f.src, p: f.p.map(v => Math.round(v * 1000) / 1000), books: f.books, bk: f.bk })), refs: refs.map(f => ({ src: f.src, p: f.p.map(v => Math.round(v * 1000) / 1000) })),
-        sides: oc.map((x, i) => ({ oid: x.id, key: x.key, label: x.label, logo: (sp === 'soccer' && found[0] && (odds.logo || {})[`${sp}:${normTeam(found[0].names[i] || '')}`]) || ((odds.logo || {})[`${sp}:${x.key}`]) || ((odds.logo || {})[`${sp}:${normTeam((found[0] && found[0].names[i]) || names[x.key] || '')}`]) || null, name: (((found[0] && found[0].names[i]) || names[x.key] || ((odds.abbr || {})[`${sp}:${x.key}`] || [])[0] || '') + (orDraw(x.label) ? ' or Draw' : '')) || names[x.key] || ((odds.abbr || {})[`${sp}:${x.key}`] || [])[0] || x.label, color: x.backgroundColor || null, price: x.probability, fair: fair[i], ev: fair[i] != null && x.probability > 0 ? fair[i] / x.probability - 1 : null })) });
+        sides: oc.map((x, i) => ({ oid: x.id, key: x.key, label: x.label, logo: isDraw(x.label) || isDraw(x.key) ? null : predCrest(odds, sp, x.key, found[0] && found[0].names[i], (oc.find(y => y !== x && !isDraw(y.label) && !isDraw(y.key)) || {}).key, found[0] && PS.gk.get(found[0].g0)), name: (((found[0] && found[0].names[i]) || names[x.key] || ((odds.abbr || {})[`${sp}:${x.key}`] || [])[0] || '') + (orDraw(x.label) ? ' or Draw' : '')) || names[x.key] || ((odds.abbr || {})[`${sp}:${x.key}`] || [])[0] || x.label, color: x.backgroundColor || null, price: x.probability, fair: fair[i], ev: fair[i] != null && x.probability > 0 ? fair[i] / x.probability - 1 : null })) });
     }
   }
   PS.open = open; PS.lk = lk; PS.unk = unk; PS.anyOpen = out.games.some(g => !g.locked); for (const sp of PRED_SPORTS) PS.sp[sp].live = out.games.some(g => g.sport === sp && g.live && !g.locked); PS.live = PRED_SPORTS.some(sp => PS.sp[sp].live);
@@ -1409,7 +1439,7 @@ const pbUnits = (fair, q) => { if (!(q > 0 && q < 1) || fair / q - 1 < PB_MIN_EV
    rax wins; nothing unless the extra is at least half a unit. Same rule as the Predictions page. */
 const pbHeld = (bets, port, gid, si) => { const p = ((port && port.pos) || []).find(x => x.marketId === gid && x.si === si && x.cost > 0);
   const lb = (bets || []).filter(b => b.gid === gid && b.side === si && !b.res && (b.amt || 0) > 0);
-  const lc = lb.reduce((t, b) => t + b.amt, 0), lp = lb.reduce((t, b) => t + (b.pay || (b.price > 0 ? b.amt / b.price : 0)), 0);
+  const lc = lb.reduce((t, b) => t + b.amt, 0), lp = lb.reduce((t, b) => t + (b.pay || (b.price > 0 ? b.amt / (b.fill || b.price) : 0)), 0);
   const fe = lb.filter(b => b.fair > 0 && b.price > 0), evL = fe.length ? fe.reduce((t, b) => t + (b.fair / b.price - 1) * b.amt, 0) / fe.reduce((t, b) => t + b.amt, 0) : null;
   const use = p && p.cost >= lc ? { cost: p.cost, pays: p.pays, evIn: p.evIn != null ? p.evIn : evL } : { cost: lc, pays: lp, evIn: evL };
   return use.cost > 0 ? { ...use, avg: use.pays > 0 ? use.cost / use.pays : null } : null; };
@@ -2150,7 +2180,7 @@ async function predLiveRes(env, request, url) {
     if (!x) return out('{"none":true}'); PRED_PAGE.v = x.v || ''; PRED_PAGE.text = JSON.stringify(x.games || []); }
   return out(JSON.stringify({ ...head, v: PRED_PAGE.v }).slice(0, -1) + ',"games":' + PRED_PAGE.text + '}');
 }
-export const predLive = { PS, tick: predTick, pace: predPace, budget: PRED_DAY_BUDGET };   // for server/tests/pred-live.mjs
+export const predLive = { PS, publish: predPublish, crest: predCrest, tick: predTick, pace: predPace, budget: PRED_DAY_BUDGET };   // for server/tests/pred-live.mjs
 
 /* One-off (2026-11-13): Real's own web app code, searched for how its
    Auctions "Bulk rating" view asks for listings. Only short snippets kept. */

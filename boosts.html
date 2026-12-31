@@ -99,6 +99,14 @@
   .hidep{margin-left:6px;padding:1px 7px;font-size:12px;line-height:1.4;border-radius:999px;background:none;border:1px solid var(--line);color:var(--mute);cursor:pointer;vertical-align:middle}
   .hidlist{margin-top:10px;font-size:13px;color:var(--mute);line-height:1.8}
   .hidlist button{margin:0 4px 4px 0;padding:2px 9px;font-size:12px;border-radius:999px;background:none;border:1px solid var(--line);color:var(--ink,inherit);cursor:pointer}
+  /* Who isn't on the list, and why (2026-12-30). */
+  .left{margin-top:12px;border:1px solid var(--line);border-radius:12px;background:var(--panel2);font-size:13px;color:var(--mute)}
+  .left>summary{display:flex;align-items:center;gap:10px;min-height:44px;padding:8px 12px;cursor:pointer;list-style:none;font-weight:600;line-height:1.4}
+  .left>summary::-webkit-details-marker{display:none}.left>summary::after{content:"\25BE";margin-left:auto;font-size:12px;transition:transform .15s}.left[open]>summary::after{transform:rotate(180deg)}
+  .left>summary b{color:var(--ink)}
+  .left .lg{padding:10px 12px;border-top:1px solid var(--line);line-height:1.6}
+  .left .lg>div{display:flex;align-items:center;gap:10px;color:var(--ink);font-weight:700}.left .lg p{margin:4px 0 0}
+  .left .lg button{flex:none;min-height:40px;margin-left:auto;padding:0 14px;border-radius:999px;border:1px solid var(--accent);background:none;color:var(--ink);font:inherit;font-weight:700;cursor:pointer}
   .srow.nob .smeta .b.none{opacity:.8}
   .srow.nob{opacity:.78}
   .spl{margin-left:4px;font-size:11px;font-weight:800;letter-spacing:.04em;color:var(--mute);border:1px solid var(--line);border-radius:6px;padding:1px 6px}
@@ -372,6 +380,7 @@
       <div class="sum" id="sum"></div>
       <div class="scroll"><table class="cards"><thead><tr><th>Rarity</th><th>Player</th><th style="text-align:left">Boost</th><th style="text-align:left">Game</th><th>Avg rax</th><th>Proj rax</th><th>Proj w/ boost</th></tr></thead><tbody id="rows"></tbody></table></div>
       <div class="hidlist" id="hidout" hidden></div>
+      <div id="leftout"></div>
       <details class="how"><summary>How this is worked out</summary><p class="note" id="foot"></p><p class="note">Projections are estimates from averages.</p></details>
     </section>
   </div>
@@ -998,9 +1007,9 @@ async function run(){
       : `No ${nm} games in the next 4 days.`;
     return; }
   try{ localStorage.setItem('boosts_pick_v1', JSON.stringify({ sport: sp, mode })); }catch(e){} saveMode(sp, mode);
-  $('#run').disabled = true; $('#out').hidden = false; $('#copybtn').hidden = true; copyText = ''; $('#rows').innerHTML = ''; $('#simple').innerHTML = ''; $('#sum').innerHTML = ''; $('#hidout').hidden = true; $('#foot').textContent = ''; { const ci = $('#cfbinj'); if (ci) ci.hidden = sp !== 'ncaaf'; }
+  $('#run').disabled = true; $('#out').hidden = false; $('#copybtn').hidden = true; copyText = ''; $('#rows').innerHTML = ''; $('#simple').innerHTML = ''; $('#sum').innerHTML = ''; $('#hidout').hidden = true; $('#leftout').innerHTML = ''; $('#foot').textContent = ''; { const ci = $('#cfbinj'); if (ci) ci.hidden = sp !== 'ncaaf'; }
   $('#outhead').textContent = 'Working it out…';
-  const bpUrl = `/api/swaps?op=boostplan&page=boosts&sport=${sp}&date=${day}&mode=${mode}` + (mode === 'custom' ? cusQuery() : '') + (hideStarted() ? '&upcoming=1' : '') + (spreadOn() ? '' : '&spread=0') + xq(sp) + (binvNext ? '&binv=1' : '');
+  const bpUrl = `/api/swaps?op=boostplan&page=boosts&sport=${sp}&date=${day}&mode=${mode}` + (mode === 'custom' ? cusQuery() : '') + (hideStarted() ? '&upcoming=1' : '') + (spreadOn() ? '' : '&spread=0') + xq(sp) + '&away=1' + (binvNext ? '&binv=1' : '');
   binvNext = false;
   // Redrawing (the card-rarity toggle) reuses the answer from the last 5 minutes instead of asking again.
   const j = redrawOnly && lastOne && lastOne.url === bpUrl && Date.now() - lastOne.t < 300000 ? lastOne.j : await api(bpUrl);
@@ -1026,7 +1035,7 @@ async function run(){
   } else {
     $('#sum').innerHTML = ['legendary','epic','rare'].map((k, i) => `<span><span class="b ${k}">${LBL[k]}</span> × ${c[k]} <span class="note">(${j.bars ? (j.bars[i] == null ? 'off' : j.bars[i] + '+ proj') : ''})</span></span>`).join('');
   }
-  $('#hidout').innerHTML = hidListHtml((j.hiddenRows || []).map(h => [sp, h])); $('#hidout').hidden = !(j.hiddenRows || []).length;
+  $('#hidout').innerHTML = hidListHtml((j.hiddenRows || []).map(h => [sp, h])); $('#hidout').hidden = !(j.hiddenRows || []).length; drawLeft();
   if(!rows.length){ $('#rows').innerHTML = `<tr><td colspan="7" class="note" style="text-align:left">${(j.hiddenRows || []).length ? 'Every player that day is filtered out - tap a name below to show him again.' : 'None of your players for this sport play that day.'}</td></tr>`; return; }
   let cutDone = false;
   const golf = sp === 'golf', fc = sp === 'soccer';
@@ -1174,7 +1183,7 @@ async function runAll(reuse){
     if(sp === 'nfl' && wd === 2) return { sp, lbl, m, skip: 'No NFL games on a Tuesday.' };
     const date = sp === 'golf' ? golfEv && golfEv.day : day;
     if(!date) return { sp, lbl, m, skip: 'No tournament that day.' };
-    const j = await api(`/api/swaps?op=boostplan&page=boosts&sport=${sp}&date=${date}&mode=${m}` + (m === 'custom' ? cusQueryFor(sp) : '') + (hideStarted() ? '&upcoming=1' : '') + (spreadOn() ? '' : '&spread=0') + xq(sp));
+    const j = await api(`/api/swaps?op=boostplan&page=boosts&sport=${sp}&date=${date}&mode=${m}` + (m === 'custom' ? cusQueryFor(sp) : '') + (hideStarted() ? '&upcoming=1' : '') + (spreadOn() ? '' : '&spread=0') + xq(sp) + '&away=1');
     return { sp, lbl, m, j, date };
   }));
   if(ask !== allAsk) return;
@@ -1222,16 +1231,18 @@ async function runAll(reuse){
         <td data-l="Proj rax"><b>${r.proj == null ? 'no data' : projC(r)}</b>${cardX(r) ? `<span class="sub">${r.proj} × ${cardX(r)} card</span>` : ''}</td>
         <td data-l="Proj w/ boost">${rc && r.withBoost != null ? Math.round(wbC(r)).toLocaleString() : (projC(r) ?? '–')}${rc && r.withBoost != null ? `<span class="sub">${wbTxt(r)}</span>` : ''}</td></tr>`; }).join('') + '</tbody></table></div>' : '';
   const hidHtml = hidRows.length ? `<div class="hidlist">${hidListHtml(hidRows)}</div>` : '';
-  $('#alllist').innerHTML = full ? full + hidHtml + (quiet.length ? `<div class="allnone">${quiet.map(esc).join('<br>')}</div>` : '') : (listRows.length ? '<div class="allsp">' + listRows.map(([sp, r, j, x]) => {
+  // Not on the list and why, summed over the sports shown.
+  const leftAll = leftHtml(res.filter(x => x.j && !x.j.error).map(x => [x.sp, x.j]), !everyone && restRows.length ? { n: restRows.length, k: 'all', why: 'Show everyone playing is off under View, so only players getting a booster are listed.' } : null);
+  $('#alllist').innerHTML = full ? full + hidHtml + leftAll + (quiet.length ? `<div class="allnone">${quiet.map(esc).join('<br>')}</div>` : '') : (listRows.length ? '<div class="allsp">' + listRows.map(([sp, r, j, x]) => {
       const [dk, done] = dOf(sp, x), u = passUrl(sp, r, j), k = doneKey(r), rc = isRec(r), on = rc && done.has(k);
       if(!rc) return `<div class="srow nob"${u ? ` data-href="${esc(u)}"` : ''}><span class="snm">${u ? `<a href="${u}" target="_blank" rel="noopener">${esc(r.name)}</a>` : esc(r.name)}${hideBtn(sp, r)}</span><span class="smeta"><span class="spl">${x.lbl}</span><span class="b none">No booster</span><span class="note">${r.proj != null ? projC(r) + ' proj · ' : ''}${esc(whyNo(r))}</span></span></div>`;
       return `<div class="srow${on ? ' boosted' : ''}"${u ? ` data-href="${esc(u)}"` : ''}><span class="snm">${u ? `<a href="${u}" target="_blank" rel="noopener">${esc(r.name)}</a>` : esc(r.name)}${hideBtn(sp, r)}</span><span class="smeta"><span class="spl">${x.lbl}</span><span class="b ${r.boost}">${LBL[r.boost]}</span><b class="sat">${esc(r.best.label)}</b>${r.proj != null ? `<span class="note">${projC(r)} proj${r.withBoost != null ? ` · ${Math.round(wbC(r))} w/ boost` : ''}</span>` : ''}${(r.flags || []).length ? flagTag(r.flags[0], true) : ''}</span>${outBtn(sp, r)}<button class="bdone${on ? ' on' : ''}" data-alldone="${esc(dk)}" data-done="${esc(k)}" aria-label="Boosted" title="Mark as boosted"></button></div>`; }).join('') + '</div>' : '')
-    + (full ? '' : hidHtml) + (!full && quiet.length ? `<div class="allnone">${quiet.map(esc).join('<br>')}</div>` : '');
+    + (full ? '' : hidHtml + leftAll) + (!full && quiet.length ? `<div class="allnone">${quiet.map(esc).join('<br>')}</div>` : '');
   allCum = res; drawCum();
   paintHide(res.reduce((t, x) => t + ((x.j && x.j.started) || 0), 0));
   const dl = $('#day').selectedOptions[0] ? $('#day').selectedOptions[0].textContent : day;
   if(err && !anyPlay && res.every(x => x.skip || (x.j && x.j.error))){ $('#allhead').textContent = err; return; }
-  $('#allhead').textContent = `All sports · ${dl} · ${copyRows.length} boost${copyRows.length === 1 ? '' : 's'} · ${anyPlay} of your players playing` + (h.size ? ` · ${h.size} sport${h.size === 1 ? '' : 's'} hidden` : '') + (hidRows.length ? ` · ${hidRows.length} filtered out` : '') + (everyone ? '' : ' · showing boosts only');
+  $('#allhead').textContent = `All sports · ${dl} · ${copyRows.length} boost${copyRows.length === 1 ? '' : 's'} · ${anyPlay} of your ${res.reduce((t, x) => t + (Number(x.j && x.j.players) || 0), 0).toLocaleString()} passes ${hideStarted() && res.some(x => x.j && x.j.started) ? 'still to play' : 'playing'}` + (h.size ? ` · ${h.size} sport${h.size === 1 ? '' : 's'} hidden` : '') + (hidRows.length ? ` · ${hidRows.length} filtered out` : '') + (everyone ? '' : ' · showing boosts only');
   $('#allsum').innerHTML = ['legendary', 'epic', 'rare'].map(k => `<span><span class="b ${k}">${LBL[k]}</span> × ${tot[k]}</span>`).join('');
   allCopy = copyRows.length ? 'JOIN RAX ACADEMY ON REAL https://www.realapp.com/ngWcxFRF4E8\n\n' + copyRows.map(([sp, r, j], i) => copyLine(i, sp, r, j, HEARTS[r.boost])).join('\n\n') : '';
   $('#allcopy').hidden = !allCopy; $('#allcopy').textContent = `Copy boosts (all sports · ${dl} · ${copyRows.length})`;
@@ -1276,6 +1287,33 @@ const hidP = () => lsj('boosts_hideplayers_v1', {}) || {};
 const hideQ = sp => { const ids = Object.keys(hidP()[sp] || {}).filter(x => /^\d+$/.test(x)); return ids.length ? '&hide=' + ids.join(',') : ''; };
 const xq = sp => (surplusOn() ? '&surplus=1' : '') + (sp === 'soccer' && fcEpicOn() ? '&fcepic=1' : '') + hideQ(sp);
 const hideBtn = (sp, r) => r && Number(r.id) > 0 && !GUEST ? `<button type="button" class="hidep" data-hidep="${esc(sp)}" data-id="${Number(r.id)}" data-nm="${esc(r.name || '')}" title="Filter ${esc(r.name || '')} out - not boosting him (his booster goes to the next player)">Hide</button>` : '';
+/* Everyone who isn't on the list and why (2026-12-30, a member: "days where it'll show me I have 4 players when I really have
+   30"). list: [[sport, plan]]; off: how many are playing but left off by a View setting, with the button that shows them. */
+const LEFT_NO = { nba: 'NBA', nhl: 'NHL', nfl: 'NFL', ncaaf: 'CFB', ncaam: 'CBB', golf: 'Golf', soccer: 'FC' };
+function leftHtml(list, off){
+  const G = { off: [], st: [], lost: [], none: [], old: [] }, all = list.length > 1, tag = sp => all ? ' ' + LEFT_NO[sp] : '';
+  let have = 0;
+  for(const [sp, j] of list){ have += Number(j.players) || 0;
+    for(const x of (j.startedRows || [])) G.st.push(esc(x[0]) + tag(sp));
+    for(const x of (j.away || [])) (x[2] === 1 ? G.lost : x[2] === 2 ? G.old : G.none).push([sp, esc(x[0]) + (x[1] ? ` (${esc(x[1])})` : '')]); }
+  const n = G.st.length + G.lost.length + G.none.length + G.old.length + (off ? off.n : 0); if(!n) return '';
+  const names = a => all ? list.map(([sp]) => { const l = a.filter(x => x[0] === sp).map(x => x[1]); return l.length ? `<p><b>${LEFT_NO[sp]} ${l.length}:</b> ${l.join(', ')}</p>` : ''; }).join('') : `<p>${a.map(x => x[1]).join(', ')}</p>`;
+  const golf = list.length === 1 && list[0][0] === 'golf', pl = k => `${k} player${k === 1 ? '' : 's'}`;
+  const part = (h, body, btn) => `<div class="lg"><div>${h}${btn || ''}</div>${body}</div>`;
+  const quick = [off && off.n ? `${off.n} playing without a boost` : '', G.st.length ? `${G.st.length} already started` : '', G.lost.length ? `${G.lost.length} with no team found` : '', G.none.length ? `${G.none.length} ${golf ? 'not in the field' : 'with no game'}` : '', G.old.length ? `${G.old.length} from last season` : ''].filter(Boolean).join(', ');
+  return `<details class="left"${LEFT_OPEN ? ' open' : ''}><summary><span><b>${n} of your ${have} passes aren't listed:</b> ${quick}</span></summary>`
+    + (off && off.n ? part(`Playing, no booster suggested: ${off.n}`, `<p>${off.why}</p>`, `<button type="button" data-leftshow="${off.k}">Show them</button>`) : '')
+    + (G.st.length ? part(`Game already started: ${G.st.length}`, `<p>${G.st.join(', ')}</p>`, '<button type="button" data-leftshow="start">Show them</button>') : '')
+    + (G.lost.length ? part(`Team not known yet: ${G.lost.length}`, `<p>We have no team on file for ${G.lost.length === 1 ? 'this player' : 'these players'} yet, so we can't tell whether they play. Check on Real.</p>${names(G.lost)}`) : '')
+    + (G.none.length ? part(golf ? `Not in this event's field: ${pl(G.none.length)}` : `No game that day: ${pl(G.none.length)}`, names(G.none)) : '')
+    + (G.old.length ? part(`Last season's cards, no games left: ${G.old.length}`, names(G.old)) : '') + '</details>';
+}
+let LEFT_OPEN = false;
+document.addEventListener('toggle', e => { if(e.target.classList && e.target.classList.contains('left')) LEFT_OPEN = e.target.open; }, true);
+document.addEventListener('click', e => { const b = e.target.closest('[data-leftshow]'); if(!b) return; const k = b.dataset.leftshow;
+  if(k === 'start') (isAll() ? $('#allhidestart') : $('#hidestart')).click(); else if(k === 'all') $('#allshowall').click(); else $('#simplebtn').click(); });
+const drawLeft = () => { const j = lastOne && lastOne.j; if(!j) return; const R = j.rows || [], rec = R.filter(r => r.boost && r.best).length;
+  $('#leftout').innerHTML = leftHtml([[lastOne.sp, j]], simpleOn() && R.length > rec ? { n: R.length - rec, k: 'full', why: 'The simple layout lists only the players getting a booster.' } : null); };
 const hidListHtml = list => list.length ? `<span>Filtered out (${list.length}) - tap to show again:</span> ` + list.map(([sp, h]) => `<button type="button" data-unhidep="${esc(sp)}" data-id="${Number(h.id)}">${esc(h.name || 'Player')}${isAll() ? ' · ' + esc(SP_LBL[sp] || '') : ''} ✕</button>`).join('') : '';
 function paintX(){ const sp = $('#sport').value, on1 = surplusOn(), on2 = fcEpicOn(), on3 = showAllOn();
   $('#surplusbtn').setAttribute('aria-pressed', String(on1)); $('#surplusbtn').textContent = `Use up what I have most of: ${on1 ? 'on' : 'off'}`;
@@ -1391,7 +1429,7 @@ $('#out').addEventListener('click', e => {
    tick, for the players getting a booster. Remembered in this browser. */
 const simpleOn = () => { try{ return localStorage.getItem('boosts_simple_v1') === '1'; }catch(e){ return false; } };
 function applySimple(){ const on = simpleOn(); $('#out').classList.toggle('simple', on); $('#simplebtn').setAttribute('aria-pressed', String(on)); $('#simplebtn').textContent = on ? 'View full layout' : 'View simple layout'; }
-$('#simplebtn').addEventListener('click', () => { try{ localStorage.setItem('boosts_simple_v1', simpleOn() ? '0' : '1'); }catch(e){} applySimple(); });
+$('#simplebtn').addEventListener('click', () => { try{ localStorage.setItem('boosts_simple_v1', simpleOn() ? '0' : '1'); }catch(e){} applySimple(); drawLeft(); });
 applySimple();
 /* Whole box opens the player (Dennis, 2026-11-09), off to start; remembered in this browser.
    The ✓ and links inside keep working as before. */

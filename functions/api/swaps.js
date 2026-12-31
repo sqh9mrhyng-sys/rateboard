@@ -20,6 +20,7 @@ import { isAdminRequest, sessionKey, forbidden, allow, clientIp, touchSeen, ADMI
 import { watchEnv, noteSlowRequest } from '../../lib/dbwatch.js';
 import { TESTER_PAGES, TESTER_LINKS, TESTER_KV, testerMap, testerPagesFor } from '../../lib/testers.js';
 import { predPortSync, predPortTok, dfsPull } from './rax.js';
+import { gradeBet, settledRes, parsePick, espnGames, betPays } from '../../lib/predgrade.js';
 import { oddsScores, mmaBouts, nhlTeamSeason, nhlRoster, NHL_TEAMS, nflDepth, nflGames, nflDay, nhlDay } from '../../lib/feeds.js';   // Dennis's portfolio sync (circular import is fine: called at run time only)
 
 /* Adding a column that already exists just errors (and is ignored). Each
@@ -1020,7 +1021,7 @@ async function rateRecheck(env, db) {
    force, and a run that had lost it still opened it for everyone when it ended. Two runs side by side each read the swaps
    before the other had saved, so both could give the same member's pack that day. Now the run renews its lock every 15 s, for
    up to MATCH_MAX_MS; until is also its ticket: only the run holding it can renew it, save under it or give it back. */
-const MATCH_LOCK_MS = 60000, MATCH_MAX_MS = 6 * 60000;
+const MATCH_LOCK_MS = 60000, MATCH_MAX_MS = 2 * 60000;   // a run stuck longer than this is given up on: the retry (3 minutes on) finds the lock open
 export async function matchLock(db, wait = false) {
   await db.prepare('CREATE TABLE IF NOT EXISTS run_lock (k TEXT PRIMARY KEY, until INTEGER)').run();
   // Never the same number as another run's: the last three digits are this run's own.
@@ -1232,10 +1233,12 @@ async function runMatchingInner(db, env, late = null, lock = null) {
     let qi = 0, slow = false, bad = 0;   // bad: tries in a row with no answer. When Real isn't answering at all (every hour of Dec 30's day), 30+ seconds went on nothing
     await Promise.all([0, 1, 2, 3].map(async () => { while (qi < gl.length && !slow && !(bad >= 8 && !freshAt.size) && Date.now() - t0 < 25000) { const u = gl[qi++]; bad++;
       try { const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 6000);
-        const r = await fetch(`https://web.realapp.com/userpasses/${encodeURIComponent(u.hashId)}/passes`, { headers: rsHeaders(tok), signal: ac.signal }); clearTimeout(tm);
-        if (r.status === 429) { slow = true; break; } if (!r.ok) continue;
-        const rt = new Map();
-        for (const x of rowsOf(await r.json())) { const e = (x && (x.pass || x.entity)) || x || {};
+        const r = await fetch(`https://web.realapp.com/userpasses/${encodeURIComponent(u.hashId)}/passes`, { headers: rsHeaders(tok), signal: ac.signal }).catch(e => { clearTimeout(tm); throw e; });
+        if (r.status === 429) { clearTimeout(tm); slow = true; break; } if (!r.ok) { clearTimeout(tm); continue; }
+        /* The 6 seconds cover the whole answer (2026-12-30: they only covered its start, so an answer that stopped half way held
+           the 10am run from 9:20 to 9:39 - it then saved over the retry's swaps, giving 11am the packs 10am already had). */
+        const rows = rowsOf(await r.json().finally(() => clearTimeout(tm))), rt = new Map();
+        for (const x of rows) { const e = (x && (x.pass || x.entity)) || x || {};
           const p = passOf(x, String(x.sport || e.sport || '').toLowerCase(), Number(x.season || e.season), String(x.entityType || e.entityType || '').toLowerCase());
           if (p && u.wants.includes(p.key) && p.rating != null) rt.set(p.key, p.rating); }
         for (const p of u.passes) if (rt.has(p.key)) p.rating = rt.get(p.key);
@@ -2396,18 +2399,20 @@ export async function boardIconicTakeDown(env, db, me, passes) {
 async function amToken(env) { let hold = false; try { hold = !!(await env.RATEBOARD_KV.get('swaps_hold')); } catch (e) {}
   return (hold && env.RS_SWAP_TOKEN) || env.RS_MARKET_TOKEN || env.RS_SWAP_TOKEN; }
 // One listing: read its comment, take it down if Real says it was deleted, flag the rest. Returns the state.
-async function amCheck(env, db, o, tok, memo = new Map()) {
+async function amCheck(env, db, o, tok, memo = new Map(), reported = false) {
   const r = await readComment(env, o.link, tok);
   if (r.state === 'busy' || r.state === 'error' || r.state === 'notoken') return r.state;
   const was = await db.prepare('SELECT state FROM board_cm WHERE offerId=?').bind(o.id).first().catch(() => null);
   await db.prepare('INSERT INTO board_cm (offerId, link, checkedAt, state, author) VALUES (?, ?, ?, ?, ?) ON CONFLICT(offerId) DO UPDATE SET link=excluded.link, checkedAt=excluded.checkedAt, state=excluded.state, author=excluded.author')
     .bind(o.id, o.link, Date.now(), r.state, r.author || null).run();
   const base = { user: o.user, player: o.player, sport: o.sport, rate: o.rate, link: o.link };
-  if (r.state === 'deleted') {
+  /* Reported by a member and Real says replies are off or the comment isn't there: nobody can offer on it, so it comes down
+     like a deleted one (2026-12-30). Unreported ones are still only flagged. Dennis can put any of them back in Admin. */
+  if (r.state === 'deleted' || (reported && (r.state === 'closed' || r.state === 'missing'))) {
     const row = await db.prepare('SELECT * FROM offers WHERE id=?').bind(o.id).first().catch(() => null);
     await db.prepare('DELETE FROM offers WHERE id=?').bind(o.id).run();
-    await addNote(db, o.user, 'mod', `Your ${o.player} ${o.rate}/1 listing on the board was taken down: your comment was deleted. If you're still buying, post it again with a new comment.`);
-    await amLog(env, { act: 'removed', why: 'deleted', ...base, row });
+    await addNote(db, o.user, 'mod', `Your ${o.player} ${o.rate}/1 listing on the board was taken down: ${r.state === 'closed' ? 'replies are turned off on your comment' : 'your comment was deleted'}. If you're still buying, post it again with a new comment.`);
+    await amLog(env, { act: 'removed', why: r.state, ...base, row });
     return 'deleted';
   }
   // Goal reached: their pass for this player is at (or past) the rarity they said they're grinding to.
@@ -2446,13 +2451,18 @@ export async function boardAutoMod(env) {
     if (q.length) { const job = q[0], who = String(job.target || '').toLowerCase().replace(/^@/, '');
       const offs = ((await db.prepare(`SELECT id, user, sport, player, rate, link, season, goal, goal_name FROM offers WHERE link <> '' AND (LOWER(user)=?
           OR LOWER(user) IN (SELECT LOWER(key) FROM users WHERE LOWER(rsName)=?) OR LOWER(user) IN (SELECT LOWER(key) FROM swap_users WHERE LOWER(rsUser)=?)) LIMIT 30`).bind(who, who, who).all().catch(() => ({ results: [] }))).results) || [];
-      let gone = [], busy = false; const memo = new Map();
-      for (const o of offs) { const st = await amCheck(env, db, o, tok, memo); if (st === 'busy') { busy = true; break; } if (st === 'deleted' || st === 'goal') gone.push({ ...o, st }); await pause(); }
+      let gone = [], busy = false, sure = true; const memo = new Map();
+      for (const o of offs) { const st = await amCheck(env, db, o, tok, memo, true); if (!['ok', 'deleted', 'goal'].includes(st)) sure = false; if (st === 'busy') { busy = true; break; } if (st === 'deleted' || st === 'goal') gone.push({ ...o, st }); await pause(); }
       if (busy) { await env.RATEBOARD_KV.put('automod_rest', '1', { expirationTtl: 600 }); return; }
       if (gone.length && job.id) { try { const m = JSON.parse((await env.RATEBOARD_KV.get(BOARD_KV)) || '{}') || {}; const r = (m.reports || []).find(x => x.id === job.id);
           if (r && r.status === 'open') { const why = gone.every(o => o.st === 'goal') ? 'goal' : 'deleted'; r.status = 'closed'; r.auto = why === 'goal' ? 'goal reached' : 'deleted comment'; await env.RATEBOARD_KV.put(BOARD_KV, JSON.stringify(m));
             await addNote(db, r.by, 'reply', `Thanks for the report on @${r.target} - ${why === 'goal' ? 'they already reached their goal' : 'their comment was deleted'}, so their ${gone.map(o => o.player).join(', ')} listing${gone.length === 1 ? ' was' : 's were'} taken down.`);
             await amLog(env, { act: 'report', why, user: gone[0].user, reporter: r.by, player: gone.map(o => o.player).join(', '), sport: gone[0].sport }); } } catch (e) {} }
+      /* About the comment, and every listing they still have was just read and is fine (or they have none left): nothing to do,
+         so it closes without a note (2026-12-30: these waited for Dennis for weeks). Any other reason stays open. */
+      else if (sure && job.id) { try { const m = JSON.parse((await env.RATEBOARD_KV.get(BOARD_KV)) || '{}') || {}, r = (m.reports || []).find(x => x.id === job.id);
+          if (r && r.status === 'open' && /comment|delet|clos/i.test(r.reason || '')) { r.status = 'closed'; r.auto = offs.length ? 'comment is up' : 'no listings left'; await env.RATEBOARD_KV.put(BOARD_KV, JSON.stringify(m));
+            await amLog(env, { act: 'report', why: r.auto, user: r.target, reporter: r.by }); } } catch (e) {} }
       q.shift(); await env.RATEBOARD_KV.put('automod_q', JSON.stringify(q)); return; }
     // 2) The daily sweep, from 1:00am Alaska until every listing has been read today.
     const ak = new Date(Date.now() - 9 * 3600000), day = ak.toISOString().slice(0, 10);
@@ -6011,7 +6021,8 @@ async function moderate(env, db, dry) {
       const s1 = m ? null : ss.find(x => !off(x.status) && Number(x.dueAt) === period && ((x.buyer === by && x.seller === tgt) || (x.seller === by && x.buyer === tgt)));
       src = m ? { m, by } : s1 ? { s: s1, by } : null;
     }
-    if (ts < period + MOD_GRACE) { out.early++; continue; }
+    // Sent before the 20 minutes were up: never counted. It's closed a day later, quietly (59 of these sat open for good, 2026-12-30).
+    if (ts < period + MOD_GRACE) { out.early++; if (r.status === 'open' && Date.now() > ts + 86400000) handled.push(r.id); continue; }
     if (voided[`${tgt}|${period}`]) { out.appealed = (out.appealed || 0) + 1; handled.push(r.id); continue; }
     if (MOD_VOID.has(Number(period)) || modVoidDay(Number(period)) || modVoidDay(ts)) { out.voided = (out.voided || 0) + 1; handled.push(r.id); continue; }
     const s0 = state.get(tgt); if (s0 && ts < Number(s0.resetAt || 0)) { handled.push(r.id); continue; }
@@ -6146,7 +6157,9 @@ async function decideUnban(db, { id, key: k0, yes, answer, clear, note: say, dm 
   return { ok: true, dm: !!d, key };
 }
 /* What the helper (functions/api/helper.js) uses, so it reads and closes things exactly as the admin page does. */
-export const HELPER_KIT = { rpAll: (...a) => rpAll(...a), closeItem: (...a) => closeItem(...a), decideAppeal, decideUnban, modReady, modRecord: (...a) => modRecord(...a), modTime: (...a) => modTime(...a),
+export const amCheckForTest = (...a) => boardAutoMod(...a);
+export const HELPER_KIT = { boardRecheck: async (env, id, target) => { let q = []; try { q = JSON.parse((await env.RATEBOARD_KV.get('automod_q')) || '[]') || []; } catch (e) {} if (!q.some(x => x.id === id)) q.push({ id, target: String(target).replace(/^@/, ''), at: Date.now() }); await env.RATEBOARD_KV.put('automod_q', JSON.stringify(q.slice(-50))); },
+  rpAll: (...a) => rpAll(...a), closeItem: (...a) => closeItem(...a), decideAppeal, decideUnban, modReady, modRecord: (...a) => modRecord(...a), modTime: (...a) => modTime(...a),
   addNote, pushTo: (...a) => pushTo(...a), swapDay: ms => swapDay(ms), sideDue: m => sideDue(m), RPM_DDL: () => RPM_DDL, APPEAL_DDL, matchCols, extraItems };
 // A member's own record: warnings, strikes, ban and unban request.
 async function modRecord(db, key) {
@@ -7995,9 +8008,9 @@ async function fcRows(env, db, cards, day, inv) {
     const lastG = gs[gs.length - 1] || os[os.length - 1];
     const name = p.name || (lastG && lastG.player) || 'Player ' + p.id;
     // A 2025 card that isn't an MLS player's (last season's European cards) has no games left.
-    if (M && !gs.length) { idle.push(name); continue; }
+    if (M && !gs.length) { idle.push(name); (idle.old = idle.old || new Set()).add(name); continue; }
     const sides = M ? { club: lastG, nat: null, mls: true } : fcSides(gs, os);
-    if (!sides.club && !sides.nat) { idle.push(name); continue; }
+    if (!sides.club && !sides.nat) { idle.push(name); (idle.lost = idle.lost || new Set()).add(name); continue; }
     const jersey = (lastG && lastG.jersey != null) ? lastG.jersey : null;
     const ts0 = Date.now(); const side = await fcTeamOn(env, sched, sides, name, jersey, lineups); tSide += Date.now() - ts0;
     if (!side) { idle.push(name); continue; }
@@ -9816,8 +9829,8 @@ async function handle({ request, env, waitUntil }) {
     if (!acc.admin) return forbidden('Admins only.');
     const who = String(url.searchParams.get('who') || '').toLowerCase().replace(/^@/, '').slice(0, 60); if (!who) return json({ error: 'Who?' }, 400);
     let S = {}, l = []; try { S = JSON.parse((await env.RATEBOARD_KV.get('pred_settled_v1')) || '{}') || {}; l = JSON.parse((await env.RATEBOARD_KV.get('pred_bets_v1_' + who)) || '[]') || []; } catch (e) {}
-    const payOf = b => b.pay != null ? Number(b.pay) : b.price > 0 ? (Number(b.amt) || 0) / b.price : 0;
-    const bets = l.map(b => { const amt = Number(b.amt) || 0, res = b.res || (S[b.gid] ? (S[b.gid].w === b.side ? 'won' : 'lost') : null), pays = payOf(b);
+    const payOf = betPays;
+    const bets = l.map(b => { const amt = Number(b.amt) || 0, res = b.res || settledRes(S, b), pays = payOf(b);
       return { sport: b.sport, game: b.game || (b.teams || []).join(' vs '), side: b.name, amt: Math.round(amt), price: b.price, fair: b.fair, ev: b.ev, pays: Math.round(pays),
         res, pl: res === 'won' ? Math.round(pays - amt) : res === 'lost' ? -Math.round(amt) : null, at: b.at, start: b.start || null, legs: (b.legs || []).length || 1, link: b.link || null }; })
       .sort((a, b) => (Number(b.at) || 0) - (Number(a.at) || 0));
@@ -9829,13 +9842,13 @@ async function handle({ request, env, waitUntil }) {
     let S = {}, A = {}; try { S = JSON.parse((await env.RATEBOARD_KV.get('pred_settled_v1')) || '{}') || {}; A = JSON.parse((await env.RATEBOARD_KV.get('pred_ualert_v1')) || '{}') || {}; } catch (e) {}
     const keys = []; let cur; do { const r = await env.RATEBOARD_KV.list({ prefix: 'pred_bets_v1_', cursor: cur }); keys.push(...r.keys.map(k => k.name)); cur = r.list_complete ? null : r.cursor; } while (cur);
     const lists = await Promise.all(keys.map(async k => { try { return [k.slice(13), JSON.parse((await env.RATEBOARD_KV.get(k)) || '[]') || []]; } catch (e) { return [k.slice(13), []]; } }));
-    const payOf = b => b.pay != null ? Number(b.pay) : b.price > 0 ? (Number(b.amt) || 0) / b.price : 0;
+    const payOf = betPays;
     const rows = [], sports = {};
     for (const [who, l0] of lists) {
       const l = l0.filter(b => (Number(b.at) || 0) >= from); if (!l.length) continue;
       const o = { who, bets: l.length, won: 0, lost: 0, open: 0, staked: 0, returned: 0, openStake: 0, evSum: 0, evN: 0, expProfit: 0, last: 0, first: Infinity, sports: {}, alerts: !!(A[who] && A[who].enabled), best: null, worst: null };
       for (const b of l) {
-        const amt = Number(b.amt) || 0, res = b.res || (S[b.gid] ? (S[b.gid].w === b.side ? 'won' : 'lost') : null);
+        const amt = Number(b.amt) || 0, res = b.res || settledRes(S, b);
         o.last = Math.max(o.last, Number(b.at) || 0); o.first = Math.min(o.first, Number(b.at) || Infinity);
         const sp = String(b.sport || '?'); o.sports[sp] = (o.sports[sp] || 0) + 1;
         if (Number.isFinite(Number(b.ev)) && amt > 0) { o.evSum += Number(b.ev) * amt; o.evN += amt; }
@@ -9867,53 +9880,63 @@ async function handle({ request, env, waitUntil }) {
       let b = {}; try { b = await request.json(); } catch (e) {}
       const num = v => { const n = Number(v); return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : 0; };
       const str = v => String(v == null ? '' : v).slice(0, 120);
+      /* Prices and chances keep 4 decimals (2026-12-31, member report: "i always have to go and change the payout because
+         they're never accurate"): they were cut to a whole percent, so 1,000 rax logged at 52.4% came back paying 1,923
+         instead of 1,908, and a payout typed in came back as another number. `fill` is the price the whole bet is
+         expected to have got (the payout shown is rax / fill); `pay` is a payout the member typed, kept as it is. */
+      const pr = v => { const n = Number(v); return Number.isFinite(n) && n > 0 && n < 1 ? Math.round(n * 1e4) / 1e4 : 0; };
       if (b.add && typeof b.add === 'object') { const a = b.add;
         /* Stack, don't replace (Dennis, 2026-11-17): a second Bet placed on the same side adds to the open bet.
            Price becomes the one that pays the same total (amount / sum of each buy's amount / price). */
         const prev = Number(a.gid) > 0 ? l.find(x => x.gid === Number(a.gid) && x.side === Number(a.side) && !x.res) : null;
-        if (prev && num(a.amt) > 0 && num(a.price) > 0) {
-          const legs = prev.legs || [{ amt: prev.amt || 0, price: prev.price || 0, at: prev.at || 0 }];
-          legs.push({ amt: num(a.amt), price: num(a.price), at: Date.now() });
+        if (prev && num(a.amt) > 0 && pr(a.price) > 0) {
+          const had = betPays(prev), legs = prev.legs || [{ amt: prev.amt || 0, price: prev.price || 0, ...(prev.fill ? { fill: prev.fill } : {}), at: prev.at || 0 }];
+          legs.push({ amt: num(a.amt), price: pr(a.price), ...(pr(a.fill) ? { fill: pr(a.fill) } : {}), at: Date.now() });
           const amt = legs.reduce((t, x) => t + (x.amt || 0), 0), pays = legs.reduce((t, x) => t + (x.price > 0 ? x.amt / x.price : 0), 0);
           const w = (k, v) => ((prev[k] || 0) * (prev.amt || 0) + (Number(v) || 0) * num(a.amt)) / Math.max(1, amt);
           prev.fair = Math.round(w('fair', a.fair) * 1e4) / 1e4; prev.ev = Math.round(w('ev', a.ev) * 1e4) / 1e4;
           prev.u = Math.round(((prev.u || 0) + num(a.u)) * 100) / 100; prev.amt = Math.round(amt * 100) / 100; prev.price = pays > 0 ? Math.round(amt / pays * 1e4) / 1e4 : prev.price;
-          if (prev.pay != null) prev.pay = Math.round((prev.pay + num(a.amt) / num(a.price)) * 100) / 100;
+          if (prev.pay != null || num(a.pay) > 0) prev.pay = Math.round((had + (num(a.pay) || num(a.amt) / (pr(a.fill) || pr(a.price)))) * 100) / 100;
+          if (legs.some(x => x.fill)) { const est = legs.reduce((t, x) => t + (x.price > 0 ? x.amt / (x.fill || x.price) : 0), 0); if (est > 0) prev.fill = Math.round(amt / est * 1e4) / 1e4; }
           prev.legs = legs.slice(-40);
           await env.RATEBOARD_KV.put(K, JSON.stringify(l.slice(0, 300)));
           return json({ bets: l.slice(0, 300), stacked: true });
         }
         if (Number(a.gid) > 0) l = l.filter(x => !(x.gid === Number(a.gid) && x.side === Number(a.side)));
         l.unshift({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), gid: Number(a.gid) || 0, side: Number(a.side) || 0, sport: str(a.sport), game: str(a.game), name: str(a.name),
-          price: num(a.price), fair: num(a.fair), ev: Number(a.ev) || 0, u: num(a.u), amt: num(a.amt), teams: Array.isArray(a.teams) ? a.teams.slice(0, 3).map(str) : [], start: str(a.start), custom: !!a.custom, logo: /^https:\/\/a\.espncdn\.com\//.test(String(a.logo || '')) ? String(a.logo).slice(0, 300) : '', link: /^https:\/\/www\.realapp\.com\//.test(String(a.link || '')) ? str(a.link) : '', at: Date.now() }); }
-      if (b.set && typeof b.set === 'object') { const x = l.find(y => y.id === b.set.id); if (x) { if (b.set.pay !== undefined) { if (b.set.pay === null || b.set.pay === '') delete x.pay; else x.pay = num(b.set.pay); } if (b.set.res != null) x.auto = false; if (b.set.amt != null) x.amt = num(b.set.amt); if (b.set.price != null) x.price = num(b.set.price); if (b.set.res != null) x.res = ['won', 'lost', ''].includes(b.set.res) ? b.set.res : ''; } }
+          price: pr(a.price), ...(pr(a.fill) ? { fill: pr(a.fill) } : {}), ...(num(a.pay) > 0 ? { pay: num(a.pay) } : {}), ...(a.lb ? { lb: str(a.lb) } : {}), fair: pr(a.fair), ev: Number(a.ev) || 0, u: num(a.u), amt: num(a.amt), teams: Array.isArray(a.teams) ? a.teams.slice(0, 3).map(str) : [], start: str(a.start), custom: !!a.custom, logo: /^https:\/\/a\.espncdn\.com\//.test(String(a.logo || '')) ? String(a.logo).slice(0, 300) : '', link: /^https:\/\/www\.realapp\.com\//.test(String(a.link || '')) ? str(a.link) : '', at: Date.now() }); }
+      if (b.set && typeof b.set === 'object') { const x = l.find(y => y.id === b.set.id); if (x) { if (b.set.pay !== undefined) { if (b.set.pay === null || b.set.pay === '') delete x.pay; else x.pay = num(b.set.pay); } if (b.set.res != null) { x.auto = false; delete x.push; delete x.fixed; } if (b.set.amt != null) x.amt = num(b.set.amt); if (b.set.price != null) x.price = pr(b.set.price); if (b.set.res != null) x.res = ['won', 'lost', ''].includes(b.set.res) ? b.set.res : ''; } }
       if (b.del) l = l.filter(x => x.id !== String(b.del));
       l = l.slice(0, 300); await env.RATEBOARD_KV.put(K, JSON.stringify(l));
     }
     /* Won or lost filled in automatically (unless you set it yourself): from Real's own result when we
        saw the market settle, else from ESPN's final score once the game is over (Real drops settled
-       markets from its list, so ESPN is the usual route). */
+       markets from its list, so ESPN is the usual route). How a bet is read and graded: lib/predgrade.js.
+       Spreads (2026-12-31): the old check took "the team won" as "the bet won", so spread bets it had already filled in
+       are worked out again, once each: `gv` on the bet marks it graded by the new rule and never runs out. Only results
+       marked auto are touched, never one a member set, and only when the final score says so for certain. */
     try { const S = JSON.parse((await env.RATEBOARD_KV.get('pred_settled_v1')) || '{}') || {}; let ch = false;
       const ESPN = { nhl: 'hockey/nhl', nba: 'basketball/nba', nfl: 'football/nfl', ncaaf: 'football/college-football', ncaam: 'basketball/mens-college-basketball', ufc: 'mma/ufc' };
-      const nt = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
-      // startsWith too (2026-12-09): The Odds API names college teams in full ("Alabama Crimson Tide" for Real's "Alabama").
-      const same = (a, b) => { a = nt(a); b = nt(b); return !!a && !!b && (a === b || a.endsWith(' ' + b) || b.endsWith(' ' + a) || (b.length > 3 && a.startsWith(b + ' ')) || (a.length > 3 && b.startsWith(a + ' '))); };
+      const today = new Date().toISOString().slice(0, 10); let reads = 0;
       const boards = {};
       // Bets saved before teams were stored: fill them from the live market list while it's still open.
       let cur = null; for (const x of l) if (!x.res && !(x.teams || []).length) { if (!cur) { try { cur = JSON.parse((await env.RATEBOARD_KV.get('pred_ev_v1')) || '{}') || {}; } catch (e) { cur = {}; } }
         const g = (cur.games || []).find(y => y.id === x.gid); if (g) { x.teams = g.sides.map(y => y.name || y.label); x.start = g.start || x.start || new Date(x.at - 3600000).toISOString(); ch = true; } }
       for (const x of l) {
-        if (x.res || x.auto === false) continue;
-        const r = S[x.gid]; if (r) { x.res = r.w === x.side ? 'won' : 'lost'; x.auto = true; ch = true; continue; }
+        const redo = !!x.res && x.auto === true && !x.gv && ((parsePick(x.name) || {}).line != null);
+        if ((x.res && !redo) || x.auto === false || x.push) continue;
+        const put = (res, sc) => { if (redo && res !== x.res) x.fixed = true; x.res = res; if (sc) x.sc = sc; x.auto = true; x.gv = 2; delete x.stuck; delete x.gt; ch = true; };
+        const r = settledRes(S, x); if (r) { put(r); continue; }
+        if (redo) { if (x.gt && x.gt.d === today) continue; if (x.gt && x.gt.n >= 5) { x.gv = 1; delete x.gt; ch = true; continue; } }   // looked for on five days: left as it was
         // How far back results can be found (2026-12-09): ESPN and The Odds API keep about 3 days; the NFL and NHL
         // league sources keep the whole season. Past that window the bet is flagged for you to set by hand.
         const deep = x.sport === 'nfl' || x.sport === 'nhl';
         const st = Date.parse(x.start || 0); if (!ESPN[x.sport] || !Array.isArray(x.teams) || !Number.isFinite(st) || Date.now() - st < 2 * 3600000) continue;
-        if (Date.now() - st > (deep ? 30 : 4) * 86400000) { if (!x.stuck) { x.stuck = true; ch = true; } continue; }
+        if (!redo && Date.now() - st > (deep ? 30 : 4) * 86400000) { if (!x.stuck) { x.stuck = true; ch = true; } continue; }
         const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date(st)).replace(/-/g, ''), bk = `${x.sport}_${day}`;
-        if (!(bk in boards)) { const ck = 'pred_espn_' + bk; let d = null; try { d = JSON.parse((await env.RATEBOARD_KV.get(ck)) || 'null'); } catch (e) {}
-          if (!d) { try { const rr = await efetch(`https://site.api.espn.com/apis/site/v2/sports/${ESPN[x.sport]}/scoreboard?dates=${day}${x.sport === 'ncaaf' ? '&groups=80&limit=300' : x.sport === 'ncaam' ? '&groups=50&limit=400' : ''}`); const j = rr.ok ? await rr.json() : null;
-              d = ((j && j.events) || []).map(ev => { const c = (ev.competitions || [])[0] || {}; return { done: !!(c.status && c.status.type && c.status.type.completed) || !!(ev.status && ev.status.type && ev.status.type.completed), t: (c.competitors || []).map(k => ({ n: [k.team && k.team.displayName, k.team && k.team.shortDisplayName, k.athlete && k.athlete.displayName].filter(Boolean), w: !!k.winner })) }; });
+        if (!(bk in boards)) { const ck = 'pred_espn2_' + bk; let d = null; try { d = JSON.parse((await env.RATEBOARD_KV.get(ck)) || 'null'); } catch (e) {}
+          if (!d) { if (redo && reads >= 6) continue; reads++; try { const rr = await efetch(`https://site.api.espn.com/apis/site/v2/sports/${ESPN[x.sport]}/scoreboard?dates=${day}${x.sport === 'ncaaf' ? '&groups=80&limit=300' : x.sport === 'ncaam' ? '&groups=50&limit=400' : ''}`); const j = rr.ok ? await rr.json() : null;
+              d = espnGames(j);
               await env.RATEBOARD_KV.put(ck, JSON.stringify(d), { expirationTtl: 600 }); } catch (e) { d = []; } }
           // ESPN refusing (2026-12-09): finals from The Odds API's scores (last 3 days).
           const dISO = day.slice(0, 4) + '-' + day.slice(4, 6) + '-' + day.slice(6);
@@ -9924,11 +9947,10 @@ async function handle({ request, env, waitUntil }) {
           boards[bk] = d; }
         // Settled only from a finished game with both scores, both teams matched, starting within 12 hours of the
         // bet's game; two candidate games (a loose name match) settle nothing (2026-12-09).
-        const cand = (boards[bk] || []).filter(e => x.teams.filter(t => !/^(draw|tie)$/i.test(t)).every(t => e.t.some(k => k.n.some(n => same(n, t)))) && (!e.start || Math.abs(Date.parse(e.start) - st) < 12 * 3600000));
-        if (cand.length !== 1) continue;
-        const ev = cand[0]; if (!ev.done || (ev.t[0].s != null && !(Number.isFinite(ev.t[0].s) && Number.isFinite(ev.t[1].s)))) continue;
-        const me = x.teams[x.side], win = ev.t.find(k => k.w);
-        x.res = /^(draw|tie)$/i.test(me) ? (win ? 'lost' : 'won') : (win && win.n.some(n => same(n, me)) ? 'won' : 'lost'); x.auto = true; ch = true;
+        const G = gradeBet(x, boards[bk] || []);
+        if (!G) { if (redo) { x.gt = { d: today, n: ((x.gt || {}).n || 0) + 1 }; ch = true; } continue; }
+        if (G.push) { x.res = ''; x.push = true; x.sc = G.sc; x.gv = 2; delete x.gt; delete x.stuck; ch = true; continue; }   // exactly on the line: what Real paid isn't known, so it's yours to set
+        put(G.res, G.sc);
       }
       if (ch) await env.RATEBOARD_KV.put(K, JSON.stringify(l)); } catch (e) {}
     return json({ bets: l });
@@ -11515,8 +11537,11 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
     const now = Date.now();
     /* The swap time coming up, once the last one is 10 minutes past (2026-11-30, alex301: at 12:30 his page still showed
        his 12pm swaps, so he took them for his 1pm ones). Nothing coming up: his latest. */
-    const n = await db.prepare("SELECT MIN(dueAt) AS d FROM swap_matches WHERE (a=? OR b=?) AND dueAt > ? AND status IN ('pending','sending','warned','sent')").bind(me, me, now - 600000).first();
-    const l = n && n.d ? null : await db.prepare("SELECT MAX(dueAt) AS d FROM swap_matches WHERE (a=? OR b=?) AND status <> 'cleared'").bind(me, me).first();
+    // 160s count too (2026-12-30, mathew_t: someone who only does 160s was opened on a swap from last week every time).
+    const d0 = r => Number(r && r.d) || 0, one = async (q, ...a) => { try { return d0(await db.prepare(q).bind(...a).first()); } catch (e) { return 0; } };
+    const up = [await one("SELECT MIN(dueAt) AS d FROM swap_matches WHERE (a=? OR b=?) AND dueAt > ? AND status IN ('pending','sending','warned','sent')", me, me, now - 600000), await one("SELECT MIN(dueAt) AS d FROM swap_160 WHERE (buyer=? OR seller=?) AND dueAt > ? AND status <> 'cancelled'", me, me, now - 600000)].filter(Boolean);
+    const n = up.length ? { d: Math.min(...up) } : null;
+    const l = n ? null : { d: Math.max(await one("SELECT MAX(dueAt) AS d FROM swap_matches WHERE (a=? OR b=?) AND status <> 'cleared'", me, me), await one("SELECT MAX(dueAt) AS d FROM swap_160 WHERE (buyer=? OR seller=?) AND status <> 'cancelled'", me, me)) };
     const at = Number((n && n.d) || (l && l.d)) || Math.ceil(now / 3600000) * 3600000;
     return json({ url: `/hour?u=${encodeURIComponent(me)}&d=${at}&t=${await hourSig(env, me, at)}`, next: !!(n && n.d) });
   }
@@ -11725,6 +11750,12 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
       detail = `Called-off swap #${m.id} (${new Date(sideDue(m)).toISOString().slice(0, 16).replace('T', ' ')} UTC) with @${target}: they bought ${gaveP} (for @${target}), and were to get ${getP} from @${target}. Wants ${want}.` + (detail ? `\n${detail}` : '');
     } else if (detail.length < 5) return json({ error: 'Say what happened.' }, 400);
     if (kind === 'user' && target.length < 2) return json({ error: 'Enter their Real username.' }, 400);
+    /* The same 20 minutes as the hour page's Report button (2026-12-30): from here an early one went in and then never counted,
+       and nobody was told. */
+    if (kind === 'user') { try { await matchCols(db); const t = target.toLowerCase(), o = await db.prepare('SELECT key FROM swap_users WHERE LOWER(key)=? OR LOWER(rsUser)=?').bind(t, t).first(), n = Date.now(), a = n - MOD_GRACE, z = n + MOD_EARLY;
+      const d = o && await db.prepare(`SELECT MAX(d) AS d FROM (SELECT dueAt AS d FROM swap_matches WHERE dueAt > ?1 AND dueAt <= ?2 AND status NOT IN ('cancelled','cancelling','cleared') AND ((a=?3 AND b=?4) OR (a=?4 AND b=?3))
+          UNION ALL SELECT dueAt FROM swap_160 WHERE dueAt > ?1 AND dueAt <= ?2 AND status <> 'cancelled' AND ((buyer=?3 AND seller=?4) OR (buyer=?4 AND seller=?3)))`).bind(a, z, me, o.key).first();
+      if (d && d.d) return json({ error: `You can report @${target} from ${new Date(Number(d.d) + MOD_GRACE).toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' })} ET - 20 minutes after the swap time, so everyone gets a fair chance to show up.` }, 400); } catch (e) {} }
     if (!(await allow(url.origin, 'swapreport:' + me, 6, 3600))) return json({ error: 'You have sent a lot of reports - try again later.' }, 429);
     await db.prepare(SREPORT_DDL).run();
     try { await alterOnce(db, 'ALTER TABLE swap_reports ADD COLUMN matchId INTEGER'); } catch (e) {}
@@ -13342,6 +13373,11 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
       .map(p => ({ id: Number(p.id), name: p.name || '', passId: p.passId || null, season: Number(p.season),
         mult: cardMultOf(p), levelLabel: p.levelLabel || null })) };   // the card's own rarity multiplier, for "Include my card rarities" (2026-11-09)
     let sched = null, depth = null, inv = null, rows = [], idle = [], invAt = null, binvMsg = null; const idleWhy = { noTeam: 0, noGame: 0 };
+    /* Everyone the list leaves out, and why (2026-12-30: "it's not showing every card that's playing" - players could drop off
+       with only a count in the small print). Sent when the page asks (away=1): [name, team, 0 no game that day | 1 team not
+       known, so his games can't be found | 2 last season's card, no games left], and who has already started. */
+    const wantAway = url.searchParams.get('away') === '1', awayTm = new Map(); let startedRows = [];
+    const outOf = gone => { if (wantAway) startedRows = gone.map(r => [r.name, r.team || null, r.at]); return gone.length; };
     if (sp === 'golf') {
       // Golf: the tournament is the game; form plus course history (see golfRows).
       const gr = await golfRows(env, db, cards, day);
@@ -13358,7 +13394,7 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
       if (fr.error) return json({ error: fr.error }, 502);
       ({ sched, rows, idle } = fr);
       // "Hide games that already started" (Dennis, 2026-11-07): those players come off before boosters are handed out, so they go to games still to come.
-      if (url.searchParams.get('upcoming') === '1') { const now = Date.now(), gone = rows.filter(r => r.at && Date.parse(r.at) <= now); rows = rows.filter(r => !gone.includes(r)); sched.started = gone.length; }
+      if (url.searchParams.get('upcoming') === '1') { const now = Date.now(), gone = rows.filter(r => r.at && Date.parse(r.at) <= now); rows = rows.filter(r => !gone.includes(r)); sched.started = outOf(gone); }
     } else {
       sched = await boostSchedule(env, sp, day);
       if (sched.error) return json({ error: sched.error }, 502);
@@ -13458,6 +13494,9 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
           (tm && sched.teams && sched.teams[tm] ? play : rest).push({ id: p.id, name: p.name || (lg && lg.player) || (o && o.player) || '' }); }
         await injWithReal(env, sp, inj, play.concat(rest)); } catch (e) {}
       rows = []; idle = [];
+      /* The day's games by Real's own team codes, the ones players carry (2026-12-30): when the schedule spells a team another
+         way, its players read as having no game. Saved schedules only, nothing is asked of Real. */
+      let RT = {}; if (RS_SPORTS[sp] && sched.src !== 'real') { try { const m = await realDays(env, sp); RT = (m && m.ok && m.byDay[day]) || {}; } catch (e) {} }
       for (const p of cards.players) {
         const gs = games.get(Number(p.id)) || [], o = old.get(Number(p.id));
         const lastG = gs[gs.length - 1];
@@ -13478,8 +13517,8 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
           const cand = pick.length ? pick : opts;   // Real and ESPN name defensive spots differently
           if (!same && cand.length === 1) { const nx = cand[0]; moved = { from: team, to: nx.ab }; tAb = boostAlias(sp, nx.ab); team = nx.ab; }
         }
-        const g = tAb ? sched.teams[tAb] : null;
-        if (!g) { idle.push(name); idleWhy[tAb ? 'noGame' : 'noTeam']++; continue; }
+        const g = tAb ? sched.teams[tAb] || (!moved && lastG && RT[lastG.team]) || null : null;
+        if (!g) { idle.push(name); idleWhy[tAb ? 'noGame' : 'noTeam']++; if (tAb) awayTm.set(name, team); else (idle.lost = idle.lost || new Set()).add(name); continue; }
         const pos = (lastG && lastG.position) || (o && o.position) || (ros && ros.pos) || '';
         const fm2 = FM && g.oppAb ? footMatch(FM, sp, p.id, (lastG && lastG.position) || (o && o.position) || (ros && ros.pos) || '', g.oppAb, g) : null;
         const mf = fm2 ? fm2.mf : g.oppAb && match[g.oppAb] ? match[g.oppAb] : 1;
@@ -13586,7 +13625,7 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
     } catch (e) {}
     // "Hide games that already started", every sport (Dennis, 2026-11-09; FC had it already, above):
     // those players come off before boosters are handed out, so they go to games still to come.
-    if (sp !== 'soccer' && url.searchParams.get('upcoming') === '1') { const now = Date.now(), n0 = rows.length; rows = rows.filter(r => !(r.at && Date.parse(r.at) <= now)); if (sched) sched.started = n0 - rows.length; }
+    if (sp !== 'soccer' && url.searchParams.get('upcoming') === '1') { const now = Date.now(), on = r => !!(r.at && Date.parse(r.at) <= now), gone = rows.filter(on); rows = rows.filter(r => !on(r)); if (sched) sched.started = outOf(gone); }
     /* Players the member filtered out (Dennis, 2026-12-21: survey - "show all of your players, then filter out what you
        don't want to boost"): taken off before boosters are handed out, so their boosters go to the next players. */
     const hideIds = new Set(String(url.searchParams.get('hide') || '').split(',').map(Number).filter(n => Number.isFinite(n) && n > 0).slice(0, 300));
@@ -13769,7 +13808,7 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
     if (inv) used = inv.map((b, i) => ({ ...b, used: b.count - left[i].count }));
 
     return json({ sport: sp, season: se, date: day, mode, binvMsg: binvMsg || undefined, bars: bars.map(x => Number.isFinite(x) ? x : null), cutAt, totals, lineups: sched.lineups ?? null, lineupsAt: sched.lineupsAt || null, started: sched.started ?? null, legCap: inv && Number.isFinite(dayCap[5]) ? dayCap[5] : null, inv: used, statMode: !!used, rsUser: u.rsUser, cardsAt: cards.at, invAt, games: sched.games, event: sched.event || null, course: sched.course || null, field: sched.field ?? null, depth: !!depth,
-      rows, notPlaying: idle.length, idleWhy, players: cards.players.length, ...(hiddenRows.length ? { hiddenRows } : {}), ...(surplus ? { surplus: true } : {}), ...(fcEpic ? { fcEpic: true } : {}) });
+      rows, notPlaying: idle.length, idleWhy, players: cards.players.length, ...(wantAway ? { away: idle.slice(0, 600).map(n => [n, awayTm.get(n) || null, idle.old && idle.old.has(n) ? 2 : idle.lost && idle.lost.has(n) ? 1 : 0]), startedRows } : {}), ...(hiddenRows.length ? { hiddenRows } : {}), ...(surplus ? { surplus: true } : {}), ...(fcEpic ? { fcEpic: true } : {}) });
   }
   /* Boosts settings kept with the account (Dennis, 2026-12-21: survey - "on my pc vs my phone the totals are different",
      "switching accounts it doesn't un-tick"): the settings that change what Boosts lists - per-sport setting, Custom
