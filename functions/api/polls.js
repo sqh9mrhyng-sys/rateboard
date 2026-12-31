@@ -423,7 +423,7 @@ export async function pollsTick(env) {
         const pl = Object.values(S.polls).filter(x => x.opts && x.kind === 'player').slice(0, 4);
         st['player_' + day] = pl.map(x => ({ h: x.header, ai: x.raw && x.raw.additionalInfo, opts: x.opts.slice(0, 6).map(o => o.label), n: x.opts.length, otd: x.otd, lock: x.lockAt, sp: x.sp })); }
       const L = Object.values(S.polls), life = {}; for (const x of L) if (x.opts) { const l = lifeOf(x, Date.now()); life[l] = (life[l] || 0) + 1; }
-      st[day] = { games: Object.keys(S.games).length, polls: L.length, read: L.filter(x => x.opts).length, priced: L.filter(x => x.price).length, otd: L.filter(x => x.otd).length, life };
+      st[day] = { games: Object.keys(S.games).length, polls: L.length, read: L.filter(x => x.opts).length, priced: L.filter(x => x.price).length, otd: L.filter(x => x.otd).length, life, inGame: (I => ({ seen: I.length, openNow: I.filter(x => lifeOf(x, Date.now()) === 'open').length, lastOpen: Math.max(0, ...I.map(x => x.openAt || 0)) || null }))(L.filter(x => clsOf(S, x, Date.now()) === 'ingame')) };   // in-game polls today, for the health page
       // An older day is done once nothing in it is open and its games can't post more polls.
       if (day < today) { const t = Date.now(); if (!L.some(x => ['open', 'suspended'].includes(lifeOf(x, t))) && !Object.values(S.games).some(g => t < Date.parse(g.at) + 4 * 3600000)) extra.delete(day); else extra.add(day); if (t - Date.parse(day) > 9 * 86400000) extra.delete(day); } }
     st.extraDays = [...extra]; st.err = null;
