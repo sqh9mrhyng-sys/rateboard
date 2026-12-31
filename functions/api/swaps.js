@@ -2398,6 +2398,7 @@ async function amToken(env) { let hold = false; try { hold = !!(await env.RATEBO
 // One listing: read its comment, take it down if Real says it was deleted, flag the rest. Returns the state.
 async function amCheck(env, db, o, tok, memo = new Map(), reported = false) {
   const r = await readComment(env, o.link, tok);
+  if (reported && !['ok', 'deleted'].includes(r.state)) memo.set('said', `${r.state}${r.status ? ' ' + r.status : ''}`);
   if (r.state === 'busy' || r.state === 'error' || r.state === 'notoken') return r.state;
   const was = await db.prepare('SELECT state FROM board_cm WHERE offerId=?').bind(o.id).first().catch(() => null);
   await db.prepare('INSERT INTO board_cm (offerId, link, checkedAt, state, author) VALUES (?, ?, ?, ?, ?) ON CONFLICT(offerId) DO UPDATE SET link=excluded.link, checkedAt=excluded.checkedAt, state=excluded.state, author=excluded.author')
@@ -2460,6 +2461,7 @@ export async function boardAutoMod(env) {
       else if (sure && job.id) { try { const m = JSON.parse((await env.RATEBOARD_KV.get(BOARD_KV)) || '{}') || {}, r = (m.reports || []).find(x => x.id === job.id);
           if (r && r.status === 'open' && /comment|delet|clos/i.test(r.reason || '')) { r.status = 'closed'; r.auto = offs.length ? 'comment is up' : 'no listings left'; await env.RATEBOARD_KV.put(BOARD_KV, JSON.stringify(m));
             await amLog(env, { act: 'report', why: r.auto, user: r.target, reporter: r.by }); } } catch (e) {} }
+      if (!sure) await env.RATEBOARD_KV.put('automod_unsure', JSON.stringify({ at: Date.now(), said: memo.get('said') || null, n: offs.length }));   // what Real answered, for the health page (no names)
       q.shift(); await env.RATEBOARD_KV.put('automod_q', JSON.stringify(q)); return; }
     // 2) The daily sweep, from 1:00am Alaska until every listing has been read today.
     const ak = new Date(Date.now() - 9 * 3600000), day = ak.toISOString().slice(0, 10);
