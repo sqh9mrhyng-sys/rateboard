@@ -37,6 +37,7 @@ const env = {
   RATEBOARD_DB: new D1(path.join(DATA, 'rateboard.db')),
   RATEBOARD_KV: new KV(path.join(DATA, 'kv.db')),
   MINE_DB: new D1(path.join(DATA, 'mine.db')),   // My Analytics (2026-12-22): Dennis's own history, in a file of its own
+  VISITS_DB: new D1(path.join(DATA, 'visits.db')),   // visitor numbers (2026-12-30), lib/visits.js: read only by Dennis on /numbers
   CENSUS_DB: new D1(path.join(DATA, 'census.db')),   // Pass counts (2026-12-27): who holds each pass, rebuilt by every count, read only by Dennis
   RS_AUTH_TOKEN: process.env.RS_AUTH_TOKEN,
   /* Accounts. .env: RS_SWAP_TOKEN = @raxacademy.app (the first bot), RS_MARKET_TOKEN = @rax.academy.
@@ -112,6 +113,8 @@ setInterval(() => { try { espnKV().put('espn_stats_' + ROLE + '_' + process.pid,
 const mod = async f => import(pathToFileURL(path.join(ROOT, 'functions', f)).href);
 const ROUTES = {};
 for (const f of fs.readdirSync(path.join(ROOT, 'functions', 'api'))) if (f.endsWith('.js')) ROUTES['/api/' + f.slice(0, -3)] = await mod('api/' + f);
+const VISITS = await import(pathToFileURL(path.join(ROOT, 'lib', 'visits.js')).href);
+if (ROLE === 'jobs' || ROLE === 'all') setInterval(() => { if (new Date().getUTCHours() === 10) try { VISITS.tidy(env.VISITS_DB); } catch (e) {} }, 3600000).unref();   // 1am Alaska: rows past their time
 const HOUR = await mod('h/[code].js');
 const MIDDLE = await mod('_middleware.js');
 
@@ -472,13 +475,14 @@ if (process.env.NO_CRON !== '1' && ROLE !== 'web' && ROLE !== 'heavy') {
   setTimeout(() => { ticks(); setInterval(ticks, 60000); }, ((62 - new Date().getSeconds()) % 60) * 1000);
 }
 const stop = async () => {
-  if (stopping) return; stopping = true;
+  if (stopping) return; stopping = true; try { VISITS.flush(); } catch (e) {}
   console.log('stopping: letting work in flight finish');
   // Our own server keeps answering the bot's self-calls until the work is done; only then closes.
   const t0 = Date.now();
   // The bot gets up to 45s to finish a DM run; long background jobs are left to pick up next start.
   const lim = ROLE === 'jobs' ? 45000 : 15000;
   while ((cronBusy() || inflight > 0 || (pending.size > 0 && Date.now() - t0 < 10000)) && Date.now() - t0 < lim) await new Promise(r => setTimeout(r, 250));
+  try { VISITS.flush(); } catch (e) {}
   server.close(); process.exit(0);
 };
 // Under the cluster, the main process says when to stop (in order); a stray signal is ignored.

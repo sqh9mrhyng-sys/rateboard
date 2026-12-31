@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Numbers - Rax Academy</title>
+<!-- Dennis's numbers (2026-12-30): people by day, week and month, visits, who comes back, countries, features, ad spots and
+     sign-ups. Totals only, from /api/numbers (his sign-in). The charts are My Analytics' (mine/charts.js). -->
+<meta name="robots" content="noindex">
+<style>
+  :root{--bg:#141925;--panel:#1b2231;--panel2:#232c3f;--line:#2c3549;--ink:#e9e7e1;--mute:#9aa3b5;--accent:#E8A33D;--good:#3fbf7f;--bad:#e5534b;--c1:#3d8fe0;--c2:#c9821c;--sf:var(--panel);--sf2:var(--panel2);--ln:var(--line);--ln2:color-mix(in srgb,var(--line) 55%,var(--mute));--mu:var(--mute);--ink2:color-mix(in srgb,var(--ink) 82%,var(--mute));--act:var(--accent);--dn:var(--bad)}
+  html.rb-light{--c1:#2f74c9;--c2:#b26a00}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  a{color:var(--accent)} [hidden]{display:none!important}
+  .wrap{max-width:1040px;margin:0 auto;padding:14px 16px 120px}
+  .hd{display:flex;align-items:baseline;justify-content:space-between;gap:12px} h1{font-size:26px;margin:4px 0;letter-spacing:-.02em} .hd a{font-weight:700;padding:10px 0}
+  .note{color:var(--mute);font-size:14px} .lead{margin:0 0 16px;color:var(--mute);font-size:14.5px}
+  .tiles{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin:0 0 14px} .tiles.t3{grid-template-columns:repeat(3,1fr)}
+  .tl{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:13px 15px;min-width:0} .tl b{display:block;font-size:28px;font-weight:800;line-height:1.15;letter-spacing:-.02em;font-variant-numeric:tabular-nums} .tl span{display:block;font-size:14px;font-weight:650;margin-top:2px} .tl small{display:block;color:var(--mute);font-size:13px;line-height:1.35;margin-top:3px} .tl .up{color:var(--good)} .tl .dnn{color:color-mix(in srgb,var(--bad) 80%,var(--ink))}
+  .jump{display:flex;gap:6px;overflow-x:auto;margin:0 -16px 18px;padding:2px 16px;scrollbar-width:none} .jump::-webkit-scrollbar{display:none}
+  html body .jump a{flex:none;border:1px solid var(--line);border-radius:999px;color:var(--ink);text-decoration:none;font-size:14px;font-weight:700;padding:9px 14px;min-height:42px;background:var(--panel)}
+  .part{scroll-margin-top:76px;margin:0 0 26px} .part>h2{font-size:20px;margin:0 0 10px;letter-spacing:-.01em}
+  .fig{background:var(--panel)!important;border:1px solid var(--line)!important;border-radius:18px!important;padding:15px 15px 13px!important;margin:0 0 12px!important;min-width:0}
+  .two{display:grid;grid-template-columns:minmax(0,1fr);gap:0 12px}
+  .fig>header{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin:0 0 10px} .fig>header h2{font-size:16.5px;margin:0;line-height:1.3} .fig>header p{margin:3px 0 0;color:var(--mute);font-size:14px;line-height:1.4}
+  .ft{display:flex;gap:4px;align-items:center;flex:none} .fb{min-width:0}
+  html body .ib{width:40px;height:40px;padding:0;display:inline-grid;place-items:center;border:0!important;border-radius:10px!important;background:none;color:var(--mute);cursor:pointer} html body .ib:hover,html body .ib[aria-pressed=true]{background:var(--panel2);color:var(--ink)} .ib svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.6}
+  .seg{display:flex;gap:6px;margin:0 0 10px} html body .seg button{border:1px solid var(--line);background:none;color:var(--mute);font:inherit;font-size:14px;font-weight:700;border-radius:999px!important;padding:5px 14px;min-height:40px;cursor:pointer} html body .seg button[aria-pressed=true]{background:var(--panel2);color:var(--ink);border-color:var(--mute)}
+  .ch{position:relative;min-width:0} .pl{min-width:0} .pl svg{display:block;width:100%;overflow:visible;stroke:none;fill:none}
+  .lg{display:flex;flex-wrap:wrap;gap:2px 4px;margin:0 0 8px -7px} html body .lg button{display:flex;align-items:center;gap:7px;border:0!important;background:none;color:var(--ink2);font:inherit;font-size:14px;font-weight:600;padding:6px 8px;min-height:36px;border-radius:8px!important;cursor:pointer} .lg [aria-pressed=false]{opacity:.45;text-decoration:line-through}
+  .sw{width:11px;height:11px;border-radius:3px;background:var(--c);display:inline-block;flex:none}
+  .gl{stroke:var(--line)} .ax0{stroke:var(--ln2)} .at{fill:var(--mute);font-size:12px;stroke:none} .cur{stroke:var(--mute)} .dt{stroke:var(--panel);stroke-width:2} .zs{fill:var(--accent);opacity:.15} rect.hv{fill:var(--ink);opacity:.06} .mk{stroke:var(--ln2);stroke-dasharray:2 3}
+  html body .zo{position:absolute;right:0;top:-4px;border:0;background:none;color:var(--accent);font:inherit;font-weight:700;font-size:14px;min-height:36px;cursor:pointer}
+  #tip{position:fixed;z-index:9000;pointer-events:none;background:var(--panel2);border:1px solid var(--ln2);border-radius:10px;padding:8px 12px;font-size:14px;min-width:140px;max-width:290px;box-shadow:0 8px 24px rgba(0,0,0,.4)} #tip b{display:block;margin-bottom:2px} #tip span{display:flex;align-items:center;gap:7px;color:var(--ink2)} #tip em{font-style:normal;font-weight:700;color:var(--ink);margin-left:auto;padding-left:14px} #tip .tt{border-top:1px solid var(--ln2);margin-top:3px;padding-top:3px} #tip small{display:block;color:var(--mute)}
+  .nil{padding:22px 8px;text-align:center;color:var(--mute);margin:0}
+  .tw{overflow-x:auto;margin:0 -15px;padding:0 15px} .tb{width:100%;border-collapse:collapse;font-size:14.5px;font-variant-numeric:tabular-nums} .tb th{font-weight:650;font-size:13px;color:var(--mute);text-align:right;padding:6px 0 6px 12px;border-bottom:1px solid var(--ln2);vertical-align:bottom} .tb td{text-align:right;padding:9px 0 9px 12px;border-bottom:1px solid var(--line);white-space:nowrap} .tb .l{text-align:left;padding-left:0;white-space:normal} .tb tr:last-child td{border-bottom:0} .tbl{max-height:430px;overflow:auto}
+  .hb{list-style:none;margin:0;padding:0;display:grid;gap:10px} html body .hb li button.st{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:baseline;width:100%;padding:0;border:0!important;background:none;color:inherit;font:inherit;text-align:left;cursor:default} .hn{display:flex;gap:8px;align-items:baseline;min-width:0;flex-wrap:wrap} .hn b{font-weight:650} .hn small{color:var(--mute);font-size:13px} span.hv{font-weight:700;font-variant-numeric:tabular-nums} .hz{grid-column:1/-1;height:8px;background:var(--panel2);border-radius:4px;position:relative;overflow:hidden} .hz i{position:absolute;inset:0 auto 0 0;width:var(--w);background:var(--c);border-radius:4px}
+  .hbx{display:none} .hb.all .hbx{display:block} .hb.all .hbm{display:none} html body .hb .more{border:0!important;background:none;color:var(--accent);font:inherit;font-weight:700;font-size:15px;padding:0;min-height:42px;cursor:pointer}
+  dialog.full{border:0;padding:0;width:100vw;height:100dvh;max-width:none;max-height:none;background:var(--bg);color:var(--ink)} .fw{position:absolute;inset:0;padding:16px 18px;display:flex;flex-direction:column} .fw header{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px} .fw h2{font-size:18px;margin:0} .fc{flex:1;min-height:0;min-width:0}
+  @media (orientation:portrait) and (max-width:700px){.fw{inset:auto;top:0;left:100vw;width:100dvh;height:100vw;transform-origin:0 0;transform:rotate(90deg)}}
+  button:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+  @media (max-width:420px){.tiles.t3 .tl{padding:11px 11px} .tiles.t3 .tl b{font-size:21px}}
+  @media (min-width:760px){.tiles{grid-template-columns:repeat(4,1fr)} .two{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+<script src="/theme.js?v=7"></script>
+<script src="/nav.js?v=48"></script>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/img/favicon-48.png">
+<link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Rax Academy">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#141925">
+</head>
+<body>
+<div class="wrap">
+  <div class="hd"><h1>Numbers</h1><a href="/admin">Admin</a></div>
+  <p class="lead" id="lead" role="status">Loading…</p>
+  <div id="main" hidden></div>
+</div>
+<script type="module">
+import { N, h, esc, fig, line, cols, bars } from '/mine/charts.js';
+const $ = q => document.querySelector(q), tok = () => { try { return localStorage.getItem('ratebrd_token_v1') || ''; } catch (e) { return ''; } };
+const D = (d, o = { month: 'short', day: 'numeric' }) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', ...o }), WD = d => D(d, { weekday: 'short', month: 'short', day: 'numeric' }), MO = (m, y) => D(m + '-15', { month: y ? 'long' : 'short', ...(y ? { year: 'numeric' } : {}) });
+const pct = v => v == null || !isFinite(v) ? '–' : (v * 100 >= 10 || !v ? Math.round(v * 100) : (v * 100).toFixed(1)) + '%', mins = s => s == null ? '–' : s < 60 ? Math.round(s) + ' sec' : s < 3600 ? `${Math.floor(s / 60)} min${Math.round(s % 60) && s < 600 ? ` ${Math.round(s % 60)} sec` : ''}` : (s / 3600).toFixed(1) + ' hr';
+const PAGE = { home: 'Home', board: 'Board', swaps: 'Swaps', hour: 'Your swaps', otd: 'OTD', boosts: 'Boosts & Buys', projections: 'Projections', tags: 'Tag finder', packs: 'Pack data', predictions: 'Predictions', bulk: 'Bulk ratings', market: 'Marketplace', drafts: 'Drafts', notifications: 'Notifications', graphics: 'Graphics', my: 'Your account', misc: 'Miscellaneous', golf2016: '2016 golf', polls: 'Polls', pricehist: 'Price history', movers: 'Market movers', owners: 'Owners', top500: 'Top 500', support: 'Support', leaders: 'Leaders', reports: 'Reports', report: 'Report', feature: 'Request a feature', ai: 'Ask Rax Academy', fantasy: 'Fantasy optimizer', wrapped: 'Rax Wrapped', guide: 'Guide', learn: 'Learn articles', sports: 'Sport pages', about: 'About', terms: 'Terms', privacy: 'Privacy', contact: 'Contact', new: 'New features', background: 'Background', username: 'Link your account', look: 'Shared looks', 'otd-breakdown': 'OTD breakdown', other: 'Other pages' };
+const tile = (v, l, s = '') => `<div class="tl"><b>${v}</b><span>${l}</span>${s ? `<small>${s}</small>` : ''}</div>`;
+const vs = (a, b, w) => !b ? '' : `<span style="display:inline;font-size:inherit;font-weight:700" class="${a >= b ? 'up' : 'dnn'}">${a >= b ? 'Up' : 'Down'} ${pct(Math.abs(a - b) / b)}</span> on the ${w} before`;
+const part = (id, t) => { const e = h(`<div class="part" id="${id}" role="region" aria-labelledby="${id}-h"><h2 id="${id}-h">${t}</h2></div>`); $('#main').append(e); return e; };
+// Buttons above a chart: pick(i) gives the chart to show.
+const seg = (names, at, pick) => { const w = h('<div></div>'), s = h('<div class="seg" role="group"></div>'), box = h('<div></div>'); const go = i => { [...s.children].forEach((b, k) => b.setAttribute('aria-pressed', k === i)); box.replaceChildren(pick(i)); w._table = () => box.firstElementChild._table ? box.firstElementChild._table() : { cols: [], rows: [] }; };
+  names.forEach((n, i) => { const b = h(`<button type="button">${esc(n)}</button>`); b.onclick = () => go(i); s.append(b); }); w.append(s, box); go(at); return w; };
+const withTable = (el, cols_, rows) => { el._table = () => ({ cols: cols_, rows }); return el; }, c1 = 'var(--c1)', c2 = 'var(--c2)';
+
+function draw(o) {
+  const M = $('#main'); M.replaceChildren(); const T = o.top, days = o.days, td = days[days.length - 1], since = new Date(o.since), sinceTx = since.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }), fresh = (o.now - o.since) / 86400000;
+  $('#lead').textContent = `As of ${new Date(o.now).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}. Days run midnight to midnight Eastern, which is 8 PM to 8 PM in Alaska. Your own visits aren't counted as a person.`;
+  M.append(h(`<div class="tiles">${tile(N(T.now + T.nowG), 'here now', `${N(T.now)} signed in, ${N(T.nowG)} not`)}${tile(N((td.m || 0) + (td.g || 0)), 'people today', `${N(td.m || 0)} members so far`)}${tile(N(o.week.m + o.week.g), 'last 7 days', vs(o.week.m, o.week.mWas, '7 days') && 'Members: ' + vs(o.week.m, o.week.mWas, '7 days'))}${tile(N(o.month.m + o.month.g), 'last 30 days', vs(o.month.m, o.month.mWas, '30 days') ? 'Members: ' + vs(o.month.m, o.month.mWas, '30 days') : '')}</div>`));
+  if (fresh < 30) M.append(h(`<p class="note" style="margin:0 2px 14px">People who aren't signed in, time on site, countries and scroll depth have been counted since ${esc(sinceTx)}. Before that only members were, so those parts fill in from here.</p>`));
+  M.append(h('<nav class="jump" aria-label="Jump to">' + [['people', 'People'], ['back', 'Coming back'], ['visits', 'Visits'], ['views', 'Page views'], ['features', 'Features'], ['countries', 'Countries'], ['ads', 'Ad spots'], ['growth', 'Sign-ups']].map(([k, t]) => `<a href="#${k}">${t}</a>`).join('') + '</nav>'));
+  let p = part('people', 'People');
+  const S2 = (l, m, g) => [{ n: 'Members', c: c1, v: l.map(m) }, ...(l.some(x => g(x) != null) ? [{ n: 'Not signed in', c: c2, v: l.map(x => g(x) || 0) }] : [])];
+  const dayCh = n => { const l = days.slice(-n); return withTable(cols(l.map(x => D(x.d)), S2(l, x => x.m || 0, x => x.g), { xt: l.map(x => WD(x.d) + (x.d === o.today ? ' (so far)' : '')), label: 'People each day', total: 'All' }), ['Day', 'Members', 'Not signed in', 'All', 'New accounts', 'Page views'], l.slice().reverse().map(x => [WD(x.d), x.m ?? '–', x.g ?? '–', (x.m || 0) + (x.g || 0), x.new, x.pv ?? '–'])); };
+  const R = [14, 30, 90].filter((n, i) => !i || days.length > [14, 30][i - 1]);
+  p.append(fig('People each day', 'Each person counts once a day.', seg(R.map(n => n > days.length ? 'All' : n + ' days'), Math.min(1, R.length - 1), i => dayCh(R[i])), { nofull: 1 }));
+  const wk = () => withTable(cols(o.weeks.map(w => D(w.a)), S2(o.weeks, w => w.m, w => w.g), { xt: o.weeks.map(w => `${D(w.a)} to ${D(w.b)}`), label: 'People each week' }), ['7 days', 'Members', 'Not signed in', 'All'], o.weeks.slice().reverse().map(w => [`${D(w.a)} to ${D(w.b)}${w.part ? ' (partly counted)' : ''}`, w.m, w.g ?? '–', w.m + (w.g || 0)])),
+    mo = () => withTable(cols(o.months.map(m => MO(m.m)), S2(o.months, m => m.u || 0, m => m.g), { xt: o.months.map(m => MO(m.m, 1) + (m.now ? ' (so far)' : m.part ? ' (partly counted)' : '')), label: 'People each month', maxw: 60 }), ['Month', 'Members', 'Not signed in', 'All'], o.months.slice().reverse().map(m => [MO(m.m, 1) + (m.now ? ' (so far)' : m.part ? ' (partly counted)' : ''), m.u ?? '–', m.g ?? '–', (m.u || 0) + (m.g || 0)]));
+  p.append(fig('People each week and month', 'Different people, so someone here every day still counts once. Weeks are 7 days counted back from today.', seg(['Weekly', 'Monthly'], 0, i => (i ? mo() : wk())), { nofull: 1 }));
+
+  p = part('back', 'Coming back');
+  const bk = o.back, all = bk.m.n + bk.g.n; p.append(h(`<div class="tiles t3">${tile(pct(all ? (bk.m.back + bk.g.back) / all : null), 'came back', 'of everyone in the last 30 days')}${tile(pct(bk.m.n ? bk.m.back / bk.m.n : null), 'of members', `${N(bk.m.back)} of ${N(bk.m.n)}`)}${tile(fresh < 2 ? '–' : pct(bk.g.n ? bk.g.back / bk.g.n : null), 'not signed in', fresh < 2 ? 'Needs a second day' : `${N(bk.g.back)} of ${N(bk.g.n)}`)}</div>`));
+  const two = h('<div class="two"></div>'); p.append(two);
+  two.append(fig('How often members come', 'Days each member was here, last 30 days.', bars(o.freq.map(f => ({ n: f.n, v: f.c, s: pct(bk.m.n ? f.c / bk.m.n : 0) })), { all: 1, xn: 'Days', vn: 'Members' }), { nofull: 1 }));
+  const co = o.cohorts, cell = (v, n) => v == null ? '<span class="note">too soon</span>' : pct(n ? v / n : null);
+  two.append(fig('Do new members stay?', 'Of the people who signed up each week, how many came back after their first day.', co.length ? h(`<div class="tw"><table class="tb"><thead><tr><th class="l" scope="col">Week of</th><th scope="col">People</th><th scope="col">First 7 days</th><th scope="col">Week 2</th><th scope="col">Week 4</th></tr></thead><tbody>${co.map(c => `<tr><td class="l" style="white-space:nowrap">${D(c.a)}</td><td>${N(c.n)}</td><td>${cell(c.w1, c.n)}</td><td>${cell(c.w2, c.n)}</td><td>${cell(c.w4, c.n)}</td></tr>`).join('')}</tbody></table></div>`) : '<p class="nil">No sign-ups in the last 10 weeks.</p>', { nofull: 1 }));
+
+  p = part('visits', 'Visits'); const s = o.sess;
+  p.append(h(`<div class="tiles t3">${tile(mins(s.avg), 'average visit', 'time spent using a page')}${tile(s.views == null ? '–' : (Math.round(s.views * 10) / 10).toLocaleString(), 'pages a visit', `${N(s.n)} visits`)}${tile(pct(s.short), 'left quickly', 'one page, under 10 sec')}</div>`));
+  const sd = days.filter(x => x.sess); p.append(fig('Average visit by day', `Members ${mins(s.mAvg)}, not signed in ${mins(s.gAvg)}. A visit ends after half an hour with nothing, and time only counts while the page is on screen and being used.`, sd.length > 1 ? withTable(line(sd.map(x => D(x.d)), [{ n: 'Average visit', c: c1, v: sd.map(x => x.avg), area: 1 }], { xt: sd.map(x => WD(x.d)), fmt: mins, axis: v => Math.round(v / 60 * 10) / 10 + 'm', label: 'Average visit' }), ['Day', 'Average visit', 'Visits'], sd.slice().reverse().map(x => [WD(x.d), mins(x.avg), x.sess])) : h('<p class="nil">The chart starts once there are two days of visits.</p>'), { nofull: 1 }));
+
+  p = part('views', 'Page views'); const full = o.months.filter(m => m.pv != null);
+  p.append(h(`<div class="tiles t3">${tile(N(o.month.pv), 'last 30 days', o.pvDays >= 60 || o.month.pvWas ? vs(o.month.pv, o.month.pvWas, '30 days') : '')}${full.slice(-2).reverse().map(m => tile(N(m.pv), MO(m.m, 1).split(' ')[0], m.now ? 'so far' : '')).join('')}</div>`));
+  const pd = days.filter(x => x.pv != null); p.append(fig('Pages opened', 'Every page a person opened. Bots and link previews are left out.', seg(['By day', 'By month'], 0, i => i ? withTable(cols(full.map(m => MO(m.m)), [{ n: 'Page views', c: c1, v: full.map(m => m.pv) }], { xt: full.map(m => MO(m.m, 1) + (m.now ? ' (so far)' : '')), label: 'Page views by month', maxw: 60 }), ['Month', 'Page views'], full.slice().reverse().map(m => [MO(m.m, 1), m.pv])) : withTable(cols(pd.slice(-30).map(x => D(x.d)), [{ n: 'Page views', c: c1, v: pd.slice(-30).map(x => x.pv) }], { xt: pd.slice(-30).map(x => WD(x.d) + (x.d === o.today ? ' (so far)' : '')), label: 'Page views by day' }), ['Day', 'Page views'], pd.slice().reverse().map(x => [WD(x.d), x.pv]))), { nofull: 1 }));
+
+  p = part('features', 'Most visited features'); const tot = o.pages.reduce((a, x) => a + x.pv, 0) || 1, pl = o.pages.filter(x => x.pv || x.seen);
+  p.append(fig('Pages, most opened first', 'Opens in the last 30 days.', withTable(bars(pl.map(x => ({ n: PAGE[x.p] || x.p, v: x.pv || x.seen, s: pct((x.pv || x.seen) / tot) + (x.people ? `, ${N(x.people)} people` : '') })), {}), ['Page', 'Opens', 'People', 'Time per open'], pl.map(x => [PAGE[x.p] || x.p, x.pv, x.people || '–', x.seen ? mins(x.secs / x.seen) : '–'])), { nofull: 1 }));
+  p.append(h(`<p class="note" style="margin:0 2px">People and time per open are counted since ${esc(D(o.vday))}, and are in the table view.</p>`));
+
+  p = part('countries', 'Audience by country'); const cn = o.countries.reduce((a, x) => a + x.n, 0), dn = new Intl.DisplayNames(['en'], { type: 'region' }), nm = c => { try { return dn.of(c); } catch (e) { return c; } };
+  p.append(fig('Where people are', 'From the time zone each device is set to. No location or IP address is stored.', cn ? bars(o.countries.map(c => ({ n: nm(c.cc), v: c.n, s: pct(c.n / cn) })), { xn: 'Country', vn: 'People' }) : h('<p class="nil">Nobody counted yet.</p>'), { nofull: 1 }));
+
+  p = part('ads', 'Ad spots'); const at = o.ads.reduce((a, x) => a + x.pv, 0), A = o.adShare, k = v => v == null ? '–' : N(at * v);
+  p.append(h(`<div class="tiles t3">${tile(N(at), 'top of page', 'seen on every open')}${tile(k(A.mid), 'middle', A.mid == null ? 'Still counting' : pct(A.mid) + ' get there')}${tile(k(A.low), 'end of page', A.low == null ? 'Still counting' : pct(A.low) + ' get there')}</div>`));
+  const est = (x, v) => v == null ? '–' : N(x.pv * v);
+  p.append(fig('Possible ad views, last 30 days', 'If each spot showed one ad every time. Real numbers come in lower: some people block ads, and not every spot sells.', o.ads.length ? h(`<div class="tw"><table class="tb"><thead><tr><th class="l" scope="col">Page</th><th scope="col">Top</th><th scope="col">Middle</th><th scope="col">End</th></tr></thead><tbody>${o.ads.map(x => `<tr><td class="l">${esc(PAGE[x.p] || x.p)}</td><td>${N(x.pv)}</td><td>${est(x, x.mid)}</td><td>${est(x, x.low)}</td></tr>`).join('')}</tbody></table></div>`) : '<p class="nil">Nothing yet.</p>', { nofull: 1 }));
+  p.append(h('<p class="note" style="margin:0 2px">Only pages where ads are allowed. Swaps, Predictions and account pages have none. Middle and end use how far people have scrolled since the count began.</p>'));
+
+  p = part('growth', 'Sign-ups');
+  p.append(h(`<div class="tiles">${tile(N(T.members), 'accounts')}${tile(N(T.new1), 'new today')}${tile(N(T.new7), 'last 7 days', vs(T.new7, T.was7, '7 days'))}${tile(N(T.new30), 'last 30 days', vs(T.new30, T.was30, '30 days'))}</div>`));
+  // The running total with every day in it, quiet ones too.
+  const g = [], gm = new Map(o.growth); if (o.growth.length) { let v = 0; for (let t = Date.parse(o.growth[0][0] + 'T12:00:00Z'), e = Date.parse(o.today + 'T12:00:00Z'); t <= e; t += 86400000) { const d = new Date(t).toISOString().slice(0, 10); v = gm.get(d) ?? v; g.push([d, v]); } }
+  const gl = n => { const l = g.slice(-n); return withTable(line(l.map(x => D(x[0])), [{ n: 'Accounts', c: c1, v: l.map(x => x[1]), area: n >= g.length }], { xt: l.map(x => WD(x[0])), label: 'Accounts', zero: n >= g.length }), ['Day', 'Accounts', 'New'], l.map((x, i) => [WD(x[0]), x[1], i ? x[1] - l[i - 1][1] : '–']).reverse()); };
+  p.append(fig('Accounts over time', o.noDate > 0 ? `${N(o.noDate)} older account${o.noDate === 1 ? ' has' : 's have'} no sign-up date and ${o.noDate === 1 ? "isn't" : "aren't"} in the chart.` : 'Every account that still exists, by the day it was made.', g.length > 1 ? seg(g.length > 30 ? ['All', '30 days'] : ['All'], 0, i => gl(i ? 30 : g.length)) : h('<p class="nil">Nothing yet.</p>'), { nofull: 1 }));
+  const nd = days.slice(-30); p.append(fig('New accounts each day', 'Last 30 days.', withTable(cols(nd.map(x => D(x.d)), [{ n: 'New accounts', c: c1, v: nd.map(x => x.new) }], { xt: nd.map(x => WD(x.d) + (x.d === o.today ? ' (so far)' : '')), label: 'New accounts each day' }), ['Day', 'New accounts'], nd.slice().reverse().map(x => [WD(x.d), x.new])), { nofull: 1 }));
+  M.hidden = false;
+}
+async function load() {
+  if (!tok()) { location.href = '/?next=' + encodeURIComponent(location.pathname); return; }
+  try { const r = await fetch('/api/numbers', { headers: { 'x-rb-token': tok() }, cache: 'no-store' }), j = await r.json().catch(() => ({})); if (!r.ok) { $('#lead').textContent = r.status === 403 ? 'This page is only for the site owner.' : 'The numbers didn\'t load. Pull down or reload to try again.'; return; } draw(j); if (location.hash) { const e = document.getElementById(location.hash.slice(1)); if (e) e.scrollIntoView(); } }
+  catch (e) { $('#lead').textContent = 'No connection. Reload to try again.'; throw e; }
+}
+load();
+</script>
+</body>
+</html>

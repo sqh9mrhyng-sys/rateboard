@@ -4,7 +4,7 @@ User-agent: *
 Disallow: /api/
 Disallow: /admin
 Disallow: /requests
-Disallow: /testers
+Disallow: /numbers
 Disallow: /learn-preview
 Disallow: /preview/
 Disallow: /my-analytics

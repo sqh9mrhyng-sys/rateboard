@@ -108,7 +108,7 @@
 </head>
 <body>
 <div class="wrap">
-  <div style="display:flex;align-items:baseline;justify-content:space-between;gap:12px"><h1>Admin</h1><a href="/requests" style="font-weight:700;padding:10px 0">Feature requests</a></div>
+  <div style="display:flex;align-items:baseline;justify-content:space-between;gap:12px"><h1>Admin</h1><span style="display:flex;gap:18px"><a href="/numbers" style="font-weight:700;padding:10px 0">Numbers</a><a href="/requests" style="font-weight:700;padding:10px 0">Feature requests</a></span></div>
   <p class="note" id="gate">Checking your sign-in…</p>
   <div id="main" hidden>
     <div class="tabs" id="tabs"><button type="button" data-t="inbox" aria-pressed="true">Inbox<span class="n" id="nIn"></span></button><button type="button" data-t="members" aria-pressed="false">Members</button><button type="button" data-t="swaps" aria-pressed="false">Swaps</button><button type="button" data-t="site" aria-pressed="false">Site<span class="n" id="nSite"></span></button></div>
@@ -135,7 +135,8 @@
     </div>
 
     <div id="p-site" hidden>
-      <div class="nums" id="nums"></div>
+      <div class="nums" id="nums" style="margin-bottom:10px"></div>
+      <div class="sheet" style="margin:0 0 20px"><a class="lk" href="/numbers"><b>All user numbers</b><span>By day, week and month, who comes back, countries, features, ad spots</span></a></div>
       <div class="blk"><h2>Is anything wrong?</h2><div class="sheet" id="health"><div class="empty">Checking…</div></div></div>
       <!-- Swap DMs (Dennis, 2026-12-28): lib/swapdm.js. Stop works within a few seconds. -->
       <div class="blk"><h2>Swap DMs</h2><div class="sheet" style="padding:14px 16px;display:grid;gap:10px"><p id="dmst" role="status" style="margin:0">Loading…</p><p class="note" id="dmst2" style="margin:0"></p>
@@ -143,13 +144,10 @@
       <div class="blk"><h2>Your pages</h2><div class="sheet">
         <a class="lk" href="/ai"><b>Ask Rax Academy</b><span>Who has access, what they ask, cost</span></a>
         <a class="lk" href="/send"><b>Send a notification</b><span>To chosen members</span></a>
-        <a class="lk" href="/survey"><b>Survey</b><span>Answers and the wheel</span></a>
         <a class="lk" href="/supportbar"><b>Support bar &amp; budget</b><span>Donations, subscriptions</span></a>
-        <a class="lk" href="/testers"><b>Testers</b><span>Pages still being built</span></a>
         <a class="lk" href="/pass-counts"><b>Pass counts</b><span>How many people hold each player, by year and rarity</span></a>
         <a class="lk" href="/my-analytics"><b>My Analytics</b><span>Only you</span></a></div></div>
       <div class="blk"><h2>Tools</h2><div class="sheet">
-        <a class="lk" href="/admin-tools#reports"><b>Called-off swaps</b><span>Refunds owed</span></a>
         <a class="lk" href="/admin-tools#swaps"><b>Swaps</b><span>Top swappers, hours, injury list, confirm bypass</span></a>
         <a class="lk" href="/admin-tools#offers"><b>Board offers</b><span>Edit or remove listings</span></a>
         <a class="lk" href="/admin-tools#preds"><b>Predictions leaderboard</b><span>Members' bets and results</span></a>
@@ -233,7 +231,7 @@ function detail() {
   const d = INFO[x.ref], i = (d && d.info) || {}, m = x.mod, open = x.status === 'open', SP = { nba: 'NBA', ncaam: 'CBB', nfl: 'NFL', ncaaf: 'CFB', mlb: 'MLB', nhl: 'NHL', wnba: 'WNBA', soccer: 'FC', golf: 'Golf', ufc: 'UFC' };
   const mail = /@.+\./.test(x.email || '') ? x.email : '';
   let ctx = '';
-  if (i.offs && i.offs.length) ctx += `<div class="ctx"><h3>Called-off swaps they were in</h3>${i.offs.slice(0, 8).map(o => `<div class="ln"><span>${o.reported ? '<b>This one: </b>' : ''}${esc(full(o.due))} with @${esc(o.partner)}<br><span class="note">bought ${esc(o.buys || '?')}, was to get ${esc(o.gets || '?')}${o.told ? '' : ' · wasn\'t told to buy'}</span></span>${o.refunded ? '<span class="note">Refunded</span>' : open ? `<button class="btn sm" type="button" data-ref2="${o.id}">Mark refunded</button>` : ''}</div>`).join('')}</div>`;
+  if (i.offs && i.offs.length) ctx += `<div class="ctx"><h3>The called-off swap</h3>${i.offs.slice(0, 8).map(o => `<div class="ln"><span>${esc(full(o.due))} with @${esc(o.partner)}<br><span class="note">bought ${esc(o.buys || '?')}, was to get ${esc(o.gets || '?')}${o.told ? '' : ' · wasn\'t told to buy'}</span></span>${o.refunded ? '<span class="note">Refunded</span>' : open ? `<button class="btn sm" type="button" data-ref2="${o.id}">Mark refunded</button>` : ''}</div>`).join('')}</div>`;
   if (x.src === 'swap' && i.about && i.about.comment) ctx += `<div class="ctx"><a href="${esc(i.about.comment)}" target="_blank" rel="noopener">@${esc(x.target)}'s swap comment on Real</a></div>`;
   if (i.about && i.about.offers) ctx += `<details class="ctx"><summary>@${esc(x.target)}'s Board listings (${i.about.offers.length})</summary>${i.about.offers.map(o => `<div class="ln"><span>${esc(SP[o.sport] || o.sport)} · ${esc(o.player)} · ${esc(o.rate)}${o.link ? ` · <a href="${esc(o.link)}" target="_blank" rel="noopener">comment</a>` : ''}</span><button class="btn sm bad" type="button" data-off="${esc(o.id)}">Remove</button></div>`).join('') || '<p class="note">None.</p>'}</details>`;
   if (x.review) ctx += `<div class="ctx"><h3>The review, on @${esc(x.review.creator)}'s graphics</h3><p style="margin:0 0 8px">${x.review.stars} of 5 stars. ${esc(x.review.text)}</p>${x.review.img ? `<a href="/api/gfx?img=${esc(x.review.img)}" target="_blank" rel="noopener"><img src="/api/gfx?img=${esc(x.review.img)}&t=1" alt="The graphic in the review" style="width:130px;border-radius:10px;display:block;margin-bottom:10px"></a><button class="btn sm bad" type="button" data-rv="${x.review.id}">Remove the review</button>` : '<span class="note">The review is gone.</span>'}</div>`;

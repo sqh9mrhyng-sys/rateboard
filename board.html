@@ -5473,7 +5473,7 @@ function modCard(x){
       .filter(Boolean).map(t => `<span class="mtag">${esc(t)}</span>`).join('');
     if(x.src === 'swap'){
       extra = ab.comment ? `<a class="mlink" href="${esc(ab.comment)}" target="_blank" rel="noopener">Their swap comment ↗</a>` : '<span class="mm">No swap comment saved.</span>';
-      if((x.offs || []).length) extra += `<details class="mdet"${x.matchId ? ' open' : ''}><summary>${esc(from)} was in ${x.offs.length} called-off swap${x.offs.length === 1 ? '' : 's'}</summary>${x.offs.map(o =>
+      if((x.offs || []).length) extra += `<details class="mdet"${x.matchId ? ' open' : ''}><summary>The called-off swap</summary>${x.offs.map(o =>
         `<div class="mrow"><span>${o.reported ? '▶ ' : ''}${esc(new Date(o.due).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }))} with ${esc(o.partner)}<br><span class="mm">bought ${esc(o.buys || '?')} · was to get ${esc(o.gets || '?')}${o.told ? ' · told to buy' : ''}</span></span>
           ${o.refunded ? '<span class="mtag ok">refunded</span>' : `<button class="btn-ghost" data-ma="refunded" data-mid="${o.id}">Mark refunded</button>`}</div>`).join('')}</details>`;
     } else {

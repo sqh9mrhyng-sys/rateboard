@@ -393,7 +393,7 @@ const SEEN = 'rb_notifs_seen_v1', seen = Number(ls.get(SEEN) || 0);
     b.outerHTML = `<span class="note">Taken back${r.removed ? ` - their ${r.removed === 'warn' ? 'warning' : 'strike'} is removed` : ''}.</span>`; });
 })();
 </script>
-<script src="/survey.js?v=6"></script>
+<script src="/notifguide.js?v=1"></script>
 <script>
 /* "How to set up notifications" + "Am I set up right?" (Dennis, 2026-12-21: a member wasn't getting any). The check reads
    only this device and the signed-in account: is this the Home Screen app on iPhone, is permission given, is this
@@ -404,7 +404,7 @@ const SEEN = 'rb_notifs_seen_v1', seen = Number(ls.get(SEEN) || 0);
   $('#nhelp').hidden = false;
   const api = async (op, body) => { try { const r = await fetch('/api/swaps?op=' + op, body ? { method: 'POST', headers: { 'content-type': 'application/json', 'x-rb-token': tok() }, body: JSON.stringify(body) } : { headers: { 'x-rb-token': tok() } }); return await r.json(); } catch (e) { return { error: 'Could not reach the site.' }; } };
   const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  $('#nhow').addEventListener('click', () => window.RBSurvey && window.RBSurvey.guide());
+  $('#nhow').addEventListener('click', () => window.RBGuide && window.RBGuide.open());
   const t12 = m => { const h = Math.floor(m / 60) % 24, mm = m % 60; return (h % 12 || 12) + (mm ? ':' + String(mm).padStart(2, '0') : '') + (h < 12 ? 'am' : 'pm'); };
   async function check() {
     const box = $('#nchk'); box.hidden = false; box.innerHTML = '<p class="note" style="margin:0">Checking…</p>';
@@ -443,7 +443,7 @@ const SEEN = 'rb_notifs_seen_v1', seen = Number(ls.get(SEEN) || 0);
   }
   $('#ncheck').addEventListener('click', check);
   $('#nchk').addEventListener('click', e => { const b = e.target.closest('[data-f]'); if (!b) return; const f = b.dataset.f;
-    if (f === 'how') window.RBSurvey && window.RBSurvey.guide();
+    if (f === 'how') window.RBGuide && window.RBGuide.open();
     if (f === 'on') { const p = $('#pon'); if (p && !p.hidden) { p.scrollIntoView({ block: 'center' }); p.click(); setTimeout(check, 4000); } }
     if (f === 'test') { const t = $('#ptest'); if (t && !t.hidden) { t.scrollIntoView({ block: 'center' }); t.click(); } }
     if (f === 'act') { const a = $('#act'); if (a) a.scrollIntoView({ block: 'start', behavior: 'smooth' }); }

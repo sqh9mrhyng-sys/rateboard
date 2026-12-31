@@ -18,7 +18,7 @@ import { cleanLook } from '../../lib/look.js';
 import { PLAYED_SQL } from '../../lib/played.js';
 import { isAdminRequest, sessionKey, forbidden, allow, clientIp, touchSeen, ADMINS, etDay, linkedAccount } from '../../lib/auth.js';
 import { watchEnv, noteSlowRequest } from '../../lib/dbwatch.js';
-import { TESTER_PAGES, TESTER_LINKS, TESTER_KV, testerMap, testerPagesFor } from '../../lib/testers.js';
+import { testerPagesFor } from '../../lib/testers.js';
 import { predPortSync, predPortTok, dfsPull } from './rax.js';
 import { gradeBet, settledRes, parsePick, espnGames, betPays } from '../../lib/predgrade.js';
 import { oddsScores, mmaBouts, nhlTeamSeason, nhlRoster, NHL_TEAMS, nflDepth, nflGames, nflDay, nhlDay } from '../../lib/feeds.js';   // Dennis's portfolio sync (circular import is fine: called at run time only)
@@ -810,19 +810,16 @@ async function inboxItems(env, db, only) {
   const who = await whoMany(db, out.flatMap(x => [x.by, x.target]));
   const look = n => who.get(String(n || '').trim().replace(/^@/, '').toLowerCase()) || null;
   for (const x of out) { x.from = x.by ? look(x.by) : null; x.about = x.target ? look(x.target) : null; }
-  // Swaps reports: the called-off swaps (last 30 days) the reporter was in, and whether they were refunded.
+  /* A refund report shows the one called-off swap it's about. (Every called-off swap the sender was in the last 30 days was
+     listed on every Swaps report until 2026-12-30: Dennis had them taken off.) */
   try { await matchCols(db); } catch (e) {}
-  const repKeys = [...new Set(out.filter(x => x.src === 'swap' && x.from && x.from.key).map(x => x.from.key))];
-  const byKey = new Map(repKeys.map(k => [k, []]));
-  for (let i = 0; i < repKeys.length; i += 45) {
-    const c = repKeys.slice(i, i + 45), q = c.map(() => '?').join(',');
-    const ms = ((await db.prepare(`SELECT * FROM swap_matches WHERE status='cancelled' AND createdAt > ? AND (a IN (${q}) OR b IN (${q})) ORDER BY id DESC`).bind(Date.now() - 30 * 86400000, ...c, ...c).all()).results) || [];
-    for (const m of ms) for (const k of [m.a, m.b]) { const l = byKey.get(k); if (l && l.length < 20 && !l.includes(m)) l.push(m); }
-  }
+  const byKey = new Map(), ids = [...new Set(out.filter(x => x.src === 'swap' && x.matchId && x.from && x.from.key).map(x => Number(x.matchId)))], byId = new Map();
+  for (let i = 0; i < ids.length; i += 90) { const c = ids.slice(i, i + 90); for (const m of (((await db.prepare(`SELECT * FROM swap_matches WHERE status='cancelled' AND id IN (${c.map(() => '?').join(',')})`).bind(...c).all()).results) || [])) byId.set(Number(m.id), m); }
+  for (const x of out) if (x.src === 'swap' && x.matchId && x.from && x.from.key) { const m = byId.get(Number(x.matchId)); if (m && (m.a === x.from.key || m.b === x.from.key)) byKey.set(`${x.from.key}|${m.id}`, [m]); }
   const names = await indexNames(db, [...byKey.values()].flat().flatMap(m => [m.aGets, m.bGets]));
   for (const x of out) if (x.src === 'swap' && x.from && x.from.key) {
     const k = x.from.key;
-    x.offs = (byKey.get(k) || []).map(m => { const side = m.a === k ? 'A' : 'B';
+    x.offs = (byKey.get(`${k}|${Number(x.matchId)}`) || []).map(m => { const side = m.a === k ? 'A' : 'B';
       // The players in it: what the reporter was to buy (give) and what they were to get.
       const gives = side === 'A' ? m.bGets : m.aGets, gets = side === 'A' ? m.aGets : m.bGets;
       return { id: m.id, due: sideDue(m), partner: side === 'A' ? m.b : m.a, side, told: !!(m['warn' + side] || m['done' + side]), refunded: m['refund' + side] || null,
@@ -4666,28 +4663,7 @@ const RR1217C = [
 ];
 const SUPNUDGE_DDL = 'CREATE TABLE IF NOT EXISTS supnudge_log (who TEXT, ev TEXT, at INTEGER)';
 const SUPSKIP_DDL = 'CREATE TABLE IF NOT EXISTS supnudge_skip (who TEXT PRIMARY KEY, at INTEGER)';   // members Dennis took the bar off (2026-12-18)
-/* Giveaway survey (Dennis, 2026-12-20). One row per member: when the popup was first and last shown, Yes / No thanks, and
-   their answers once they finish. No thanks is for good. Off for members until Dennis puts it live on /survey. */
-const SURVEY_DDL = 'CREATE TABLE IF NOT EXISTS survey_v1 (who TEXT PRIMARY KEY, firstShown INTEGER, lastShown INTEGER, nShown INTEGER DEFAULT 0, yesAt INTEGER, noAt INTEGER, doneAt INTEGER, answers TEXT, dev TEXT)';
 const LOOK_DDL = 'CREATE TABLE IF NOT EXISTS ui_shares (id TEXT PRIMARY KEY, who TEXT UNIQUE, look TEXT, created INTEGER, updated INTEGER, views INTEGER DEFAULT 0, copies INTEGER DEFAULT 0)';
-const SURVEY_CK = 'survey_cfg_v2';
-/* Live for everyone (Dennis, 2026-12-20 11:29 AK: "publish it to all"), for accounts that existed when it went live only
-   ("new accounts will not see it"), until midnight Eastern tonight ("disappears at midnight est"). The switch on /survey
-   still overrides; anyone mid-survey at midnight gets 20 minutes to submit. */
-const SURVEY_DEF = { on: true, liveAt: Date.parse('2026-12-20T20:30:00Z'), endAt: Date.parse('2026-12-21T05:00:00Z') };
-const SURVEY_GRACE = 20 * 60000;
-const WHEEL_K = 'survey_wheel_v1';
-/* Entries taken off the giveaway wheel after review (Dennis, 2026-12-20: "filter all the answers that were clearly
-   rushed/faked just to get in the giveaway"). username -> reason. Dennis can put anyone back on from /wheel. */
-const SURVEY_REJECT = {
-  leomessijr: 'Rushed: 28s, the fastest entry, every answer "N/A."',
-  emps: 'Fake: the feature request is "Psps", the rest one word',
-  mambadagoat: 'Rushed: 43s, "messaging" / "none" / "nooe"',
-  _dante: 'Rushed: 44s, "Cool app" / "Nothing" / "No"',
-  froggyhopz: 'Rushed: 51s, "None" / "nothing"'
-};
-export const SURVEY_FEATS = ['Swaps', 'Boosts', 'Predictions', 'OTD', 'Board', 'Bulk', 'Pack data', 'Polls', 'Graphics', 'Ask Rax Academy (AI)'];
-const SURVEY_PICKS = { one: '1 winner of 10k rax', ten: '10 winners of 1k rax' };
 const RR1218 = [
   { k: 'R', by: 'lasvegasllama', re: /quick bar|claims|otd/i, close: true, msg: 'Fixed - on OTD, a day\'s claims now open on top of the bottom bar, so every claim shows (all 4 on a 4-claim day). The same fix went to the other pop-up windows on the site. Thanks for reporting it!' },
 ];
@@ -10042,80 +10018,6 @@ async function handle({ request, env, waitUntil }) {
     let look = null; try { look = JSON.parse(row.look); } catch (e) {}
     return json({ id, look, by: me ? row.who : null, mine: !!mine, updated: row.updated });
   }
-  /* Giveaway survey (Dennis, 2026-12-20): the popup asks once; members only (the prize goes to a Real username). */
-  if (op === 'survey') {
-    if (!acc.who) return json({ show: false });
-    const who = String(acc.who).toLowerCase(); let cfg = { ...SURVEY_DEF }; try { cfg = Object.assign(cfg, JSON.parse((await env.RATEBOARD_KV.get(SURVEY_CK)) || '{}')); } catch (e) {}
-    await db.prepare(SURVEY_DDL).run();
-    // Accounts made after it went live don't get it (Dennis, 2026-12-20). No creation time on file = an old account.
-    const surveyOld = async w => { try { const u = await db.prepare('SELECT created FROM users WHERE LOWER(key)=?').bind(w).first(); return !u || !u.created || Number(u.created) < (cfg.liveAt || Infinity); } catch (e) { return true; } };
-    const row = await db.prepare('SELECT * FROM survey_v1 WHERE who=?').bind(who).first();
-    /* One entry per device (Dennis, 2026-12-20): the site's device cookie (rb_dv, set on every page). Once any account
-       finishes on a device, the survey stops showing there and no other account can enter from it. */
-    const dev = (/(?:^|;\s*)rb_dv=([A-Za-z0-9]{16,40})/.exec(request.headers.get('cookie') || '') || [])[1] || null;
-    const devUsed = dev ? await db.prepare('SELECT who FROM survey_v1 WHERE dev=? AND doneAt IS NOT NULL AND who<>? LIMIT 1').bind(dev, who).first() : null;
-    if (request.method === 'POST') {
-      const b = await request.json().catch(() => ({}));
-      if (b.preview) return json({ ok: true, preview: true });   // Dennis's preview: nothing is saved
-      if (!cfg.on || (cfg.endAt && Date.now() > cfg.endAt + (b.ev === 'submit' ? SURVEY_GRACE : 0))) return json({ error: 'The survey has closed.' }, 400);
-      if (!(await surveyOld(who))) return json({ error: 'The survey is for accounts made before it started.' }, 400);
-      if (!(await allow(url.origin, 'survey:' + who, 30, 3600))) return json({ error: 'Too many tries - wait a bit.' }, 429);
-      if (row && (row.noAt || row.doneAt)) return json({ error: row.doneAt ? "You've already done the survey - you're entered." : 'You chose not to do the survey.' }, 400);
-      const now = Date.now(), up = sql => db.prepare(`INSERT INTO survey_v1 (who) VALUES (?) ON CONFLICT(who) DO NOTHING`).bind(who).run().then(() => db.prepare(sql));
-      if (b.ev === 'shown') { await (await up('UPDATE survey_v1 SET firstShown=COALESCE(firstShown, ?), lastShown=?, nShown=COALESCE(nShown,0)+1 WHERE who=?')).bind(now, now, who).run(); return json({ ok: true }); }
-      if (b.ev === 'no') { await (await up('UPDATE survey_v1 SET noAt=? WHERE who=?')).bind(now, who).run(); return json({ ok: true }); }
-      if (b.ev === 'quit') { const at = Math.max(1, Math.min(6, Number(b.at) || 1)); await (await up('UPDATE survey_v1 SET noAt=?, answers=? WHERE who=?')).bind(now, JSON.stringify({ quit: at }), who).run(); return json({ ok: true }); }   // left partway (for good)
-      if (b.ev === 'yes') { await (await up('UPDATE survey_v1 SET yesAt=COALESCE(yesAt, ?) WHERE who=?')).bind(now, who).run(); return json({ ok: true }); }
-      if (b.ev === 'submit') {
-        if (!dev) return json({ error: 'Reload the page and try again.' }, 400);
-        if (devUsed) return json({ error: 'Someone already entered the giveaway from this device - one entry per device.' }, 400);
-        const F = new Set(SURVEY_FEATS), txt = (v, n) => String(v || '').replace(/[\u0000-\u001f]+/g, ' ').trim().slice(0, n);
-        const top = (Array.isArray(b.top) ? b.top : []).slice(0, 3).map(x => F.has(x) ? x : 'Other: ' + txt(String(x).replace(/^Other:\s*/i, ''), 80));
-        const unknown = (Array.isArray(b.unknown) ? b.unknown : []).slice(0, 2).filter(x => F.has(x));
-        const want = txt(b.want, 600), pick = SURVEY_PICKS[b.pick] ? b.pick : null, annoy = txt(b.annoy, 600);
-        /* Notifications (Dennis, 2026-12-20): 'on' = already gets them (the question is skipped), 'web' = website, 'app' = Home
-           Screen app with them off. Website visitors are asked if they're interested; everyone gets the optional box. */
-        const nst = ['on', 'web', 'app'].includes(b.notif) ? b.notif : null, nint = nst === 'web' && ['no', 'sure'].includes(b.notifInterest) ? b.notifInterest : null, nwant = txt(b.notifWant, 400);
-        if (top.length !== 3 || new Set(top).size !== 3 || top.some(x => x === 'Other: ')) return json({ error: 'Pick your top 3 features.' }, 400);
-        if (unknown.length !== 2 || new Set(unknown).size !== 2 || unknown.some(x => top.includes(x))) return json({ error: 'Pick 2 features you know little about.' }, 400);
-        if (want.length < 3) return json({ error: 'Write one feature or change you want.' }, 400);
-        if (annoy.length < 3) return json({ error: 'Tell us the most confusing or annoying thing (or write "nothing").' }, 400);
-        if (!nst || (nst === 'web' && !nint)) return json({ error: 'Answer the notifications question.' }, 400);
-        if (!pick) return json({ error: 'Pick a giveaway option.' }, 400);
-        await (await up('UPDATE survey_v1 SET yesAt=COALESCE(yesAt, ?), doneAt=?, answers=?, dev=? WHERE who=?')).bind(now, now, JSON.stringify({ top, unknown, want, annoy, notif: nst, notifInterest: nint, notifWant: nwant, pick }), dev, who).run();
-        return json({ ok: true, done: true });
-      }
-      return json({ error: 'Unknown step.' }, 400);
-    }
-    let pushN = 0; try { await pushTable(db); pushN = Number((await db.prepare('SELECT COUNT(*) AS n FROM push_subs WHERE key=?').bind(who).first()).n) || 0; } catch (e) {}
-    const open = !!cfg.on && !(cfg.endAt && Date.now() > cfg.endAt) && await surveyOld(who);
-    return json({ show: open && who !== 'dennis' && !devUsed && !(row && (row.noAt || row.doneAt)), on: !!cfg.on, pushOn: pushN > 0, feats: SURVEY_FEATS, owner: who === 'dennis' });
-  }
-  /* Dennis's survey page (/survey): views, answers, every submission, and the switch that puts the popup on members' screens. */
-  if (op === 'surveyadmin') {
-    if (String(acc.who || '').toLowerCase() !== 'dennis') return forbidden('Only Dennis can see this.');
-    let cfg = { ...SURVEY_DEF }; try { cfg = Object.assign(cfg, JSON.parse((await env.RATEBOARD_KV.get(SURVEY_CK)) || '{}')); } catch (e) {}
-    if (request.method === 'POST') { const b = await request.json().catch(() => ({}));
-      if (b.on != null) { cfg.on = !!b.on; if (cfg.on && !cfg.liveAt) cfg.liveAt = Date.now(); await env.RATEBOARD_KV.put(SURVEY_CK, JSON.stringify(cfg)); }
-      /* Wheel (2026-12-20): Dennis can put someone back on or take them off, and each spin's winner is kept. */
-      if (b.wheel && typeof b.wheel === 'object') { let w = {}; try { w = JSON.parse((await env.RATEBOARD_KV.get(WHEEL_K)) || '{}') || {}; } catch (e) {}
-        w.out = w.out || []; w.in = w.in || []; w.spins = w.spins || [];
-        const who = String(b.wheel.who || '').toLowerCase().replace(/^@/, '').slice(0, 40);
-        if (who && b.wheel.out != null) { w.out = w.out.filter(x => x !== who); w.in = w.in.filter(x => x !== who); (b.wheel.out ? w.out : w.in).push(who); }
-        // Two wheels (Dennis, 2026-12-20: "20k giveaway total ... 1 with just 10k to 1, 1 with 1k to 10"): w = 'one' or 'ten'.
-        if (b.wheel.spin) w.spins.push({ who: String(b.wheel.spin).toLowerCase().slice(0, 40), at: Date.now(), of: Number(b.wheel.of) || null, w: ['one', 'ten'].includes(b.wheel.w) ? b.wheel.w : null });
-        if (b.wheel.voidAt) for (const x of w.spins) if (x.at === Number(b.wheel.voidAt)) x.void = Date.now();   // a winner redrawn
-        if (b.wheel.clearSpins) w.spins = [];
-        await env.RATEBOARD_KV.put(WHEEL_K, JSON.stringify(w)); } }
-    let wheel = {}; try { wheel = JSON.parse((await env.RATEBOARD_KV.get(WHEEL_K)) || '{}') || {}; } catch (e) {}
-    await db.prepare(SURVEY_DDL).run();
-    const rows = ((await db.prepare('SELECT * FROM survey_v1 ORDER BY COALESCE(doneAt, noAt, yesAt, lastShown) DESC').all()).results || []).filter(r => r.who !== 'dennis')
-      .map(r => { let a = null; try { a = r.answers ? JSON.parse(r.answers) : null; } catch (e) {} return { who: r.who, dev: r.dev ? 1 : 0, firstShown: r.firstShown, lastShown: r.lastShown, nShown: r.nShown || 0, yesAt: r.yesAt, noAt: r.noAt, doneAt: r.doneAt, answers: a }; });
-    for (const x of rows) { x.secs = x.doneAt && x.yesAt ? Math.round((x.doneAt - x.yesAt) / 1000) : null;
-      const rej = SURVEY_REJECT[x.who]; if (rej) x.reject = rej;
-      x.onWheel = !!x.doneAt && ((wheel.in || []).includes(x.who) || (!rej && !(wheel.out || []).includes(x.who))); }
-    return json({ cfg, feats: SURVEY_FEATS, picks: SURVEY_PICKS, rows, spins: wheel.spins || [] });
-  }
   /* New features page (Dennis, 2026-12-21): /new lists what was built from the survey. Dennis sees it always; members see
      it (and a one-time "What's new" note on Home) only once he switches sharing on. */
   if (op === 'whatsnew') {
@@ -11675,25 +11577,6 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
     const rows = ((await db.prepare('SELECT userName, foundAt, sentAt, leftAt, checkedAt, heldAt FROM grpdm_list ORDER BY foundAt').all()).results) || [];
     return json({ rows, status: await grpDmStatus(env) });
   }
-  if (op === 'testers') {
-    if (String(me || '').toLowerCase() !== 'dennis') return forbidden('Only Dennis can open this.');
-    const q = String(url.searchParams.get('q') || '').trim().toLowerCase().replace(/^@/, '').slice(0, 30);
-    if (q) { const like = q.replace(/[%_]/g, '') + '%';
-      const r = ((await db.prepare(`SELECT key, rsUser FROM swap_users WHERE LOWER(key) LIKE ? OR LOWER(rsUser) LIKE ? ORDER BY key LIMIT 10`).bind(like, like).all()).results) || [];
-      return json({ users: r.filter(x => String(x.key).toLowerCase() !== 'dennis').map(x => ({ key: String(x.key).toLowerCase(), name: x.rsUser || x.key })) }); }
-    const m = await testerMap(env);
-    if (request.method === 'POST') { let b = {}; try { b = await request.json(); } catch (e) {}
-      const pg = String(b.page || ''); if (!TESTER_PAGES[pg]) return json({ error: 'Unknown page.' }, 400);
-      const add = String(b.add || '').trim().toLowerCase().slice(0, 60), del = String(b.del || '').trim().toLowerCase();
-      let l = m[pg] || [];
-      if (add) { const u = await db.prepare('SELECT key FROM swap_users WHERE LOWER(key)=?').bind(add).first(); if (!u) return json({ error: 'No member called ' + add + '.' }, 400); if (!l.includes(add)) l = l.concat(add); }
-      if (del) l = l.filter(k => k !== del);
-      m[pg] = l; await env.RATEBOARD_KV.put(TESTER_KV, JSON.stringify(m)); }
-    const keys = [...new Set(Object.values(m).flat())], names = {};
-    for (let i = 0; i < keys.length; i += 50) { const part = keys.slice(i, i + 50);
-      for (const x of (((await db.prepare(`SELECT key, rsUser FROM swap_users WHERE LOWER(key) IN (${part.map(() => '?').join(',')})`).bind(...part).all()).results) || [])) names[String(x.key).toLowerCase()] = x.rsUser || x.key; }
-    return json({ pages: Object.entries(TESTER_PAGES).map(([path, title]) => ({ path, title, href: TESTER_LINKS[path] || path, users: (m[path] || []).map(k => ({ key: k, name: names[k] || k })) })) });
-  }
   if (op === 'usersearch') {
     const q = String(url.searchParams.get('q') || '').trim().toLowerCase().replace(/^@/, '').slice(0, 30);
     if (q.length < 1) return json({ users: [] });
@@ -11931,29 +11814,6 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
     if (status !== 'delete') { try { await db.prepare(RPM_DDL).run(); await db.prepare('INSERT INTO report_msgs (ref, who, text, ts) VALUES (?, ?, ?, ?)').bind(`${item.src}:${item.id}`, 'system', (status === 'done' ? 'Resolved' : 'Denied') + (b.note ? ' - ' + String(b.note).slice(0, 500) : ''), Date.now()).run(); } catch (e) {} }
     if (status !== 'delete' && b.notify !== false) out.dm = await adminDm(db, auth, item.from, outcomeText(item, status) + (b.note ? '\n' + String(b.note).slice(0, 500) : ''), `${item.src}:${item.id}`);
     return json(out);
-  }
-  // Every called-off swap in the last 30 days, both sides, with who was told to buy and who's been refunded.
-  if (op === 'calledoff') {
-    await matchCols(db);
-    const mark = url.searchParams.get('refund'), side = url.searchParams.get('side');
-    if (mark && (side === 'A' || side === 'B')) await db.prepare(`UPDATE swap_matches SET refund${side}=CASE WHEN refund${side} IS NULL THEN ? ELSE NULL END WHERE id=?`).bind(Date.now(), Number(mark)).run();
-    const rows = ((await db.prepare(`SELECT * FROM swap_matches WHERE status IN ('cancelled','cancelling') AND createdAt > ? ORDER BY COALESCE(dueAt, createdAt) DESC LIMIT 300`).bind(Date.now() - 30 * 86400000).all()).results) || [];
-    try { await alterOnce(db, 'ALTER TABLE swap_reports ADD COLUMN matchId INTEGER'); } catch (e) {}
-    const reps = new Set((((await db.prepare("SELECT matchId, by_user FROM swap_reports WHERE matchId IS NOT NULL").all()).results) || []).map(r => `${r.matchId}|${r.by_user}`));
-    // Names without loading anyone's passes: Real usernames from swap_users, player names from the search index.
-    const keys = [...new Set(rows.flatMap(m => [m.a, m.b]))], rs = new Map();
-    for (let i = 0; i < keys.length; i += 50) { const part = keys.slice(i, i + 50);
-      for (const r of (((await db.prepare(`SELECT key, rsUser FROM swap_users WHERE key IN (${part.map(() => '?').join(',')})`).bind(...part).all()).results) || [])) rs.set(r.key, r.rsUser || r.key); }
-    const pn = new Map(), pname = async k => { if (pn.has(k)) return pn.get(k); const [sp, se, id] = String(k).split(':'); let n = null;
-      try { const r = await db.prepare('SELECT player FROM swap_index WHERE sport=? AND season=? AND playerId=? LIMIT 1').bind(sp, Number(se), Number(String(id).replace(/^t/, ''))).first(); n = r && r.player; } catch (e) {}
-      const v = `${n || 'Player ' + id} ${se}`; pn.set(k, v); return v; };
-    const out = [];
-    for (const m of rows) {
-      out.push({ id: m.id, due: sideDue(m), note: m.note || null, status: m.status,
-        a: { key: m.a, rsUser: rs.get(m.a) || m.a, buys: await pname(m.bGets), told: !!(m.warnA || m.doneA), refunded: m.refundA || null, reported: reps.has(`${m.id}|${m.a}`) },
-        b: { key: m.b, rsUser: rs.get(m.b) || m.b, buys: await pname(m.aGets), told: !!(m.warnB || m.doneB), refunded: m.refundB || null, reported: reps.has(`${m.id}|${m.b}`) } });
-    }
-    return json({ rows: out });
   }
   // Take a restriction off again.
   if (op === 'unrestrict' && request.method === 'POST') {

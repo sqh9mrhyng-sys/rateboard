@@ -31,15 +31,13 @@
     ['/my-analytics', 'My Analytics', 'owner'],   // Dennis only (2026-12-22): his own collecting history
     ['/pass-counts', 'Pass counts', 'owner'],   // Dennis only (2026-12-27): how many people hold each player, by year and rarity
     ['/send', 'Send a notification', 'owner'],   // Dennis only (2026-12-06): a custom notification to chosen members   // everyone (Dennis, 2026-12-05): 2016 golf's own board, packs and top players
-    ['/testers', 'Testers', 'owner'],   // Dennis only (2026-11-25): who can test pages still being built
     ['/supportbar', 'Support bar & budget', 'owner'],   // Dennis only (2026-12-18)
-    ['/survey', 'Giveaway survey', 'owner'],   // Dennis only (2026-12-20)
     ['/wrapped', 'Rax Wrapped', 'owner'],   // Dennis (2026-12-25): his to preview; members open it from Home once he shares it
     ['/new', 'New features', 'owner'],   // Dennis (2026-12-21): what was built from the survey; members once he shares it
     ['/ai', 'Ask Rax Academy', 'ai']   // Dennis + his early-access list (2026-12-18)
   ];
   // Default menu order (Dennis, 2026-11-17); a member's own order from the UI panel replaces it.
-  var NAV_DEFAULT = ['/swaps', '/boosts', '/predictions', '/fantasy', '/graphics', '/board#otd', '/board', '/bulk', '/packs', '/golf2016', '/projections', '/misc', '/notifications', '/reports', '/board#gamedata', '/admin', '/testers'];
+  var NAV_DEFAULT = ['/swaps', '/boosts', '/predictions', '/fantasy', '/graphics', '/board#otd', '/board', '/bulk', '/packs', '/golf2016', '/projections', '/misc', '/notifications', '/reports', '/board#gamedata', '/admin'];
   window.RB_NAV_PAGES = PAGES;
   var ls = { get: function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: function (k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
   var ss = { get: function (k) { try { return sessionStorage.getItem(k); } catch (e) { return null; } }, set: function (k, v) { try { sessionStorage.setItem(k, v); } catch (e) {} } };
@@ -140,7 +138,7 @@
   function linksHtml() {
     if (path0 === '/my' && tok && innerWidth < 1024) return '';
     // Tools first; the pages about your own account come last, unless you've set your own order.
-    var L = list().filter(function (p) { return p[0] !== '/' && p[0] !== '/my' && !p[3]; }), late = /^\/(notifications|reports|send|testers|supportbar|survey|new)$/;
+    var L = list().filter(function (p) { return p[0] !== '/' && p[0] !== '/my' && !p[3]; }), late = /^\/(notifications|reports|send|supportbar|new)$/;
     if (!(ui().navOrder || []).length) L = L.filter(function (p) { return !late.test(p[0]); }).concat(L.filter(function (p) { return late.test(p[0]); }));
     return '<nav class="rblinks" aria-label="Tools">' + L
       .map(function (p) { var c = here(p[0]); return '<a href="' + esc(p[0]) + '"' + (c ? ' class="cur" aria-current="page"' : '') + '>' + esc(SHORT[p[1]] || p[1]) + '</a>'; }).join('') + '</nav>';

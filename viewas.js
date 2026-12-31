@@ -1,3 +1,35 @@
+/* Visitor numbers (2026-12-30; lib/visits.js, shown to Dennis on /numbers): this page opened, how long it's being used, whether
+   the middle and the end were reached, and the device's time zone (for the country). Time counts only while the page is on
+   screen and someone touched it in the last 2 minutes. Sent when it opens, once a minute and when it's left. */
+(function(){
+  try{
+    if(window.__rbHere || window.top !== window.self || navigator.webdriver) return; window.__rbHere = 1;
+    var tk = ''; try{ tk = localStorage.getItem('ratebrd_token_v1') || ''; }catch(e){}
+    if(tk.indexOf('feedface0b5e') === 0) return;
+    var tz = ''; try{ tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; }catch(e){}
+    var open = 1, secs = 0, mid = 0, low = 0, midSent = 0, lowSent = 0, last = Date.now(), t0 = last, n = 0;
+    function send(leaving){
+      var b = { p: location.pathname, o: open, s: secs, m: mid && !midSent ? 1 : 0, l: low && !lowSent ? 1 : 0, z: tz };
+      if(!b.o && !b.s && !b.m && !b.l) return;
+      open = 0; secs = 0; if(b.m) midSent = 1; if(b.l) lowSent = 1; n = 0;
+      // Leaving: sendBeacon, because browsers drop an ordinary request from a page that's closing. It can't carry a header, so the sign-in goes in the body.
+      if(leaving && navigator.sendBeacon){ b.k = tk; try{ if(navigator.sendBeacon('/api/here', JSON.stringify(b))) return; }catch(e){} }
+      try{ fetch('/api/here', { method: 'POST', keepalive: true, credentials: 'same-origin', headers: { 'content-type': 'application/json', 'x-rb-token': tk }, body: JSON.stringify(b) }).catch(function(){}); }catch(e){}
+    }
+    // Not in the first 3 seconds: a page still filling in looks short, and would count as read to the end.
+    function depth(){ if(Date.now() - t0 < 3000) return; var h = document.documentElement.scrollHeight, y = window.scrollY + window.innerHeight; if(y >= h * .5) mid = 1; if(y >= h * .92) low = 1; }
+    function used(){ last = Date.now(); }
+    ['pointerdown', 'keydown', 'touchstart', 'mousemove', 'wheel'].forEach(function(k){ addEventListener(k, used, { passive: true, capture: true }); });
+    addEventListener('scroll', function(){ used(); depth(); }, { passive: true });
+    var on = function(){ return document.visibilityState === 'visible'; };
+    function start(){ t0 = last = Date.now(); send();
+      setInterval(function(){ if(!on()) return; if(Date.now() - last < 120000) secs++; n++; if(n === 4) depth(); if(n >= 60 && secs) send(); }, 1000); }
+    if(on() && !document.prerendering) start(); else document.addEventListener('visibilitychange', function f(){ if(on()){ document.removeEventListener('visibilitychange', f); start(); } });
+    document.addEventListener('visibilitychange', function(){ if(!on() && !open) send(1); else used(); });
+    addEventListener('pagehide', function(){ if(!open) send(1); });
+    addEventListener('pageshow', function(e){ if(e.persisted){ open = 1; mid = low = midSent = lowSent = 0; t0 = last = Date.now(); send(); } });
+  }catch(e){}
+})();
 /* View-as bar (Dennis, 2026-11-10). While an admin is looking at a member's
    account, every page shows a bar at the top: whose account it is, that it's
    look-only, and a button back to their own. The admin's own sign-in waits in

@@ -59,7 +59,7 @@ const PV_PAGES = { '/': 'home', '/index.html': 'home', '/board': 'board', '/boar
 const BOT_UA = /bot|crawl|spider|slurp|preview|facebookexternalhit|embedly|quora|whatsapp|telegram|discord|slack|twitter|headless|lighthouse|curl|wget|python|node-fetch|go-http/i;
 function pageOf(request, url) {
   if (request.method !== 'GET') return null;
-  const pg = PV_PAGES[url.pathname] || (url.pathname.startsWith('/h/') ? 'hour' : null);
+  const pg = PV_PAGES[url.pathname] || (url.pathname.startsWith('/h/') ? 'hour' : /^\/(guide|about)(\.html)?$/.test(url.pathname) ? url.pathname.slice(1).replace('.html', '') : /^\/(learn|sports)(\/|$)/.test(url.pathname) ? url.pathname.split('/')[1] : null);   // + the reading pages (2026-12-30): they can hold ads
   if (!pg) return null;
   const h = request.headers;
   if (BOT_UA.test(h.get('user-agent') || '')) return null;
@@ -76,7 +76,7 @@ const AD_PAGES = new Set(['/', '/about', '/guide', '/learn', '/leaders', '/boost
 const AD_FOLDERS = /^\/(learn|sports)\/[a-z0-9-]+$/;
 const adPage = p => { const c = cleanPath(p); return AD_PAGES.has(c) || AD_FOLDERS.test(c); };
 // Private pages and the background settings page: kept out of search engines. This list no longer decides where ads go.
-const PRIVATE = /^\/(admin|admin-tools|testers|my|ai|ai-export|survey|wheel|look|supportbar|send|username|report|reports|requests|notifications|viewas|otd-breakdown|learn-preview|preview|my-analytics|pass-counts|swapalerts|background)(\/|\.|$)/;
+const PRIVATE = /^\/(admin|admin-tools|numbers|my|ai|ai-export|look|supportbar|send|username|report|reports|requests|notifications|viewas|otd-breakdown|learn-preview|preview|my-analytics|pass-counts|swapalerts|background)(\/|\.|$)/;
 const adsOn = (url, res) => res.status === 200 && adPage(url.pathname) && !url.searchParams.has('login') && !url.searchParams.has('next');
 /* One address per page for search engines: added where a page doesn't name its own, so ?tab=, ?next= and the like all
    count as the same page. */

@@ -1,15 +1,7 @@
-/* Giveaway survey popup (Dennis, 2026-12-20). nav.js loads this on every page for signed-in members while the survey is
-   live and they haven't finished it or said No thanks. Dennis previews it from /survey: RBSurvey.open({ preview: true })
-   shows the same popup and saves nothing. */
+/* "How to set up notifications" (Dennis, 2026-12-21): a drawn phone with the thing to tap ringed, for the Notifications page. It
+   used to live in the giveaway survey's script; the survey is gone (2026-12-30). */
 (function () {
-  if (window.RBSurvey) return;
-  var FEATS = ['Swaps', 'Boosts', 'Predictions', 'OTD', 'Board', 'Bulk', 'Pack data', 'Polls', 'Graphics', 'Ask Rax Academy (AI)'];
-  var tok = function () { try { return localStorage.getItem('ratebrd_token_v1') || ''; } catch (e) { return ''; } };
-  var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
-  function post(body) {
-    return fetch('/api/swaps?op=survey', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json', 'x-rb-token': tok() }, body: JSON.stringify(body) })
-      .then(function (r) { return r.json(); }).catch(function () { return { error: 'Could not reach the site - check your connection and try again.' }; });
-  }
+  if (window.RBGuide) return;
   var CSS = '.rbsv-bg{position:fixed;inset:0;z-index:2147483000;background:rgba(5,8,14,.62);display:flex;align-items:center;justify-content:center;padding:16px;-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}'
     + '.rbsv{width:100%;max-width:380px;max-height:calc(100vh - 32px);overflow:auto;background:#1b2231;color:#eceae4;border:1px solid #2f3a50;border-radius:18px;padding:18px 18px 16px;box-shadow:0 18px 50px rgba(0,0,0,.5);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}'
     + '.rbsv.big{max-width:440px}'
@@ -76,12 +68,6 @@
   var IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   var ANDROID = /Android/i.test(navigator.userAgent);
   var STANDALONE = window.navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
-  // This device already gets notifications? (Asked without registering anything new.)
-  function devicePush() {
-    try { if (!('serviceWorker' in navigator) || !('Notification' in window) || Notification.permission !== 'granted') return Promise.resolve(false);
-      return navigator.serviceWorker.getRegistration().then(function (r) { return r && r.pushManager ? r.pushManager.getSubscription().then(function (s) { return !!s; }) : false; }).catch(function () { return false; });
-    } catch (e) { return Promise.resolve(false); }
-  }
   /* Tutorial boxes (Dennis, 2026-12-20: "like tutorial boxes in mobile games"): a drawn phone screen with the thing to tap
      ringed and labelled Tap. iPhone steps match the Notifications page. */
   var PG = '<div class="pg"><i></i><i></i><i></i><i></i></div>';
@@ -106,130 +92,6 @@
     ],
     desktop: [{ cap: 'Go to Alerts on the home page and activate what you want', sub: 'On a computer you don\u2019t need the app - notifications work right in the browser.', ph: ALERTS.ph }]
   };
-  function tutBox(kind, k) { var L = TUT[kind], s = L[k];
-    return '<div class="tut"><span class="sn">' + (L.length > 1 ? 'Step ' + (k + 1) + ' of ' + L.length : 'How to') + '</span>' + s.ph + '<p class="cap">' + s.cap + '</p>' + (s.sub ? '<p class="sub">' + s.sub + '</p>' : '') + '</div>'; }
-
-  // Done or declined on this device, for this account only (other accounts on the phone still get asked).
-  function markOff() { var tk = window.RB_SURVEY_TK; if (!tk) return; var v = localStorage.getItem('rb_survey_off_v1') || ''; var l = v && v !== '1' ? v.split(',') : [];
-    if (l.indexOf(tk) < 0) l.push(tk); localStorage.setItem('rb_survey_off_v1', l.slice(-10).join(',')); }
-  function open(o) {
-    o = o || {}; var preview = !!o.preview;
-    if (document.querySelector('.rbsv-bg')) return;
-    if (!document.getElementById('rbsv-css')) { var st = document.createElement('style'); st.id = 'rbsv-css'; st.textContent = CSS; document.head.appendChild(st); }
-    var bg = document.createElement('div'); bg.className = 'rbsv-bg'; bg.setAttribute('role', 'dialog'); bg.setAttribute('aria-modal', 'true');
-    var box = document.createElement('div'); box.className = 'rbsv'; bg.appendChild(box); document.body.appendChild(bg);
-    var A = { top: ['', '', ''], other: ['', '', ''], unknown: ['', ''], want: '', annoy: '', notif: 'web', notifInterest: '', notifWant: '', pick: '' };
-    var kind = o.as && o.as.kind || (IOS ? 'ios' : ANDROID ? 'android' : 'desktop');
-    var PAGES = ['ask', 'top', 'unk', 'want', 'annoy', 'notif', 'pick', 'done'], page = 0, tk = -1, tutDone = false, quit = 0;
-    // Notifications: already on (this device or the account) skips the yes/no; the Home Screen app gets the Alerts note.
-    var setNotif = function (devOn) { A.notif = o.as && o.as.notif || ((devOn || o.pushOn) ? 'on' : STANDALONE ? 'app' : 'web'); };
-    setNotif(false); devicePush().then(function (on) { setNotif(on); if (PAGES[page] === 'notif') draw(); });
-    var close = function () { bg.remove(); if (o.onClose) o.onClose(); };
-    var send = function (b) { if (preview) b.preview = true; return post(b); };
-    if (!preview) send({ ev: 'shown' });
-    var NQ = 6;   // questions after the giveaway ask
-    var head = function () { var n = page; return X() + (preview ? '<span class="pv">Preview - nothing is saved' + (o.as ? ' · ' + o.as.label : '') + '</span>' : '')
-      + (n >= 1 && n <= NQ ? '<div class="dots">' + PAGES.slice(1, NQ + 1).map(function (x, k) { return '<i class="' + (k < n ? 'on' : '') + '"></i>'; }).join('') + '</div><p class="st">Question ' + n + ' of ' + NQ + '</p>' : ''); };
-    var opts = function (list, val, ph) { return '<option value="">' + ph + '</option>' + list.map(function (f) { return '<option' + (f === val ? ' selected' : '') + ' value="' + esc(f) + '">' + esc(f) + '</option>'; }).join(''); };
-    var nav = function (back) { return '<div class="btns"><button type="button" class="go" data-a="next">Next</button>' + (back ? '<button type="button" class="no" data-a="back">Back</button>' : '') + '</div>'; };
-    var notifBox = '<label for="rbsv-nw">Is there any other notification types/changes you want? <span style="font-weight:600">(optional)</span></label><textarea id="rbsv-nw" maxlength="400" style="min-height:80px">' + '</textarea>';
-    /* Leaving partway (Dennis, 2026-12-20): the ✕ asks twice before it counts, so it can't happen by accident. Leaving is for good. */
-    var X = function () { return page > 0 && PAGES[page] !== 'done' ? '<button type="button" class="x" data-a="quit" aria-label="Leave the survey">\u2715</button>' : ''; };
-    function draw() {
-      var P = PAGES[page]; box.classList.toggle('big', page > 0);
-      if (quit === 1) { box.innerHTML = (preview ? '<span class="pv">Preview - nothing is saved</span>' : '') + '<h2>Leave the survey?</h2><p style="margin:0;color:#c9cfdb">If you leave now you won\u2019t be entered in the 10,000 rax giveaway.</p>'
-          + '<div class="btns"><button type="button" class="go" data-a="stay">Keep going</button><button type="button" class="no" data-a="quit2">Leave survey</button></div>'; return; }
-      if (quit === 2) { box.innerHTML = (preview ? '<span class="pv">Preview - nothing is saved</span>' : '') + '<h2>Are you sure?</h2><p style="margin:0;color:#c9cfdb">Leaving is for good - the survey won\u2019t come back and you can\u2019t enter the giveaway.</p>'
-          + '<div class="btns"><button type="button" class="go" data-a="stay">Keep going</button><button type="button" class="red" data-a="quit3">Yes, leave for good</button></div>'; return; }
-      if (P === 'ask') {
-        box.innerHTML = head() + '<h2>Would you like to do a survey to enter a giveaway of <span class="prz">10,000 rax</span>?</h2>'
-          + '<div class="btns"><button type="button" class="go" data-a="yes">Yes, continue</button><button type="button" class="no" data-a="no">No thanks</button></div>'
-          + '<p class="fine">No thanks closes this for good - it won\u2019t come back.</p>';
-      } else if (P === 'top') {
-        var sel = function (k) { var taken = A.top.filter(function (x, j) { return j !== k && x && x !== 'Other'; });
-          return '<label for="rbsv-t' + k + '">#' + (k + 1) + (k === 0 ? ' favorite' : '') + '</label><select id="rbsv-t' + k + '" data-top="' + k + '">'
-            + opts(FEATS.filter(function (f) { return taken.indexOf(f) < 0; }).concat(['Other']), A.top[k], 'Choose a feature')
-            + '</select>' + (A.top[k] === 'Other' ? '<input class="oth" data-oth="' + k + '" maxlength="80" placeholder="Type the feature" value="' + esc(A.other[k]) + '">' : ''); };
-        box.innerHTML = head() + '<h2>Rank your 3 favorite features on the site, in order</h2>' + sel(0) + sel(1) + sel(2) + nav(false);
-      } else if (P === 'unk') {
-        var rest = FEATS.filter(function (f) { return A.top.indexOf(f) < 0; });
-        var sel3 = function (k) { var other = A.unknown[1 - k];
-          return '<label for="rbsv-u' + k + '">Feature ' + (k + 1) + '</label><select id="rbsv-u' + k + '" data-unk="' + k + '">' + opts(rest.filter(function (f) { return f !== other; }), A.unknown[k], 'Choose a feature') + '</select>'; };
-        box.innerHTML = head() + '<h2>Which features have you never heard of, or know little about?</h2>' + sel3(0) + sel3(1) + nav(true);
-      } else if (P === 'want') {
-        box.innerHTML = head() + '<h2>Additions</h2><label for="rbsv-w">List one feature you want on the site, or a change to a current feature on the site</label>'
-          + '<textarea id="rbsv-w" data-f="want" maxlength="600">' + esc(A.want) + '</textarea>' + nav(true);
-      } else if (P === 'annoy') {
-        box.innerHTML = head() + '<h2>What\u2019s the most confusing or annoying thing on the site right now?</h2>'
-          + '<textarea id="rbsv-a" data-f="annoy" maxlength="600" placeholder="Write \u201cnothing\u201d if nothing bugs you">' + esc(A.annoy) + '</textarea>' + nav(true);
-      } else if (P === 'notif') {
-        var h = head() + '<h2>Notifications</h2>', body = '';
-        if (A.notif === 'on') body = '<p style="margin:0;color:#c9cfdb">You already get notifications from the site.</p>';
-        else if (A.notif === 'app') body = '<div class="say">If you want to activate notifications, go to <b>Alerts</b> on the home page and activate what you want.</div>';
-        else if (!A.notifInterest) body = '<p style="margin:0 0 2px;color:#dfe3ea;font-weight:700">Interested in activating notifications for boost/OTD reminders?</p>'
-          + '<div class="yn"><button type="button" class="no" data-a="nno">No</button><button type="button" class="go" data-a="nsure">Sure</button></div>';
-        else if (A.notifInterest === 'sure' && tk >= 0) {
-          var L = TUT[kind];
-          body = (tk === 0 ? '<p class="sub" style="color:#9aa3b5;font-size:13px;margin:0 0 6px">You can finish the survey first - these steps show again at the end.</p>' : '') + tutBox(kind, tk)
-            + '<div class="yn">' + '<button type="button" class="no" data-a="tback">' + (tk ? 'Back' : 'Close guide') + '</button><button type="button" class="go" data-a="tnext">' + (tk < L.length - 1 ? 'Next step' : 'Got it') + '</button></div>';
-          box.innerHTML = h + body; return gate();
-        } else if (A.notifInterest === 'sure') body = '<div class="say">Once the app is on your Home Screen: go to <b>Alerts</b> on the app and activate what you want from there.</div><button type="button" class="no" data-a="tshow" style="margin-top:8px;width:100%">Show the steps again</button>';
-        if (!(A.notif === 'web' && !A.notifInterest)) body += notifBox + nav(true);
-        else body += '<div class="btns"><button type="button" class="no" data-a="back">Back</button></div>';
-        box.innerHTML = h + body; var nw = box.querySelector('#rbsv-nw'); if (nw) nw.value = A.notifWant;
-      } else if (P === 'pick') {
-        var op = function (v, t, s) { return '<label class="opt' + (A.pick === v ? ' on' : '') + '"><input type="radio" name="rbsv-p" value="' + v + '"' + (A.pick === v ? ' checked' : '') + '><span><b>' + t + '</b><small>' + s + '</small></span></label>'; };
-        box.innerHTML = head() + '<h2>Giveaway</h2><p style="margin:0 0 4px;color:#c9cfdb">Select the giveaway option you would prefer</p>'
-          + op('one', '1 winner of 10k rax', 'Lower odds to win') + op('ten', '10 winners of 1k rax', 'Higher odds to win')
-          + '<p class="err" id="rbsv-e" hidden></p><div class="btns"><button type="button" class="go" data-a="submit">Submit and enter</button><button type="button" class="no" data-a="back">Back</button></div>';
-      } else {
-        box.innerHTML = head() + '<h2>You\u2019re entered \u2705</h2><p style="margin:0;color:#c9cfdb">Thanks for doing the survey. Your answers help decide what gets built next. Winners will be announced on the site.</p>'
-          + (A.notif === 'web' && A.notifInterest === 'sure' ? (tk >= 0 ? tutBox(kind, tk) + '<div class="yn"><button type="button" class="no" data-a="tback">' + (tk ? 'Back' : 'Hide steps') + '</button><button type="button" class="go" data-a="tnext">' + (tk < TUT[kind].length - 1 ? 'Next step' : 'Done') + '</button></div>'
-            : '<div class="say">Turning on notifications: <b>' + (kind === 'desktop' ? 'go to Alerts on the home page' : 'add the app to your Home Screen, then go to Alerts on the app') + '</b> and activate what you want.</div><button type="button" class="no" data-a="tshow" style="margin-top:8px;width:100%">Show me how</button>') : '')
-          + '<div class="btns"><button type="button" class="go" data-a="close">Close</button></div>';
-      }
-      gate();
-    }
-    function ok() { var P = PAGES[page];
-      if (P === 'top') return A.top.every(function (x, k) { return x && (x !== 'Other' || A.other[k].trim().length >= 2); })
-        && new Set(A.top.map(function (x, k) { return x === 'Other' ? 'o:' + A.other[k].trim().toLowerCase() : x; })).size === 3;
-      if (P === 'unk') return A.unknown[0] && A.unknown[1] && A.unknown[0] !== A.unknown[1];
-      if (P === 'want') return A.want.trim().length >= 3;
-      if (P === 'annoy') return A.annoy.trim().length >= 3;
-      if (P === 'notif') return A.notif !== 'web' || !!A.notifInterest;
-      if (P === 'pick') return !!A.pick;
-      return true; }
-    function gate() { var b = box.querySelector('[data-a="next"],[data-a="submit"]'); if (b) b.disabled = !ok(); }
-    box.addEventListener('change', function (e) { var t = e.target;
-      if (t.dataset.top != null) { A.top[Number(t.dataset.top)] = t.value; A.unknown = A.unknown.map(function (u) { return A.top.indexOf(u) >= 0 ? '' : u; }); draw(); var f = box.querySelector('[data-oth]'); if (t.value === 'Other' && f) f.focus(); return; }
-      if (t.dataset.unk != null) { A.unknown[Number(t.dataset.unk)] = t.value; draw(); return; }
-      if (t.name === 'rbsv-p') { A.pick = t.value; draw(); } });
-    box.addEventListener('input', function (e) { var t = e.target;
-      if (t.dataset.oth != null) { A.other[Number(t.dataset.oth)] = t.value; gate(); }
-      if (t.dataset.f) { A[t.dataset.f] = t.value; gate(); }
-      if (t.id === 'rbsv-nw') A.notifWant = t.value; });
-    box.addEventListener('click', function (e) { var b = e.target.closest('button[data-a]'); if (!b || b.disabled) return; var a = b.dataset.a;
-      if (a === 'yes') { send({ ev: 'yes' }); page = 1; draw(); }
-      else if (a === 'no') { send({ ev: 'no' }); if (!preview) { try { markOff(); } catch (x) {} } close(); }
-      else if (a === 'back') { page--; tk = -1; draw(); }
-      else if (a === 'quit') { quit = 1; draw(); }
-      else if (a === 'quit2') { quit = 2; draw(); }
-      else if (a === 'stay') { quit = 0; draw(); }
-      else if (a === 'quit3') { send({ ev: 'quit', at: page }); if (!preview) { try { markOff(); } catch (x) {} } close(); }
-      else if (a === 'next' && ok()) { page++; tk = -1; draw(); }
-      else if (a === 'nno') { A.notifInterest = 'no'; draw(); }
-      else if (a === 'nsure') { A.notifInterest = 'sure'; tk = 0; draw(); }
-      else if (a === 'tshow') { tk = 0; draw(); }
-      else if (a === 'tnext') { tk = tk < TUT[kind].length - 1 ? tk + 1 : -1; draw(); }
-      else if (a === 'tback') { tk = tk - 1; draw(); }
-      else if (a === 'close') close();
-      else if (a === 'submit' && ok()) { b.disabled = true; b.textContent = 'Sending\u2026';
-        send({ ev: 'submit', top: A.top.map(function (x, k) { return x === 'Other' ? 'Other: ' + A.other[k].trim() : x; }), unknown: A.unknown, want: A.want.trim(), annoy: A.annoy.trim(),
-          notif: A.notif, notifInterest: A.notif === 'web' ? A.notifInterest : null, notifWant: A.notifWant.trim(), pick: A.pick }).then(function (r) {
-          if (r && r.ok) { if (!preview) { try { markOff(); } catch (x) {} } page = PAGES.indexOf('done'); tk = -1; draw(); return; }
-          var er = box.querySelector('#rbsv-e'); if (er) { er.hidden = false; er.textContent = (r && r.error) || 'Something went wrong - try again.'; } b.disabled = false; b.textContent = 'Submit and enter'; }); } });
-    draw();
-  }
   /* Notifications set-up guide (Dennis, 2026-12-21): the same tutorial boxes, on their own, for the Notifications page.
      In the Home Screen app (or on a computer) it skips the install steps and shows only turning them on. */
   /* Turning them on, in three clear steps (Dennis, 2026-12-21: the one-box version was too messy). */
@@ -263,5 +125,5 @@
       k += b.dataset.g === 'n' ? 1 : -1; draw(); });
     draw();
   }
-  window.RBSurvey = { open: open, guide: guide };
+  window.RBGuide = { open: guide };
 })();
