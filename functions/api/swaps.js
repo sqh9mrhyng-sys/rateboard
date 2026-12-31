@@ -7473,11 +7473,16 @@ async function fcrLeftFor(env, clubRow, natRow) {
 /* The 1,000+ owners list, also rebuilt in the background every 2 hours so the page is never slow (2026-12-17). */
 export async function ownerListBuild(env, db) {
   db = db || env.RATEBOARD_DB; const K = 'ownerlist_v1'; let c;
-  const rows = ((await db.prepare(`SELECT sport AS s, season AS se, playerId AS id, owners AS o, player AS n, MAX(day) AS d FROM owners GROUP BY sport, season, playerId`).all()).results || []).filter(r => Number(r.o) >= 1000);
+  /* Each player's newest count, a season and 400 players at a time with a pause between (2026-12-31: one question over the whole
+     owner history held the jobs process for 47 seconds every 2 hours). The newest day comes from the index alone, then one row is read. */
+  const rows = [], step = db.prepare(`SELECT x.id, x.d, o.owners AS o, o.player AS n FROM (SELECT playerId AS id, MAX(day) AS d FROM owners WHERE sport=? AND season=? AND playerId > ? GROUP BY playerId ORDER BY playerId LIMIT 400) x
+    JOIN owners o ON o.sport=? AND o.season=? AND o.playerId=x.id AND o.day=x.d ORDER BY x.id`);
+  for (let at = ['', 0]; ;) { const g = await db.prepare('SELECT sport, season FROM owners WHERE (sport, season) > (?, ?) ORDER BY sport, season LIMIT 1').bind(...at).first(); if (!g) break; at = [g.sport, g.season];
+    for (let last = -1e15; ;) { await otdRest(); const R = (await step.bind(...at, last, ...at).all()).results || []; for (const r of R) if (Number(r.o) >= 1000) rows.push({ s: g.sport, se: g.season, id: r.id, o: r.o, n: r.n, d: r.d }); if (R.length < 400) break; last = R[R.length - 1].id; } }
   const by = {}; for (const r of rows) (by[r.s + '|' + r.se] = by[r.s + '|' + r.se] || []).push(r);
   try { await db.prepare(AV_DDL).run(); } catch (e) {}
   for (const [g, L] of Object.entries(by)) { const [sp, se] = g.split('|'); const m = new Map(L.map(r => [Number(r.id), r]));
-    for (let i = 0; i < L.length; i += 90) { const ids = L.slice(i, i + 90).map(r => Number(r.id));
+    for (let i = 0; i < L.length; i += 90) { await otdRest(); const ids = L.slice(i, i + 90).map(r => Number(r.id));
     try { for (const x of ((await db.prepare(`SELECT playerId AS i, SUM(rax) AS r, SUM(${PLAYED_SQL}) AS g, team AS t, MAX(day) AS d FROM gamelog WHERE sport=? AND season=? AND playerId IN (${ids.join(',')}) GROUP BY playerId`).bind(sp, Number(se)).all()).results || [])) { const r = m.get(Number(x.i)); if (r) { r.r = Math.round(Number(x.r) || 0); r.g = x.g; r.t = x.t || ''; } } } catch (e) {}
     try { for (const x of ((await db.prepare(`SELECT id, av FROM player_av WHERE sport=? AND id IN (${ids.join(',')})`).bind(sp).all()).results || [])) { const r = m.get(Number(x.id)); if (r && x.av) r.av = x.av; } } catch (e) {} } }
   const items = rows.sort((a, b) => b.o - a.o).map(r => ({ s: r.s, se: r.se, id: r.id, n: r.n, o: r.o, r: r.r ?? null, g: r.g ?? null, t: r.t || '', av: r.av || '', u: playerUrl(`${r.s}:${r.se}:${r.id}`) }));
