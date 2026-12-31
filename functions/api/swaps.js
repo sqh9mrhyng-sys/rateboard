@@ -1971,6 +1971,40 @@ export async function realBusy(env) {
 // The same, but a collector never waits more than maxMs in a row (so Bulk deals and FC data don't go stale).
 /* Top players build for one day (moved out of op=boosttop 2026-12-01: a fresh build takes ~10s, so it runs in the
    background and from the tick, and the page is always handed the saved copy). */
+/* Every booster type Real gives, per sport, and what a Legendary one adds: read off all the boosters members have loaded on
+   Boosts (names and values only, no accounts). Once a day, in the jobs process. */
+const BOOST_TYPES_KEY = 'booster_types_v1';
+export async function boosterTypesTick(env) {
+  const kv = env.RATEBOARD_KV; let c = null; try { c = JSON.parse((await kv.get(BOOST_TYPES_KEY)) || 'null'); } catch (e) {} if (c && Date.now() - c.at < 86400000) return c;
+  const RT = { 3: 0.6, 4: 0.8, 5: 1, 6: 1.2, 7: 1.4 }, seen = {}; let cursor, n = 0;
+  do { const p = await kv.list({ prefix: 'boostinv_v8_', limit: 1000, cursor });
+    for (const k of p.keys || []) { let v = null; try { v = JSON.parse((await kv.get(k.name)) || 'null'); } catch (e) {}
+      for (const [sp, l] of Object.entries((v && v.sports) || {})) for (const b of l || []) if (RT[b.rarity]) for (const a of b.attrs || []) if (a.stat && a.boost > 0) {
+        const s = seen[sp] || (seen[sp] = {}), q = s[a.stat] || (s[a.stat] = {}), base = Math.round(a.boost / RT[b.rarity] * 100) / 100; q[base] = (q[base] || 0) + 1; }
+      if (++n % 25 === 0) await new Promise(r => setTimeout(r, 15)); }
+    cursor = p.list_complete ? null : p.cursor; } while (cursor && n < 5000);
+  // The value most members' boosters show; earlier types stay even when no one holds one today.
+  const sports = { ...((c && c.sports) || {}) }; for (const [sp, s] of Object.entries(seen)) { sports[sp] = { ...(sports[sp] || {}) }; for (const [st, q] of Object.entries(s)) sports[sp][st] = Number(Object.entries(q).sort((a, b) => b[1] - a[1])[0][0]); }
+  c = { at: Date.now(), read: n, sports }; if (n) await kv.put(BOOST_TYPES_KEY, JSON.stringify(c)); return c;
+}
+/* The attributes the copy-a-list menu offers for each sport and heart. mine: the owner's own boosters by sport (his values come
+   first); types: every type from boosterTypesTick; sports: the lists being built. */
+export function boostAttrs(mine, types, sports) {
+  const out = {}, RT = { 3: 0.6, 4: 0.8, 5: 1, 6: 1.2, 7: 1.4 }, ORD = ['PTS', 'REB', 'AST', 'STL', 'BLK', '3PM'];
+  // Basketball is one set of six, and both leagues' blocks and threes are worth the same: NBA's value stands in for a CBB type no one holds.
+  const KT = types.nba ? { ...types, ncaam: { ...types.nba, ...(types.ncaam || {}) } } : types;
+  for (const sp of new Set([...Object.keys(KT), ...Object.keys(mine)])) {
+    /* Every attribute at every heart (Real's values go 0.6 / 0.8 / 1 / 1.2 / 1.4 x the Legendary one): the owner doesn't hold
+       every type at every rarity. */
+    const base = {}; for (const b of mine[sp] || []) if (RT[b.rarity]) for (const a of b.attrs || []) if (base[a.stat] == null) base[a.stat] = a.boost / RT[b.rarity];
+    /* A type he's out of is still a type (Dennis, 2026-12-30: "where's the other options for CBB" - he held only blocks and
+       threes): the rest come from every member's saved boosters, when someone listed has that stat. */
+    for (const [stat, v] of Object.entries(KT[sp] || {})) if (base[stat] == null && (sp === 'golf' || (sports[sp] || []).some(x => x.st && x.st[stat] > 0))) base[stat] = v;
+    const keys = Object.keys(base); if (sp === 'nba' || sp === 'ncaam') keys.sort((a, b) => ORD.indexOf(a) - ORD.indexOf(b));
+    if (keys.length) out[sp] = Object.fromEntries([3, 4, 5].map(r => [r, keys.map(stat => ({ stat, boost: Math.round(base[stat] * RT[r] * 100) / 100 }))]));
+  }
+  return out;
+}
 export async function boostTopBuild(env, today, waitUntil = () => {}) {
   const db = env.RATEBOARD_DB, ETF = ET_DAY_FMT, etd = d => ETF.format(d), K = BOOSTTOP_KEY + today;
   /* NHL and FC: each player's average a game of every booster stat, from the box score Real keeps (2026-12-01,
@@ -2104,15 +2138,8 @@ export async function boostTopBuild(env, today, waitUntil = () => {}) {
      booster list - names and values only), for the copy-a-list button. */
   try { const dh = await db.prepare("SELECT hashId FROM swap_users WHERE key='dennis'").first();
     const inv = dh && dh.hashId ? JSON.parse((await env.RATEBOARD_KV.get(`boostinv_v8_${dh.hashId}`)) || 'null') : null;
-    out.attrs = {};
-    for (const [sp, l] of Object.entries((inv && inv.sports) || {})) { const by = {};
-      for (const b of (l || [])) for (const a of (b.attrs || [])) { const r = by[b.rarity] = by[b.rarity] || []; if (!r.some(x => x.stat === a.stat)) r.push({ stat: a.stat, boost: a.boost, pair: (b.attrs || []).length > 1 ? b.stat : undefined }); }
-      /* Every attribute at every heart (Real's values go 0.6 / 0.8 / 1 / 1.2 / 1.4 x the Legendary one): the owner
-         doesn't hold every type at every rarity. */
-      const RT = { 3: 0.6, 4: 0.8, 5: 1, 6: 1.2, 7: 1.4 }, base = {};
-      for (const [r, l] of Object.entries(by)) for (const a of l) if (RT[r] && base[a.stat] == null) base[a.stat] = a.boost / RT[r];
-      const full = {}; for (const r of [3, 4, 5]) full[r] = Object.entries(base).map(([stat, v]) => ({ stat, boost: Math.round(v * RT[r] * 100) / 100 }));
-      if (Object.keys(base).length) out.attrs[sp] = full; }
+    let KT = {}; try { KT = (JSON.parse((await env.RATEBOARD_KV.get(BOOST_TYPES_KEY)) || 'null') || {}).sports || {}; } catch (e) {}
+    out.attrs = boostAttrs((inv && inv.sports) || {}, KT, out.sports);
   } catch (e) {}
   /* Golf (2026-12-01, Dennis: "why is there no golf projections"): the PGA Tour event that's on or starts within the
      week, its field projected the way golf boosts are (form plus history at the event / course), whole tournament.
@@ -2137,7 +2164,7 @@ export async function boostTopBuild(env, today, waitUntil = () => {}) {
   return out;
 }
 // v4: no one who sat out his team's last game; v10-11: FC; v12: attributes for the copy button; v13: CFB postseason 2x.
-const BOOSTTOP_KEY = 'boosttop_v20_';   // v20: owners per player's latest day   // v16: owners   // v14: golf
+const BOOSTTOP_KEY = 'boosttop_v21_';   // v21: every booster type   // v20: owners per player's latest day   // v16: owners   // v14: golf
 export async function realWait(env, name, maxMs = 15 * 60000) {
   const k = 'real_last_go_' + name; let last = 0; try { last = Number(await env.RATEBOARD_KV.get(k)) || 0; } catch (e) {}
   if (Date.now() - last < maxMs && await realBusy(env)) return true;
