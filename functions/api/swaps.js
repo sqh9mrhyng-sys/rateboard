@@ -4544,6 +4544,7 @@ async function dmTick(env) {
 /* Boost reminders (2026-11-16): for each member who turned them on, a push N hours (they pick, up to 36)
    before the first game of each day in each sport they chose. First-game times come from ESPN's
    scoreboards for today and tomorrow (ET), read every 30 minutes. Each reminder goes once. */
+const HELD_SP = new Map();
 async function boostReminders(env, db) {
   /* The list of who has reminders on was missing (found 2026-12-17), so no reminder could go out. When it's
      missing, it's rebuilt from everyone's saved settings, at most once every 6 hours. */
@@ -4578,9 +4579,12 @@ async function boostReminders(env, db) {
   let ch = false;
   /* Only sports they can boost (member feedback, 2026-11-17: a CFB reminder with no CFB passes): a sport
      counts when their last scan has a current-season player pass in it. No scan on file = remind as before. */
-  const heldSp = async who => { try { const u = await db.prepare('SELECT passes FROM swap_users WHERE key=?').bind(who).first();
+  /* Kept for an hour (2026-12-31: every member's whole pass list was read and unpacked every minute, 5 to 6 seconds with the process
+     standing still). A read that failed isn't kept. */
+  const heldSp = async who => { const c = HELD_SP.get(who); if (c && now - c.at < 3600000) return c.v; await otdRest(); const v = await heldRead(who); if (v !== undefined) { if (HELD_SP.size > 5000) HELD_SP.clear(); HELD_SP.set(who, { at: now - Math.floor(Math.random() * 900000), v }); } return v || null; };
+  const heldRead = async who => { try { const u = await db.prepare('SELECT passes FROM swap_users WHERE key=?').bind(who).first();
     if (!u || !u.passes) return null; const P = parse(u.passes, []); if (!P.length) return null;
-    return new Set(P.filter(x => x.kind !== 'team' && BOOST_SEASON[x.sport] && Number(x.season) === BOOST_SEASON[x.sport][0]).map(x => x.sport)); } catch (e) { return null; } };
+    return new Set(P.filter(x => x.kind !== 'team' && BOOST_SEASON[x.sport] && Number(x.season) === BOOST_SEASON[x.sport][0]).map(x => x.sport)); } catch (e) { return undefined; } };
   for (const who of ix) {
     const p = await pushPrefs(env, who); if (!(p.boosts && p.boosts.on)) continue;
     const held = await heldSp(who), canSp = sp => !held || held.has(sp);
