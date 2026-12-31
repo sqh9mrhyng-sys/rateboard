@@ -17,7 +17,10 @@
   .top{display:flex;justify-content:space-between;align-items:flex-end;gap:10px;flex-wrap:wrap}
   .pulse{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--mute);font-weight:700}
   .pulse i{width:8px;height:8px;border-radius:50%;background:var(--good);box-shadow:0 0 0 0 rgba(63,191,127,.6);animation:p 2s infinite}
-  .pulse.stale i{background:var(--bad);animation:none}
+  .pulse.stale{color:#ffc95a} .pulse.stale i{background:#ffc95a;animation:none} .pulse.idle i{background:var(--mute);animation:none}
+  .pulse{white-space:nowrap;background:var(--panel);border:1px solid var(--line);border-radius:999px;transition:color .3s,border-color .3s} .pulse.stale{border-color:#ffc95a55} .pulse b{color:var(--ink);font-weight:800} .pulse.stale b{color:inherit}
+  .pulse #ago .t{font-variant-numeric:tabular-nums} .pulse #ago .t.one{padding-right:1ch} #list,#blist{overflow-anchor:none}
+  @media(prefers-reduced-motion:reduce){.pulse i{animation:none}}
   @keyframes p{70%{box-shadow:0 0 0 7px rgba(63,191,127,0)}100%{box-shadow:0 0 0 0 rgba(63,191,127,0)}}
   .bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0 4px}
   .chips{display:flex;gap:6px;flex-wrap:wrap}
@@ -411,7 +414,8 @@ const ls = { get: k => { try{ return localStorage.getItem(k); }catch(e){ return 
 const pw = v => v == null ? '-' : Math.round(v * 100) + '%';   // Real shows whole percents
 const pc = v => v == null ? '-' : (Math.round(v * 1000) / 10).toFixed(1) + '%';
 /* Team badge (2026-11-17): the logo in a round frame; with no logo, the team's colour with its short name. */
-const logo = (s, cls = '') => s.logo ? `<span class="lgw ${cls}"><img class="lg" src="${esc(s.logo)}" alt="" loading="lazy" onerror="this.parentNode.classList.add('nol');this.remove()"><em>${esc(String(s.key || s.label || '').slice(0, 4))}</em></span>`
+const BADL = new Set();   // logos that didn't load: not asked for again on every update
+const logo = (s, cls = '') => s.logo && !BADL.has(s.logo) ? `<span class="lgw ${cls}"><img class="lg" src="${esc(s.logo)}" alt="" loading="lazy" onerror="BADL.add(this.getAttribute('src'));this.parentNode.classList.add('nol');this.remove()"><em>${esc(String(s.key || s.label || '').slice(0, 4))}</em></span>`
   : `<span class="lgw nol ${cls}" style="--tc:${esc(s.color || '#4a5468')}"><em>${esc(String(s.key || s.label || s.name || '').slice(0, 4))}</em></span>`;
 const SPN = { nhl: 'NHL', nba: 'NBA', nfl: 'NFL', ncaaf: 'CFB', ncaam: 'CBB', ufc: 'UFC', soccer: 'FC' };
 let J = null, chip = ls.get('pred_chip') || '', preOnly = ls.get('pred_pre') === '1', minEv = Number(ls.get('pred_minev')) || 0;   // min EV % (member request, 2026-11-27)
@@ -572,8 +576,31 @@ function when(g){
   const d = new Date(g.start);
   return `<span class="tag">${esc(d.toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }))}</span>`;
 }
+/* Prices (2026-12-31, member report: "does not refresh live odds fast enough"). load() reads everything once a minute: the
+   games plus what's yours (your rax, 3-hour averages, slippage). In between, ask() asks for prices only: every 4 s while a
+   live game is up, 10 s otherwise, never while the page is hidden. It sends the version it has, so when nothing moved the
+   answer is a few hundred bytes. A failed read keeps the last prices up and their age turns amber. */
+let V = '', askedAt = 0, fullAt = 0, drawnAt = 0, SKEW = 0, asking = false, pollT = 0;
+const getJ = async u => { const c = new AbortController(), k = setTimeout(() => c.abort(), 9000), t = ls.get('ratebrd_token_v1') || ''; try { return await (await fetch(u, { headers: t ? { 'x-rb-token': t } : {}, cache: 'no-store', signal: c.signal })).json(); } finally { clearTimeout(k); } };
+const liveUp = () => !!(J && (J.games || []).some(g => g.live && !g.locked)), pricesUp = () => ['#vm', '#vb', '#vr'].some(q => !$(q).hidden);
 async function load(){
-  try{ const t = ls.get('ratebrd_token_v1') || ''; J = await (await fetch('/api/swaps?op=predev', { headers: t ? { 'x-rb-token': t } : {}, cache: 'no-store' })).json(); }catch(e){ J = { error: 'Could not reach the site.' }; }
+  let n; try{ n = await getJ('/api/swaps?op=predev'); }catch(e){ n = { error: 'Could not reach the site.' }; }
+  if (n.error && J && J.games && !/sign in|invite/i.test(n.error)) return;
+  fullAt = Date.now(); if (!n.error && V && J && J.games && Date.now() - askedAt < 15000) Object.assign(n, { games: J.games, at: J.at, ra: J.ra, oa: J.oa, rej: J.rej }); else V = '';
+  J = n; paint();
+}
+async function ask(){
+  if (!J || !J.games || Date.now() - fullAt > 60000) await load(); if (!J || !J.games) return;
+  const x = await getJ('/api/rax?predlive=1&v=' + encodeURIComponent(V)); if (!x || !x.v || !J || !J.games) return;
+  askedAt = Date.now(); SKEW = x.now ? x.now - askedAt : 0; Object.assign(J, { at: x.at, ra: x.ra || {}, oa: x.oa || {}, rej: x.rej });
+  // The same prices: only their age changes. A live game is still worked out again every 10 s, as its fair % leans on the freshest lines.
+  if (x.games) { J.games = x.games; V = x.v; paint(); } else if (liveUp() && Date.now() - drawnAt > 9500) paint(); else tick();
+}
+async function beat(){ clearTimeout(pollT); if (document.hidden) return;
+  if (!asking) { asking = true; try { await ask(); } catch (e) {} asking = false; tick(); }
+  clearTimeout(pollT); if (!document.hidden) pollT = setTimeout(beat, liveUp() && pricesUp() ? 4000 : 10000); }
+function paint(){
+  drawnAt = Date.now();
   try{ setSlipFit(J && J.slipFit); }catch(e){}
   if(J.error){ $('#list').innerHTML = `<div class="empty">${/sign in/i.test(J.error) ? 'Sign in first - <a href="/?next=/predictions">sign in</a>.' : esc(J.error)}</div>`; return; }
   document.body.classList.toggle('pub', !!J.public);   // signed out: read-only, no bet logging
@@ -586,15 +613,45 @@ async function load(){
   const nOn = !!(J && !J.error && isApp()); $('#tabs [data-t="n"]').hidden = !nOn; $('#tabs').classList.toggle('t5', nOn);
   if(!J.keySet && !J.public){ $('#list').innerHTML = '<div class="empty">The Odds API key isn\'t on the server yet.</div>'; return; }
   { const ae = document.activeElement; if (!(ae && ae.closest && ae.closest('#vr form'))) drawArb(); }
-  draw(); focusGo(); if (!$('#vb').hidden && !(document.activeElement && document.activeElement.dataset && (document.activeElement.dataset.amt || document.activeElement.dataset.pay))) drawBets(); else $('#bn').textContent = BETS.filter(b => !b.res).length ? `(${BETS.filter(b => !b.res).length})` : '';
+  AUTO = true; try { draw(); } finally { AUTO = false; } focusGo(); if (!$('#vb').hidden && !(document.activeElement && document.activeElement.dataset && (document.activeElement.dataset.amt || document.activeElement.dataset.pay))) drawBets(); else $('#bn').textContent = BETS.filter(b => !b.res).length ? `(${BETS.filter(b => !b.res).length})` : '';
 }
+/* How old the prices on screen are, by the server's clock: the older of Real's and the books', for the live games when there
+   are any (else every open market). Amber when a live price is over 45 s old, or a pregame one over 2.5 minutes. */
+const agoT = ms => { const s = Math.max(0, Math.round(ms / 1000)); return s < 60 ? s + 's' : s < 3600 ? Math.round(s / 60) + 'm' : s < 172800 ? Math.round(s / 3600) + 'h' : Math.round(s / 86400) + 'd'; };
 function tick(){
   if(!J || !J.at) return;
-  const s = Math.max(0, Math.round((Date.now() - J.at) / 1000));
-  const oa = Math.max(0, ...(J.games || []).map(g => g.oddsAt || 0)), os = oa ? Math.max(0, Math.round((Date.now() - oa) / 1000)) : null;
-  $('#ago').textContent = (J.errs || []).some(e => / real 40[13]/.test(String(e))) ? 'Real: login rejected' : `Real ${s < 60 ? s + 's' : Math.round(s / 60) + 'm'}${os != null ? ` · Books ${os < 90 ? os + 's' : Math.round(os / 60) + 'm'}` : ''}`; $('#pulse').title = 'How long ago Real\'s prices and the sportsbook odds were read';
-  $('#pulse').classList.toggle('stale', s > 60);
+  const now = Date.now() + SKEW, open = (J.games || []).filter(g => !g.locked && !g.ended), live = open.filter(g => g.live), sps = [...new Set((live.length ? live : open).map(g => g.sport))];
+  const old = l => l.length ? now - Math.min(...l) : null, real = old(sps.map(sp => (J.ra || {})[sp] || J.at)), books = old(sps.map(sp => J.oa ? J.oa[sp] : Math.max(0, ...open.filter(g => g.sport === sp).map(g => g.oddsAt || 0))).filter(Boolean));
+  const age = Math.max(real || 0, books || 0), rej = J.rej || (J.errs || []).some(e => / real 40[13]/.test(String(e))), late = open.length && age > (live.length ? 45000 : 150000);
+  const h = rej ? 'Real: login rejected' : !open.length ? 'No open markets' : `${live.length ? '<b>Live</b> · updated' : 'Updated'} <span class="t${agoT(age).length < 3 ? ' one' : ''}">${agoT(age)} ago</span>`;
+  if ($('#ago').innerHTML !== h) $('#ago').innerHTML = h;
+  $('#pulse').title = open.length ? `Real's prices ${agoT(real || 0)} ago${books != null ? `, sportsbook odds ${agoT(books)} ago` : ''}` : 'Checked for new markets on its own';
+  $('#pulse').classList.toggle('stale', !!(rej || late)); $('#pulse').classList.toggle('idle', !rej && !open.length);
 }
+/* Updates a list in place (2026-12-31): only what changed is touched, cards are matched by their id, so nothing flashes, an
+   open menu or breakdown stays open, and a bet form being filled in is left exactly as it is. */
+function morph(el, html){ const t = document.createElement('template'); t.innerHTML = html; morphKids(el, t.content); }
+const mKey = c => c.nodeType !== 1 ? '' : c.id || (c.matches('form.bf') ? 'f' + c.dataset.g + '-' + c.dataset.s : ''), mSame = (a, b) => !mKey(a) && a.nodeType === b.nodeType && a.nodeName === b.nodeName && (a.nodeType !== 1 || a.classList[0] === b.classList[0]);
+function morphKids(a, b){ const byId = new Map(); for (const c of a.children) if (mKey(c)) byId.set(mKey(c), c); let cur = a.firstChild;
+  for (const n of [...b.childNodes]) { let m = null;
+    if (mKey(n)) m = byId.get(mKey(n)) || null; else if (cur && mSame(cur, n)) m = cur;
+    if (!m) { a.insertBefore(n, cur); continue; }
+    // A card you're typing in never moves (that would close the keyboard): the ones above it are moved instead.
+    if (m !== cur && m.contains(document.activeElement)) while (cur && cur !== m) { const x = cur.nextSibling; cur.remove(); cur = x; }
+    if (m === cur) cur = cur.nextSibling; else a.insertBefore(m, cur);
+    morphOne(m, n); }
+  while (cur) { const x = cur.nextSibling; cur.remove(); cur = x; } }
+function morphOne(a, b){ if (a.nodeType !== 1) { if (a.nodeValue !== b.nodeValue) a.nodeValue = b.nodeValue; return; }
+  if (a.matches('form.bf') && a.dataset.g === b.dataset.g && a.dataset.s === b.dataset.s) return; if (a.isEqualNode(b) && a.nodeName !== 'INPUT') return;
+  for (const x of [...a.attributes]) if (!b.hasAttribute(x.name)) a.removeAttribute(x.name); for (const x of b.attributes) if (a.getAttribute(x.name) !== x.value) a.setAttribute(x.name, x.value);
+  if (a.nodeName === 'INPUT' && a !== document.activeElement && a.type !== 'checkbox' && a.value !== (b.getAttribute('value') || '')) a.value = b.getAttribute('value') || '';
+  morphKids(a, b); }
+/* Lists sorted by EV keep their order while you read them, so a card doesn't jump away as prices move: sorted again when you
+   change the list, refresh, or are back at the top (at most once a minute). New games join at the end until then. */
+let ORD = { k: '', ids: [], at: 0 }, AUTO = false;
+function steady(l, k){ const now = Date.now(); if (ORD.k !== k || (now - ORD.at > 60000 && !betForm && scrollY < 200)) { ORD = { k, ids: l.map(g => g.id), at: now }; return l; }
+  const pos = new Map(ORD.ids.map((id, i) => [id, i])), out = l.filter(g => pos.has(g.id)).sort((a, b) => pos.get(a.id) - pos.get(b.id)).concat(l.filter(g => !pos.has(g.id)));
+  for (const g of out) if (!pos.has(g.id)) ORD.ids.push(g.id); return out; }
 /* Your own books (2026-11-16): the fair % is worked out again in the page from only the books you
    tick (Pinnacle still counts double). Saved on this device. */
 let offBooks = new Set(JSON.parse(ls.get('pred_off_books') || '[]')), showPoly = ls.get('pred_poly') !== '0';
@@ -856,7 +913,7 @@ async function placeBet(gid, si, btn, pct, amt){
   const g0 = (J.games || []).find(x => x.id === gid); if (!g0) return; const g = derive(g0), sd = g.sides[si], u = units(g, sd);
   if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
   await betsCall({ add: { gid, side: si, sport: g.sport, game: g.game, name: sd.name || sd.label, logo: sd.logo || '', teams: g.sides.map(x => x.name || x.label), start: g.start || (g.live ? new Date(Date.now() - 3600000).toISOString() : null), price: pct / 100, fair: sd.fair, ev: sd.fair != null ? sd.fair / (pct / 100) - 1 : sd.ev, u: unitsAt(sd.fair, pct / 100) || u || 0, amt, link: g.link } });
-  betForm = null;
+  betForm = null; if (J && J.games) draw();
 }
 /* Arbitrage (2026-11-16): after a bet on one side, buying every other side so they all pay the same
    locks in a profit either way. With your payout P (amount / price you got), each other side needs
@@ -962,24 +1019,27 @@ function drawBets(){
   /* Owner (Dennis, 2026-11-17): the Real portfolio above is the whole picture - only settled bets stay here. */
   const own = isOwner(); for (const el of [$('#bsum'), $('#bavg'), $('#keepb').closest('label'), document.getElementById('cbox')]) if (el) el.hidden = own;
   if (own) { $('#blist').innerHTML = doneL.length ? '<div class="sph"><span>Settled</span></div>' + blocks(doneL) : ''; return; }
-  $('#blist').innerHTML = (actL.length ? '<div class="sph"><span>Active</span></div>' + blocks(actL) : '<div class="empty">No active bets. Tap "Bet placed" on a side in Markets and it moves here.</div>')
-    + (doneL.length ? '<div class="sph"><span>Settled</span></div>' + blocks(doneL) : '');
+  morph($('#blist'), (actL.length ? '<div class="sph"><span>Active</span></div>' + blocks(actL) : '<div class="empty">No active bets. Tap "Bet placed" on a side in Markets and it moves here.</div>')
+    + (doneL.length ? '<div class="sph"><span>Settled</span></div>' + blocks(doneL) : ''));
 }
 function draw(){
-  const ae = document.activeElement; if (ae && ae.closest && ae.closest('form.bf')) { tick(); return; }
+  const ae = document.activeElement, typing = !!(ae && ae.closest && ae.closest('#list form.bf'));
+  if (!typing && ae && ae.closest && ae.closest('form.bf')) { tick(); return; }   // a form outside the list (alert box, arbitrage)
+  // On an update, what you're looking at stays put on screen when something above it grows or shrinks.
+  const see = typing ? ae.closest('.g') : AUTO && scrollY > 0 ? [...document.querySelectorAll('#list .g[id]')].find(c => c.getBoundingClientRect().bottom > 60) : null, seeY = see ? see.getBoundingClientRect().top : 0;
   const bg = betGids(), games = (J.games || []).filter(g => !g.locked && !bg.has(g.id) && g.id !== FOCUS.gid).map(derive);
   drawFocus();
   const sps = SP_ORDER.filter(sp => games.some(g => g.sport === sp));
   // Forget watched markets once they're gone from Real (kept while locked, so a just-started game stays).
   { const live = new Set((J.games || []).map(g => String(g.id))); if ((J.games || []).length && [...WATCH].some(k => !live.has(k))) { WATCH = new Set([...WATCH].filter(k => live.has(k))); saveWatch(); } }
   if (chip === '_watch' && !WATCH.size) chip = '';
-  $('#chips').innerHTML = ['', '_ev', ...(WATCH.size ? ['_watch'] : []), ...(sps.length > 1 ? sps : [])].map(s => `<button data-c="${s}" aria-pressed="${chip === s}">${s === '_best' ? 'Best EV' : s === '_ev' ? '+EV' : s === '_watch' ? `★ Watching ${WATCH.size}` : s ? SPN[s] || s : 'All'}</button>`).join('')
+  morph($('#chips'), ['', '_ev', ...(WATCH.size ? ['_watch'] : []), ...(sps.length > 1 ? sps : [])].map(s => `<button data-c="${s}" aria-pressed="${chip === s}">${s === '_best' ? 'Best EV' : s === '_ev' ? '+EV' : s === '_watch' ? `★ Watching ${WATCH.size}` : s ? SPN[s] || s : 'All'}</button>`).join('')
     + `<button data-pre="1" aria-pressed="${preOnly}" title="Only games that haven't started">Not started</button>`
     + `<button data-safe="1" aria-pressed="${safeOn}" title="Hide long shots: only picks that win at least ${safeMin}% of the time, best EV first">Safer picks</button>`
     + (safeOn ? `<select id="safemin" class="minev" aria-label="Minimum win chance">${[20, 25, 30, 35, 40, 45, 50, 55, 60].map(v => `<option value="${v}"${v === safeMin ? ' selected' : ''}>Win ${v}%+</option>`).join('')}</select>` : '')
-    + `<select id="minev" class="minev" aria-label="Minimum EV">${[0, 1, 2, 3, 5, 7, 10, 15, 20].map(v => `<option value="${v}"${v === minEv ? ' selected' : ''}>${v ? 'Min EV ' + v + '%' : 'Min EV: off'}</option>`).join('')}</select>`;
+    + `<select id="minev" class="minev" aria-label="Minimum EV">${[0, 1, 2, 3, 5, 7, 10, 15, 20].map(v => `<option value="${v}"${v === minEv ? ' selected' : ''}>${v ? 'Min EV ' + v + '%' : 'Min EV: off'}</option>`).join('')}</select>`);
   const pos = games.filter(g => g.sides.some(s => stillToBet(g, s))), top = games.reduce((a, g) => Math.max(a, best(g)), -9);
-  $('#sum').innerHTML = `<div><b>${games.length}</b><span>open markets${pos.length ? ` · <em class="pos">${pos.length} to bet</em>` : ''}</span></div>`;
+  morph($('#sum'), `<div><b>${games.length}</b><span>open markets${pos.length ? ` · <em class="pos">${pos.length} to bet</em>` : ''}</span></div>`);
   if (!$('#bkbox').open) drawBooks();
   /* All: every open market. +EV: games that aren't decided (no side under 7% fair) and have a bet to make. */
   /* Not started (member request 2026-11-18): hides live games; stacks with the other chips. */
@@ -995,11 +1055,11 @@ function draw(){
     html = wl.map(card).join('') || '<div class="empty">Nothing you\'re watching is open right now.</div>';
   } else if (safeOn) {
     // Safer picks: one list, best EV among the safer sides first (sport chip still narrows it).
-    html = vis.filter(g => !chip || chip === '_ev' || g.sport === chip).sort((a, b) => safeBest(b) - safeBest(a) || stable(a, b)).map(card).join('')
+    html = steady(vis.filter(g => !chip || chip === '_ev' || g.sport === chip).sort((a, b) => safeBest(b) - safeBest(a) || stable(a, b)), 'safe' + chip + safeMin).map(card).join('')
       || `<div class="empty">No picks at ${safeMin}%+ win chance right now. Lower the win chance or turn off Safer picks to see long shots.</div>`;
   } else if (chip === '_ev') {
     // +EV: games with a bet to make (not decided), best EV first.
-    html = vis.slice().sort((a, b) => best(b) - best(a) || stable(a, b)).map(card).join('') || '<div class="empty">No +EV bets right now.</div>';
+    html = steady(vis.slice().sort((a, b) => best(b) - best(a) || stable(a, b)), chip).map(card).join('') || '<div class="empty">No +EV bets right now.</div>';
   } else {
     // Fixed order (sport, start time, game) so cards don't jump when prices refresh.
     html = (chip ? [chip] : sps).map(sp => { const l = vis.filter(g => g.sport === sp).sort(stable); if (!l.length) return '';
@@ -1007,10 +1067,13 @@ function draw(){
       return `<div class="sph"><span>${esc(SPN[sp] || sp)}</span><span class="note">${l.length} game${l.length === 1 ? '' : 's'}${n ? ` · <button type="button" class="jumpb pos" data-jump="${esc(sp)}" title="Go to the bet${n === 1 ? '' : 's'}">${n} bet${n === 1 ? '' : 's'} ↓</button>` : ''}</span></div>${l.map(card).join('')}`; }).join('');
     html = html || `<div class="empty">${chip === '_ev' && games.length ? 'No +EV bets right now.' : preOnly && games.length ? 'No games that haven\'t started yet.' : (J.errs || []).some(e => / real 40[13]/.test(String(e))) ? 'Real is turning away the site\'s login right now, so its markets can\'t be read. They\'ll show up here again as soon as it\'s fixed.' : 'No open game markets on Real right now.'}</div>`;
   }
+  // The game you're logging a bet on just locked or left this list: everything stays as it is until you're done typing.
+  if (typing && betForm && !html.includes(`<form class="bf" data-g="${betForm.gid}" data-s="${betForm.si}">`)) { tick(); return; }
   // Locked and ended games (kept 24 h) at the bottom, so a bet can still be logged after the fact.
   const ended = (J.games || []).filter(g => g.locked && !bg.has(g.id) && (chip === '_watch' ? WATCH.has(String(g.id)) : !chip || chip === '_ev' || g.sport === chip)).map(derive).sort(stable);
   if (ended.length && chip !== '_ev' && !preOnly) html += `<details class="endbox"${endOpen ? ' open' : ''}><summary class="sph"><span>Locked &amp; ended</span><span class="note">${ended.length} game${ended.length === 1 ? '' : 's'} · log a bet you made</span></summary>${ended.map(endCard).join('')}</details>`;
-  $('#list').innerHTML = html;
+  morph($('#list'), html);
+  if (see && see.isConnected && seeY < innerHeight) { const d = see.getBoundingClientRect().top - seeY; if (Math.abs(d) > 1) scrollBy({ top: d, behavior: 'instant' }); }
   $('#tabs [data-t="a"]').hidden = true;   // public now: the access list does nothing { const n = [...document.querySelectorAll('#tabs button')].filter(x => !x.hidden).length; $('#tabs').style.setProperty('--tc', n <= 4 ? 2 : 3); } $('#tabs [data-t="r"]').hidden = !J.owner; $('#garb').hidden = !J.owner;
   tick();
 }
@@ -1158,11 +1221,11 @@ $('#bank').addEventListener('input', e => { bank = Math.max(0, Number(e.target.v
 /* Refresh (Dennis, 2026-11-23): pulls the server's latest saved numbers right now and redraws everything, for when
    the page has drifted or stopped updating. */
 $('#rfr').addEventListener('click', async () => { const b = $('#rfr'); if (b.classList.contains('on')) return; b.classList.add('on');
-  try { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); await Promise.all([load(), betsCall(null)]); if (hasPort()) await loadPort(); drawFocus(); } catch (e) {}
+  try { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); V = ''; ORD.k = ''; fullAt = 0; await Promise.all([load().then(ask), betsCall(null)]); if (hasPort()) await loadPort(); drawFocus(); } catch (e) {}
   setTimeout(() => b.classList.remove('on'), 400); });
-betsCall(); load(); setInterval(() => { if (!document.hidden) load(); }, 10000);   // not while the tab is hidden (2026-12-22); coming back loads at once, below
+betsCall(); beat();   // not while the tab is hidden (2026-12-22); coming back loads at once, below
 // Back on the page (2026-11-27): phones pause a page in the background, so read fresh prices the moment it shows again.
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') load(); }); addEventListener('pageshow', e => { if (e.persisted) load(); }); setInterval(() => { const a = document.activeElement; if (!(a && a.dataset && (a.dataset.amt || a.dataset.pay))) betsCall(); }, 60000); setInterval(tick, 1000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') beat(); }); addEventListener('pageshow', e => { if (e.persisted) beat(); }); setInterval(() => { const a = document.activeElement; if (!(a && a.dataset && (a.dataset.amt || a.dataset.pay))) betsCall(); }, 60000); setInterval(tick, 1000);
 </script>
 </body>
 </html>

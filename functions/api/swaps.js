@@ -5572,6 +5572,7 @@ export async function swapTick(env) {
   // Once (Dennis, 2026-12-28 1:24pm AK, "yes send it"): DMs on for everyone who picks them, and the choice goes out. The marker
   // stays for good, so his "Stop all DMs" is never undone by a restart.
   try { if (!(await env.RATEBOARD_KV.get('swapdm_open_1228'))) { await env.RATEBOARD_KV.put('swapdm_open_1228', JSON.stringify({ at: Date.now() })); await SDM.dmAdmin(env, db, 'on'); await SDM.dmAdmin(env, db, 'invite'); } } catch (e) {}
+  import('./helper.js').then(m => m.dailyPing(env)).catch(() => {});   // 10am Alaska: the feature request form (2026-12-30)
   SDM.inviteTick(env, db).catch(() => {});   // beside the tick, so it never holds a swap notification up
   try { await confirmBypass(env, db); } catch (e) {}
   // Once an hour at :20 (before the :30 warnings). The claim is a database row (instant everywhere), not KV,
@@ -6097,6 +6098,56 @@ async function moderate(env, db, dry) {
   if (!dry) try { await env.RATEBOARD_KV.put('mod_summary_v1', JSON.stringify({ at: Date.now(), reports: out.reports, counted: out.counted, warned: out.warned, struck: out.struck, banned: out.banned, autoClosed: out.autoClosed || 0, noSwap: out.noSwap, calledOff: out.calledOff, held: out.held || 0, early: out.early })); } catch (e) {}
   return out;
 }
+/* An appeal or unban request decided - from the admin page, or by the helper (functions/api/helper.js, no DM). */
+async function decideAppeal(env, db, id, yes, answer, dm) {
+  await db.prepare(APPEAL_DDL).run();
+  const r = await db.prepare('SELECT * FROM mod_appeals WHERE id=?').bind(Number(id)).first();
+  if (!r) return { error: 'Appeal not found.' };
+  await db.prepare('UPDATE mod_appeals SET status=?, answer=? WHERE id=?').bind(yes ? 'approved' : 'declined', answer || null, r.id).run();
+  let note;
+  if (yes) {
+    // The reports behind it never count again; the event goes; Swaps comes back if they're under the limit.
+    const v = await kvObj(env, MOD_VOIDED_KV); v[`${r.key}|${r.period}`] = Date.now(); await env.RATEBOARD_KV.put(MOD_VOIDED_KV, JSON.stringify(v));
+    await modReady(db);
+    await db.prepare('DELETE FROM mod_events WHERE key=? AND period=?').bind(r.key, Number(r.period)).run();
+    const st = await db.prepare('SELECT banned, resetAt FROM mod_state WHERE key=?').bind(r.key).first();
+    const left = await db.prepare("SELECT COUNT(*) AS n FROM mod_events WHERE key=? AND kind='strike' AND at >= ?").bind(r.key, Number((st && st.resetAt) || 0)).first();
+    if (st && st.banned && Number((left && left.n) || 0) < MOD_STRIKES) {
+      await db.prepare(SBLOCK_DDL).run(); await db.prepare('DELETE FROM swap_block WHERE key=?').bind(r.key).run();
+      await db.prepare('UPDATE mod_state SET banned=0 WHERE key=?').bind(r.key).run(); ACCESS_MEMO.delete(r.key); }
+    note = `Your appeal was accepted - the ${r.kind === 'warn' ? 'warning' : 'strike'} for ${modTime(r.period)} is removed.`;
+  } else note = `Your appeal for the ${r.kind === 'warn' ? 'warning' : 'strike'} on ${modTime(r.period)} was declined.`;
+  if (answer) note += '\n' + answer;
+  await addNote(db, r.key, 'mod', note);
+  if (dm) { const u = await db.prepare('SELECT hashId FROM swap_users WHERE key=?').bind(r.key).first();
+    const d = u && u.hashId && await db.prepare('SELECT channelId FROM swap_dm WHERE hashId=? AND channelId IS NOT NULL').bind(u.hashId).first();
+    if (d) await queueDm(db, d.channelId, [note], 'appeal ' + r.key); }
+  return { ok: true, key: r.key };
+}
+async function decideUnban(db, { id, key: k0, yes, answer, clear, note: say, dm }) {
+  await modReady(db);
+  const r = id ? await db.prepare('SELECT * FROM unban_requests WHERE id=?').bind(Number(id)).first() : null;
+  const key = (r && r.key) || String(k0 || '');
+  if (!key) return { error: 'Pick a request or member.' };
+  if (yes) {
+    await db.prepare(SBLOCK_DDL).run();
+    await db.prepare('DELETE FROM swap_block WHERE key=?').bind(key).run();
+    await db.prepare('INSERT INTO mod_state (key, resetAt, banned) VALUES (?, ?, 0) ON CONFLICT(key) DO UPDATE SET banned=0, resetAt=excluded.resetAt').bind(key, Date.now()).run();
+    ACCESS_MEMO.delete(key);
+  }
+  if (r) await db.prepare('UPDATE unban_requests SET status=?, answer=? WHERE id=?').bind(yes ? 'approved' : 'declined', answer || null, r.id).run();
+  const u = await db.prepare('SELECT hashId FROM swap_users WHERE key=?').bind(key).first();
+  const d = dm && u && u.hashId && await db.prepare('SELECT channelId FROM swap_dm WHERE hashId=? AND channelId IS NOT NULL').bind(u.hashId).first();
+  const note = (clear ? 'Your Swaps warnings and strikes have been cleared - you have a clean record.'
+    : yes ? 'Your Swaps access is back and your strikes are cleared. Turn your swaps back on at raxacademy.app/swaps'
+    : 'Your unban request was declined.') + (answer ? '\n' + answer : '');
+  if (say) await addNote(db, key, 'mod', note);
+  if (d) await queueDm(db, d.channelId, [note], 'unban ' + key);
+  return { ok: true, dm: !!d, key };
+}
+/* What the helper (functions/api/helper.js) uses, so it reads and closes things exactly as the admin page does. */
+export const HELPER_KIT = { rpAll: (...a) => rpAll(...a), closeItem: (...a) => closeItem(...a), decideAppeal, decideUnban, modReady, modRecord: (...a) => modRecord(...a), modTime: (...a) => modTime(...a),
+  addNote, pushTo: (...a) => pushTo(...a), swapDay: ms => swapDay(ms), sideDue: m => sideDue(m), RPM_DDL: () => RPM_DDL, APPEAL_DDL, matchCols, extraItems };
 // A member's own record: warnings, strikes, ban and unban request.
 async function modRecord(db, key) {
   await modReady(db);
@@ -12954,28 +13005,8 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
     await db.prepare(APPEAL_DDL).run();
     if (request.method === 'POST') {
       let b = {}; try { b = await request.json(); } catch (e) {}
-      const r = await db.prepare('SELECT * FROM mod_appeals WHERE id=?').bind(Number(b.id)).first();
-      if (!r) return json({ error: 'Appeal not found.' }, 404);
-      const yes = !!b.approve, answer = String(b.answer || '').trim().slice(0, 500);
-      await db.prepare('UPDATE mod_appeals SET status=?, answer=? WHERE id=?').bind(yes ? 'approved' : 'declined', answer || null, r.id).run();
-      let note;
-      if (yes) {
-        // The reports behind it never count again; the event goes; Swaps comes back if they're under the limit.
-        const v = await kvObj(env, MOD_VOIDED_KV); v[`${r.key}|${r.period}`] = Date.now(); await env.RATEBOARD_KV.put(MOD_VOIDED_KV, JSON.stringify(v));
-        await modReady(db);
-        await db.prepare('DELETE FROM mod_events WHERE key=? AND period=?').bind(r.key, Number(r.period)).run();
-        const st = await db.prepare('SELECT banned, resetAt FROM mod_state WHERE key=?').bind(r.key).first();
-        const left = await db.prepare("SELECT COUNT(*) AS n FROM mod_events WHERE key=? AND kind='strike' AND at >= ?").bind(r.key, Number((st && st.resetAt) || 0)).first();
-        if (st && st.banned && Number((left && left.n) || 0) < MOD_STRIKES) {
-          await db.prepare(SBLOCK_DDL).run(); await db.prepare('DELETE FROM swap_block WHERE key=?').bind(r.key).run();
-          await db.prepare('UPDATE mod_state SET banned=0 WHERE key=?').bind(r.key).run(); ACCESS_MEMO.delete(r.key); }
-        note = `Your appeal was accepted - the ${r.kind === 'warn' ? 'warning' : 'strike'} for ${modTime(r.period)} is removed.`;
-      } else note = `Your appeal for the ${r.kind === 'warn' ? 'warning' : 'strike'} on ${modTime(r.period)} was declined.`;
-      if (answer) note += '\n' + answer;
-      await addNote(db, r.key, 'mod', note);
-      const u = await db.prepare('SELECT hashId FROM swap_users WHERE key=?').bind(r.key).first();
-      const d = u && u.hashId && await db.prepare('SELECT channelId FROM swap_dm WHERE hashId=? AND channelId IS NOT NULL').bind(u.hashId).first();
-      if (d) await queueDm(db, d.channelId, [note], 'appeal ' + r.key);
+      const r = await decideAppeal(env, db, b.id, !!b.approve, String(b.answer || '').trim().slice(0, 500), true);
+      if (r.error) return json(r, 404);
     }
     const rows = ((await db.prepare("SELECT a.*, u.rsUser FROM mod_appeals a LEFT JOIN swap_users u ON u.key = a.key ORDER BY CASE WHEN a.status='open' THEN 0 ELSE 1 END, a.id DESC LIMIT 60").all()).results) || [];
     return json({ rows: rows.map(r => ({ ...r, when: modTime(r.period) })) });
@@ -13012,27 +13043,9 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
   }
   if (op === 'modunban' && request.method === 'POST') {
     if (!acc.admin) return forbidden('Admin only.');
-    await modReady(db);
     let b = {}; try { b = await request.json(); } catch (e) {}
-    const r = b.id ? await db.prepare('SELECT * FROM unban_requests WHERE id=?').bind(Number(b.id)).first() : null;
-    const key = (r && r.key) || String(b.key || '');
-    if (!key) return json({ error: 'Pick a request or member.' }, 400);
-    const yes = b.approve !== false, answer = String(b.answer || '').trim().slice(0, 500);
-    if (yes) {
-      await db.prepare(SBLOCK_DDL).run();
-      await db.prepare('DELETE FROM swap_block WHERE key=?').bind(key).run();
-      await db.prepare('INSERT INTO mod_state (key, resetAt, banned) VALUES (?, ?, 0) ON CONFLICT(key) DO UPDATE SET banned=0, resetAt=excluded.resetAt').bind(key, Date.now()).run();
-      ACCESS_MEMO.delete(key);
-    }
-    if (r) await db.prepare('UPDATE unban_requests SET status=?, answer=? WHERE id=?').bind(yes ? 'approved' : 'declined', answer || null, r.id).run();
-    const u = await db.prepare('SELECT hashId FROM swap_users WHERE key=?').bind(key).first();
-    const d = u && u.hashId && await db.prepare('SELECT channelId FROM swap_dm WHERE hashId=? AND channelId IS NOT NULL').bind(u.hashId).first();
-    const note = (b.clear ? 'Your Swaps warnings and strikes have been cleared - you have a clean record.'
-      : yes ? 'Your Swaps access is back and your strikes are cleared. Turn your swaps back on at raxacademy.app/swaps'
-      : 'Your unban request was declined.') + (answer ? '\n' + answer : '');
-    if (b.notify !== false) await addNote(db, key, 'mod', note);
-    if (d && b.notify !== false) await queueDm(db, d.channelId, [note], 'unban ' + key);
-    return json({ ok: true, dm: !!d });
+    const r = await decideUnban(db, { id: b.id, key: b.key, yes: b.approve !== false, answer: String(b.answer || '').trim().slice(0, 500), clear: b.clear, note: b.notify !== false, dm: b.notify !== false });
+    return json(r, r.error ? 400 : 200);
   }
   if (op === 'blocks') {
     if (!acc.admin) return forbidden('Admin only.');

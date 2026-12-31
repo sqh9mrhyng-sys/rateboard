@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Feature requests - Rax Academy</title>
+<!-- Dennis's daily form (2026-12-30): every open feature request with how Claude would build it, and three answers.
+     Nothing here does anything until Submit form is pressed. Owner only: the page is empty for anyone else (/api/helper). -->
+<style>
+  :root{--bg:#141925;--panel:#1b2231;--panel2:#232c3f;--line:#2c3549;--ink:#e9e7e1;--mute:#9aa3b5;--accent:#E8A33D;--good:#3fbf7f;--bad:#e5534b}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  a{color:var(--accent)} [hidden]{display:none!important}
+  .wrap{max-width:760px;margin:0 auto;padding:14px 16px 230px}
+  h1{font-size:26px;margin:4px 0 2px;letter-spacing:-.02em} h2{font-size:17px;margin:30px 0 10px}
+  .note{color:var(--mute);font-size:14px} .lead{margin:0 0 18px;color:var(--mute)}
+  .rq{background:var(--panel);border:1px solid var(--line);border-radius:18px;margin:0 0 16px;overflow:hidden;transition:border-color .15s}
+  .rq[data-c=do]{border-color:var(--good)} .rq[data-c=decline]{border-color:var(--bad)} .rq[data-c=more]{border-color:var(--accent)}
+  .rq .hd{padding:16px 16px 14px} .rq h3{font-size:19px;line-height:1.3;margin:0 0 6px;word-break:break-word;letter-spacing:-.01em}
+  .rq .want{margin:0 0 8px;white-space:pre-wrap;word-break:break-word}
+  .rq .by{font-size:13.5px;color:var(--mute);margin:0}
+  .rq .say{margin:10px 0 0;padding:10px 12px;border-radius:12px;background:var(--panel2);font-size:15px;white-space:pre-wrap;word-break:break-word} .rq .say b{display:block;font-size:13px;color:var(--mute);font-weight:650}
+  .plan{border-top:1px solid var(--line);padding:14px 16px 16px;background:color-mix(in srgb,var(--panel2) 45%,transparent)}
+  .plan h4{margin:0 0 6px;font-size:15px} .plan p{margin:0 0 10px;font-size:15.5px;line-height:1.55} .plan ul{margin:0 0 10px;padding-left:20px;font-size:15.5px} .plan li{margin:0 0 5px}
+  .facts{display:grid;grid-template-columns:max-content 1fr;gap:5px 14px;margin:12px 0 0;font-size:14.5px} .facts dt{color:var(--mute)} .facts dd{margin:0;word-break:break-word}
+  .pick{display:grid;grid-template-columns:1fr 1.05fr 1.4fr;gap:8px;padding:12px 14px 16px;border-top:1px solid var(--line)}
+  html body .pick button{min-height:48px;padding:6px 8px;border-radius:12px!important;border:1px solid var(--line);background:var(--panel2);color:var(--ink);font:inherit;font-size:15px;font-weight:700;line-height:1.2;cursor:pointer;white-space:nowrap}
+  html body .pick button[aria-checked=true][data-c=do]{background:var(--good);border-color:var(--good);color:#06180f}
+  html body .pick button[aria-checked=true][data-c=decline]{background:var(--bad);border-color:var(--bad);color:#fff}
+  html body .pick button[aria-checked=true][data-c=more]{background:var(--accent);border-color:var(--accent);color:#1a1205}
+  button:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+  .sheet{background:var(--panel);border:1px solid var(--line);border-radius:16px;overflow:hidden} .ln{display:flex;justify-content:space-between;gap:14px;padding:12px 16px;border-bottom:1px solid var(--line);font-size:15px} .ln:last-child{border-bottom:0} .ln>span:first-child{min-width:0;word-break:break-word} .ln small{display:block;color:var(--mute);font-size:13.5px} .ln .r{white-space:nowrap;color:var(--mute);font-size:14px;font-weight:650} .ln .r.good{color:var(--good)} .ln .r.bad{color:color-mix(in srgb,var(--bad) 80%,var(--ink))}
+  .bar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom));width:min(760px,calc(100% - 24px));z-index:60;display:flex;align-items:center;gap:12px;padding:10px 10px 10px 16px;border-radius:18px;background:var(--panel2);border:1px solid var(--line);box-shadow:0 10px 30px rgba(0,0,0,.45)}
+  .bar p{margin:0;flex:1;min-width:0;font-size:14.5px;line-height:1.35} .bar p b{display:block;font-size:15.5px} .bar p span{color:var(--mute)}
+  html body .bar button{min-height:48px;padding:0 18px;border:0;border-radius:12px!important;background:var(--accent);color:#1a1205;font:inherit;font-weight:800;font-size:16px;cursor:pointer;white-space:nowrap} html body .bar button:disabled{background:var(--line);color:var(--mute);cursor:default}
+  .empty{text-align:center;padding:44px 20px;color:var(--mute);background:var(--panel);border:1px solid var(--line);border-radius:18px} .empty b{display:block;color:var(--ink);font-size:18px;margin:0 0 4px}
+  .ok{border:1px solid var(--good);border-radius:16px;padding:14px 16px;margin:0 0 18px} .ok b{display:block}
+  details{margin:28px 0 0} summary{cursor:pointer;font-weight:750;padding:8px 0;min-height:44px} .acc{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px 16px;border-top:1px solid var(--line)}
+  html body .acc button{min-height:44px;padding:0 16px;border-radius:12px!important;border:1px solid var(--line);background:var(--panel2);color:var(--ink);font:inherit;font-weight:700;font-size:15px;cursor:pointer;white-space:nowrap}
+  @media (min-width:900px){.bar{bottom:20px} .wrap{padding-bottom:130px}}
+  @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+<script src="/theme.js?v=7"></script>
+<script src="/nav.js?v=48"></script>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/img/favicon-48.png">
+<link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Rax Academy">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#141925">
+<meta name="robots" content="noindex">
+</head>
+<body>
+<div class="wrap">
+  <h1>Feature requests</h1>
+  <p class="lead" id="lead" role="status">Loading…</p>
+  <div id="said" class="ok" hidden></div>
+  <div id="ask"></div>
+  <div id="rest"></div>
+</div>
+<div class="bar" id="bar" hidden><p id="sum" aria-live="polite"></p><button type="button" id="go" disabled>Submit form</button></div>
+<script>
+const $ = q => document.querySelector(q), esc = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const tok = () => { try { return localStorage.getItem('ratebrd_token_v1') || ''; } catch (e) { return ''; } };
+const DK = 'rb_requests_draft_v1'; let D = null, PICK = {}, BUSY = false;
+try { PICK = JSON.parse(localStorage.getItem(DK) || '{}') || {}; } catch (e) {}
+const keep = () => { try { localStorage.setItem(DK, JSON.stringify(PICK)); } catch (e) {} };
+const call = async (op, body) => { try { const r = await fetch('/api/helper?op=' + op, { method: body ? 'POST' : 'GET', headers: { 'x-rb-token': tok(), ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined }); const j = await r.json().catch(() => ({ error: 'No answer from the site. Try again.' })); return r.ok ? j : { error: j.error || 'That didn\'t work. Try again.', status: r.status }; } catch (e) { return { error: 'No connection. Try again.' }; } };
+const day = t => new Date(t).toLocaleDateString([], { month: 'short', day: 'numeric' }), C = { do: 'Do it', decline: 'Decline', more: 'Ask for more' };
+// A plan is plain text: a line that starts with "- " is a bullet.
+const plan = t => { let h = '', ul = false; for (const l of String(t).split('\n').map(x => x.trim()).filter(Boolean)) { const b = /^[-•]\s+/.test(l); if (b !== ul) { h += b ? '<ul>' : '</ul>'; ul = b; } h += b ? `<li>${esc(l.replace(/^[-•]\s+/, ''))}</li>` : `<p>${esc(l)}</p>`; } return h + (ul ? '</ul>' : ''); };
+function card(x) { const c = PICK[x.ref] || '', said = (x.thread || []).map(m => `<div class="say"><b>${m.who === 'dennis' ? 'You' : '@' + esc(m.who)}, ${day(m.ts)}</b>${esc(m.text)}</div>`).join('');
+  return `<article class="rq" data-ref="${esc(x.ref)}" data-c="${c}"><div class="hd"><h3>${esc(x.title)}</h3>${x.detail ? `<p class="want">${esc(x.detail)}</p>` : ''}<p class="by">${x.by ? 'From @' + esc(x.by) + ', ' : ''}${day(x.ts)}${x.back ? '. They answered your question.' : ''}</p>${said}</div>
+    <div class="plan"><h4>How I'd do it</h4>${x.plan ? plan(x.plan) : '<p class="note">The plan for this one isn\'t written yet. You can still answer it.</p>'}${x.size || x.pages || x.watch ? `<dl class="facts">${x.size ? `<dt>Size</dt><dd>${esc(x.size)}</dd>` : ''}${x.pages ? `<dt>Where</dt><dd>${esc(x.pages)}</dd>` : ''}${x.watch ? `<dt>Watch for</dt><dd>${esc(x.watch)}</dd>` : ''}</dl>` : ''}</div>
+    <div class="pick" role="radiogroup" aria-label="Your answer to ${esc(x.title)}">${Object.entries(C).map(([k, l]) => `<button type="button" role="radio" data-c="${k}" aria-checked="${c === k}">${l}</button>`).join('')}</div></article>`; }
+function sum() { if (!D) return; const l = D.ask.map(x => PICK[x.ref]).filter(Boolean), n = k => l.filter(x => x === k).length, bits = [n('do') && `${n('do')} do it`, n('decline') && `${n('decline')} decline`, n('more') && `${n('more')} ask for more`].filter(Boolean).join(', ');
+  $('#bar').hidden = !D.ask.length; $('#go').disabled = BUSY || !l.length; $('#sum').innerHTML = `<b>${l.length} of ${D.ask.length} answered</b><span>${bits || 'Nothing is sent until you submit'}</span>`; }
+function draw() { const a = D.ask, ref = new Set(a.map(x => x.ref)); for (const k of Object.keys(PICK)) if (!ref.has(k)) delete PICK[k];
+  $('#lead').textContent = a.length ? `${a.length} to go through. Nothing happens until you press Submit form. Any you leave blank come back tomorrow.` : '';
+  $('#ask').innerHTML = a.length ? a.map(card).join('') : '<div class="empty"><b>All caught up</b>New requests show up here, and you get a notification at 10 AM Alaska time when there are any.</div>';
+  const row = (x, r, cls, sub) => `<div class="ln"><span>${esc(x.title)}${sub ? `<small>${esc(sub)}</small>` : ''}</span><span class="r ${cls || ''}">${r}</span></div>`, sec = (h, l) => l.length ? `<h2>${h}</h2><div class="sheet">${l.join('')}</div>` : '';
+  const when = t => new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  $('#rest').innerHTML = sec('Being built', D.going.map(x => row(x, x.state === 'building' ? 'Building' : 'Up next'))) + sec('Waiting on their answer', D.waiting.map(x => row(x, 'Asked ' + day(x.choiceAt), '', x.by ? '@' + x.by : ''))) + sec('Finished this week', D.past.map(x => row(x, x.state === 'done' ? 'Done' : 'Declined', x.state === 'done' ? 'good' : 'bad', x.result)))
+    + `<details><summary>What Claude has done on its own</summary><div class="sheet">${(D.log || []).map(x => `<div class="ln"><span>${esc(x.note || x.what)}<small>${esc(x.what)}</small></span><span class="r">${when(x.at)}</span></div>`).join('') || '<div class="ln"><span class="note">Nothing in the last 3 days.</span></div>'}
+      <div class="acc"><span>Claude's admin access is ${D.off ? 'off' : 'on'}<small class="note" style="display:block">It can read the inbox, close reports and decide appeals. It can't ban anyone or write messages.</small></span><button type="button" id="acc">${D.off ? 'Turn on' : 'Turn off'}</button></div></div></details>`;
+  sum(); }
+async function load() { if (!tok()) { location.href = '/?next=' + encodeURIComponent(location.pathname); return; } const j = await call('form');
+  if (j.error) { $('#lead').textContent = j.status === 403 ? 'This page is only for the site owner.' : j.error; $('#ask').innerHTML = j.status === 403 ? '' : '<div class="empty"><button type="button" id="again">Try again</button></div>'; return; } D = j; draw(); }
+document.addEventListener('click', async e => {
+  const p = e.target.closest('.pick button'); if (p) { const c = p.closest('.rq'), r = c.dataset.ref; PICK[r] === p.dataset.c ? delete PICK[r] : PICK[r] = p.dataset.c; c.dataset.c = PICK[r] || ''; c.querySelectorAll('.pick button').forEach(b => b.setAttribute('aria-checked', b.dataset.c === PICK[r])); keep(); sum(); return; }
+  if (e.target.id === 'again') return load();
+  if (e.target.id === 'acc') { e.target.disabled = true; const j = await call('access', { on: D.off }); if (j.error) { e.target.disabled = false; e.target.textContent = j.error; return; } D.off = j.off; await load(); const d = document.querySelector('details'); if (d) d.open = true; return; }
+  if (e.target.id === 'go' && !BUSY) { BUSY = true; $('#go').textContent = 'Sending…'; sum(); const answers = Object.fromEntries(D.ask.map(x => [x.ref, PICK[x.ref]]).filter(x => x[1])), j = await call('submit', { answers }); BUSY = false; $('#go').textContent = 'Submit form';
+    if (j.error) { sum(); $('#sum').innerHTML = `<b>Not sent</b><span>${esc(j.error)} Your answers are still here.</span>`; return; }
+    PICK = {}; keep(); const l = [j.do && `${j.do} to build`, j.decline && `${j.decline} declined, and they've been told`, j.more && `${j.more} asked to explain in more detail`].filter(Boolean); const S = $('#said'); S.hidden = false; S.innerHTML = `<b>Form submitted</b>${esc(l.join('. '))}.`; await load(); scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' }); }
+});
+load();
+</script>
+</body>
+</html>

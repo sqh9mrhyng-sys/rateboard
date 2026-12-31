@@ -924,121 +924,158 @@ const isDraw = s => /^(draw|tie|x)$/i.test(String(s || '').trim());
 const ufcIni = n => { const w = normTeam(n).split(' ').filter(Boolean); return w.length ? (w[0][0] + (w.length > 1 ? w[w.length - 1][0] : '')).toUpperCase() : ''; };
 const orDraw = l => /\bor draw\b/i.test(String(l || ''));
 const ESPN_SOCCER = ['eng.1', 'eng.2', 'esp.1', 'ita.1', 'ger.1', 'fra.1', 'usa.1', 'mex.1', 'ned.1', 'por.1', 'uefa.champions', 'uefa.europa'];
-/* Odds (2026-11-16, 5M-credit plan): The Odds API in the US, UK and EU regions (3 credits a call,
-   every book), pulled per sport on a schedule from its free events list: every 5 min when nothing
-   starts within 2 hours, every minute in the last 2 hours, every 40 s while a game is on (the
-   API's own refresh rate). Only sports and soccer leagues with an open Real market are pulled.
-   ESPN's DraftKings line comes along free each minute. */
-const PRED_DAY_BUDGET = 60000;   // 2026-11-21: was 15k; the plan is ~165k a day, ~15k was used
-async function predOdds(env) {
-  const K = 'pred_odds_v2'; let o = {}; try { o = JSON.parse((await env.RATEBOARD_KV.get(K)) || '{}') || {}; } catch (e) {}
-  if (o.lock && Date.now() - o.lock < 58000) return; o.lock = Date.now(); await env.RATEBOARD_KV.put(K, JSON.stringify(o));
-  const save = () => env.RATEBOARD_KV.put(K, JSON.stringify(o));
-  o.espn = o.espn || {}; o.api = o.api || {}; o.ev = o.ev || {}; o.due = o.due || {}; o.errs = [];
-  let real = {}; try { real = JSON.parse((await env.RATEBOARD_KV.get('pred_real_open')) || '{}') || {}; } catch (e) {}
-  const key = env.ODDS_API_KEY, api = (path, q = '') => fetch(`https://api.the-odds-api.com/v4/${path}?apiKey=${encodeURIComponent(key)}${q}`);
-  // ESPN, every minute: moneylines, and team codes -> names (college has no fixed list).
-  o.abbr = o.abbr || {}; const LC = {};   // live game clocks for long-shot in-game alerts (2026-11-23)
-  for (const sp of Object.keys(ESPN_PATH_PRED)) { if (!(real[sp] || []).length) continue;
-    try { /* ESPN's plain scoreboard can still be on yesterday early in the morning (no games = no logos,
-         2026-11-17), so ask for today and tomorrow by Eastern date. */
-      const ymd = t => new Date(t).toLocaleDateString('en-CA', { timeZone: 'America/New_York' }).replace(/-/g, '');
-      const evs = [], seenEv = new Set();
-      for (const dt of [ymd(Date.now()), ymd(Date.now() + 86400000)]) { try { const r = await fetch(`https://site.api.espn.com/apis/site/v2/sports/${ESPN_PATH_PRED[sp]}/scoreboard?dates=${dt}${sp === 'ncaaf' ? '&groups=80&limit=300' : sp === 'ncaam' ? '&groups=50&limit=400' : ''}`); const d = r.ok ? await r.json() : null;
-        for (const ev of ((d && d.events) || [])) if (!seenEv.has(ev.id)) { seenEv.add(ev.id); evs.push(ev); } } catch (e) {} }
-      const games = [], LIVE = [];
-      for (const ev of evs) { const c = (ev.competitions || [])[0] || {}, od = (c.odds || [])[0], h = (c.competitors || []).find(x => x.homeAway === 'home'), w = (c.competitors || []).find(x => x.homeAway === 'away');
-        if (!h || !w) continue;
-        for (const t of [h, w]) if (t.team && t.team.abbreviation) o.abbr[`${sp}:${t.team.abbreviation}`] = [t.team.displayName, t.team.shortDisplayName, t.team.location].filter(Boolean);
-        o.logo = o.logo || {}; for (const t of [h, w]) if (t.team && t.team.logo) { o.logo[`${sp}:${t.team.abbreviation}`] = t.team.logo; o.logo[`${sp}:${normTeam(t.team.displayName)}`] = t.team.logo; }
-        { const stt = ev.status || {}; if (stt.type && stt.type.state === 'in') LIVE.push({ n: [normTeam(h.team.displayName), normTeam(w.team.displayName)], ab: [h.team.abbreviation, w.team.abbreviation], per: Number(stt.period) || 0, clk: Number(stt.clock) || 0 }); }
-        if (!od) continue; const ml = od.moneyline || {}, mlOf = x => x && ((x.close && x.close.odds) || (x.open && x.open.odds));
-        const dh = decOf(mlOf(ml.home) || (od.homeTeamOdds && od.homeTeamOdds.moneyLine)), dw = decOf(mlOf(ml.away) || (od.awayTeamOdds && od.awayTeamOdds.moneyLine)); if (!dh || !dw) continue;
-        games.push({ names: [h.team.displayName, w.team.displayName], p: devig([[h.team.displayName, dh], [w.team.displayName, dw]]), src: `${(od.provider && od.provider.name) || 'ESPN'} (ESPN)`, start: ev.date }); }
-      o.espn[sp] = { at: Date.now(), games }; LC[sp] = { at: Date.now(), live: LIVE }; } catch (e) { o.errs.push(`${sp} espn ${e.message}`); }
-  }
-  // NHL (2026-12-09): live clocks and logos from the league's own API when ESPN couldn't be read.
-  if ((real.nhl || []).length && !(o.espn.nhl && o.espn.nhl.games && o.espn.nhl.games.length)) { try { const F = await import('../../lib/feeds.js'); const d = await F.nhlNow(env);
-    if (d && !d.stale) { LC.nhl = { at: d.at, live: d.games.filter(g => g.live && !g.intermission).map(g => ({ n: g.t.map(t => normTeam(t.n[0])), ab: g.t.map(t => t.ab), per: g.per, clk: g.clk })), src: 'nhl' };
-      o.logo = o.logo || {}; for (const g of d.games) for (const t of g.t) if (t.logo) { o.logo[`nhl:${t.ab}`] = t.logo; o.logo[`nhl:${normTeam(t.n[0])}`] = t.logo; } } } catch (e) {} }
-  try { await env.RATEBOARD_KV.put('pred_liveclock_v1', JSON.stringify(LC), { expirationTtl: 3600 }); } catch (e) {}
-  // FC club codes -> names (ESPN's team lists, every 6 hours, only while Real has an FC market open).
-  if ((real.soccer || []).length && (!o.socAbbrAt || !o.abbrL || Date.now() - o.socAbbrAt > 6 * 3600000)) { o.socAbbrAt = Date.now();
-    for (const lg of ESPN_SOCCER) { try { const r = await fetch(`https://site.api.espn.com/apis/site/v2/sports/soccer/${lg}/teams`); const d = r.ok ? await r.json() : null;
-        for (const t of ((((d || {}).sports || [])[0] || {}).leagues || [])[0] ? d.sports[0].leagues[0].teams || [] : []) { const tm = t.team || {}; if (!tm.abbreviation) continue;
-          const k = `soccer:${tm.abbreviation}`, l = new Set(o.abbr[k] || []); for (const n of [tm.displayName, tm.shortDisplayName, tm.name, tm.location]) if (n) l.add(n); o.abbr[k] = [...l].slice(0, 12);
-          // Also kept per league (2026-11-25): a code like MUN is Man United in England and Bayern in Germany.
-          o.abbrL = o.abbrL || {}; (o.abbrL[lg] = o.abbrL[lg] || {})[tm.abbreviation] = [tm.displayName, tm.shortDisplayName, tm.name, tm.location].filter(Boolean);
-          if (tm.logos && tm.logos[0] && tm.logos[0].href) { o.logo = o.logo || {}; o.logo[k] = tm.logos[0].href; o.logo[`soccer:${normTeam(tm.displayName)}`] = tm.logos[0].href; } } } catch (e) {} }
-    o.soccerAt = 0; }
-  if (!key) { o.lock = 0; await save(); return; }
-  // Which Odds API sports to watch: the fixed ones with an open Real market, plus soccer leagues
-  // whose events match an open Real soccer market (looked up free, every 30 min).
-  const keys = new Set(); for (const sp of Object.keys(ODDS_SPORT)) if ((real[sp] || []).length) keys.add(ODDS_SPORT[sp]);
-  if ((real.soccer || []).length) {
-    if (!o.soccerAt || Date.now() - o.soccerAt > 30 * 60000) { o.soccerAt = Date.now(); o.soccerKeys = [];
-      try { const all = await (await api('sports')).json(); const sk = (Array.isArray(all) ? all : []).filter(x => /^soccer_/.test(x.key) && x.active && !x.has_outrights).map(x => x.key);
-        for (const k of sk) { try { const ev = await (await api(`sports/${k}/events`)).json();
-            if ((Array.isArray(ev) ? ev : []).some(e => (real.soccer || []).some(m => { const sd = m.sides.filter(s => !isDraw(s.label)), tm = [e.home_team, e.away_team];
-              const hitOf = s => { const cd = String(s.label || '').split(' ')[0], al = [...(s.al || []), ...(o.abbr[`soccer:${cd}`] || []), ODDS_TEAMS.soccer[cd]].filter(Boolean); return tm.find(n => sideHits(al, n)) || null; };
-              const h = sd.map(hitOf); if (h.every(Boolean)) return true;
-              return sd.length === 2 && h.filter(Boolean).length === 1 && (() => { const j = h[0] ? 1 : 0, other = tm.find(n => n !== h[1 - j]); return !!other && socCompat(String(sd[j].label || '').split(' ')[0], other); })(); }))) o.soccerKeys.push(k);
-            if (Array.isArray(ev)) o.ev[k] = { at: Date.now(), list: ev.map(e => ({ s: e.commence_time })) }; } catch (e) {} await sleep(250); } } catch (e) { o.errs.push(`soccer list ${e.message}`); } }
-    for (const k of (o.soccerKeys || [])) keys.add(k);
-  }
-  o.keys = [...keys];
-  // Within this minute: pull each sport whenever it's due (checked every 10 s).
-  const t0 = Date.now();
-  while (Date.now() - t0 < 54000) {
-    for (const k of keys) { __bc('predOdds', k);
-      // The free events list, every 10 min, gives the start times.
-      if (!o.ev[k] || Date.now() - o.ev[k].at > 10 * 60000) { try { const ev = await (await api(`sports/${k}/events`)).json(); if (Array.isArray(ev)) o.ev[k] = { at: Date.now(), list: ev.map(e => ({ s: e.commence_time })) }; } catch (e) {} }
-      const now = Date.now(), starts = ((o.ev[k] || {}).list || []).map(e => Date.parse(e.s)).filter(Number.isFinite);
-      const live = starts.some(s => s <= now && now < s + predLen(k) * 3600000), soon = starts.some(s => s > now && s - now < 2 * 3600000);
-      /* 2026-11-18 (Dennis: up to 5x the credits for speed): live every 13 s (API refreshes ~40 s, so a new line
-         shows ~7 s late on average), last 2 h every 30 s and earlier every 60 s (pregame refresh ~60 s).
-         Budget: 15k credits a day (~5x the old ~3k pace, ~9% of the 5M month); past it, back to the old pace. */
-      const dayUsed = (Number(o.used) || 0) - ((o.clog || {})[ET_DAY_FMT.format(new Date())] ?? (Number(o.used) || 0)), fast = dayUsed < PRED_DAY_BUDGET;
-      const every = fast ? (live ? 13000 : soon ? 30000 : 60000) : (live ? 20000 : soon ? 60000 : 300000);
-      if (o.due[k] && now - o.due[k] < every) continue;
-      o.due[k] = now;
-      /* Spreads (Dennis, 2026-11-23: Real added spread markets): asked for only while Real has a spread market open
-         in that sport (it doubles the credits for the pull). Each book's own line and prices are kept. */
-      const wantSp = Object.entries(real._spread || {}).some(([sp, on]) => on && (ODDS_SPORT[sp] === k || (sp === 'soccer' && /^soccer_/.test(k))));
-      try { const r = await api(`sports/${k}/odds`, `&bookmakers=${predBooks(k).join(',')}&markets=h2h${wantSp ? ',spreads' : ''}&oddsFormat=decimal`);
-        o.credits = r.headers.get('x-requests-remaining') || o.credits; o.used = r.headers.get('x-requests-used') || o.used;
-        { const d = ET_DAY_FMT.format(new Date()); o.clog = o.clog || {}; if (!o.clog[d]) { o.clog[d] = Number(o.used) || 0; const ks = Object.keys(o.clog).sort(); while (ks.length > 40) delete o.clog[ks.shift()]; } }   // credits used at each day's first pull, for the pace
-        if (!r.ok) { o.errs.push(`${k} odds ${r.status}`); continue; }
-        const games = [], spreads = [];
-        for (const e of await r.json()) { const books = [], refs = [], isLive = Date.parse(e.commence_time) <= Date.now();
-          { const sb = [];
-            for (const bk of (e.bookmakers || [])) { const ms = (bk.markets || []).find(x => x.key === 'spreads'), ou = (ms && ms.outcomes) || [];
-              if (ou.length !== 2 || !ou.every(x => x.price > 1 && Number.isFinite(Number(x.point)))) continue;
-              const upd = Date.parse(ms.last_update || bk.last_update || 0); if (!Number.isFinite(upd) || Date.now() - upd > (isLive ? 2 : 90) * 60000) continue;
-              if (isLive && bk.key === 'pinnacle' && !/^soccer_/.test(k)) continue;
-              if (PRED_REF[bk.key]) continue;
-              sb.push({ t: bk.title, w: predW(k, bk.key), u: upd, pt: Object.fromEntries(ou.map(x => [x.name, Number(x.point)])), d: Object.fromEntries(ou.map(x => [x.name, x.price])), p: devig(ou.map(x => [x.name, x.price])) }); }
-            if (sb.length) spreads.push({ names: [e.home_team, e.away_team].filter(Boolean), start: e.commence_time, live: isLive, bk: sb }); }
-          for (const bk of (e.bookmakers || [])) { const mk0 = (bk.markets || []).find(x => x.key === 'h2h') || {}, ou = mk0.outcomes || [];
-            // A line that hasn't moved in a while is stale: 3 min while live, 90 min before.
-            const upd = Date.parse(mk0.last_update || bk.last_update || 0); if (!Number.isFinite(upd) || Date.now() - upd > (isLive ? 2 : 90) * 60000) continue;
-            if (isLive && bk.key === 'pinnacle' && !/^soccer_/.test(k)) continue;   // pregame only on US sports: its live line lags there (Dennis, 2026-11-16); its soccer line is the sharpest
-            if (ou.length >= 2 && ou.every(x => x.price > 1)) (PRED_REF[bk.key] ? refs : books).push({ key: bk.key, title: bk.title, u: upd, raw: Object.fromEntries(ou.map(x => [x.name, x.price])), p: devig(ou.map(x => [x.name, x.price])) }); }
-          if (!books.length && !refs.length) continue;
-          const names = Object.keys((books[0] || refs[0]).p);
-          if (books.length) { const fair = {}; let wt = 0; for (const b of books) wt += predW(k, b.key);
-            for (const n of names) fair[n] = books.reduce((a, b) => a + predW(k, b.key) * (b.p[n] || 0), 0) / wt;
-            games.push({ names, p: fair, src: books.length === 1 ? books[0].title : `${books.length} books`, start: e.commence_time, live: isLive, books: books.map(b => b.title), bk: books.map(b => ({ t: b.title, w: predW(k, b.key), u: b.u, p: b.p, d: b.raw })) }); }
-          for (const b of refs) games.push({ names, p: b.p, src: b.title, ref: true, start: e.commence_time, live: isLive }); }
-        o.api[k] = { at: Date.now(), games, spreads, live, every }; } catch (e) { o.errs.push(`${k} odds ${e.message}`); }
-      await sleep(300);
-    }
-    o.lock = Date.now(); await save();
-    await sleep(5000);
-  }
-  o.lock = 0; await save();
+/* Live prices without the holes (2026-12-31, member report: "does not refresh live odds fast enough"). Until now each
+   minute's tick started its own odds loop and its own Real loop, held off by a lock in the KV. An odds loop ran past its
+   minute (ESPN first, then 54 s), so the next tick found the lock and left: odds were pulled for one minute and then not
+   for most of the next. Nothing had a time limit either, so one answer that never came held everything, and when that
+   loop woke up it saved its old copy over the newer one (games ended with odds 9 to 17 minutes old on Dec 30).
+   Now everything lives in this process's memory (PS), shared by every tick, and each step runs on its own clock:
+   - the newest tick takes over from the last one with no gap; anything already being read is finished once, by one owner
+   - each Odds API key and each Real list is read on its own (live first, a few at a time), with a time limit
+   - prices are worked out again as soon as either side has news, not at the next 10-second round
+   - ESPN, the league search and housekeeping run beside it, once a minute, and never hold prices up
+   - the big odds store (about 670KB) is saved every 30 s, only to survive a restart. It was saved every 5-6 s. */
+const PS = { gen: 0, o: null, open: {}, sp: {}, pulls: new Set(), reads: new Set(), gk: new WeakMap(), lk: null, unk: {}, errO: {}, bytes: {}, ti: 0, hold: 0, hold429: 0, SL: null, slSave: false, slAt: 0, slipRows: [],
+  recent: null, recentAt: 0, dirty: false, pubAt: 0, anyOpen: true, live: false, v: '', evAt: 0, openTxt: '', openAt: 0, oSave: false, oAt: 0, chores: 0, alerting: 0, alertAt: 0, pauseAt: 0 };
+// f(signal), given up on (and its request dropped) after ms. The limit covers the whole answer, not just its start.
+const predTimed = (ms, f) => { const c = new AbortController(); let t; return Promise.race([f(c.signal), new Promise((_, no) => { t = setTimeout(() => { no(new Error('timed out')); c.abort(); }, ms); })]).finally(() => clearTimeout(t)); };
+const predJson = (u, ms = 8000) => predTimed(ms, async signal => { const r = await fetch(u, { signal }); return r.ok ? r.json() : null; });
+const oddsUrl = (env, path, q = '') => `https://api.the-odds-api.com/v4/${path}?apiKey=${encodeURIComponent(env.ODDS_API_KEY)}${q}`;
+async function predLoad(env) {
+  if (PS.o) return; const kv = async k => { try { return JSON.parse((await env.RATEBOARD_KV.get(k)) || '{}') || {}; } catch (e) { return {}; } };
+  const [o, open, SL, recent] = [await kv('pred_odds_v2'), await kv('pred_real_open'), await kv('pred_slip_v1'), await kv('pred_recent_v1')];
+  if (PS.o) return; o.lock = 0; o.espn = o.espn || {}; o.api = o.api || {}; o.ev = o.ev || {}; o.due = o.due || {}; o.abbr = o.abbr || {}; o.errs = [];
+  for (const [k, a] of Object.entries(o.api)) for (const g of [...((a || {}).games || []), ...((a || {}).spreads || [])]) PS.gk.set(g, k);
+  PS.open = open; PS.SL = SL; PS.recent = recent; PS.o = o;
 }
-/* Real's markets every 10 seconds, taking turns between account 1 and account 2 (the bot's account
+/* The things that don't carry prices, once a minute: ESPN (live clocks, team codes and logos, free), FC leagues, tidying. */
+async function predChores(env) {
+  if (PS.chores && Date.now() - PS.chores < 5 * 60000) return; const me = PS.chores = Date.now(), o = PS.o, real = PS.open;
+  try {
+    // ESPN, every minute: moneylines, and team codes -> names (college has no fixed list).
+    o.abbr = o.abbr || {}; const LC = {};   // live game clocks for long-shot in-game alerts (2026-11-23)
+    for (const sp of Object.keys(ESPN_PATH_PRED)) { if (!(real[sp] || []).length) continue;
+      try { /* ESPN's plain scoreboard can still be on yesterday early in the morning (no games = no logos,
+           2026-11-17), so ask for today and tomorrow by Eastern date. */
+        const ymd = t => new Date(t).toLocaleDateString('en-CA', { timeZone: 'America/New_York' }).replace(/-/g, '');
+        const evs = [], seenEv = new Set();
+        for (const dt of [ymd(Date.now()), ymd(Date.now() + 86400000)]) { try { const d = await predJson(`https://site.api.espn.com/apis/site/v2/sports/${ESPN_PATH_PRED[sp]}/scoreboard?dates=${dt}${sp === 'ncaaf' ? '&groups=80&limit=300' : sp === 'ncaam' ? '&groups=50&limit=400' : ''}`);
+          for (const ev of ((d && d.events) || [])) if (!seenEv.has(ev.id)) { seenEv.add(ev.id); evs.push(ev); } } catch (e) {} }
+        const games = [], LIVE = [];
+        for (const ev of evs) { const c = (ev.competitions || [])[0] || {}, od = (c.odds || [])[0], h = (c.competitors || []).find(x => x.homeAway === 'home'), w = (c.competitors || []).find(x => x.homeAway === 'away');
+          if (!h || !w) continue;
+          for (const t of [h, w]) if (t.team && t.team.abbreviation) o.abbr[`${sp}:${t.team.abbreviation}`] = [t.team.displayName, t.team.shortDisplayName, t.team.location].filter(Boolean);
+          o.logo = o.logo || {}; for (const t of [h, w]) if (t.team && t.team.logo) { o.logo[`${sp}:${t.team.abbreviation}`] = t.team.logo; o.logo[`${sp}:${normTeam(t.team.displayName)}`] = t.team.logo; }
+          { const stt = ev.status || {}; if (stt.type && stt.type.state === 'in') LIVE.push({ n: [normTeam(h.team.displayName), normTeam(w.team.displayName)], ab: [h.team.abbreviation, w.team.abbreviation], per: Number(stt.period) || 0, clk: Number(stt.clock) || 0 }); }
+          if (!od) continue; const ml = od.moneyline || {}, mlOf = x => x && ((x.close && x.close.odds) || (x.open && x.open.odds));
+          const dh = decOf(mlOf(ml.home) || (od.homeTeamOdds && od.homeTeamOdds.moneyLine)), dw = decOf(mlOf(ml.away) || (od.awayTeamOdds && od.awayTeamOdds.moneyLine)); if (!dh || !dw) continue;
+          games.push({ names: [h.team.displayName, w.team.displayName], p: devig([[h.team.displayName, dh], [w.team.displayName, dw]]), src: `${(od.provider && od.provider.name) || 'ESPN'} (ESPN)`, start: ev.date }); }
+        o.espn[sp] = { at: Date.now(), games }; LC[sp] = { at: Date.now(), live: LIVE }; } catch (e) {}
+    }
+    // NHL (2026-12-09): live clocks and logos from the league's own API when ESPN couldn't be read.
+    if ((real.nhl || []).length && !(o.espn.nhl && o.espn.nhl.games && o.espn.nhl.games.length)) { try { const F = await import('../../lib/feeds.js'); const d = await F.nhlNow(env);
+      if (d && !d.stale) { LC.nhl = { at: d.at, live: d.games.filter(g => g.live && !g.intermission).map(g => ({ n: g.t.map(t => normTeam(t.n[0])), ab: g.t.map(t => t.ab), per: g.per, clk: g.clk })), src: 'nhl' };
+        o.logo = o.logo || {}; for (const g of d.games) for (const t of g.t) if (t.logo) { o.logo[`nhl:${t.ab}`] = t.logo; o.logo[`nhl:${normTeam(t.n[0])}`] = t.logo; } } } catch (e) {} }
+    try { await env.RATEBOARD_KV.put('pred_liveclock_v1', JSON.stringify(LC), { expirationTtl: 3600 }); } catch (e) {}
+    // FC club codes -> names (ESPN's team lists, every 6 hours, only while Real has an FC market open).
+    if ((real.soccer || []).length && (!o.socAbbrAt || !o.abbrL || Date.now() - o.socAbbrAt > 6 * 3600000)) { o.socAbbrAt = Date.now();
+      for (const lg of ESPN_SOCCER) { try { const d = await predJson(`https://site.api.espn.com/apis/site/v2/sports/soccer/${lg}/teams`);
+          for (const t of ((((d || {}).sports || [])[0] || {}).leagues || [])[0] ? d.sports[0].leagues[0].teams || [] : []) { const tm = t.team || {}; if (!tm.abbreviation) continue;
+            const k = `soccer:${tm.abbreviation}`, l = new Set(o.abbr[k] || []); for (const n of [tm.displayName, tm.shortDisplayName, tm.name, tm.location]) if (n) l.add(n); o.abbr[k] = [...l].slice(0, 12);
+            // Also kept per league (2026-11-25): a code like MUN is Man United in England and Bayern in Germany.
+            o.abbrL = o.abbrL || {}; (o.abbrL[lg] = o.abbrL[lg] || {})[tm.abbreviation] = [tm.displayName, tm.shortDisplayName, tm.name, tm.location].filter(Boolean);
+            if (tm.logos && tm.logos[0] && tm.logos[0].href) { o.logo = o.logo || {}; o.logo[k] = tm.logos[0].href; o.logo[`soccer:${normTeam(tm.displayName)}`] = tm.logos[0].href; } } } catch (e) {} }
+      o.soccerAt = 0; }
+    if (env.ODDS_API_KEY) await predSoccerKeys(env); PS.oSave = true;
+  } catch (e) {} finally { if (PS.chores === me) PS.chores = 0; }
+}
+// The soccer leagues whose events match an open Real soccer market (looked up free, every 30 min).
+async function predSoccerKeys(env) {
+  const o = PS.o, real = PS.open, api = path => predJson(oddsUrl(env, path)); if (!(real.soccer || []).length) return;
+  if (!o.soccerAt || Date.now() - o.soccerAt > 30 * 60000) { o.soccerAt = Date.now(); const found = [];
+    try { const all = await api('sports'); const sk = (Array.isArray(all) ? all : []).filter(x => /^soccer_/.test(x.key) && x.active && !x.has_outrights).map(x => x.key);
+      for (const k of sk) { try { const ev = await api(`sports/${k}/events`);
+          if ((Array.isArray(ev) ? ev : []).some(e => (real.soccer || []).some(m => { const sd = m.sides.filter(s => !isDraw(s.label)), tm = [e.home_team, e.away_team];
+            const hitOf = s => { const cd = String(s.label || '').split(' ')[0], al = [...(s.al || []), ...(o.abbr[`soccer:${cd}`] || []), ODDS_TEAMS.soccer[cd]].filter(Boolean); return tm.find(n => sideHits(al, n)) || null; };
+            const h = sd.map(hitOf); if (h.every(Boolean)) return true;
+            return sd.length === 2 && h.filter(Boolean).length === 1 && (() => { const j = h[0] ? 1 : 0, other = tm.find(n => n !== h[1 - j]); return !!other && socCompat(String(sd[j].label || '').split(' ')[0], other); })(); }))) found.push(k);
+          if (Array.isArray(ev)) o.ev[k] = { at: Date.now(), list: ev.map(e => ({ s: e.commence_time })) }; } catch (e) {} await sleep(250); } if (Array.isArray(all)) o.soccerKeys = found; } catch (e) { o.soccerAt = Date.now() - 25 * 60000; } }
+}
+// Which Odds API sports to watch: the fixed ones with an open Real market, plus the soccer leagues found above.
+function predKeys() { const real = PS.open || {}, keys = new Set(); for (const sp of Object.keys(ODDS_SPORT)) if ((real[sp] || []).length) keys.add(ODDS_SPORT[sp]);
+  if ((real.soccer || []).length) for (const k of (PS.o.soccerKeys || [])) keys.add(k); return [...keys]; }
+/* How often each sport is pulled. The Odds API refreshes about every 40 s live and 60 s before a game, but each book on its
+   own clock, so asking more often shows a new line sooner. Every pull costs the same (2 credits, 4 with spreads).
+   Live counts games open on Real, not any game in the league: a college game Real doesn't have used to put the whole
+   sport on the live pace, and a Real game in overtime dropped to the pregame pace once its usual length had passed.
+   Pace: live every 10 s until 60% of the day's budget is used, then every 13 s as before; over the budget, the old
+   slow pace (20 s / 60 s / 5 min). */
+const PRED_DAY_BUDGET = 60000;   // 2026-11-21: was 15k; the plan is ~165k a day, ~15k was used
+function predPace(k, now) {
+  const o = PS.o, len = predLen(k) * 3600000, sp = /^soccer_/.test(k) ? 'soccer' : Object.keys(ODDS_SPORT).find(s => ODDS_SPORT[s] === k);
+  const evs = ((o.ev[k] || {}).list || []).map(e => Date.parse(e.s)).filter(Number.isFinite), mine = (PS.lk || {})[k] || [], any = !PS.lk || PS.unk[sp];   // any: an open Real market with no known start
+  const live = mine.some(s => s <= now && now < s + 2 * len) || (any && evs.some(s => s <= now && now < s + len));
+  const soon = mine.concat(any ? evs : []).some(s => s > now && s - now < 2 * 3600000);
+  const used = (Number(o.used) || 0) - ((o.clog || {})[ET_DAY_FMT.format(new Date(now))] ?? (Number(o.used) || 0)), over = used >= PRED_DAY_BUDGET;
+  return { live, soon, every: over ? (live ? 20000 : soon ? 60000 : 300000) : live ? (used < PRED_DAY_BUDGET * 0.6 ? 10000 : 13000) : soon ? 30000 : 60000 };
+}
+async function predEvents(env, k) { const ev = await predJson(oddsUrl(env, `sports/${k}/events`)); if (Array.isArray(ev)) PS.o.ev[k] = { at: Date.now(), list: ev.map(e => ({ s: e.commence_time })) }; }
+async function predPull(env, k, pace) {
+  const o = PS.o, t0 = Date.now(); o.due[k] = t0; PS.pulls.add(k);
+  try {
+    /* Spreads (Dennis, 2026-11-23: Real added spread markets): asked for only while Real has a spread market open
+       in that sport (it doubles the credits for the pull). Each book's own line and prices are kept. */
+    const wantSp = Object.entries(PS.open._spread || {}).some(([sp, on]) => on && (ODDS_SPORT[sp] === k || (sp === 'soccer' && /^soccer_/.test(k))));
+    const { st, list, left, used } = await predTimed(12000, async signal => { const r = await fetch(oddsUrl(env, `sports/${k}/odds`, `&bookmakers=${predBooks(k).join(',')}&markets=h2h${wantSp ? ',spreads' : ''}&oddsFormat=decimal`), { signal });
+      return { st: r.status, left: r.headers.get('x-requests-remaining'), used: r.headers.get('x-requests-used'), list: r.ok ? await r.json() : null }; });
+    o.credits = left || o.credits; o.used = used || o.used;
+    { const d = ET_DAY_FMT.format(new Date()); o.clog = o.clog || {}; if (!o.clog[d]) { o.clog[d] = Number(o.used) || 0; const ks = Object.keys(o.clog).sort(); while (ks.length > 40) delete o.clog[ks.shift()]; } }   // credits used at each day's first pull, for the pace
+    if (!list) { if (st === 429) o.due[k] = Date.now() + 20000; throw new Error(String(st)); }
+    const games = [], spreads = [];
+    for (const e of list) { const books = [], refs = [], isLive = Date.parse(e.commence_time) <= Date.now();
+      { const sb = [];
+        for (const bk of (e.bookmakers || [])) { const ms = (bk.markets || []).find(x => x.key === 'spreads'), ou = (ms && ms.outcomes) || [];
+          if (ou.length !== 2 || !ou.every(x => x.price > 1 && Number.isFinite(Number(x.point)))) continue;
+          const upd = Date.parse(ms.last_update || bk.last_update || 0); if (!Number.isFinite(upd) || Date.now() - upd > (isLive ? 2 : 90) * 60000) continue;
+          if (isLive && bk.key === 'pinnacle' && !/^soccer_/.test(k)) continue;
+          if (PRED_REF[bk.key]) continue;
+          sb.push({ t: bk.title, w: predW(k, bk.key), u: upd, pt: Object.fromEntries(ou.map(x => [x.name, Number(x.point)])), d: Object.fromEntries(ou.map(x => [x.name, x.price])), p: devig(ou.map(x => [x.name, x.price])) }); }
+        if (sb.length) spreads.push({ names: [e.home_team, e.away_team].filter(Boolean), start: e.commence_time, live: isLive, bk: sb }); }
+      for (const bk of (e.bookmakers || [])) { const mk0 = (bk.markets || []).find(x => x.key === 'h2h') || {}, ou = mk0.outcomes || [];
+        // A line that hasn't moved in a while is stale: 3 min while live, 90 min before.
+        const upd = Date.parse(mk0.last_update || bk.last_update || 0); if (!Number.isFinite(upd) || Date.now() - upd > (isLive ? 2 : 90) * 60000) continue;
+        if (isLive && bk.key === 'pinnacle' && !/^soccer_/.test(k)) continue;   // pregame only on US sports: its live line lags there (Dennis, 2026-11-16); its soccer line is the sharpest
+        if (ou.length >= 2 && ou.every(x => x.price > 1)) (PRED_REF[bk.key] ? refs : books).push({ key: bk.key, title: bk.title, u: upd, raw: Object.fromEntries(ou.map(x => [x.name, x.price])), p: devig(ou.map(x => [x.name, x.price])) }); }
+      if (!books.length && !refs.length) continue;
+      const names = Object.keys((books[0] || refs[0]).p);
+      if (books.length) { const fair = {}; let wt = 0; for (const b of books) wt += predW(k, b.key);
+        for (const n of names) fair[n] = books.reduce((a, b) => a + predW(k, b.key) * (b.p[n] || 0), 0) / wt;
+        games.push({ names, p: fair, src: books.length === 1 ? books[0].title : `${books.length} books`, start: e.commence_time, live: isLive, books: books.map(b => b.title), bk: books.map(b => ({ t: b.title, w: predW(k, b.key), u: b.u, p: b.p, d: b.raw })) }); }
+      for (const b of refs) games.push({ names, p: b.p, src: b.title, ref: true, start: e.commence_time, live: isLive }); }
+    for (const g of games) PS.gk.set(g, k); for (const g of spreads) PS.gk.set(g, k);
+    // `at` is when the answer was asked for, so the age shown is never flattering.
+    o.api[k] = { at: t0, games, spreads, live: pace.live, every: pace.every }; delete PS.errO[k]; PS.dirty = true;
+  } catch (e) { PS.errO[k] = `${k} odds ${String(e.message || e).slice(0, 60)}`; }
+  PS.pulls.delete(k); PS.oSave = true; __bc('predOdds', `${k} ${pace.live ? 'live ' : ''}${Date.now() - t0}ms${PS.errO[k] ? ' failed' : ''}`);
+}
+async function predOddsLoop(env, on) {
+  const o = PS.o;
+  while (on()) {
+    const now = Date.now(), keys = o.keys = predKeys();
+    if (env.ODDS_API_KEY) {
+      const due = keys.map(k => ({ k, p: predPace(k, now) }));
+      for (const { k, p } of due.sort((a, b) => b.p.live - a.p.live || (o.due[a.k] || 0) - (o.due[b.k] || 0))) {
+        if (PS.pulls.size >= 4) break; if (PS.pulls.has(k) || (o.due[k] && now - o.due[k] < p.every)) continue;
+        // The free events list, every 10 min, gives the start times. Read beside the odds, never before them.
+        if (!o.ev[k] || now - o.ev[k].at > 10 * 60000) { o.ev[k] = { list: [], ...o.ev[k], at: now }; predEvents(env, k).catch(() => { o.ev[k].at = now - 9 * 60000; }); }
+        predPull(env, k, p); }
+    }
+    for (const k of Object.keys(PS.errO)) if (!keys.includes(k)) delete PS.errO[k];
+    if (PS.oSave && now - PS.oAt >= 30000) { PS.oSave = false; PS.oAt = now; o.errs = Object.values(PS.errO); await env.RATEBOARD_KV.put('pred_odds_v2', JSON.stringify(o)); }
+    await sleep(keys.length ? 250 : 1000);
+  }
+}
+/* Real's markets every 10 seconds a sport, taking turns between account 1 and account 2 (the bot's account
    stays out so swap DMs never get slowed). Sports with nothing open are checked once a minute. */
 let predSlipTbl = false;
 /* Real's markets list, read with a size cap (2026-12-20: from 14:59 UTC Real's NHL list was so big that parsing it
@@ -1062,172 +1099,213 @@ async function realMarketsJson(r, sp, out) {
 /* Breadcrumbs (2026-12-20, finding the step that runs the jobs process out of memory): the latest step of each
    prediction job is kept in the job trace (server/app.mjs), written as it happens. */
 const __bc = (job, step) => { try { const R = globalThis.__jobBc || (globalThis.__jobBc = {}); R[job] = step + ' @' + new Date().toISOString().slice(14, 23); if (globalThis.__jobRunChanged) globalThis.__jobRunChanged(); } catch (e) {} };
-async function predReal(env) {
+async function predReadReal(env, sp, tok) {
+  const x = PS.sp[sp], t0 = Date.now(); x.try = t0; PS.reads.add(sp);
+  try {
+    const got = { errs: [], realBytes: PS.bytes };
+    const { status, j, wait } = await predTimed(25000, async signal => { const r = await fetch(`https://web.realapp.com/predictions/gamemarkets/${sp}`, { headers: rsHeaders(tok), signal });
+      return { status: r.status, wait: Number(r.headers.get('retry-after')) || 0, j: r.ok ? await realMarketsJson(r, sp, got) : null }; });
+    /* Asked to slow down: no Real list at all for 20 s, doubling to 2 minutes while it lasts. */
+    if (status === 429) { PS.hold429 = Math.min(PS.hold429 + 1, 4); PS.hold = Date.now() + Math.min(300000, Math.max(wait * 1000, Math.min(120000, 10000 * 2 ** PS.hold429))); }
+    if (status !== 200) throw new Error(String(status)); if (!j) throw new Error((got.errs[0] || 'no list').replace(`${sp} real `, ''));
+    PS.hold429 = 0; let mk = j.gameMarkets || [];
+    // Results for placed bets (2026-11-16): which side won each settled market, kept a week.
+    const st = mk.filter(m => m.isSettled && Array.isArray(m.outcomes) && m.outcomes.some(o => o.isWinner));
+    if (st.length) { try { const S = JSON.parse((await env.RATEBOARD_KV.get('pred_settled_v1')) || '{}') || {}; let ch = false;
+      for (const m of st) { const w = m.outcomes.findIndex(o => o.isWinner); if (S[m.id] == null || S[m.id].w !== w) { S[m.id] = { w, at: Date.now() }; ch = true; } }
+      if (ch) { for (const k of Object.keys(S)) if (Date.now() - S[k].at > 90 * 86400000) delete S[k]; await env.RATEBOARD_KV.put('pred_settled_v1', JSON.stringify(S)); } } catch (e) {} }
+    // Totals (over/under) aren't priced yet, so they're skipped; spreads get their own fair below (2026-11-23).
+    mk = mk.filter(m => !m.isSettled && Array.isArray(m.outcomes) && m.outcomes.length >= 2 && !isTotalMk(m) && !(m.outcomes.some(x => spLine(x.label) != null) && !isSpreadMk(m))); 
+    /* Slippage study (Dennis, 2026-11-17): how far Real's price moves per rax bet. Every read keeps each
+       open market's volume and price when either changed (2 hours a market), so the move per rax can be
+       measured from real bets instead of guessed. Field names are kept once to find Real's raw volume. */
+    try { if (mk.length && !(await env.RATEBOARD_KV.get('pred_mkeys_v1'))) { const m0 = mk[0]; await env.RATEBOARD_KV.put('pred_mkeys_v1', JSON.stringify({ px: mk.slice(0, 8).flatMap(m => (m.outcomes || []).map(o => [o.label, o.probability, o.priceLabel])),  m: Object.keys(m0), o: Object.keys((m0.outcomes || [])[0] || {}), num: Object.fromEntries(Object.entries(m0).filter(([, v]) => typeof v === 'number' || (typeof v === 'string' && /^[\d.,]+[kKmM]?$/.test(v)))) }), { expirationTtl: 86400 }); }
+      const SL = PS.SL; let ch = false;
+      const volOf = m => { for (const k of ['volume', 'totalVolume', 'volumeAmount', 'totalAmount']) if (Number.isFinite(Number(m[k])) && m[k] !== null && m[k] !== '') return Number(m[k]);
+        const d = String(m.volumeDisplay || '').replace(/,/g, '').match(/([\d.]+)\s*([kKmM]?)/); return d ? Number(d[1]) * (/k/i.test(d[2]) ? 1e3 : /m/i.test(d[2]) ? 1e6 : 1) : null; };
+      for (const m of mk) { if (m.isLocked) continue; const v = volOf(m), p0 = Number((m.outcomes[0] || {}).probability); if (!(v >= 0) || !(p0 > 0)) continue;
+        const L = SL[m.id] = SL[m.id] || { sp, s: [] }, last = L.s[L.s.length - 1];
+        if (!last || last[1] !== v || Math.abs(last[2] - p0) > 1e-6) { L.s.push([Date.now(), v, Math.round(p0 * 1e5) / 1e5]); ch = true;
+          if (last) PS.slipRows.push({ at: Date.now(), sp, mid: Number(m.id), vol: v, p: p0, dv: v - last[1], dp: Math.round((p0 - last[2]) * 1e5) / 1e5, gap: Date.now() - last[0], vd: String(m.volumeDisplay || '').slice(0, 16) }); }
+        L.s = L.s.filter(x => Date.now() - x[0] < 12 * 3600000).slice(-1500); }
+      for (const k of Object.keys(SL)) if (!SL[k].s.length || Date.now() - SL[k].s[SL[k].s.length - 1][0] > 14 * 3600000) { delete SL[k]; ch = true; }
+      if (ch) PS.slSave = true; } catch (e) {}
+    // Only the last 24 points of each market's price history are ever used, so only those are kept in memory.
+    x.mk = mk.map(m => ((m.probabilityHistory || []).length > 24 ? { ...m, probabilityHistory: m.probabilityHistory.slice(-24) } : m)); x.at = t0; x.err = null; x.fails = 0;
+  } catch (e) { x.err = `${sp} real ${String(e.message || e).slice(0, 80)}`; x.fails++;
+    // One failed read doesn't empty the page: the last prices stay up to 3 minutes, and show their age.
+    if (Date.now() - x.at > 3 * 60000) x.mk = []; }
+  x.done = true; PS.reads.delete(sp); PS.dirty = true; __bc('predReal', `${sp} ${x.mk.length} markets ${Date.now() - t0}ms${x.err ? ' failed' : ''}`);
+}
+// Every 10 s while anything is open, else once a minute. A read that failed waits longer each time (a refused login a full minute).
+const predRealEvery = x => (x.fails ? (/ 40[13]$/.test(x.err || '') ? 60000 : Math.min(60000, 10000 * 2 ** (x.fails - 1))) : x.mk.length && PS.anyOpen ? 10000 : 60000);
+async function predRealLoop(env, on) {
   const toks = [env.RS_AUTH_TOKEN, env.RS_MARKET_TOKEN].filter(t => typeof t === 'string' && t.length > 20); if (!toks.length) return;
-  const LK = 'pred_real_lock'; const lk = Number(await env.RATEBOARD_KV.get(LK)) || 0; if (Date.now() - lk < 55000) return; await env.RATEBOARD_KV.put(LK, String(Date.now()));
-  let ti = 0, prevMk = {};
-  for (let round = 0; round < 6; round++) {
-    const t0 = Date.now(); __bc('predReal', 'round ' + round + ' start');
-    let odds = {}; try { odds = JSON.parse((await env.RATEBOARD_KV.get('pred_odds_v2')) || '{}') || {}; } catch (e) {}
-    const out = { at: Date.now(), games: [], credits: odds.credits || null, used: odds.used || null, keys: odds.keys || [], errs: [...(odds.errs || [])] }, open = {};
-    const slipRows = [];   // this round's price/volume steps, saved to pred_slip_log below
-    for (const sp of PRED_SPORTS) {
-      let mk = prevMk[sp]; __bc('predReal', 'round ' + round + ' ' + sp + ' read');
-      if (round === 0 || (prevMk[sp] || []).length) {
-        mk = [];
-        try { const r = await fetch(`https://web.realapp.com/predictions/gamemarkets/${sp}`, { headers: rsHeaders(toks[ti++ % toks.length]) }); if (r.ok) { const j = await realMarketsJson(r, sp, out); mk = (j || {}).gameMarkets || []; } else out.errs.push(`${sp} real ${r.status}`); } catch (e) { out.errs.push(`${sp} real ${e.message}`); }
-        // Results for placed bets (2026-11-16): which side won each settled market, kept a week.
-        __bc('predReal', 'round ' + round + ' ' + sp + ' settled'); const st = mk.filter(m => m.isSettled && Array.isArray(m.outcomes) && m.outcomes.some(o => o.isWinner));
-        if (st.length) { try { const S = JSON.parse((await env.RATEBOARD_KV.get('pred_settled_v1')) || '{}') || {}; let ch = false;
-          for (const m of st) { const w = m.outcomes.findIndex(o => o.isWinner); if (S[m.id] == null || S[m.id].w !== w) { S[m.id] = { w, at: Date.now() }; ch = true; } }
-          if (ch) { for (const k of Object.keys(S)) if (Date.now() - S[k].at > 90 * 86400000) delete S[k]; await env.RATEBOARD_KV.put('pred_settled_v1', JSON.stringify(S)); } } catch (e) {} }
-        // Totals (over/under) aren't priced yet, so they're skipped; spreads get their own fair below (2026-11-23).
-        mk = mk.filter(m => !m.isSettled && Array.isArray(m.outcomes) && m.outcomes.length >= 2 && !isTotalMk(m) && !(m.outcomes.some(x => spLine(x.label) != null) && !isSpreadMk(m))); prevMk[sp] = mk;
-        /* Slippage study (Dennis, 2026-11-17): how far Real's price moves per rax bet. Every read keeps each
-           open market's volume and price when either changed (2 hours a market), so the move per rax can be
-           measured from real bets instead of guessed. Field names are kept once to find Real's raw volume. */
-        try { if (mk.length && !(await env.RATEBOARD_KV.get('pred_mkeys_v1'))) { const m0 = mk[0]; await env.RATEBOARD_KV.put('pred_mkeys_v1', JSON.stringify({ px: mk.slice(0, 8).flatMap(m => (m.outcomes || []).map(o => [o.label, o.probability, o.priceLabel])),  m: Object.keys(m0), o: Object.keys((m0.outcomes || [])[0] || {}), num: Object.fromEntries(Object.entries(m0).filter(([, v]) => typeof v === 'number' || (typeof v === 'string' && /^[\d.,]+[kKmM]?$/.test(v)))) }), { expirationTtl: 86400 }); }
-          __bc('predReal', 'round ' + round + ' ' + sp + ' slip read'); const SLs = (await env.RATEBOARD_KV.get('pred_slip_v1')) || '{}'; __bc('predReal', 'round ' + round + ' ' + sp + ' slip parse ' + Math.round(SLs.length / 104857.6) / 10 + 'MB'); const SL = JSON.parse(SLs) || {}; let ch = false;
-          const volOf = m => { for (const k of ['volume', 'totalVolume', 'volumeAmount', 'totalAmount']) if (Number.isFinite(Number(m[k])) && m[k] !== null && m[k] !== '') return Number(m[k]);
-            const d = String(m.volumeDisplay || '').replace(/,/g, '').match(/([\d.]+)\s*([kKmM]?)/); return d ? Number(d[1]) * (/k/i.test(d[2]) ? 1e3 : /m/i.test(d[2]) ? 1e6 : 1) : null; };
-          for (const m of mk) { if (m.isLocked) continue; const v = volOf(m), p0 = Number((m.outcomes[0] || {}).probability); if (!(v >= 0) || !(p0 > 0)) continue;
-            const L = SL[m.id] = SL[m.id] || { sp, s: [] }, last = L.s[L.s.length - 1];
-            if (!last || last[1] !== v || Math.abs(last[2] - p0) > 1e-6) { L.s.push([Date.now(), v, Math.round(p0 * 1e5) / 1e5]); ch = true;
-              if (last) slipRows.push({ at: Date.now(), sp, mid: Number(m.id), vol: v, p: p0, dv: v - last[1], dp: Math.round((p0 - last[2]) * 1e5) / 1e5, gap: Date.now() - last[0], vd: String(m.volumeDisplay || '').slice(0, 16) }); }
-            L.s = L.s.filter(x => Date.now() - x[0] < 12 * 3600000).slice(-1500); }
-          for (const k of Object.keys(SL)) if (!SL[k].s.length || Date.now() - SL[k].s[SL[k].s.length - 1][0] > 14 * 3600000) { delete SL[k]; ch = true; }
-          if (ch) await env.RATEBOARD_KV.put('pred_slip_v1', JSON.stringify(SL), { expirationTtl: 86400 }); } catch (e) {}
-      }
-      __bc('predReal', 'round ' + round + ' ' + sp + ' match ' + ((mk || []).length) + ' markets'); const names = ODDS_TEAMS[sp] || {}, abbr = odds.abbr || {};
-      const aliasOf = oc => [oc.key, oc.label, names[oc.key], ...(abbr[`${sp}:${oc.key}`] || [])].filter(Boolean);
-      open[sp] = (mk || []).filter(m => !m.isLocked && !isSpreadMk(m)).map(m => ({ id: m.id, sides: m.outcomes.map(oc => ({ label: oc.label, al: aliasOf(oc) })) }));
-      open._spread = open._spread || {}; open._spread[sp] = (mk || []).some(m => !m.isLocked && isSpreadMk(m));
-      const ssrcs = sp === 'soccer' ? (odds.keys || []).filter(k => /^soccer_/.test(k)).flatMap(k => ((odds.api || {})[k] || {}).spreads || []) : (((odds.api || {})[ODDS_SPORT[sp]] || {}).spreads || []);
-      const srcs = [];
-      if (sp === 'soccer') { for (const k of (odds.keys || []).filter(k => /^soccer_/.test(k))) srcs.push(...(((odds.api || {})[k] || {}).games || [])); }
-      else srcs.push(...(((odds.api || {})[ODDS_SPORT[sp]] || {}).games || []));
-      for (const m of (mk || [])) {
-        if (isSpreadMk(m)) {
-          const oc = m.outcomes, L = oc.map(x => spLine(x.label)), hit = (x, n) => sideHits(aliasOf(x), n);
-          let ev = null, map = null;
-          for (const g of ssrcs) { const mp = oc.map(x => g.names.find(n => hit(x, n))); if (mp.some(x => !x) || mp[0] === mp[1]) continue; ev = g; map = mp; break; }
-          const bk = [];
-          if (ev) for (const b of ev.bk) { const a = spAt(sp, b.p[map[0]], b.pt[map[0]], L[0], ev.live); if (!a || !(a.p > 0 && a.p < 1)) continue;
-            bk.push({ t: b.t, ln: a.exact ? null : b.pt[map[0]], w: (b.w || 1) * (a.exact ? 1 : 0.5), u: b.u, p: [Math.round(a.p * 1000) / 1000, Math.round((1 - a.p) * 1000) / 1000], d: a.exact ? [b.d[map[0]], b.d[map[1]]] : [null, null], x: a.exact ? 1 : 0 }); }
-          // Needs a real anchor: at least one book at Real's exact line, or three nearby ones.
-          const okBk = bk.some(b => b.x) || bk.length >= 3 ? bk : [];
-          const wt = okBk.reduce((a, b) => a + b.w, 0), fair = wt ? [0, 1].map(i => okBk.reduce((a, b) => a + b.w * b.p[i], 0) / wt) : [null, null];
-          if (wt && !(ev && ev.live) && oc.some((x, i) => x.probability > 0 && Math.abs(fair[i] - x.probability) > 0.25)) { okBk.length = 0; fair[0] = fair[1] = null; out.mismatch = (out.mismatch || 0) + 1; }   // wrong-game guard, as below
-          const oddsAt = sp === 'soccer' ? Math.max(0, ...(odds.keys || []).filter(k => /^soccer_/.test(k)).map(k => ((odds.api || {})[k] || {}).at || 0)) : (((odds.api || {})[ODDS_SPORT[sp]] || {}).at || null);
-          const hist = (m.probabilityHistory || []).slice(-24).map(h => Math.round(h.pA * 1000) / 1000), tn = i => (map && map[i]) || names[oc[i].key] || ((odds.abbr || {})[`${sp}:${oc[i].key}`] || [])[0] || oc[i].key || '';
-          const fmtL = v => (v > 0 ? '+' : '') + v;
-          out.games.push({ sport: sp, id: m.id, kind: 'spread', line: L[0], game: ((m.gameDisplay || {}).display || oc.map(x => x.key).join(' vs ')) + ' · Spread', path: (m.gameDisplay || {}).path || null,
-            link: `https://www.realapp.com/${routeId([36, 0, 0, Number(m.id)])}`, locked: !!m.isLocked, volume: m.volumeDisplay || null, vn: (() => { for (const k of ['volume', 'totalVolume', 'volumeAmount', 'totalAmount']) if (m[k] !== null && m[k] !== '' && Number.isFinite(Number(m[k]))) return Number(m[k]); return null; })(), start: ev ? ev.start : null, oddsAt, live: !!(ev && ev.live), hist,
-            sources: okBk.length ? [{ src: okBk.length === 1 ? okBk[0].t : `${okBk.length} books`, p: fair.map(v => Math.round(v * 1000) / 1000), books: okBk.map(b => b.t), bk: okBk }] : [], refs: [],
-            sides: oc.map((x, i) => ({ oid: x.id, key: x.key, label: x.label, logo: ((odds.logo || {})[`${sp}:${x.key}`]) || ((odds.logo || {})[`${sp}:${normTeam(tn(i))}`]) || null, name: `${fmtL(L[i])} ${tn(i)}`, color: x.backgroundColor || null, price: x.probability, fair: fair[i], ev: fair[i] != null && x.probability > 0 ? fair[i] / x.probability - 1 : null })) });
-          continue;
-        }
-        const oc = m.outcomes, found = [], inferred = new Set();
-        for (const g of srcs) {
-          const hit = (x, n) => sideHits(aliasOf(x), n) || (sp === 'ufc' && /^[A-Z]{2,3}$/.test(String(x.key || '')) && ufcIni(n) === String(x.key).toUpperCase());
-          const map = oc.map(x => isDraw(x.label) || isDraw(x.key) ? g.names.find(isDraw) : g.names.find(n => !isDraw(n) && hit(x, n)));
-          if (sp === 'soccer' && map.some(x => !x)) {   // one side recognised, the other side's code fits the opponent
-            const nd = oc.map((x, i) => i).filter(i => !(isDraw(oc[i].label) || isDraw(oc[i].key))), tm = g.names.filter(n => !isDraw(n));
-            if (nd.length === 2 && tm.length === 2) { const j = !map[nd[0]] && map[nd[1]] ? nd[0] : !map[nd[1]] && map[nd[0]] ? nd[1] : -1, k = j === nd[0] ? nd[1] : nd[0];
-              // ...and only when the known club has just this one game on the books' lists, so a league game can't stand in for a cup game.
-              if (j >= 0 && srcs.filter(x => x.names.includes(map[k])).length === 1) { const other = tm.find(n => n !== map[k]); if (other && socCompat(String(oc[j].key || oc[j].label || '').split(' ')[0], other)) { map[j] = other; inferred.add(other); m._inf = 1; } } } }
-          if (map.some(x => !x) || new Set(map).size !== map.length) continue;
-          // "X Win or Draw": X's chance plus the draw's (and the price for both together).
-          const dn = g.names.find(isDraw), pOf = (P, n, i) => (P[n] || 0) + (orDraw(oc[i].label) && dn ? (P[dn] || 0) : 0);
-          const dOf = (D, n, i) => orDraw(oc[i].label) && dn && D[n] > 1 && D[dn] > 1 ? Math.round(1 / (1 / D[n] + 1 / D[dn]) * 1000) / 1000 : D[n];
-          found.push({ names: map, src: g.src, p: map.map((n, i) => pOf(g.p, n, i)), start: g.start, live: g.live, books: g.books, ref: g.ref, bk: (g.bk || []).map(b => ({ t: b.t, w: b.w, u: b.u, p: map.map((n, i) => Math.round(pOf(b.p, n, i) * 1000) / 1000), d: map.map((n, i) => dOf(b.d, n, i)) })) });
-        }
-        if (inferred.size > 1) found.length = 0;   // the code fits more than one opponent: don't guess
-        /* Two different games matched one Real market (2026-11-25: MUN @ SCP got Bayern Munich v SC Paderborn and another
-           game averaged together - club codes like MUN mean different clubs in different leagues): sources more than
-           3 hours apart are different games, so nothing is priced rather than a blend. */
-        { const ts = found.map(f => Date.parse(f.start || '')).filter(Number.isFinite);
-          if (ts.length > 1 && Math.max(...ts) - Math.min(...ts) > 3 * 3600000) found.length = 0; }   // same-league pick removed: it chose Bayern v Paderborn for Real's MUN @ SCP, which isn't that game
-        if (m._inf && found.length) out.inferred = (out.inferred || 0) + 1;   // a count only, for health
-        // Fair chance: Pinnacle counts double when it's there, every other source once.
-        const refs = found.filter(f => f.ref), fnd = found.filter(f => !f.ref);
-        let wt = 0; const sum = oc.map(() => 0); for (const f of fnd) { const w0 = 1; wt += w0; f.p.forEach((v, i) => { sum[i] += w0 * v; }); }
-        const fair = wt ? sum.map(v => v / wt) : oc.map(() => null), st = (found.find(f => f.start) || {}).start || null;
-        /* Wrong-game guard (2026-11-25: VFB @ INT and MUN @ SCP were matched to other games and showed +126% / +138%).
-           Before a game, Real's price never sits 25+ points from the books' fair for the same game, so a gap that big
-           means the match is wrong: that market gets no fair at all rather than a fake edge. */
-        if (wt && !found.some(f => f.live) && oc.some((x, i) => x.probability > 0 && Math.abs(fair[i] - x.probability) > 0.25)) { fnd.length = 0; refs.length = 0; for (let i = 0; i < fair.length; i++) fair[i] = null; out.mismatch = (out.mismatch || 0) + 1; }
-        const oddsAt = sp === 'soccer' ? Math.max(0, ...(odds.keys || []).filter(k => /^soccer_/.test(k)).map(k => ((odds.api || {})[k] || {}).at || 0)) : (((odds.api || {})[ODDS_SPORT[sp]] || {}).at || null);
-        const hist = (m.probabilityHistory || []).slice(-24).map(h => Math.round(h.pA * 1000) / 1000);
-        out.games.push({ sport: sp, id: m.id, game: (m.gameDisplay || {}).display || oc.map(x => x.label).join(' vs '), path: (m.gameDisplay || {}).path || null,
-          link: `https://www.realapp.com/${routeId([36, 0, 0, Number(m.id)])}`, locked: !!m.isLocked, volume: m.volumeDisplay || null, vn: (() => { for (const k of ['volume', 'totalVolume', 'volumeAmount', 'totalAmount']) if (m[k] !== null && m[k] !== '' && Number.isFinite(Number(m[k]))) return Number(m[k]); return null; })(), start: st, oddsAt, live: !!(found.find(f => f.live)), hist,
-          sources: fnd.map(f => ({ src: f.src, p: f.p.map(v => Math.round(v * 1000) / 1000), books: f.books, bk: f.bk })), refs: refs.map(f => ({ src: f.src, p: f.p.map(v => Math.round(v * 1000) / 1000) })),
-          sides: oc.map((x, i) => ({ oid: x.id, key: x.key, label: x.label, logo: (sp === 'soccer' && found[0] && (odds.logo || {})[`${sp}:${normTeam(found[0].names[i] || '')}`]) || ((odds.logo || {})[`${sp}:${x.key}`]) || ((odds.logo || {})[`${sp}:${normTeam((found[0] && found[0].names[i]) || names[x.key] || '')}`]) || null, name: (((found[0] && found[0].names[i]) || names[x.key] || ((odds.abbr || {})[`${sp}:${x.key}`] || [])[0] || '') + (orDraw(x.label) ? ' or Draw' : '')) || names[x.key] || ((odds.abbr || {})[`${sp}:${x.key}`] || [])[0] || x.label, color: x.backgroundColor || null, price: x.probability, fair: fair[i], ev: fair[i] != null && x.probability > 0 ? fair[i] / x.probability - 1 : null })) });
-      }
-    }
-    /* Whole-day slippage log (Dennis, 2026-11-21: "Start tracking how slippage moves over the entire day today and
-       we'll start to include it in recommended rax to place"). Every step in a market's volume or price, kept in the
-       database (not the 12-hour window above) with the sport, the market's volume, live or not, minutes to the start
-       and the fair % then, so the move per rax can be fitted by sport, volume and time of day. */
-    __bc('predReal', 'round ' + round + ' slip ' + slipRows.length + ' rows, ' + out.games.length + ' games'); if (slipRows.length) { try { const db = env.RATEBOARD_DB, gm = new Map(out.games.map(g => [Number(g.id), g]));
-      if (!predSlipTbl) { await db.prepare('CREATE TABLE IF NOT EXISTS pred_slip_log (at INTEGER, day TEXT, sport TEXT, mid INTEGER, vol REAL, vd TEXT, p REAL, dv REAL, dp REAL, gap INTEGER, live INTEGER, mins INTEGER, fair REAL)').run();
-        await db.prepare('CREATE INDEX IF NOT EXISTS pred_slip_log_day ON pred_slip_log(day, sport)').run(); predSlipTbl = true; }
-      const day = ET_DAY_FMT.format(new Date());
-      for (const r of slipRows) { const g = gm.get(r.mid) || {}, st = Date.parse(g.start || ''), f0 = ((g.sides || [])[0] || {}).fair;
-        await db.prepare('INSERT INTO pred_slip_log (at, day, sport, mid, vol, vd, p, dv, dp, gap, live, mins, fair) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)')
-          .bind(r.at, day, r.sp, r.mid, r.vol, r.vd, r.p, r.dv, r.dp, r.gap, g.live ? 1 : 0, Number.isFinite(st) ? Math.round((r.at - st) / 60000) : null, f0 != null ? Math.round(f0 * 1e4) / 1e4 : null).run(); }
-    } catch (e) { out.errs.push('slip log ' + String(e.message || e).slice(0, 80)); } }
-    /* Overnight pause (Dennis, 2026-11-16): once every market that was open this trading day has closed
-       (none open and none merely locked), stop reading odds and Real until 7:15am ET. A trading day
-       runs 7:15am ET to 7:15am ET. */
-    if (round === 0) { try { const P = JSON.parse((await env.RATEBOARD_KV.get('pred_pause_v1')) || '{}') || {}, td = predTradingDay(Date.now()), nOpen = out.games.filter(g => !g.locked).length, nAny = out.games.length;
-      /* Fix 2026-11-20 (Dennis: "Predictions has been down all day"): the pause armed at 8:31am ET from games in
-         the ended-games list (their last-seen time is today) and from last night's markets still listed locked, so
-         it paused until tomorrow before today's markets opened. Now only a market open for betting this trading
-         day arms it. Pauses from before this fix (no v: 2) are ignored. */
-      /* Fix 2026-11-23: Real rejected the site's logins for a while (401), every market read came back empty, and
-         that looked like "everything has closed" - so it paused until tomorrow morning in the middle of the day.
-         A round where any Real read failed never arms the pause. Pauses from before this fix (no v: 3) are ignored. */
-      if (P.v !== 3) { delete P.until; P.v = 3; }
-      if (nOpen) P.seen = td;
-      const realFail = out.errs.some(e => / real /.test(String(e)));
-      if (!nAny && P.seen === td && !realFail) { P.until = predNext715(Date.now()); P.at = Date.now(); P.v = 3; }
-      await env.RATEBOARD_KV.put('pred_pause_v1', JSON.stringify(P)); } catch (e) {} }
-    await env.RATEBOARD_KV.put('pred_real_open', JSON.stringify(open), { expirationTtl: 3600 });
-    /* Ended games stay listed for 24 hours (members, 2026-11-16: "markets available after the game" so a
-       bet can still be logged): Real drops a market once it settles, so the last copy we saw is kept,
-       marked ended, prices frozen. */
-    try { const R = JSON.parse((await env.RATEBOARD_KV.get('pred_recent_v1')) || '{}') || {}, ids = new Set(out.games.map(g => g.id));
-      for (const g of out.games) R[g.id] = { ...g, seen: Date.now() };
-      for (const k of Object.keys(R)) { const g = R[k]; if (Date.now() - g.seen > 24 * 3600000) { delete R[k]; continue; }
-        if (!ids.has(g.id) && Date.now() - g.seen > 30000) out.games.push({ ...g, ended: true, locked: true, live: false, sides: g.sides.map(x => ({ ...x, ev: null })) }); }
-      if (round === 0 || round === 3) await env.RATEBOARD_KV.put('pred_recent_v1', JSON.stringify(R), { expirationTtl: 86400 }); } catch (e) {}
-    __bc('predReal', 'round ' + round + ' save'); await env.RATEBOARD_KV.put('pred_ev_v1', JSON.stringify(out), { expirationTtl: 3600 });
-    __bc('predReal', 'round ' + round + ' buildTick'); try { await predBuildTick(env, out); } catch (e) {}
-    __bc('predReal', 'round ' + round + ' memberAlerts'); try { await predMemberAlerts(env, out); } catch (e) {}
-    // planDiag and recDiag (one-offs from 2026-11-18/19) no longer run: each read every member's whole pass list, which no longer fits in the jobs process (2026-12-20).
-    __bc('predReal', 'round ' + round + ' done');
-    try { await env.RATEBOARD_KV.delete('diag_nbarare2_1202'); } catch (e) {}   // NBA rare read done
-    try { await diskTidy(env); } catch (e) {}
-    try { backupCheck(env).catch(() => {}); } catch (e) {}   // restore test, once a day after the backup (not awaited)
-    try { await env.RATEBOARD_KV.delete('diag_jt_1130'); } catch (e) {}   // jt read done
-    try { await env.RATEBOARD_KV.delete('diag_bioprobe_1129'); await env.RATEBOARD_KV.delete('diag_bioprobe_1129b'); await env.RATEBOARD_KV.delete('diag_bioprobe_1129c'); } catch (e) {}   // bio probe done (2026-11-29)
-    try { await env.RATEBOARD_KV.delete('diag_bulkwk2_1125'); } catch (e) {}
-    try { await env.RATEBOARD_KV.delete('diag_bulkwk3_1125'); } catch (e) {}
-    try { await env.RATEBOARD_KV.delete('diag_bulkwk4_1125'); } catch (e) {}
-    try { await env.RATEBOARD_KV.delete('diag_bulkwk_1125'); } catch (e) {}   // bulk week one-off read and removed (2026-11-25)
-    try { await env.RATEBOARD_KV.delete('diag_teamalt_1125'); } catch (e) {}   // VICE->MIA one-off done (2026-11-25)
-    try { await env.RATEBOARD_KV.delete('diag_lax_1125'); } catch (e) {}   // lax one-off read and removed (2026-11-25)
-    try { await env.RATEBOARD_KV.delete('diag_dhprobe_1125'); } catch (e) {}
-    try { await env.RATEBOARD_KV.delete('diag_dhcount_1125'); } catch (e) {}
-    try { await env.RATEBOARD_KV.delete('diag_drai_1125'); await env.RATEBOARD_KV.delete('diag_drai2_1125'); } catch (e) {}
-    try { await env.RATEBOARD_KV.delete('diag_exo_1125'); } catch (e) {}
-    try { await predSlipFit(env); } catch (e) {}
-    // Nothing open to bet on (only locked markets left): one read a minute is enough.
-    if (!out.games.some(g => !g.locked && !g.ended)) break;
-    const wait = 10000 - (Date.now() - t0); if (round < 5 && wait > 0) await sleep(wait);
+  for (const sp of PRED_SPORTS) PS.sp[sp] = PS.sp[sp] || { mk: [], at: 0, try: 0, err: null, fails: 0, done: false, live: false };
+  while (on()) {
+    const now = Date.now();
+    if (now >= PS.hold) for (const sp of PRED_SPORTS.slice().sort((a, b) => PS.sp[b].live - PS.sp[a].live || PS.sp[a].try - PS.sp[b].try)) {
+      const x = PS.sp[sp]; if (PS.reads.has(sp) || (x.try && now - x.try < predRealEvery(x))) continue;
+      // Two lists at a time (one an account); a very big one (2026-12-20) is read alone.
+      if (PS.reads.size >= 2 || (PS.reads.size && [sp, ...PS.reads].some(s => parseFloat(PS.bytes[s]) > 8))) break;
+      predReadReal(env, sp, toks[PS.ti++ % toks.length]); }
+    // Not before every sport has been read once: after a restart half a list would mark the other games ended.
+    if (PS.dirty && now - PS.pubAt >= (PS.live ? 3000 : 6000) && PRED_SPORTS.every(sp => PS.sp[sp].done)) { PS.dirty = false; PS.pubAt = now; try { await predPublish(env); } catch (e) { __bc('predSave', 'failed ' + String(e.message || e).slice(0, 80)); } }
+    if (PS.slSave && now - PS.slAt >= 30000) { PS.slSave = false; PS.slAt = now; await env.RATEBOARD_KV.put('pred_slip_v1', JSON.stringify(PS.SL), { expirationTtl: 86400 }); }
+    await sleep(PS.anyOpen ? 250 : 1000);
   }
-  await env.RATEBOARD_KV.put(LK, '0');
+}
+// The same text gives the same version, so a page that has it is told "same" instead of being sent it again.
+const predVer = t => { let a = 0xdeadbeef, b = 0x41c6ce57; for (let i = 0; i < t.length; i++) { const c = t.charCodeAt(i); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); } return (a >>> 0).toString(36) + (b >>> 0).toString(36); };
+/* Works out every market from what's in memory (Real's lists and the books' odds) and saves it for the pages: at most
+   every 3 s while a game is live, 6 s otherwise. pred_ev_v1 is written when something in it changed (else every 20 s);
+   pred_live_v1 is a few hundred bytes with its version and how old each sport's prices are, for the page to ask often. */
+async function predPublish(env) {
+  const now = Date.now(), odds = PS.o, slipRows = PS.slipRows; PS.slipRows = [];
+  const withMk = PRED_SPORTS.filter(sp => PS.sp[sp].mk.length), newest = l => Math.max(0, ...l.map(sp => PS.sp[sp].at));
+  const out = { at: newest(withMk) || newest(PRED_SPORTS) || now, games: [], credits: odds.credits || null, used: odds.used || null, keys: odds.keys || [], realBytes: { ...PS.bytes },
+    errs: [...Object.values(PS.errO), ...PRED_SPORTS.map(sp => PS.sp[sp].err).filter(Boolean)], ra: {}, oa: {} }, open = {}, lk = {}, unk = {};
+  // Which odds key each open market's game came from and when it starts, for how often to pull that key.
+  const seenAt = (m, sp, gs) => { if (m.isLocked) return; let hit = false; for (const g of gs) { const k = PS.gk.get(g), t = Date.parse(g.start || ''); if (k && Number.isFinite(t)) { (lk[k] = lk[k] || []).push(t); hit = true; } } if (!hit) unk[sp] = 1; };
+  for (const sp of PRED_SPORTS) {
+    const mk = PS.sp[sp].mk; if (mk.length) out.ra[sp] = PS.sp[sp].at;
+    out.oa[sp] = sp === 'soccer' ? Math.max(0, ...(odds.keys || []).filter(k => /^soccer_/.test(k)).map(k => ((odds.api || {})[k] || {}).at || 0)) : (((odds.api || {})[ODDS_SPORT[sp]] || {}).at || null);
+    const names = ODDS_TEAMS[sp] || {}, abbr = odds.abbr || {};
+    const aliasOf = oc => [oc.key, oc.label, names[oc.key], ...(abbr[`${sp}:${oc.key}`] || [])].filter(Boolean);
+    open[sp] = (mk || []).filter(m => !m.isLocked && !isSpreadMk(m)).map(m => ({ id: m.id, sides: m.outcomes.map(oc => ({ label: oc.label, al: aliasOf(oc) })) }));
+    open._spread = open._spread || {}; open._spread[sp] = (mk || []).some(m => !m.isLocked && isSpreadMk(m));
+    const ssrcs = sp === 'soccer' ? (odds.keys || []).filter(k => /^soccer_/.test(k)).flatMap(k => ((odds.api || {})[k] || {}).spreads || []) : (((odds.api || {})[ODDS_SPORT[sp]] || {}).spreads || []);
+    const srcs = [];
+    if (sp === 'soccer') { for (const k of (odds.keys || []).filter(k => /^soccer_/.test(k))) srcs.push(...(((odds.api || {})[k] || {}).games || [])); }
+    else srcs.push(...(((odds.api || {})[ODDS_SPORT[sp]] || {}).games || []));
+    for (const m of (mk || [])) {
+      if (isSpreadMk(m)) {
+        const oc = m.outcomes, L = oc.map(x => spLine(x.label)), hit = (x, n) => sideHits(aliasOf(x), n);
+        let ev = null, map = null;
+        for (const g of ssrcs) { const mp = oc.map(x => g.names.find(n => hit(x, n))); if (mp.some(x => !x) || mp[0] === mp[1]) continue; ev = g; map = mp; break; }
+        seenAt(m, sp, ev ? [ev] : []);
+        const bk = [];
+        if (ev) for (const b of ev.bk) { const a = spAt(sp, b.p[map[0]], b.pt[map[0]], L[0], ev.live); if (!a || !(a.p > 0 && a.p < 1)) continue;
+          bk.push({ t: b.t, ln: a.exact ? null : b.pt[map[0]], w: (b.w || 1) * (a.exact ? 1 : 0.5), u: b.u, p: [Math.round(a.p * 1000) / 1000, Math.round((1 - a.p) * 1000) / 1000], d: a.exact ? [b.d[map[0]], b.d[map[1]]] : [null, null], x: a.exact ? 1 : 0 }); }
+        // Needs a real anchor: at least one book at Real's exact line, or three nearby ones.
+        const okBk = bk.some(b => b.x) || bk.length >= 3 ? bk : [];
+        const wt = okBk.reduce((a, b) => a + b.w, 0), fair = wt ? [0, 1].map(i => okBk.reduce((a, b) => a + b.w * b.p[i], 0) / wt) : [null, null];
+        if (wt && !(ev && ev.live) && oc.some((x, i) => x.probability > 0 && Math.abs(fair[i] - x.probability) > 0.25)) { okBk.length = 0; fair[0] = fair[1] = null; out.mismatch = (out.mismatch || 0) + 1; }   // wrong-game guard, as below
+        const oddsAt = out.oa[sp];
+        const hist = (m.probabilityHistory || []).slice(-24).map(h => Math.round(h.pA * 1000) / 1000), tn = i => (map && map[i]) || names[oc[i].key] || ((odds.abbr || {})[`${sp}:${oc[i].key}`] || [])[0] || oc[i].key || '';
+        const fmtL = v => (v > 0 ? '+' : '') + v;
+        out.games.push({ sport: sp, id: m.id, kind: 'spread', line: L[0], game: ((m.gameDisplay || {}).display || oc.map(x => x.key).join(' vs ')) + ' · Spread', path: (m.gameDisplay || {}).path || null,
+          link: `https://www.realapp.com/${routeId([36, 0, 0, Number(m.id)])}`, locked: !!m.isLocked, volume: m.volumeDisplay || null, vn: (() => { for (const k of ['volume', 'totalVolume', 'volumeAmount', 'totalAmount']) if (m[k] !== null && m[k] !== '' && Number.isFinite(Number(m[k]))) return Number(m[k]); return null; })(), start: ev ? ev.start : null, oddsAt, live: !!(ev && ev.live), hist,
+          sources: okBk.length ? [{ src: okBk.length === 1 ? okBk[0].t : `${okBk.length} books`, p: fair.map(v => Math.round(v * 1000) / 1000), books: okBk.map(b => b.t), bk: okBk }] : [], refs: [],
+          sides: oc.map((x, i) => ({ oid: x.id, key: x.key, label: x.label, logo: ((odds.logo || {})[`${sp}:${x.key}`]) || ((odds.logo || {})[`${sp}:${normTeam(tn(i))}`]) || null, name: `${fmtL(L[i])} ${tn(i)}`, color: x.backgroundColor || null, price: x.probability, fair: fair[i], ev: fair[i] != null && x.probability > 0 ? fair[i] / x.probability - 1 : null })) });
+        continue;
+      }
+      m._inf = 0; const oc = m.outcomes, found = [], inferred = new Set();
+      for (const g of srcs) {
+        const hit = (x, n) => sideHits(aliasOf(x), n) || (sp === 'ufc' && /^[A-Z]{2,3}$/.test(String(x.key || '')) && ufcIni(n) === String(x.key).toUpperCase());
+        const map = oc.map(x => isDraw(x.label) || isDraw(x.key) ? g.names.find(isDraw) : g.names.find(n => !isDraw(n) && hit(x, n)));
+        if (sp === 'soccer' && map.some(x => !x)) {   // one side recognised, the other side's code fits the opponent
+          const nd = oc.map((x, i) => i).filter(i => !(isDraw(oc[i].label) || isDraw(oc[i].key))), tm = g.names.filter(n => !isDraw(n));
+          if (nd.length === 2 && tm.length === 2) { const j = !map[nd[0]] && map[nd[1]] ? nd[0] : !map[nd[1]] && map[nd[0]] ? nd[1] : -1, k = j === nd[0] ? nd[1] : nd[0];
+            // ...and only when the known club has just this one game on the books' lists, so a league game can't stand in for a cup game.
+            if (j >= 0 && srcs.filter(x => x.names.includes(map[k])).length === 1) { const other = tm.find(n => n !== map[k]); if (other && socCompat(String(oc[j].key || oc[j].label || '').split(' ')[0], other)) { map[j] = other; inferred.add(other); m._inf = 1; } } } }
+        if (map.some(x => !x) || new Set(map).size !== map.length) continue;
+        // "X Win or Draw": X's chance plus the draw's (and the price for both together).
+        const dn = g.names.find(isDraw), pOf = (P, n, i) => (P[n] || 0) + (orDraw(oc[i].label) && dn ? (P[dn] || 0) : 0);
+        const dOf = (D, n, i) => orDraw(oc[i].label) && dn && D[n] > 1 && D[dn] > 1 ? Math.round(1 / (1 / D[n] + 1 / D[dn]) * 1000) / 1000 : D[n];
+        found.push({ g0: g, names: map, src: g.src, p: map.map((n, i) => pOf(g.p, n, i)), start: g.start, live: g.live, books: g.books, ref: g.ref, bk: (g.bk || []).map(b => ({ t: b.t, w: b.w, u: b.u, p: map.map((n, i) => Math.round(pOf(b.p, n, i) * 1000) / 1000), d: map.map((n, i) => dOf(b.d, n, i)) })) });
+      }
+      if (inferred.size > 1) found.length = 0;   // the code fits more than one opponent: don't guess
+      /* Two different games matched one Real market (2026-11-25: MUN @ SCP got Bayern Munich v SC Paderborn and another
+         game averaged together - club codes like MUN mean different clubs in different leagues): sources more than
+         3 hours apart are different games, so nothing is priced rather than a blend. */
+      { const ts = found.map(f => Date.parse(f.start || '')).filter(Number.isFinite);
+        if (ts.length > 1 && Math.max(...ts) - Math.min(...ts) > 3 * 3600000) found.length = 0; }   // same-league pick removed: it chose Bayern v Paderborn for Real's MUN @ SCP, which isn't that game
+      if (m._inf && found.length) out.inferred = (out.inferred || 0) + 1;   // a count only, for health
+      seenAt(m, sp, found.map(f => f.g0));
+      // Fair chance: Pinnacle counts double when it's there, every other source once.
+      const refs = found.filter(f => f.ref), fnd = found.filter(f => !f.ref);
+      let wt = 0; const sum = oc.map(() => 0); for (const f of fnd) { const w0 = 1; wt += w0; f.p.forEach((v, i) => { sum[i] += w0 * v; }); }
+      const fair = wt ? sum.map(v => v / wt) : oc.map(() => null), st = (found.find(f => f.start) || {}).start || null;
+      /* Wrong-game guard (2026-11-25: VFB @ INT and MUN @ SCP were matched to other games and showed +126% / +138%).
+         Before a game, Real's price never sits 25+ points from the books' fair for the same game, so a gap that big
+         means the match is wrong: that market gets no fair at all rather than a fake edge. */
+      if (wt && !found.some(f => f.live) && oc.some((x, i) => x.probability > 0 && Math.abs(fair[i] - x.probability) > 0.25)) { fnd.length = 0; refs.length = 0; for (let i = 0; i < fair.length; i++) fair[i] = null; out.mismatch = (out.mismatch || 0) + 1; }
+      const oddsAt = out.oa[sp];
+      const hist = (m.probabilityHistory || []).slice(-24).map(h => Math.round(h.pA * 1000) / 1000);
+      out.games.push({ sport: sp, id: m.id, game: (m.gameDisplay || {}).display || oc.map(x => x.label).join(' vs '), path: (m.gameDisplay || {}).path || null,
+        link: `https://www.realapp.com/${routeId([36, 0, 0, Number(m.id)])}`, locked: !!m.isLocked, volume: m.volumeDisplay || null, vn: (() => { for (const k of ['volume', 'totalVolume', 'volumeAmount', 'totalAmount']) if (m[k] !== null && m[k] !== '' && Number.isFinite(Number(m[k]))) return Number(m[k]); return null; })(), start: st, oddsAt, live: !!(found.find(f => f.live)), hist,
+        sources: fnd.map(f => ({ src: f.src, p: f.p.map(v => Math.round(v * 1000) / 1000), books: f.books, bk: f.bk })), refs: refs.map(f => ({ src: f.src, p: f.p.map(v => Math.round(v * 1000) / 1000) })),
+        sides: oc.map((x, i) => ({ oid: x.id, key: x.key, label: x.label, logo: (sp === 'soccer' && found[0] && (odds.logo || {})[`${sp}:${normTeam(found[0].names[i] || '')}`]) || ((odds.logo || {})[`${sp}:${x.key}`]) || ((odds.logo || {})[`${sp}:${normTeam((found[0] && found[0].names[i]) || names[x.key] || '')}`]) || null, name: (((found[0] && found[0].names[i]) || names[x.key] || ((odds.abbr || {})[`${sp}:${x.key}`] || [])[0] || '') + (orDraw(x.label) ? ' or Draw' : '')) || names[x.key] || ((odds.abbr || {})[`${sp}:${x.key}`] || [])[0] || x.label, color: x.backgroundColor || null, price: x.probability, fair: fair[i], ev: fair[i] != null && x.probability > 0 ? fair[i] / x.probability - 1 : null })) });
+    }
+  }
+  PS.open = open; PS.lk = lk; PS.unk = unk; PS.anyOpen = out.games.some(g => !g.locked); for (const sp of PRED_SPORTS) PS.sp[sp].live = out.games.some(g => g.sport === sp && g.live && !g.locked); PS.live = PRED_SPORTS.some(sp => PS.sp[sp].live);
+  /* Ended games stay listed for 24 hours (members, 2026-11-16: "markets available after the game" so a
+     bet can still be logged): Real drops a market once it settles, so the last copy we saw is kept,
+     marked ended, prices frozen. */
+  const mine = out.games.slice();
+  { const R = PS.recent, ids = new Set(mine.map(g => g.id)); for (const g of mine) R[g.id] = { ...g, seen: now };
+    for (const k of Object.keys(R)) { const g = R[k]; if (now - g.seen > 24 * 3600000) { delete R[k]; continue; }
+      if (!ids.has(g.id) && now - g.seen > 30000) out.games.push({ ...g, ended: true, locked: true, live: false, sides: g.sides.map(x => ({ ...x, ev: null })) }); } }
+  // Prices first, then everything that can wait.
+  out.v = predVer(JSON.stringify(out.games, (k, v) => (k === 'oddsAt' || k === 'seen' ? undefined : v)));
+  if (out.v !== PS.v || now - PS.evAt >= 20000) { PS.v = out.v; PS.evAt = now; await env.RATEBOARD_KV.put('pred_ev_v1', JSON.stringify(out), { expirationTtl: 3600 }); }
+  await env.RATEBOARD_KV.put('pred_live_v1', JSON.stringify({ v: out.v, at: out.at, ra: out.ra, oa: out.oa, rej: out.errs.some(e => / real 40[13]/.test(e)) || undefined }), { expirationTtl: 3600 });
+  __bc('predSave', out.games.length + ' games saved ' + (Date.now() - now) + 'ms');
+  { const t = JSON.stringify(open); if (t !== PS.openTxt || now - PS.openAt > 20 * 60000) { PS.openTxt = t; PS.openAt = now; await env.RATEBOARD_KV.put('pred_real_open', t, { expirationTtl: 3600 }); } }
+  if (now - PS.recentAt >= 30000) { PS.recentAt = now; await env.RATEBOARD_KV.put('pred_recent_v1', JSON.stringify(PS.recent), { expirationTtl: 86400 }); }
+  /* Whole-day slippage log (Dennis, 2026-11-21: "Start tracking how slippage moves over the entire day today and
+     we'll start to include it in recommended rax to place"). Every step in a market's volume or price, kept in the
+     database (not the 12-hour window above) with the sport, the market's volume, live or not, minutes to the start
+     and the fair % then, so the move per rax can be fitted by sport, volume and time of day. */
+  if (slipRows.length) { try { const db = env.RATEBOARD_DB, gm = new Map(out.games.map(g => [Number(g.id), g]));
+    if (!predSlipTbl) { await db.prepare('CREATE TABLE IF NOT EXISTS pred_slip_log (at INTEGER, day TEXT, sport TEXT, mid INTEGER, vol REAL, vd TEXT, p REAL, dv REAL, dp REAL, gap INTEGER, live INTEGER, mins INTEGER, fair REAL)').run();
+      await db.prepare('CREATE INDEX IF NOT EXISTS pred_slip_log_day ON pred_slip_log(day, sport)').run(); predSlipTbl = true; }
+    const day = ET_DAY_FMT.format(new Date());
+    for (const r of slipRows) { const g = gm.get(r.mid) || {}, st = Date.parse(g.start || ''), f0 = ((g.sides || [])[0] || {}).fair;
+      await db.prepare('INSERT INTO pred_slip_log (at, day, sport, mid, vol, vd, p, dv, dp, gap, live, mins, fair) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)')
+        .bind(r.at, day, r.sp, r.mid, r.vol, r.vd, r.p, r.dv, r.dp, r.gap, g.live ? 1 : 0, Number.isFinite(st) ? Math.round((r.at - st) / 60000) : null, f0 != null ? Math.round(f0 * 1e4) / 1e4 : null).run(); }
+  } catch (e) { out.errs.push('slip log ' + String(e.message || e).slice(0, 80)); } }
+  /* Overnight pause (Dennis, 2026-11-16): once every market that was open this trading day has closed
+     (none open and none merely locked), stop reading odds and Real until 7:15am ET. A trading day
+     runs 7:15am ET to 7:15am ET. */
+  if (now - PS.pauseAt >= 55000) { PS.pauseAt = now; try { const P = JSON.parse((await env.RATEBOARD_KV.get('pred_pause_v1')) || '{}') || {}, td = predTradingDay(Date.now()), nOpen = mine.filter(g => !g.locked).length, nAny = mine.length;
+    /* Fix 2026-11-20 (Dennis: "Predictions has been down all day"): the pause armed at 8:31am ET from games in
+       the ended-games list (their last-seen time is today) and from last night's markets still listed locked, so
+       it paused until tomorrow before today's markets opened. Now only a market open for betting this trading
+       day arms it. Pauses from before this fix (no v: 2) are ignored. */
+    /* Fix 2026-11-23: Real rejected the site's logins for a while (401), every market read came back empty, and
+       that looked like "everything has closed" - so it paused until tomorrow morning in the middle of the day.
+       A round where any Real read failed never arms the pause. Pauses from before this fix (no v: 3) are ignored. */
+    if (P.v !== 3) { delete P.until; P.v = 3; }
+    if (nOpen) P.seen = td;
+    const realFail = PRED_SPORTS.some(sp => PS.sp[sp].err || now - PS.sp[sp].at > 130000);
+    if (!nAny && P.seen === td && !realFail) { P.until = predNext715(Date.now()); P.at = Date.now(); P.v = 3; PS.gen++; }   // the loops stop here too
+    await env.RATEBOARD_KV.put('pred_pause_v1', JSON.stringify(P)); } catch (e) {} }
+  /* Alerts at the pace they always had (every 10 s, one alert a member a run), on their own so sending never holds prices
+     up, and only from Real prices read in the last 45 s. */
+  if (now - PS.alertAt >= 10000 && !(PS.alerting && now - PS.alerting < 180000)) { PS.alertAt = PS.alerting = now; const A = { ...out, games: mine.filter(g => now - (out.ra[g.sport] || 0) < 45000) };
+    (async () => { try { await predBuildTick(env, A); } catch (e) {} try { await predMemberAlerts(env, A); } catch (e) {} })().finally(() => { if (PS.alerting === now) PS.alerting = 0; }); }
+}
+// Tidying that used to ride every 10-second round; once a minute now.
+async function predTidy(env) {
+  // planDiag and recDiag (one-offs from 2026-11-18/19) no longer run: each read every member's whole pass list, which no longer fits in the jobs process (2026-12-20).
+  try { await env.RATEBOARD_KV.delete('diag_nbarare2_1202'); } catch (e) {}   // NBA rare read done
+  try { await diskTidy(env); } catch (e) {}
+  try { backupCheck(env).catch(() => {}); } catch (e) {}   // restore test, once a day after the backup (not awaited)
+  try { await env.RATEBOARD_KV.delete('diag_jt_1130'); } catch (e) {}   // jt read done
+  try { await env.RATEBOARD_KV.delete('diag_bioprobe_1129'); await env.RATEBOARD_KV.delete('diag_bioprobe_1129b'); await env.RATEBOARD_KV.delete('diag_bioprobe_1129c'); } catch (e) {}   // bio probe done (2026-11-29)
+  try { await env.RATEBOARD_KV.delete('diag_bulkwk2_1125'); } catch (e) {}
+  try { await env.RATEBOARD_KV.delete('diag_bulkwk3_1125'); } catch (e) {}
+  try { await env.RATEBOARD_KV.delete('diag_bulkwk4_1125'); } catch (e) {}
+  try { await env.RATEBOARD_KV.delete('diag_bulkwk_1125'); } catch (e) {}   // bulk week one-off read and removed (2026-11-25)
+  try { await env.RATEBOARD_KV.delete('diag_teamalt_1125'); } catch (e) {}   // VICE->MIA one-off done (2026-11-25)
+  try { await env.RATEBOARD_KV.delete('diag_lax_1125'); } catch (e) {}   // lax one-off read and removed (2026-11-25)
+  try { await env.RATEBOARD_KV.delete('diag_dhprobe_1125'); } catch (e) {}
+  try { await env.RATEBOARD_KV.delete('diag_dhcount_1125'); } catch (e) {}
+  try { await env.RATEBOARD_KV.delete('diag_drai_1125'); await env.RATEBOARD_KV.delete('diag_drai2_1125'); } catch (e) {}
+  try { await env.RATEBOARD_KV.delete('diag_exo_1125'); } catch (e) {}
+  try { await predSlipFit(env); } catch (e) {}
 }
 // 7:15am ET boundaries for the overnight pause.
 function predEtWall(t) { const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(t)).map(x => [x.type, x.value]));
@@ -2054,7 +2132,25 @@ export async function dfsPull(env) {
 }
 async function predTick(env) {
   try { const P = JSON.parse((await env.RATEBOARD_KV.get('pred_pause_v1')) || '{}') || {}; if (P.v === 3 && P.until && Date.now() < P.until) return; } catch (e) {}
-  await Promise.all([predOdds(env).catch(() => {}), predReal(env).catch(() => {}), predFairHist(env).catch(() => {})]); }
+  // This tick's loops run until the next one takes over (or 2.5 minutes, should it come late).
+  await predLoad(env); const gen = ++PS.gen, t0 = Date.now(), on = () => PS.gen === gen && Date.now() - t0 < 150000;
+  predChores(env); predTidy(env).catch(() => {});
+  await Promise.all([predOddsLoop(env, on).catch(() => {}), predRealLoop(env, on).catch(() => {}), predFairHist(env).catch(() => {})]); }
+/* Prices for the Predictions page, asked every few seconds while a game is live. The page sends the version it has: the
+   same one gets a few hundred bytes with the prices' ages, a new one gets the games (kept ready per process, so many
+   viewers cost one read). The same games signed-out visitors already get, with nothing about any account. */
+const PRED_PAGE = { v: '', text: '' };
+async function predLiveRes(env, request, url) {
+  const out = (t, s = 200) => new Response(t, { status: s, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+  if (!(await allow(url.origin, 'pub:predlive:' + clientIp(request), 240, 60))) return out('{"error":"Too many loads - wait a minute."}', 429);
+  let m = null; try { m = JSON.parse((await env.RATEBOARD_KV.get('pred_live_v1')) || 'null'); } catch (e) {}
+  if (!m) return out('{"none":true}'); const head = { ...m, now: Date.now() };
+  if (url.searchParams.get('v') === m.v) return out(JSON.stringify({ same: true, ...head }));
+  if (PRED_PAGE.v !== m.v) { let x = null; try { x = JSON.parse((await env.RATEBOARD_KV.get('pred_ev_v1')) || 'null'); } catch (e) {}
+    if (!x) return out('{"none":true}'); PRED_PAGE.v = x.v || ''; PRED_PAGE.text = JSON.stringify(x.games || []); }
+  return out(JSON.stringify({ ...head, v: PRED_PAGE.v }).slice(0, -1) + ',"games":' + PRED_PAGE.text + '}');
+}
+export const predLive = { PS, tick: predTick, pace: predPace, budget: PRED_DAY_BUDGET };   // for server/tests/pred-live.mjs
 
 /* One-off (2026-11-13): Real's own web app code, searched for how its
    Auctions "Bulk rating" view asks for listings. Only short snippets kept. */
@@ -10730,6 +10826,7 @@ export async function onRequestGet(ctx) {
     __wu('marketWipe', marketWipe(env).catch(() => {}));
     if (url.searchParams.get('ticks') === '1') return new Response('{"ok":true}', { headers: { 'content-type': 'application/json' } });
   }
+  if (url.searchParams.get('predlive') === '1') return predLiveRes(env, request, url);   // Predictions prices, the same for everyone
   // Read-only collector progress, no sign-in: counts and dates only, nothing from the market or any account.
   if (url.searchParams.get('collector') === 'health') { return collectorHealth(env, url); }
   const mk = url.searchParams.get('market');
