@@ -2406,11 +2406,14 @@ async function amCheck(env, db, o, tok, memo = new Map(), reported = false) {
   const base = { user: o.user, player: o.player, sport: o.sport, rate: o.rate, link: o.link };
   /* Reported by a member and Real says replies are off or the comment isn't there: nobody can offer on it, so it comes down
      like a deleted one (2026-12-30). Unreported ones are still only flagged. Dennis can put any of them back in Admin. */
-  if (r.state === 'deleted' || (reported && (r.state === 'closed' || r.state === 'missing'))) {
+  /* A comment on a kind of Real page that can't be read here, and three or more members say it's gone: taken at their word
+     (2026-12-31, four reports about one listing that could never settle). */
+  const many = memo.get('reporters') >= 3 && (r.state === 'unknown' || r.state === 'badlink');
+  if (r.state === 'deleted' || many || (reported && (r.state === 'closed' || r.state === 'missing'))) {
     const row = await db.prepare('SELECT * FROM offers WHERE id=?').bind(o.id).first().catch(() => null);
     await db.prepare('DELETE FROM offers WHERE id=?').bind(o.id).run();
-    await addNote(db, o.user, 'mod', `Your ${o.player} ${o.rate}/1 listing on the board was taken down: ${r.state === 'closed' ? 'replies are turned off on your comment' : 'your comment was deleted'}. If you're still buying, post it again with a new comment.`);
-    await amLog(env, { act: 'removed', why: r.state, ...base, row });
+    await addNote(db, o.user, 'mod', `Your ${o.player} ${o.rate}/1 listing on the board was taken down: ${r.state === 'closed' ? 'replies are turned off on your comment' : many ? 'several members say your comment is gone' : 'your comment was deleted'}. If you're still buying, post it again with a new comment.`);
+    await amLog(env, { act: 'removed', why: many ? 'reported' : r.state, ...base, row });
     return 'deleted';
   }
   // Goal reached: their pass for this player is at (or past) the rarity they said they're grinding to.
@@ -2450,6 +2453,7 @@ export async function boardAutoMod(env) {
       const offs = ((await db.prepare(`SELECT id, user, sport, player, rate, link, season, goal, goal_name FROM offers WHERE link <> '' AND (LOWER(user)=?
           OR LOWER(user) IN (SELECT LOWER(key) FROM users WHERE LOWER(rsName)=?) OR LOWER(user) IN (SELECT LOWER(key) FROM swap_users WHERE LOWER(rsUser)=?)) LIMIT 30`).bind(who, who, who).all().catch(() => ({ results: [] }))).results) || [];
       let gone = [], busy = false, sure = true; const memo = new Map();
+      try { const m = JSON.parse((await env.RATEBOARD_KV.get(BOARD_KV)) || '{}') || {}; memo.set('reporters', new Set((m.reports || []).filter(x => x.status === 'open' && String(x.target || '').toLowerCase().replace(/^@/, '') === who && /comment|delet/i.test(x.reason || '')).map(x => String(x.by || '').toLowerCase())).size); } catch (e) {}
       for (const o of offs) { const st = await amCheck(env, db, o, tok, memo, true); if (!['ok', 'deleted', 'goal'].includes(st)) sure = false; if (st === 'busy') { busy = true; break; } if (st === 'deleted' || st === 'goal') gone.push({ ...o, st }); await pause(); }
       if (busy) { await env.RATEBOARD_KV.put('automod_rest', '1', { expirationTtl: 600 }); return; }
       if (gone.length && job.id) { try { const m = JSON.parse((await env.RATEBOARD_KV.get(BOARD_KV)) || '{}') || {}; const r = (m.reports || []).find(x => x.id === job.id);
