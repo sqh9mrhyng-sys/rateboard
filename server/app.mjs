@@ -352,6 +352,10 @@ globalThis.__jobRunChanged = () => { if (ROLE !== 'jobs' && ROLE !== 'all') retu
     jobs: [...((globalThis.__jobRun && globalThis.__jobRun.entries()) || [])].map(([k, t]) => k.split('#')[0] + ' ' + Math.round((now - t) / 1000) + 's'),
     requests: [...liveReq.values()].map(([u, t]) => u + ' ' + Math.round((now - t) / 1000) + 's'), steps: globalThis.__jobBc || {} })); } catch (e) {} };
 setInterval(() => globalThis.__jobRunChanged(), 1000).unref();
+if (ROLE === 'jobs' || ROLE === 'all') { const P = await import('./prof.mjs'), S = P.stops(), F = path.join(DATA, 'jobs-prof.json'); let last = null;
+  const save = () => { try { fs.writeFileSync(F, JSON.stringify({ stops: { since: new Date(S.since).toISOString(), totalSecs: Math.round(S.total / 1000), list: S.list }, prof: last })); } catch (e) {} };
+  const run = async () => { try { last = await P.profile(Number(process.env.PROF_MS) || 90000); } catch (e) { last = { err: String(e.message).slice(0, 100) }; } save(); };
+  setTimeout(run, Number(process.env.PROF_AT) || 150000).unref(); setInterval(run, 3600000).unref(); setInterval(save, 30000).unref(); }
 setInterval(() => { const mb = process.memoryUsage().heapUsed / 1048576; if (mb < 600 || Date.now() - oomLogAt < 20000) return; oomLogAt = Date.now();
   const now = Date.now(), jobs = [...((globalThis.__jobRun && globalThis.__jobRun.entries()) || [])].map(([k, t]) => k.split('#')[0] + ' ' + Math.round((now - t) / 1000) + 's');
   const reqs = [...liveReq.values()].map(([u, t]) => u + ' ' + Math.round((now - t) / 1000) + 's');
@@ -379,7 +383,7 @@ const server = http.createServer(async (req, res) => {
     res.end(JSON.stringify({ role: ROLE, pid: process.pid, up: Math.round(process.uptime()), rssMB: Math.round(process.memoryUsage().rss / 1048576),
       filesMB: Object.fromEntries(['kv.db', 'kv.db-wal', 'rateboard.db', 'rateboard.db-wal'].map(f => { try { return [f, Math.round(fs.statSync(path.join(DATA, f)).size / 1048576)]; } catch (e) { return [f, null]; } })), kvIndex: (() => { try { return env.RATEBOARD_KV.hasIndex(); } catch (e) { return null; } })(),
       heapMB: Math.round(process.memoryUsage().heapUsed / 1048576), inflight, freeMB: Math.round(os.freemem() / 1048576), totalMB: Math.round(os.totalmem() / 1048576),
-      load: os.loadavg().map(x => +x.toFixed(2)), events: ev, jobsTrace: (() => { try { return JSON.parse(fs.readFileSync(path.join(DATA, 'jobs-trace.json'), 'utf8')); } catch (e) { return null; } })(), jobsTracePrev: (() => { try { return JSON.parse(fs.readFileSync(path.join(DATA, 'jobs-trace-prev.json'), 'utf8')); } catch (e) { return null; } })() }, null, 1));
+      load: os.loadavg().map(x => +x.toFixed(2)), events: ev, jobsTrace: (() => { try { return JSON.parse(fs.readFileSync(path.join(DATA, 'jobs-trace.json'), 'utf8')); } catch (e) { return null; } })(), jobsProf: (() => { try { return JSON.parse(fs.readFileSync(path.join(DATA, 'jobs-prof.json'), 'utf8')); } catch (e) { return null; } })(), jobsTracePrev: (() => { try { return JSON.parse(fs.readFileSync(path.join(DATA, 'jobs-trace-prev.json'), 'utf8')); } catch (e) { return null; } })() }, null, 1));
     inflight--; return;
   }
   /* At most 4 big reads waiting per web process (2026-11-13): a pile-up of
