@@ -1935,6 +1935,8 @@ async function acceptRequests(db, auth) {
 const DRAFT_LIST_KV = 'draft_contests_v1';
 const BULK_MEMO = { text: null, at: 0, building: null };
 const BEST_PACK_MEMO = new Map();   // Pack data's Best to pack lists, per server process (2026-12-21)
+// A player's average card as Season profit last used it, so My passes and the pass comparison show the same packs (2026-12-31).
+const bestAvg = sp => { const e = BEST_PACK_MEMO.get('keep2:' + sp), m = new Map(((e && e.val && e.val.rows) || []).map(r => [Number(r.playerId), r.avgCard])); return id => m.get(Number(id)) || null; };
 const BULK_PUSH_ALL = true;   // Bulk notifications (cheap new listings) for every member, not just Dennis (2026-12-21: survey request; false = Dennis only again)
 // The first two, from the links Dennis sent (2026-11-15).
 const DRAFT_SEED = [{ id: 2460, type: 'sport', sport: 'nfl', day: '2026-11-16' }, { id: 55724, type: 'game', sport: 'nfl', day: '2026-11-16', gameId: 19603, post: 'https://www.realapp.com/YDiptOFGvRM', title: 'Ravens @ Chargers' }];
@@ -3467,6 +3469,27 @@ export async function ownersLastDay(db) {
     const x = await db.prepare('SELECT MAX(day) AS d FROM owners WHERE sport=? AND season=?').bind(sp, se).first(); if (x && x.d && (!d || x.d > d)) d = x.d;
   }
   return d;
+}
+/* What the Bulk page and Best to pack's Bulk list are made from: live listings, the newest 20,000 sales of 60 days and each player's pack
+   pool. Read a few thousand rows at a time with other work in between (2026-12-31: the Bulk list's first load held the page server 6 to
+   9 seconds - three long reads, then 5MB of text made and read back, and again for each sport). */
+const bulkStep = () => new Promise(r => setImmediate(r));
+export async function bulkLists(env, db, st, withUnsold, page = 4000) {
+  const now = Date.now(), since = now - 60 * 86400000; let rows = [], ended = [], unsold = [];
+  try { rows = ((await db.prepare('SELECT id, endsAt, sport, season, playerId, name, rarity, rating, buyNow, minBid, curBid, bids, seenAt FROM bulk_listings WHERE endsAt > ? AND missAt IS NULL ORDER BY endsAt LIMIT 6000').bind(now).all()).results) || []; } catch (e) {}
+  // Not seen on the last read of their stretch of the list: likely gone, waiting to be checked (2026-11-26).
+  { const gq = new Set(((st && st.goneQ) || []).map(Number)); if (gq.size) rows = rows.filter(r => !gq.has(Number(r.id))); }
+  await bulkStep();
+  try { for (let at = Number.MAX_SAFE_INTEGER, id = at; ended.length < 20000;) {
+    const want = Math.min(page, 20000 - ended.length);
+    const got = ((await db.prepare("SELECT id, endsAt, sport, season, playerId, name, rarity, rating, buyNow, price, bids, how FROM bulk_results WHERE endsAt > ? AND endsAt <= ? AND (endsAt < ? OR id < ?) AND price IS NOT NULL ORDER BY endsAt DESC, id DESC LIMIT ?").bind(since, at, at, id, want).all()).results) || [];
+    for (const r of got) ended.push(r); await bulkStep(); if (got.length < want) break; at = got[got.length - 1].endsAt; id = got[got.length - 1].id; } } catch (e) {}
+  if (withUnsold) { try { unsold = ((await db.prepare("SELECT sport, season, playerId, endsAt FROM bulk_results WHERE endsAt > ? AND price IS NULL LIMIT 30000").bind(since).all()).results) || []; } catch (e) {} await bulkStep(); }
+  const plays = {}, by = new Map();
+  for (const l of [ended, rows]) for (const r of l) if (r.sport && r.season && r.playerId) { const k = `${r.sport}:${r.season}`; (by.get(k) || by.set(k, new Set()).get(k)).add(r.playerId); }
+  for (const [k, ids] of by) { const [sp, se] = k.split(':'); let m = null; try { m = await packInfo(env, db, sp, se); } catch (e) {}
+    if (m) for (const id of ids) if (m[id] != null) plays[`${k}:${id}`] = m[id]; await bulkStep(); }
+  return { rows, ended, unsold, plays };
 }
 /* Every player sold in the last 60 days with his sold rate, most sold first, kept 15 minutes. The search used to read the whole sales table on
    each letter typed: 3 to 8 seconds with the page server stopped (2026-12-31). One sport at a time, other work goes on in between. */
@@ -8653,6 +8676,17 @@ async function tagBuild(env, db, sp) {
 const PROJ_MEM = new Map(), TAG_MEM = new Map();
 const PROJ_KICK = new Map();   // when each web process last nudged the heavy one, by sport
 const projMem = c => ({ c, read: 0, byId: new Map((c.rows || []).map(r => [r.i, r])), rowsText: JSON.stringify((c.rows || []).map(({ x, ...r }) => r)) });
+async function projKept(env, sp) {
+  let m = PROJ_MEM.get(sp);
+  if (!m || Date.now() - m.read > 60000) {
+    let c0 = null; try { c0 = JSON.parse((await env.RATEBOARD_KV.get(`proj_v3_${sp}`)) || 'null'); } catch (e) {}
+    if (c0 && !c0.error) { if (!m || m.c.at !== c0.at) m = projMem(c0); m.read = Date.now(); PROJ_MEM.set(sp, m); }
+    else if (m) m.read = Date.now();
+    // An injury-list change since the last build: build again (the list isn't in the game data).
+    if (m) { try { m.force = Number(await env.RATEBOARD_KV.get(`proj_force_v1_${sp}`)) || 0; } catch (e) {} }
+  }
+  return m || null;
+}
 const projSigOf = (n, d, s) => `${n}|${d || ''}|${Math.round(Number(s) || 0)}`;
 async function projSig(env, db, sp) {
   const k = `proj_sig_v1_${sp}`;
@@ -8862,10 +8896,10 @@ async function projBuild(env, db, sp) {
 }
 /* One player's breakdown: his part of the saved list, and his team's games
    left with each one's projection. */
-async function projDetail(env, sp, row, c) {
+async function projDetail(env, sp, row, c, kept) {
   const out = { games: [], k: (PROJ_P[sp] || {}).k, lg: c && c.lg };
   if (!row || !row.x || sp === 'soccer' || !row.x.ab) return out;
-  let sched = null; try { sched = JSON.parse((await env.RATEBOARD_KV.get(`projsched_v2_${sp}`)) || 'null'); } catch (e) {}
+  let sched = kept || null; if (!sched) try { sched = JSON.parse((await env.RATEBOARD_KV.get(`projsched_v2_${sp}`)) || 'null'); } catch (e) {}
   const tg = sched && sched.teams && sched.teams[row.x.ab]; if (!tg) return out;
   const of = (c && c.of) || {}, hf = (c && c.hf) || {};
   const rest = tg.filter(g => !g[2] && Date.parse(g[0]) > Date.now() - 4 * 3600000);
@@ -10330,17 +10364,7 @@ async function handle({ request, env, waitUntil }) {
     if (!BULK_MEMO.text || Date.now() - BULK_MEMO.at > 90000) {
       if (!BULK_MEMO.building) BULK_MEMO.building = (async () => {
         let st = {}; try { st = JSON.parse((await env.RATEBOARD_KV.get('bulk_state_v2')) || '{}') || {}; } catch (e) {}
-        let rows = [], ended = [];
-        try { rows = ((await db.prepare('SELECT id, endsAt, sport, season, playerId, name, rarity, rating, buyNow, minBid, curBid, bids, seenAt FROM bulk_listings WHERE endsAt > ? AND missAt IS NULL ORDER BY endsAt LIMIT 6000').bind(Date.now()).all()).results) || []; } catch (e) {}
-        // Not seen on the last read of their stretch of the list: likely gone, waiting to be checked (2026-11-26).
-        { const gq = new Set((st.goneQ || []).map(Number)); if (gq.size) rows = rows.filter(r => !gq.has(Number(r.id))); }
-        try { ended = ((await db.prepare("SELECT id, endsAt, sport, season, playerId, name, rarity, rating, buyNow, price, bids, how FROM bulk_results WHERE endsAt > ? AND price IS NOT NULL ORDER BY endsAt DESC LIMIT 20000").bind(Date.now() - 60 * 86400000).all()).results) || []; } catch (e) {}
-        let unsold = []; try { unsold = ((await db.prepare("SELECT sport, season, playerId, endsAt FROM bulk_results WHERE endsAt > ? AND price IS NULL LIMIT 30000").bind(Date.now() - 60 * 86400000).all()).results) || []; } catch (e) {}
-        const fix = r => { for (const k of Object.keys(r)) if (r[k] == null) delete r[k]; return r; };   // links are made on the page; empty fields dropped (keeps it small)
-        const plays = {}, keys = new Set(ended.concat(rows).filter(r => r.sport && r.season && r.playerId).map(r => `${r.sport}:${r.season}:${r.playerId}`));
-        const ss = new Set([...keys].map(k => k.split(':').slice(0, 2).join(':')));
-        for (const k0 of ss) { const [sp0, se0] = k0.split(':'); let m = null; try { m = await packInfo(env, db, sp0, se0); } catch (e) {}
-          if (m) for (const k of keys) if (k.startsWith(k0 + ':')) { const id = k.split(':')[2]; if (m[id] != null) plays[k] = m[id]; } }
+        const { rows, ended, unsold, plays } = await bulkLists(env, db, st, true), fix = r => { for (const k of Object.keys(r)) if (r[k] == null) delete r[k]; return r; };   // links are made on the page; empty fields dropped (keeps it small)
         const state = { count: st.count || null, lastAt: st.lastAt || null, fullDone: st.fullDone || null, err: st.err || null, pauseUntil: st.pauseUntil || null };
         const body = JSON.stringify({ state, rows: rows.map(fix), ended: ended.map(fix), unsold: unsold.map(u => [`${u.sport}:${u.season}:${u.playerId}`, Number(u.endsAt)]), plays });
         BULK_MEMO.text = body.slice(0, -1); BULK_MEMO.at = Date.now();
@@ -10606,7 +10630,7 @@ async function handle({ request, env, waitUntil }) {
   if (op === 'bestpack') {
     if (!acc.who) return json({ error: 'Sign in to see the best players to pack.' }, 401);
     if (!(await allow(url.origin, 'bestpack:' + acc.who, 40, 60))) return json({ error: 'Too many loads - wait a minute.' }, 429);
-    const { runAiTool, seasonName: snm } = await import('../../lib/aitools.js');
+    const { runAiTool, grindRows, SP_NAME: BP_NAME, seasonName: snm } = await import('../../lib/aitools.js');
     const bpIp = request.headers.get('cf-connecting-ip') || request.headers.get('x-forwarded-for') || '', bpHdr = bpIp ? { 'cf-connecting-ip': bpIp } : {};
     const tctx = { env, db, who: acc.who,
       swaps: async (o, params) => { const u = new URL('https://raxacademy.app/api/swaps'); u.searchParams.set('op', o); for (const [k, v] of Object.entries(params || {})) if (v != null && v !== '') u.searchParams.set(k, String(v));
@@ -10640,20 +10664,35 @@ async function handle({ request, env, waitUntil }) {
       return json(v);
     }
     const sort = ['keep', 'bulk', 'otd'].includes(url.searchParams.get('sort')) ? url.searchParams.get('sort') : 'keep';
+    /* My passes (2026-12-31, a member): their own current-season passes, packed on from the rating their last scan saved. One row read by
+       its key, the projections in memory and the saved pack data - nothing worked out per player, so nothing is kept. */
+    if (sort === 'keep' && url.searchParams.get('mine') === '1') {
+      const base = { sport: sp, sort, mine: true, at: Date.now(), rows: [] }; if (!KEEP_SP.includes(sp)) return json({ ...base, noData: true });
+      const [se] = PROJ_SEASON[sp], m = await projKept(env, sp), u = await db.prepare('SELECT passes, scannedAt FROM swap_users WHERE key=?').bind(acc.who).first();
+      if (!m) return json({ ...base, error: 'The projections are being worked out - try again in a minute.' });
+      if (!u || !u.scannedAt || !u.passes) return json({ ...base, noScan: true });
+      const { myPasses } = await import('../../lib/passcompare.js'), r = myPasses({ passes: parse(u.passes, []), sp, se, byId: m.byId, info: await packInfo(env, db, sp, se), avgOf: bestAvg(sp) });
+      return json({ ...base, ...r, rows: r.rows.map(x => ({ ...x, link: realPlayerUrl(sp, x.playerId, se), season: se, seasonName: snm(sp, se) })), scannedAt: Number(u.scannedAt), updated: m.c.at });
+    }
     const key = sort === 'otd' ? `otd:${sp}:${String(acc.who).toLowerCase()}` : `${sort}2:${sp}`;
     const v = await memo(key, sort === 'otd' ? 3 * 60000 : 5 * 60000, async () => {
       const base = { sport: sp, sort, at: Date.now(), rows: [] };
       if (sort === 'keep') {
         if (!KEEP_SP.includes(sp)) return { ...base, noData: true };
-        const j = await tool('keep_ranking', { sport: sp, top: 300 }); if (j.error) return { ...base, error: j.error };
+        const j = await tool('keep_ranking', { sport: sp, top: 300, _avg: true }); if (j.error) return { ...base, error: j.error };
         const se = (PROJ_SEASON[sp] || [])[0];
         base.rows = (j.players || []).filter(x => x.packsToLegendary != null).map(x => ({ player: x.player, link: x.realPlayerLink || null, team: x.team || '', playerId: x.playerId || null, season: se, seasonName: snm(sp, se),
           target: 'Legendary', packs: x.packsToLegendary, cost: x.packCostRax, profit: x.profitWithLegendaryBooster, perGame: x.perGame, gamesLeft: x.gamesLeft,
-          ros: x.restOfSeasonRax || null, value: (x.restOfSeasonRax || {}).legendary }));
+          ros: x.restOfSeasonRax || null, value: (x.restOfSeasonRax || {}).legendary, avgCard: x.avgCard }));
         base.updated = j.updated || null;
       } else if (sort === 'bulk') {
-        const j = await tool('bulk_grind', { sport: sp, rarity: 'Rare', top: 300, _all: true }); if (j.error) return { ...base, error: j.error };
-        base.rows = (j.top || []).filter(x => x.best && x.best.packs != null).map(x => ({ player: x.player, link: x.realPlayerLink || null, playerId: x.playerId || null, season: x.season, seasonName: x.seasonName || snm(sp, x.season),
+        // Worked out once for every sport, straight from the saved sales, the way the Ask bot's bulk_grind does it.
+        const j = await memo('bulkall', 5 * 60000, async () => { try { let st = {}; try { st = JSON.parse((await env.RATEBOARD_KV.get('bulk_state_v2')) || '{}') || {}; } catch (e) {}
+          const g = await grindRows(await bulkLists(env, db, st), { rarity: 'Rare' }, null, realPlayerUrl, bulkStep), top = {}; for (const r of g.rowsOut) { const l = top[r.sport] || (top[r.sport] = []); if (l.length < 300) l.push(r); }
+          return { top, at: Date.now(), rules: { minSalesInWindow: g.minSales, minSalesAtRarity: g.minAt, minPlays: g.minPlays } }; } catch (e) { return { error: 'Could not work that out just now.' }; } });
+        if (j.error) return { ...base, error: j.error };
+        base.at = j.at;
+        base.rows = (j.top[BP_NAME[sp]] || []).filter(x => x.best && x.best.packs != null).map(x => ({ player: x.player, link: x.realPlayerLink || null, playerId: x.playerId || null, season: x.season, seasonName: x.seasonName || snm(sp, x.season),
           target: 'Rare', packs: x.best.packs, cost: x.best.cost, profit: x.best.profit, sellsFor: x.best.sellsFor, afterTax: x.best.afterTax, sales: x.salesInWindow, value: x.best.afterTax }));
         base.rules = j.rules || null;
       } else {
@@ -13184,19 +13223,27 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
   }
   if (op === 'projections') {
     // Open to everyone (2026-11-27; signed in only from 2026-11-08). Signed out: no "my passes".
+    /* Two to four passes side by side (2026-12-31, a member): cmp=nfl:23200,nba:15. Reads each player's games by index and nothing else;
+       never builds. Signed in, a pass they hold also gets its cost from the rating it has. */
+    if (url.searchParams.get('cmp')) {
+      if (!(await allow(url.origin, 'projcmp:' + (acc.who || request.headers.get('cf-connecting-ip') || ''), 30, 60))) return json({ error: 'Too many loads - wait a minute.' }, 429);
+      const { compareOne, playedRax, LEG_SPORTS } = await import('../../lib/passcompare.js');
+      const ks = [...new Set(String(url.searchParams.get('cmp')).split(','))].map(k => k.split(':')).filter(([s0, id]) => LEG_SPORTS.includes(s0) && Number(id) > 0).slice(0, 4);
+      let have = []; if (acc.who) { const u = await db.prepare('SELECT passes, scannedAt FROM swap_users WHERE key=?').bind(acc.who).first(); have = parse(u && u.passes, []); }
+      const out = [], S0 = {}; let at = null;
+      for (const [s0, id0] of ks) { const id = Number(id0), [se] = PROJ_SEASON[s0], m = await projKept(env, s0), row = m && m.byId.get(id); if (!row) { out.push({ sp: s0, id, gone: true }); continue; }
+        if (!S0[s0]) { let sched = null; try { sched = JSON.parse((await env.RATEBOARD_KV.get(`projsched_v2_${s0}`)) || 'null'); } catch (e) {} S0[s0] = { sched, info: await packInfo(env, db, s0, se) || {}, avg: bestAvg(s0) }; }
+        const X = S0[s0], c = X.info[id], own = have.find(p => p.sport === s0 && Number(p.season) === se && p.kind !== 'team' && Number(p.id) === id);
+        at = Math.min(at || m.c.at, m.c.at);
+        out.push({ sp: s0, id, u: realPlayerUrl(s0, id, se), ...compareOne({ row, games: (await projDetail(env, s0, row, m.c, X.sched)).games, card: c && [c[0], X.avg(id) || c[1]], past: await playedRax(db, s0, se, id), rating: own ? Math.max(0, Number(own.rating) || 0) : null }) }); }
+      return json({ at, rows: out });
+    }
     const sp = PROJ_SEASON[url.searchParams.get('sport')] ? url.searchParams.get('sport') : 'ncaaf';
     /* Kept in memory per worker, with the list already turned into text, and
        the saved copy re-read from KV at most once a minute: a crowd opening the
        page costs one KV read a minute, not a full parse and rebuild of
        thousands of rows per open. */
-    let m = PROJ_MEM.get(sp);
-    if (!m || Date.now() - m.read > 60000) {
-      let c0 = null; try { c0 = JSON.parse((await env.RATEBOARD_KV.get(`proj_v3_${sp}`)) || 'null'); } catch (e) {}
-      if (c0 && !c0.error) { if (!m || m.c.at !== c0.at) m = projMem(c0); m.read = Date.now(); PROJ_MEM.set(sp, m); }
-      else if (m) m.read = Date.now();
-      // An injury-list change since the last build: build again (the list isn't in the game data).
-      if (m) { try { m.force = Number(await env.RATEBOARD_KV.get(`proj_force_v1_${sp}`)) || 0; } catch (e) {} }
-    }
+    let m = await projKept(env, sp);
     let c = m ? m.c : null;
     /* A web process never builds (2026-12-22): it hands out the saved copy at once and nudges the heavy process, which
        decides for itself whether anything changed. list=1 is the public list - the same for everyone, no account read -
