@@ -194,6 +194,7 @@
   .dr .bar{height:3px;background:var(--panel2);margin-top:4px;overflow:hidden} .dr .bar i{display:block;height:100%;background:var(--accent)}
   .dr .x{text-align:right;font-weight:700;font-size:14.5px;font-variant-numeric:tabular-nums} .dr .x span{display:block;color:var(--mute);font-size:12px;font-weight:500}
   .dl .more{grid-column:1/-1}
+  .dl .dr .x{display:block}   /* desk.css hides .x in its own tables below 1300px, and took each day's rax with it */
   #pq{width:200px}
 
   /* Loadouts: saved list, the open one, and players to add */
@@ -288,6 +289,21 @@
   .nlo{display:grid;gap:8px;margin-top:14px} .nlo button{text-align:left;background:var(--panel2);border:1px solid var(--line);padding:11px 13px} .nlo button b{display:block} .nlo button span{display:block;color:var(--mute);font-size:12.5px;margin-top:2px}
   .nlo button[aria-pressed="true"]{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,var(--panel2))}
 
+  /* What to do next, weak days and next year (2026-12-31) */
+  .nx{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+  .nx>div{padding:2px 14px 12px;border-left:1px solid var(--hair);min-width:0;display:grid;align-content:start;gap:2px} .nx>div:first-child{border-left:0} .nx>.two{grid-column:span 2}
+  .nx .k{color:var(--mute);font-size:12.5px} .nx .n{font-weight:700;font-size:15px;overflow-wrap:anywhere} .nx .m{color:var(--mute);font-size:12.5px;line-height:1.45} .nx .m b{color:var(--ink);font-weight:600}
+  .nxl{justify-self:start;border:0;background:none;color:var(--accent);font-weight:600;font-size:13px;padding:0;min-height:36px;text-align:left;text-decoration:none} .nxl:hover{text-decoration:underline;text-underline-offset:3px}
+  .fxb{padding:12px 16px 4px} .fxb .btn{width:100%;height:44px} .fxb.end{padding-bottom:16px}
+  .fxh{display:grid;gap:10px;padding:12px 16px} .fxh .sw{display:flex} .fxh .sw button{height:38px;padding:0 6px} .fxh label{display:flex;align-items:center;justify-content:space-between;gap:10px;color:var(--mute);font-size:12.5px} .fxh select{color:var(--ink);flex:0 1 230px;height:40px!important}
+  .fx{padding:10px 16px 11px;border-top:1px solid var(--hair)} .fx .n{font-weight:600;overflow-wrap:anywhere} .fx .m{color:var(--mute);font-size:12.5px;line-height:1.45} .fx .m b{color:var(--accent);font-weight:600}
+  .fxg{display:grid;grid-template-columns:1fr 1fr 1.25fr 1.15fr;gap:4px 8px;margin-top:5px;font-variant-numeric:tabular-nums} .fxg b{display:block;font-size:14px;font-weight:700;line-height:1.3;white-space:nowrap} .fxg small{display:block;color:var(--mute);font-size:12px;line-height:1.25}
+  html.rb-light .fxg b.pos{color:#2c8a4b} html.rb-light .fxg b.neg{color:var(--loss)}   /* the light theme gives every b the ink colour */
+  .sheet .more{border-radius:0!important;height:44px}
+  .wkb{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:0 14px 12px} .wkb>span{font-weight:600;font-size:13.5px;margin-right:4px}
+  .nyg{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));border-top:1px solid var(--hair)} .nyg .fx{border-top:0;border-bottom:1px solid var(--hair);padding:11px 14px} .nyg .fx .n i{font-style:normal;color:var(--mute);font-weight:600;margin-right:7px}
+  .omode{margin-bottom:12px} button.day.e:hover{box-shadow:inset 0 0 0 1px var(--mute)}
+
   /* Waiting, nothing there, didn't load */
   .state{padding:34px 18px;text-align:center} .state b{display:block;font-size:16px;margin-bottom:4px} .state .note{display:block;max-width:52ch;margin:0 auto;font-size:13.5px} .state .acts{justify-content:center;margin-top:14px}
   .partial{display:flex;gap:4px 12px;align-items:center;flex-wrap:wrap;padding:10px 14px;margin-bottom:12px;border-color:color-mix(in srgb,#f0b429 55%,transparent);box-shadow:inset 3px 0 0 #f0b429;font-size:13.5px} .partial .btn{margin-left:auto}
@@ -349,11 +365,13 @@
     .ph .acts{flex-wrap:nowrap} .hero .acts{flex-wrap:wrap} .hero .acts .btn{flex:1 1 40%} .hero .acts .btn.pri{flex-basis:100%}
     .fnd{padding:0 12px 10px} .ph{padding:10px 12px 8px}
     .tb.rs td.why{flex:1 1 100%} .hs2{display:none}
+    .nx{grid-template-columns:minmax(0,1fr)} .nx>div{border-left:0;border-top:1px solid var(--hair);padding:9px 12px;grid-template-columns:minmax(0,1fr) auto;column-gap:12px} .nx>div:first-child{border-top:0;padding-top:0} .nx>div>*{grid-column:1} .nx .nxl{grid-area:1/2/4/3;align-self:center;text-align:right;min-height:44px} .nx>.two>*{grid-column:1/-1} .nxl{min-height:40px} .nx>.two{grid-column:auto} .wkb{padding:0 12px 10px} .wkb>span{width:100%} .wkb .btn{flex:1;padding:0 6px} .nyg{grid-template-columns:minmax(0,1fr)} .nyg .fx{padding:11px 12px} .omode{display:flex}
     .opt-t .ar .add{height:36px!important}
   }
 </style>
 <script src="/theme.js?v=7"></script>
 <script src="/otdcalc.js?v=1"></script>
+<script src="/otdadvice.js?v=1"></script>
 <script src="/nav.js?v=48"></script>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/img/favicon-48.png">
@@ -399,6 +417,7 @@
   <div id="t-b" hidden>
     <div id="b-state"></div>
     <div id="b-main" class="grid" hidden>
+      <div class="pnl" id="b-next" hidden></div>
       <div class="pnl partial" id="b-part" role="status" hidden></div>
       <div class="pnl"><div class="stats">
         <div><div class="k" id="h-k">Claimable, next 12 months</div><div class="v"><span id="h-total">-</span><small>rax</small></div><div class="s" id="h-sub"></div></div>
@@ -443,6 +462,7 @@
       </div>
       <div class="ed-r pnl">
         <div class="ph"><h2>Add players</h2><select id="ed-sort" aria-label="Order"><option value="gain">Adds the most</option><option value="profit">Most profit</option></select></div>
+        <button type="button" class="nxl" id="ed-ny" style="margin:-4px 14px 4px">Players for next year: this season's CFB and NFL</button>
         <div class="fnd"><input class="w2" id="ed-q" type="search" placeholder="Search a player" autocomplete="off" aria-label="Search a player to add">
           <select id="ed-lv" aria-label="Level for new players"></select><select id="ed-se" aria-label="Season"></select>
           <select class="w2" id="ed-cost" aria-label="How you get rating"></select>
@@ -452,7 +472,9 @@
       </div>
     </div>
   </div>
-  <div id="t-o" hidden><div class="grid o2">
+  <div id="t-o" hidden><div class="sw omode" id="op-mode" role="group" aria-label="What to look for"><button type="button" data-om="up" aria-pressed="true">Best upgrades</button><button type="button" data-om="ny" aria-pressed="false">Next year</button></div>
+  <div id="op-ny" class="grid" hidden></div>
+  <div class="grid o2" id="op-up">
     <div class="pnl opt">
       <label class="opf"><span>Start from</span><select id="op-lo" aria-label="Loadout to improve"></select></label>
       <label class="opf"><span>Rax to spend</span><input id="op-bud" inputmode="numeric" placeholder="50,000" autocomplete="off"></label>
@@ -653,7 +675,7 @@ function lvSum(list) { const by = new Map(); for (const p of list) { const k = l
 function drawCtx() { const t = TAB(), on = (s, v) => { $(s).hidden = !v; }, [a, z] = YR(); let name = '', list = null, per = `${dLong(a)} to ${dLong(z)}`;
   if (t === 'b') list = P;
   if (t === 'l' && ED) { name = ED.name || 'New loadout'; list = compose(ED); }
-  if (t === 'o') { const lo = anyLo($('#op-lo').value); name = lo ? lo.name : GUEST ? 'Starting from nothing' : 'Your account'; list = compose(lo || (GUEST ? { base: 'none', adds: [] } : null)); per = `${dLong(a)} to ${dLong($('#op-tf').value || z)}`; }
+  if (t === 'o') { const lo = anyLo($('#op-lo').value); name = lo ? lo.name : GUEST ? 'Starting from nothing' : 'Your account'; list = compose(lo || (GUEST ? { base: 'none', adds: [] } : null)); per = `${dLong(a)} to ${dLong((!NY.on && $('#op-tf').value) || z)}`; }
   if (t === 'p') { const d = PB.docs[PB.id], sp = PB.id.split('_')[0]; name = `${pbName(sp)}, ${d ? d.size : sp === 'all' ? 24 : 8} players`; if (d) per = `${dLong(d.from)} to ${dLong(d.to)}`; }
   if (t === 'b' && S.mon != null) per = monName(S.mon);
   on('#cx-lo', t === 'b' || !!name); on('#losel', t === 'b'); on('#cx-name', t !== 'b'); $('#cx-name').textContent = name;
@@ -685,6 +707,7 @@ const KEYS = '<span><i class="c"></i>Claimable</span><span><i class="l"></i>Lost
 function heat(v, mx) { if (!(v > 0)) return ['', false]; const f = Math.sqrt(v / mx), pct = Math.round(14 + f * 86); return [`background:color-mix(in srgb,var(--accent) ${pct}%,var(--panel2))`, pct >= 58]; }
 function calHtml(M, at) { const all = M.flatMap(m => [...m.cells.values()]).map(c => c.v).filter(v => v > 0).sort((a, b) => b - a), mx = Math.max(1, all[0] || 0); let cut = all[Math.floor(all.length * .05)] || Infinity; if (all.filter(v => v >= cut).length > Math.max(2, all.length * .1)) cut += .01;   // ties: only the ones above them
   const day = (m, d) => { const c = m.cells.get(d); if (!c) return `<span class="day x"><u>${d}</u></span>`; const td = c.today ? ' td' : '';
+    if (!(c.v > 0) && !(c.lost > 0) && at === 'data-n') return `<button type="button" class="day e${td}${c.sel ? ' sel' : ''}" data-n="${c.id}" aria-label="${MON[m.mo]} ${d}: nothing to claim"><u>${d}</u></button>`;
     if (!(c.v > 0) && !(c.lost > 0)) return `<span class="day e${td}" title="Nothing to claim"><u>${d}</u></span>`; const [bg, dk] = heat(c.v, mx), dt = new Date(m.y, m.mo, d, 12).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
     return `<button type="button" class="day${dk ? ' dk' : ''}${c.v >= cut ? ' hi' : ''}${c.lost > 0 ? ' ls' : ''}${td}${c.sel ? ' sel' : ''}" ${at}="${c.id}" style="${bg}" data-t="${dt}|Claimable=${fmt(c.v)}|Lost to limits=${fmt(c.lost)}|Claims=${c.n}" aria-label="${MON[m.mo]} ${d}: ${fmt(c.v)} rax${c.lost > 0 ? `, ${fmt(c.lost)} lost` : ''}"><u>${d}</u><b>${c.v > 0 ? short(c.v) : '0'}</b></button>`; };
   return `<div class="months" tabindex="-1">${M.map(m => { let h = ''; for (let i = 0; i < new Date(m.y, m.mo, 1).getDay(); i++) h += '<span class="day pad"></span>'; for (let d = 1; d <= new Date(m.y, m.mo + 1, 0).getDate(); d++) h += day(m, d);
@@ -697,7 +720,7 @@ const baseSum = gs => (gs || []).reduce((t, g) => t + g[1], 0);
 const share = (v, t, mx) => `<span class="shb"><i style="width:${mx > 0 ? (v / mx * 100).toFixed(0) : 0}%"></i></span>${t > 0 ? (v / t * 100).toFixed(1) : '0.0'}%`;
 
 function compute() { Y = scanYear(S.claims); draw(); }
-function draw() { drawHero(); drawSports(); drawFill(); drawChips(); drawCal(); drawPasses(); drawCtx(); tall(); }
+function draw() { drawNext(); drawHero(); drawSports(); drawFill(); drawChips(); drawCal(); drawPasses(); drawCtx(); tall(); }
 // Beside a long list of sports the chart grows to fill its box instead of leaving a gap under it.
 function tall() { const y = $('#h-spark .yr'); if (!y || !y.offsetWidth) return; y.style.removeProperty('--h'); if (!WIDE.matches) return; const b = y.closest('.pnl'), gap = b.getBoundingClientRect().bottom - y.getBoundingClientRect().bottom - 2; if (gap > 8) y.style.setProperty('--h', Math.min(460, 210 + Math.floor(gap)) + 'px'); }
 let tallT = 0; addEventListener('resize', () => { clearTimeout(tallT); tallT = setTimeout(tall, 120); });
@@ -759,12 +782,13 @@ function drawCal() {
   const empty = days.filter(D => !(dv(D) > 0)).length, rmx = Math.max(1, ...rows.map(val));
   $('#calnote').textContent = (spn ? spn + ': ' : '') + (S.view === 'best' ? 'biggest days first' : S.view === 'worst' ? `smallest days first${empty ? `, ${fmt(empty)} more have nothing` : ''}` : 'days that lose the most to the claim limits');
   const shown = rows.slice(0, S.showDays);
-  $('#cal').innerHTML = rows.length ? `<div class="dl">${shown.map((D, i) => { const w = S.sport ? D.won.filter(r => r.sport === S.sport) : D.won;
+  const weak = S.view === 'worst' && (rows.length || empty) ? `<div class="wkb"><span>Make weak days better</span>${[10, 30].filter((n, i) => rows.length > (i ? 10 : 0)).map(n => `<button type="button" class="btn" data-wk="${n}">${rows.length < n ? `All ${rows.length}` : `${n} smallest`}</button>`).join('')}${empty ? `<button type="button" class="btn" data-wk="0">${fmt(empty)} empty</button>` : ''}</div>` : '';
+  $('#cal').innerHTML = weak + (rows.length ? `<div class="dl">${shown.map((D, i) => { const w = S.sport ? D.won.filter(r => r.sport === S.sport) : D.won;
     return `<button type="button" class="dr" data-n="${D.n}"><span class="r">${i + 1}</span>
       <div><div class="n">${D.date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}${D.n === 0 ? ', today' : ''}</div><div class="m">${S.view === 'lost' ? `${fmt(dv(D))} claimable, ${fmt((S.sport ? D.lost.filter(r => r.sport === S.sport) : D.lost).length)} missed` : `${pl(w.length, 'claim')}${dl(D) > 0 ? `, ${fmt(dl(D))} lost` : ''}`}</div><div class="bar"><i style="width:${Math.max(2, Math.round(val(D) / rmx * 100))}%${S.view === 'lost' ? ';background:var(--bad)' : ''}"></i></div></div>
       <div class="x">${fmt(val(D))}<span>${S.view === 'lost' ? 'lost' : 'rax'}</span></div></button>`; }).join('')}
     ${rows.length > shown.length ? `<button type="button" class="more" id="moredays">Show ${fmt(Math.min(60, rows.length - shown.length))} more of ${fmt(rows.length)}</button>` : ''}</div>`
-    : `<div class="state"><b>${S.view === 'lost' ? 'Nothing lost' : 'No claims'}</b><span class="note">${S.view === 'lost' ? `No day goes over the limit${spn ? ' for ' + spn : ''}.` : `No days with a claim${spn ? ' for ' + spn : ''} ${S.mon != null ? 'this month' : 'in the next 12 months'}.`}</span></div>`;
+    : `<div class="state"><b>${S.view === 'lost' ? 'Nothing lost' : 'No claims'}</b><span class="note">${S.view === 'lost' ? `No day goes over the limit${spn ? ' for ' + spn : ''}.` : `No days with a claim${spn ? ' for ' + spn : ''} ${S.mon != null ? 'this month' : 'in the next 12 months'}.`}</span></div>`);
 }
 
 const PSORT = { name: (a, b) => String(b.p.name || '').localeCompare(String(a.p.name || '')), sport: (a, b) => sub(b.p).localeCompare(sub(a.p)) };
@@ -790,19 +814,19 @@ function drawPasses() {
 }
 
 function openDay(n) {
-  const D = Y.days[n]; if (!D) return; S.sel = n;
+  const D = Y.days[n]; if (!D) return; S.sel = n; fxN++; const weak = D.earned < Y.total / 365 / 2 || !D.earned, fix = `<div class="fxb${weak ? '' : ' end'}"><button type="button" class="btn${weak ? ' pri' : ''}" data-fx="${n}">Make this day better</button></div>`;
   const row = (r, lost) => { const p = P[r.i]; return `<div class="cl${lost ? ' lost' : ''}"><div><div class="n">${pname(p)}</div><div class="m"><span>${sub(p).replace(' · ', ' ')}</span>${lvTag(p)}${r.extra && !lost ? '<span class="flag w">Spare claim</span>' : ''}</div></div><div class="x">${fmt(r.rax)}</div></div>`; };
   const won = D.won.slice().sort((a, b) => b.rax - a.rax), lost = D.lost.slice().sort((a, b) => b.rax - a.rax);
   $('#dtitle').textContent = D.date.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
   $('#dsub').textContent = `${fmt(D.earned)} rax from ${pl(won.length, 'claim')}${D.lostRax > 0 ? `, ${fmt(D.lostRax)} lost to the limit` : ''}`;
-  $('#dbody').innerHTML = (won.length ? `<h4>You'd claim</h4>${won.map(r => row(r, false)).join('')}` : '<div class="state note">Nothing to claim this day.</div>')
-    + (lost.length ? `<h4>Over the limit, not claimed</h4>${lost.map(r => row(r, true)).join('')}` : '');
-  openSheet();
+  $('#dbody').innerHTML = (weak ? fix : '') + (won.length ? `<h4>You'd claim</h4>${won.map(r => row(r, false)).join('')}` : '<div class="state note">Nothing to claim this day.</div>')
+    + (lost.length ? `<h4>Over the limit, not claimed</h4>${lost.map(r => row(r, true)).join('')}` : '') + (weak ? '' : fix);
+  if ($('#shade').hidden) openSheet(); $('#dbody').scrollTop = 0;
   document.querySelectorAll('#cal .day.sel').forEach(x => x.classList.remove('sel')); const c = document.querySelector(`#cal .day[data-n="${n}"]`); if (c) c.classList.add('sel');
 }
 let shBack = null;
 function openSheet() { untip(); shBack = document.activeElement; $('#shade').hidden = false; document.body.style.overflow = 'hidden'; $('#dclose').focus({ preventScroll: true }); }
-function closeDay() { $('#shade').hidden = true; document.body.style.overflow = ''; if (shBack && shBack.isConnected) shBack.focus({ preventScroll: true }); shBack = null; }
+function closeDay() { fxN++; $('#shade').hidden = true; document.body.style.overflow = ''; if (shBack && shBack.isConnected) shBack.focus({ preventScroll: true }); shBack = null; }
 
 function setSport(sp) { S.sport = sp || null; S.showDays = 30; S.showPass = 40; draw(); }
 $('#actv').addEventListener('click', () => { S.active = !S.active; ls.set('otd_active_cards_v1', S.active ? '1' : '0'); S.showPass = 40; applyActive(); });
@@ -812,11 +836,11 @@ $('#h-clr').addEventListener('click', () => setMonth(null));
 $('#b-part').addEventListener('click', e => { if (e.target.closest('#pt-again')) applyAgain(); });
 // The claim rule belongs to the whole tool: whichever view is open is worked out again with it.
 $('#claims').addEventListener('click', e => { const b = e.target.closest('button[data-c]'); if (!b || Number(b.dataset.c) === S.claims) return; S.claims = Number(b.dataset.c); ls.set('otd_claims_v1', String(S.claims)); accTot = null; LOT = {}; EDK = '';
-  if (Y && !$('#b-main').hidden) compute(); drawCtx(); const t = TAB(); if (t === 'l') { drawLoadouts(); if (ED) { drawEd(); runSearch($('#ed-q').value.trim()); } } if (OPRES) { if (t === 'o') optimize(); else { OPRES = null; $('#op-out').innerHTML = ''; } } });
+  if (Y && !$('#b-main').hidden) compute(); drawCtx(); const t = TAB(); if (t === 'l') { drawLoadouts(); if (ED) { drawEd(); runSearch($('#ed-q').value.trim()); } } if (NY.on && t === 'o') nextYear(); if (OPRES) { if (t === 'o' && !NY.on) optimize(); else { OPRES = null; $('#op-out').innerHTML = ''; } } });
 $('#sports').addEventListener('click', e => { const b = e.target.closest('.sp'); if (!b) return; setSport(S.sport === b.dataset.sp ? null : b.dataset.sp); });
 $('#chips').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setSport(b.dataset.sp); });
 $('#calview').addEventListener('click', e => { const b = e.target.closest('button[data-v]'); if (!b) return; S.view = b.dataset.v; S.showDays = 30; drawCal(); });
-$('#cal').addEventListener('click', e => { if (e.target.closest('#moredays')) { S.showDays += 60; drawCal(); return; } const b = e.target.closest('[data-n]'); if (b) openDay(Number(b.dataset.n)); });
+$('#cal').addEventListener('click', e => { const wk = e.target.closest('[data-wk]'); if (wk) return fixWeak(Number(wk.dataset.wk)); if (e.target.closest('#moredays')) { S.showDays += 60; drawCal(); return; } const b = e.target.closest('[data-n]'); if (b) openDay(Number(b.dataset.n)); });
 $('#plist').addEventListener('click', e => { if (e.target.closest('#morepass')) { S.showPass = 1e9; return drawPasses(); } if (e.target.closest('#pclr')) { S.q = ''; $('#pq').value = ''; return setSport(null); }
   const h = e.target.closest('[data-ps]'); if (h) { const k = h.dataset.ps; if (S.psort === k) S.pdir = -(S.pdir || -1); else { S.psort = k; S.pdir = k === 'name' || k === 'sport' ? 1 : -1; } drawPasses(); const f = $(`#plist [data-ps="${k}"]`); if (f) f.focus({ preventScroll: true }); } });
 $('#pq').addEventListener('input', e => { S.q = e.target.value; S.showPass = 40; drawPasses(); });
@@ -842,7 +866,7 @@ function goTab(t, boot, pop) { const b = document.querySelector(`#tabs button[da
   document.querySelectorAll('#tabs button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
   for (const k of ['b', 'l', 'o', 'p']) $('#t-' + k).hidden = k !== t; ls.set(GUEST ? 'otd_gtab_v1' : 'otd_tab_v1', t); tabSeen();
   if (!boot && !pop) setAddr(t, was !== t);
-  if (t === 'b' && GUEST) guestB(); if (t === 'l') openTabL(); if (t === 'o') opInit(); if (t === 'p') pbOpen(); drawCtx();
+  if (t === 'b' && GUEST) guestB(); if (t === 'l') openTabL(); if (t === 'o') { opInit(); if (NY.on) nextYear(); } if (t === 'p') pbOpen(); drawCtx();
   if (t === 'b' && !GUEST && Y && !$('#b-main').hidden) $('#hdnote').textContent = passes(P.length);
   if (!boot) { WANT = 0; toY(SC[t]); } }
 // Each tab has its own address (2026-12-22): a refresh or a shared link opens the same thing.
@@ -1149,13 +1173,13 @@ let qT = null, qN = 0, EDY = null, EDK = '';
    they're left out of suggestions and search. Remembered. */
 const HIDE = new Set((() => { try { return JSON.parse(ls.get('otd_hide_sp_v1') || '[]') || []; } catch (e) { return []; } })());
 /* Season filter (member idea, 2026-12-16: "filter by year when adding players"): a year covers every season that
-   touches it - 2026 shows 2026, 2025-26 and 2026-27. */
+   touches it - 2026 shows 2026, 2025-26 and 2026-27, and the list says so. What's saved is still the one year. */
 const CURSE = { nba: 2027, ncaam: 2027, nfl: 2026, ncaaf: 2026, nhl: 2026, mlb: 2026, wnba: 2026, soccer: 2026, golf: 2026, ufc: 2023 };
 let SEF = ls.get('otd_se_v1') || '';
 const seYears = (sp, se) => { const m = String(seasonLbl(sp, se)).match(/^(\d{4})(?:-(\d{2}))?$/); if (!m) return []; const a = Number(m[1]); return m[2] ? [a, a + 1] : [a]; };
 const seOk = r => !SEF || (SEF === 'cur' ? Number(CURSE[r.sport]) === Number(r.season) : seYears(r.sport, r.season).includes(Number(SEF)));
 const shown = r => !HIDE.has(r.sport) && seOk(r);
-$('#ed-se').innerHTML = `<option value="">All seasons</option><option value="cur">Current seasons</option>` + Array.from({ length: 14 }, (_, i) => 2027 - i).map(y => `<option value="${y}">${y}</option>`).join('');
+$('#ed-se').innerHTML = `<option value="">All seasons</option><option value="cur">Current seasons</option>` + Array.from({ length: 14 }, (_, i) => 2027 - i).map(y => `<option value="${y}">${[y, `${y - 1}-${String(y).slice(2)}`, y < 2027 ? `${y}-${String(y + 1).slice(2)}` : ''].filter(Boolean).join(', ')}</option>`).join('');
 $('#ed-se').value = SEF; $('#ed-se').addEventListener('change', e => { SEF = e.target.value; ls.set('otd_se_v1', SEF); runSearch($('#ed-q').value.trim()); });
 /* Sport filter (Dennis, 2026-11-25: "add filter for each sport"): each sport on or off for suggestions and search,
    remembered. All turns every one back on. */
@@ -1243,12 +1267,12 @@ async function runSearch(q) { const n = ++qN;
   finish(n, rows, 'Results'); }
 // Suggestions: the top players (by rax) of every season you hold plus this season's, weighed against this loadout.
 let POOL = null; const POOL_OK = new Set(), POOL_K = new Set(), POOL_P = new Map();
-async function ensurePool(prog) {
+async function ensurePool(prog, skip = []) {
   const CUR = CURSE; const _cur0 = { nba: 2027, ncaam: 2027, nfl: 2026, ncaaf: 2026, nhl: 2026, mlb: 2026, wnba: 2026, soccer: 2026, golf: 2026, ufc: 2023 };   // UFC (2026-12-15): Real keeps every fighter on 2023   // golf added 2026-11-25
   // How many seasons back: four for most, golf all the way to 2014 (Dennis, 2026-11-25: "JT should be back to 2014").
   const BACK = { golf: 13, ufc: 1 };
     const seasons = [...new Set(Object.entries(CUR).flatMap(([sp, c]) => Array.from({ length: BACK[sp] || 4 }, (_, i) => `${sp}|${c - i}`)).concat(ACCT.filter(p => p.kind !== 'team' && p.sport !== 'ufc').map(p => `${p.sport}|${p.season}`)))];
-    const need = seasons.filter(g => !POOL_OK.has(g)); POOL = POOL || [];
+    const ask = seasons.filter(g => !skip.includes(g.split('|')[0])), need = ask.filter(g => !POOL_OK.has(g)); POOL = POOL || [];
     /* One load per season at a time, and each player once (2026-11-25: two lookups started together each filled the pool,
        so Luka 2023-24 and others were suggested twice). */
     const one = g => POOL_P.get(g) || (POOL_P.set(g, (async () => { const [sp, se] = g.split('|');
@@ -1256,7 +1280,7 @@ async function ensurePool(prog) {
         for (const [id, gm] of Object.entries(j.games)) { const k = `${sp}:${se}:${id}`; G[k] = G[k] || gm; const nm = (j.names || {})[id] || []; if (POOL_K.has(k)) continue; POOL_K.add(k); (POOL = POOL || []).push({ sport: sp, season: Number(se), id: Number(id), name: nm[0] || 'Player ' + id, team: nm[1] || '', tot: gm.reduce((t2, x) => t2 + x[1], 0) }); }
         POOL_OK.add(g); } POOL_P.delete(g); })()), POOL_P.get(g));   /* 2026-12-25: the passes reloading mid-load set POOL back to null ("null is not an object (evaluating 'POOL.push')"), so a load still running starts it again */
     for (let i = 0; i < need.length; i += 4) { await Promise.all(need.slice(i, i + 4).map(one)); if (prog) prog(Math.round(Math.min(need.length, i + 4) / need.length * 100)); }
-    POOL_BAD = seasons.filter(g => !POOL_OK.has(g)); }
+    POOL_BAD = ask.filter(g => !POOL_OK.has(g)); }
 let POOL_BAD = [];   // seasons that wouldn't load: said on screen, never quietly left out
 const poolNote = () => POOL_BAD.length ? `${fmt(POOL_BAD.length)} season${POOL_BAD.length === 1 ? '' : 's'} didn't load (${POOL_BAD.slice(0, 3).map(g => { const [sp, se] = g.split('|'); return `${SPORT[sp]} ${seasonLbl(sp, se)}`; }).join(', ')}${POOL_BAD.length > 3 ? '…' : ''}), so some players may be missing.` : '';
 async function suggest() { const n = ++qN; $('#ed-res').hidden = false;
@@ -1374,6 +1398,7 @@ function opInit() {
   if (!OPRES && !$('#op-prog')) $('#op-out').innerHTML = `<div class="pnl state" style="padding:56px 18px"><b>How much rax do you want to spend?</b><span class="note">Every player is weighed against this loadout day by day, after the claim limits and caps. You get the upgrades that add the most for each rax spent, and why each one was picked.</span><div class="acts">${[25000, 50000, 100000, 250000].map(v => `<button type="button" class="btn" data-bud="${v}">${fmt(v)}</button>`).join('')}</div></div>`;
   drawCtx();
 }
+// (Next year has a view of its own: drawNy.)
 // Another loadout to start from: the last answer was for a different one.
 function opLo() { OPRES = null; opN++; $('#op-go').disabled = false; $('#op-go').textContent = 'Find the best upgrades'; $('#op-out').innerHTML = ''; opInit(); }
 $('#op-lo').addEventListener('change', opLo);
@@ -1527,7 +1552,7 @@ let LOADS_OK = false;   // the account's own list has been read: only then is an
 async function loadLoads() { const j = await api('/api/swaps?op=otdloadouts'); if (!j.error) { LOADS = j.loadouts || []; LOADS_OK = true; ls.set('otd_loads_v1', JSON.stringify(LOADS)); if (!$('#t-l').hidden) openTabL(); drawLoSel(); const lo = activeLo(); if (lo && ACCT.length) { await ensureGames(lo.adds); applyActive(); } } }
 $('#b-state').addEventListener('click', e => { if (e.target.closest('#again')) return location.reload(); if (e.target.closest('#gnew')) { goTab('l'); return newLo(); } if (e.target.closest('#b-pre')) return goTab('p'); if (e.target.closest('#retry')) loadAll(); if (e.target.closest('#scanbtn') && window.rbScan) window.rbScan(); });
 // The Scan button beside the menu (nav.js): when a scan finishes, everything here is worked out again.
-window.rbAfterScan = async () => { VS.r = {}; if (!$('#t-p').hidden && PB.docs[PB.drawn]) pbMine(PB.docs[PB.drawn]); await loadAll(true); };
+window.rbAfterScan = async () => { VS.r = {}; NX.j = null; NX.asked = false; if (!$('#t-p').hidden && PB.docs[PB.drawn]) pbMine(PB.docs[PB.drawn]); await loadAll(true); };
 
 /* ---------- Prebuilt (2026-12-22) ----------
    The best loadouts found for each pack sport and across all of them, at Iconic 1 and Legendary 1. Built once a day on the
@@ -1656,6 +1681,98 @@ $('#t-p').addEventListener('click', e => { const s = e.target.closest('[data-pbs
   if (t.id === 'pb-vsall') { VS.all = !VS.all; return pbMine(d); } if (t.id === 'pb-meagain') return pbMine(d); if (t.id === 'pb-scan') { if (window.rbScan) window.rbScan(); return; }
   if (t.id === 'pb-copy') return askLeave(() => { dropEd(); openEd({ name: `${pbName(d.sport)} · ${d.level}`, base: 'none', adds: d.players.map(p => ({ sport: p.sport, season: p.season, id: p.id, name: p.name, team: p.team || '', lv: d.lv, up: false })) }, true); goTab('l'); toY(0); toast('Copied. Change what you like, then save.'); });
   if (t.id === 'pb-opt') return askLeave(async () => { if (!(await ensurePre())) return toast("Couldn't load it, try again"); goTab('o'); $('#op-lo').value = 'pre:' + PB.id; opLo(); toY(0); toast('Set a budget, then find upgrades'); $('#op-bud').focus({ preventScroll: true }); }); });
+
+/* ---------- Make a weak day better (member request, 2026-12-31) ----------
+   The best passes to level up and players to add for one day, or for a group of the weakest: what each adds on those days and
+   over the whole year, and his packs at 200. Players come from the same season lists as the other suggestions, every figure
+   from otdcalc.js (otdadvice.js runs it). Seasons still being played are left out below Iconic when this page leaves them out. */
+const FX_LV = [[4, 'Legendary'], [9, 'Mystic'], [19, 'Iconic']];
+let fxN = 0, FX = null;
+// The passes counted now, kept apart from the page's own copies (those are rebuilt for every loadout looked at).
+const fxBase = () => P.map(p => ({ key: p.key, sport: p.sport, mult: p.mult, capLeft: p.capLeft, games: p.games }));
+const fxLeft = (sp, se, lv) => !S.active && LVTIER(lv) !== 7 && LIVE.has(`${sp}:${se}`), LVTIER = lv => LEVELS[lv][3];
+function fixWeak(n) { const on = SD().filter(D => n ? dv(D) > 0 : !(dv(D) > 0)).sort((a, b) => dv(a) - dv(b) || a.n - b.n), L = (n ? on.slice(0, n) : on).map(D => D.n); if (!L.length) return;
+  $('#dtitle').textContent = n ? `Your ${L.length} smallest days` : pl(L.length, 'empty day'); openSheet(); fixDays(L); }
+async function fixDays(days) { const n = ++fxN, one = days.length === 1, sp = S.sport, lv = FX_LV.some(l => String(l[0]) === ls.get('otd_fix_lv_v1')) ? Number(ls.get('otd_fix_lv_v1')) : 4;
+  const was = days.reduce((t, d) => t + Y.days[d].earned, 0), live = () => n === fxN && !$('#shade').hidden;
+  FX = { days, one, lv, own: null, add: null, left: 0 }; const X = FX;
+  $('#dsub').textContent = one ? `${fmt(was)} rax claimed now` : `${fmt(was)} rax claimed on them now`;
+  $('#dbody').innerHTML = `<div class="fxh"><div class="sw" role="group" aria-label="Level to take them to">${FX_LV.map(l => `<button type="button" data-fxlv="${l[0]}" aria-pressed="${l[0] === lv}">${l[1]}</button>`).join('')}</div>
+    <label>Order<select id="fx-sort"><option value="day">${one ? 'Most that day' : 'Most on those days'}</option><option value="profit">Most left after cost</option></select></label></div><div id="fx-out"><p class="note" id="fx-msg" role="status" style="margin:0;padding:4px 16px 12px">Looking at every player who earned on ${one ? 'this date' : 'these dates'}</p>${Array(4).fill(`<div class="fx">${skLn('55%', 14)}${skLn('35%', 11, 7)}${skLn('100%', 26, 9)}</div>`).join('')}</div>${one ? `<div class="fxb end"><button type="button" class="btn" data-fxback="${days[0]}">Back to this day's claims</button></div>` : ''}`;
+  $('#fx-sort').value = ls.get('otd_fix_sort_v1') === 'profit' ? 'profit' : 'day'; $('#dbody').scrollTop = 0;
+  const base = fxBase(), ix = new Map(base.map((p, i) => [p.key, i])), rating = LEVELS[lv][2], ok = s => !NOPACK_SP.includes(s) && (!sp || s === sp), held = new Set();
+  await ensurePool(pct => { const m = $('#fx-msg'); if (m && live()) m.textContent = `Loading players, ${pct}%`; }, NOPACK_SP); if (!live()) return;
+  const own = [], add = [];
+  for (const p of compose(activeLo())) { held.add(p.key); if (isTeam(p) || !ok(p.sport) || levelIdx(p.rating, p) >= lv || !(G[p.key] || []).length) continue; if (fxLeft(p.sport, p.season, lv)) { X.left++; continue; }
+    own.push({ r: p, from: levelIdx(p.rating, p), rating: Number(p.rating) || 0, at: ix.has(p.key) ? ix.get(p.key) : -1, pass: OTDCalc.pass({ sport: p.sport, season: p.season, kind: 'player', rating, earned: p.earned }, G[p.key]) }); }
+  for (const r of POOL || []) { const k = `${r.sport}:${r.season}:${r.id}`; if (held.has(k) || !ok(r.sport)) continue; if (fxLeft(r.sport, r.season, lv)) { X.left++; continue; } add.push({ r, from: -1, rating: 0, at: -1, pass: OTDCalc.pass({ sport: r.sport, season: r.season, kind: 'player', rating, earned: 0 }, G[k]) }); }
+  const run = cands => OTDAdvice.forDays({ passes: base, days, cands, claims: S.claims, top: 12, live });
+  for (const [k, c] of [['add', add], ['own', own]]) { const j = await run(c); if (!j || !live()) return; X[k] = j.rows; X.all = null; drawFix(); }
+  const rows = X.own.concat(X.add); if (rows.length) await ensurePack(rows.map(x => pairOf(x.c.r))); if (!live()) return; X.priced = true; drawFix(); }
+const fxCost = x => costOf(x.c.r.sport, x.c.r.season, x.c.r.id, x.c.r.name, x.c.rating, FX.lv, 'pad');
+function drawFix() { const X = FX, el = $('#fx-out'); if (!X || !el) return; const prof = $('#fx-sort').value === 'profit', L = k => (X[k] || []).map(x => { const c = fxCost(x); return { ...x, cost: c, left: c.cost == null ? null : x.year - c.cost }; }).filter(x => x.cost.why !== 'Not in packs').sort((a, b) => prof ? (b.left ?? -Infinity) - (a.left ?? -Infinity) : b.day - a.day || b.year - a.year);
+  const row = x => { const r = x.c.r, sp = r.sport; return `<div class="fx"><div class="n">${profName(r)}</div><div class="m">${esc(SPORT[sp] || sp)} ${esc(seasonLbl(sp, r.season))}${r.team ? ', ' + esc(r.team) : ''}. <b>${x.c.from >= 0 || x.c.rating > 0 ? `${r.added ? '' : 'Yours, '}${esc(x.c.from < 0 ? 'General' : LEVELS[x.c.from][0])} to ${esc(LEVELS[X.lv][0])}` : `New at ${esc(LEVELS[X.lv][0])}`}</b></div>
+    <div class="fxg"><span><b class="pos">${sg(x.day)}</b><small>${X.one ? 'that day' : `on ${pl(x.days, 'day')}`}</small></span><span><b class="${cls(x.year)}">${sg(x.year)}</b><small>in a year</small></span><span><b>${x.cost.cost == null ? (X.priced ? '-' : '\u2026') : fmt(x.cost.cost)}</b><small>${x.cost.cost == null ? (X.priced ? 'no price' : 'cost') : `cost, ${pl(x.cost.packs, 'pack')}`}</small></span><span><b class="${x.left == null ? '' : cls(x.left)}">${x.left == null ? (X.priced ? '-' : '\u2026') : sg(x.left)}</b><small>year less cost</small></span></div></div>`; };
+  const part = (k, h, none) => { if (!X[k]) return `<h4>${h}</h4><div class="fx">${skLn('55%', 14)}${skLn('100%', 26, 9)}</div>`; const a = L(k), all = X.all === k || X.open && X.open[k]; return `<h4>${h}</h4>${a.length ? a.slice(0, all ? 12 : 5).map(row).join('') + (a.length > 5 && !all ? `<button type="button" class="more" data-fxall="${k}">Show ${a.length - 5} more</button>` : '') : `<div class="fx note">${none}</div>`}`; };
+  const w = X.one ? 'that day' : 'on those days';
+  el.innerHTML = (X.own && !X.own.length && !ACCT.length ? '' : part('own', ACTIVE === 'acct' ? 'Level up a pass you have' : 'Level up one in this loadout', `None of ${ACTIVE === 'acct' ? 'your passes' : 'them'} below ${esc(LEVELS[X.lv][0])} would win a claim ${w}.`)) + part('add', 'Add a player', `Nobody new at ${esc(LEVELS[X.lv][0])} would win a claim ${w}.`)
+    + `<p class="note" style="margin:0;padding:11px 16px 14px;border-top:1px solid var(--hair)">Each one is counted on his own, on top of what this page counts now, as if he were at that level today. Cost is his own packs at 200 rax each, so a player bought for one day may not pay back: check the last number. Anyone who'd lose his claim ${w} is left out${S.sport ? `, and only ${esc(SPORT[S.sport] || S.sport)} is shown` : '. So are FC and UFC, which have no packs'}.${X.left ? ' Seasons still being played are under Optimized, Next year.' : ''}${POOL_BAD.length ? ' ' + esc(poolNote()) : ''}</p>`; }
+$('#dbody').addEventListener('click', e => { const t = e.target.closest('button'); if (!t) return;
+  if (t.dataset.fx != null) return fixDays([Number(t.dataset.fx)]); if (t.dataset.fxback != null) return openDay(Number(t.dataset.fxback));
+  if (t.dataset.fxlv) { if (Number(t.dataset.fxlv) === FX.lv) return; ls.set('otd_fix_lv_v1', t.dataset.fxlv); fixDays(FX.days); const b = $(`#dbody [data-fxlv="${t.dataset.fxlv}"]`); if (b) b.focus({ preventScroll: true }); return; }
+  if (t.dataset.fxall) { FX.open = { ...FX.open, [t.dataset.fxall]: true }; drawFix(); } });
+$('#dbody').addEventListener('change', e => { if (e.target.id === 'fx-sort') { ls.set('otd_fix_sort_v1', e.target.value); drawFix(); } });
+
+/* ---------- Next year (member request, 2026-12-31) ----------
+   This season's CFB and NFL players, for the claims they'll pay once the season is over. Measured against everything you hold,
+   this season's passes too (they'll be claiming by then), each with the all-time cap its finished season will have. */
+const NY_SP = ['ncaaf', 'nfl'].filter(s => LIVE.has(`${s}:${CURSE[s]}`)), NY = { on: false, sp: '', all: false, r: null, n: 0 };
+function opMode(ny) { NY.on = !!ny && NY_SP.length > 0; document.querySelectorAll('#op-mode button').forEach(b => b.setAttribute('aria-pressed', String((b.dataset.om === 'ny') === NY.on))); $('#op-ny').hidden = !NY.on; $('#op-up').hidden = NY.on; if (NY.on) nextYear(); drawCtx(); }
+$('#op-mode').hidden = $('#ed-ny').hidden = !NY_SP.length;
+$('#op-mode').addEventListener('click', e => { const b = e.target.closest('[data-om]'); if (b) opMode(b.dataset.om === 'ny'); });
+$('#ed-ny').addEventListener('click', () => askLeave(() => { goTab('o'); opMode(true); toY(0); }));
+async function nextYear() { const n = ++NY.n, el = $('#op-ny'), live = () => n === NY.n && NY.on, lo = anyLo($('#op-lo').value), name = lo ? lo.name : GUEST ? 'an empty loadout' : 'your account';
+  const box = h => { el.innerHTML = `<div class="pnl"><div class="ph"><h2>${esc(NY_SP.map(s => SPORT[s]).join(' and '))} ${esc(seasonLbl('nfl', CURSE[NY_SP[0]]))}, for next year</h2></div>${h}</div>`; };
+  box(`<div style="padding:4px 14px 16px"><p class="note" id="ny-msg" role="status" style="margin:0">Loading this season's games</p>${Array(6).fill(skLn('100%', 34, 14)).join('')}</div>`);
+  if (!GUEST && !ACCT_OK) { await new Promise(r => setTimeout(r, 600)); if (live()) nextYear(); return; }
+  await ensurePool(null, Object.keys(SPORT).filter(s => !NY_SP.includes(s))); if (lo) await ensureGames(lo.adds); if (!live()) return;
+  const all = compose(lo), pool = (POOL || []).filter(r => NY_SP.includes(r.sport) && r.season === CURSE[r.sport]);
+  if (!pool.length || missing(all).n) return box(`<div class="state" role="alert"><b>This season's games didn't load</b><div class="acts"><button type="button" class="btn pri" data-nyagain>Try again</button></div></div>`);
+  const passes = all.map(p => LIVE.has(`${p.sport}:${p.season}`) ? OTDAdvice.settled(p, G[p.key]) : OTDCalc.pass(p, G[p.key])), ix = new Map(all.map((p, i) => [p.key, i])), lv = 4, cands = [];
+  for (const r of pool) { const k = `${r.sport}:${r.season}:${r.id}`, at = ix.has(k) ? ix.get(k) : -1, p = at >= 0 ? all[at] : null; if (p && levelIdx(p.rating, p) >= lv) continue;
+    cands.push({ r, at, from: p ? levelIdx(p.rating, p) : -1, rating: p ? Number(p.rating) || 0 : 0, pass: OTDAdvice.settled({ sport: r.sport, season: r.season, kind: 'player', rating: LEVELS[lv][2], earned: p ? p.earned : 0 }, G[k]) }); }
+  const by = {}; for (const s of ['', ...NY_SP]) { by[s] = await OTDAdvice.forNextYear({ passes, cands: s ? cands.filter(c => c.r.sport === s) : cands, claims: S.claims, top: 24, live }); if (!by[s] || !live()) return; if (!s) { NY.r = { by, name }; drawNy(); } }
+  await ensurePack(NY_SP.map(s => `${s}:${CURSE[s]}`)); if (live()) { NY.r.priced = true; drawNy(); } }
+function drawNy() { const R = NY.r, j = R && R.by[NY.sp], el = $('#op-ny'); if (!j) return; const sea = seasonLbl('nfl', CURSE[NY_SP[0]]), L = j.rows.map(x => ({ ...x, cost: costOf(x.c.r.sport, x.c.r.season, x.c.r.id, x.c.r.name, x.c.rating, 4, 'pad') })).filter(x => x.cost.why !== 'Not in packs'), show = NY.all ? L : L.slice(0, 12);
+  const d = s => dLong(s).replace(/, \d{4}$/, '');
+  el.innerHTML = `<div class="partial pnl" style="margin:0"><span><b>The ${esc(sea)} season isn't over, so these totals will change.</b> They use the games played so far, and pay on the same dates next year. New games are added as they're played.</span></div>
+    <div class="pnl"><div class="ph"><h2>${esc(NY.sp ? SPORT[NY.sp] : NY_SP.map(s => SPORT[s]).join(' and '))} ${esc(sea)}, for next year</h2><div class="tg" role="group" aria-label="Sport">${NY_SP.length > 1 ? [['', 'Both'], ...NY_SP.map(s => [s, SPORT[s]])].map(([k, t]) => `<button type="button" data-nysp="${k}" aria-pressed="${k === NY.sp}">${t}</button>`).join('') : ''}</div></div>
+    <p class="note" style="margin:0;padding:0 14px 11px">Against ${esc(R.name)}. Players who fill your light days come first. A light day pays less than half your usual day${j.line >= 1 ? ` (under ${fmt(j.line)} rax)` : ''}. You have ${pl(j.light, 'light day')}.</p>
+    ${L.length ? `<div class="nyg">${show.map((x, i) => { const r = x.c.r, own = x.c.at >= 0; return `<div class="fx"><div class="n"><i>${i + 1}</i>${profName(r)}</div><div class="m">${esc(SPORT[r.sport])} ${esc(seasonLbl(r.sport, r.season))}${r.team ? ', ' + esc(r.team) : ''}${own ? `. <b>Yours at ${esc(x.c.from < 0 ? 'General' : LEVELS[x.c.from][0])}</b>` : ''}</div>
+      <div class="fxg"><span><b>${fmt(x.add)}</b><small>${x.add === 1 ? 'day' : 'days'} he adds</small></span><span><b>${fmt(x.covered)}</b><small>already covered</small></span><span><b>${x.cost.packs != null ? fmt(x.cost.packs) : R.priced ? '-' : '\u2026'}</b><small>${x.cost.packs != null || !R.priced ? 'packs to Legendary' : 'no pack data'}</small></span><span><b class="pos">${sg(x.year)}</b><small>rax a year so far</small></span></div>
+      <div class="m" style="margin-top:4px">${x.light ? `Fills ${pl(x.light, 'light day')}: ${x.dates.slice(0, 4).map(d).join(', ')}${x.dates.length > 4 ? ` and ${x.dates.length - 4} more` : ''}` : 'None of his days are light for you'}</div></div>`; }).join('')}</div>${L.length > show.length ? `<button type="button" class="more" data-nyall>Show all ${L.length}</button>` : ''}` : `<div class="state"><b>Nobody would add a claim</b><span class="note">What you have already fills every date they've earned on.</span></div>`}
+    <p class="note" style="margin:0;padding:11px 14px">Rax is at Legendary 1, after the claim limits, with each player added on his own. A Legendary pass stops for good at ${fmt(CAP['Legendary 1'])} OTD rax once its season is finished, and that is counted. "Already covered" are dates where your other passes claim more, or where he claims for you now. Packs are his own, at his average play.</p></div>`; }
+$('#op-ny').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.nysp != null) { NY.sp = b.dataset.nysp; NY.all = false; drawNy(); const f = $(`#op-ny [data-nysp="${NY.sp}"]`); if (f) f.focus({ preventScroll: true }); } if (b.dataset.nyall != null) { NY.all = true; drawNy(); } if (b.dataset.nyagain != null) nextYear(); });
+
+/* ---------- What to do next (member request, 2026-12-31) ----------
+   The top of your own Breakdown. The weakest month and sport are read from the year already worked out for this page. The next
+   upgrade and the next add are the first steps of Prebuilt's "Best order to level them": only the saved answer is read when
+   the page opens (peek=1), and it's worked out when asked for. */
+const NX = { j: null, asked: false, busy: false };
+function drawNext() { const el = $('#b-next'), on = !GUEST && ACTIVE === 'acct' && ACCT.length > 0 && Y && Y.total > 0; el.hidden = !on; if (!on) return;
+  if (!NX.asked) { NX.asked = true; if (VS.r.all_i1) NX.j = VS.r.all_i1; else api('/api/swaps?op=otdvsbest&id=all_i1&peek=1').then(j => { if (j.steps) { NX.j = j; if (!j.old) VS.r.all_i1 = j; } drawNext(); }); }
+  const M = new Map(), sp = {}; for (const D of Y.days) { const k = mkOf(D), m = M.get(k) || { k, rax: 0, nd: 0 }; m.rax += D.earned; m.nd++; M.set(k, m); for (const s in D.by) sp[s] = (sp[s] || 0) + D.by[s]; }
+  const low = [...M.values()].filter(m => m.nd >= 28).sort((a, b) => a.rax - b.rax)[0], sl = [...new Set(P.map(p => p.sport))].map(s => [s, sp[s] || 0]).sort((a, b) => a[1] - b[1])[0];
+  const mv = (k, s, none, go) => `<div><span class="k">${k}</span>${s ? `<span class="n">${esc(s.name)}</span><span class="m">${esc(SPORT[s.sport] || s.sport)} ${esc(seasonLbl(s.sport, s.season))}, <b>${s.own ? `${esc(s.from)} to ` : 'new at '}${esc(s.to)}</b><br><span class="pos">+${fmt(s.adds)}</span> a year${s.cost == null ? ', no pack price' : `, costs ${fmt(s.cost)} in ${pl(s.packs, 'pack')}`}</span>` : `<span class="m">${none}</span>`}${go}</div>`, j = NX.j;
+  const B = (d, t) => `<button type="button" class="nxl" data-nx="${d}">${t}</button>`;
+  el.innerHTML = `<div class="ph"><h2>What to do next</h2></div><div class="nx">${j ? mv('Next upgrade', j.steps.find(s => s.own), 'None of your passes is one of the 24 in the best loadout with room to grow. Optimized weighs every pass you have.', B('o', 'More upgrades')) : ''}
+    <div><span class="k">Weakest stretch</span><span class="n">${low ? esc(monName(low.k)) : '-'}</span><span class="m">${low ? `<b>${fmt(low.rax)}</b> rax to claim all month` : ''}${sl && Object.keys(sp).length > 1 ? `<br>Smallest sport: <b>${esc(SPORT[sl[0]] || sl[0])}</b>, ${fmt(sl[1])} a year` : ''}</span>${low ? B('w', 'Fix weak days') : ''}</div>
+    ${j ? mv('Next player to add', j.steps.find(s => !s.own), 'You have everyone in the best loadout.', B('p', 'Full order')) : `<div class="two"><span class="k">Next upgrade and next add</span><span class="m">${NX.bad ? esc(NX.bad) : 'Your passes set against the best loadout: which to level first, and who to add.'}</span><button type="button" class="btn" data-nx="go" style="justify-self:start;margin-top:6px"${NX.busy ? ' disabled' : ''}>${NX.busy ? 'Working it out\u2026' : 'Work it out'}</button></div>`}</div>`; }
+$('#b-next').addEventListener('click', async e => { const b = e.target.closest('[data-nx]'); if (!b) return; const k = b.dataset.nx;
+  if (k === 'o') { goTab('o'); opMode(false); return toY(0); }
+  if (k === 'w') { const m = new Map(); for (const D of Y.days) { const q = mkOf(D), x = m.get(q) || { k: q, r: 0, n: 0 }; x.r += D.earned; x.n++; m.set(q, x); } const low = [...m.values()].filter(x => x.n >= 28).sort((a, c) => a.r - c.r)[0]; S.sport = null; S.view = 'worst'; setMonth(low.k); return $('#calsec').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+  if (k === 'p') { PB.id = 'all_i1'; goTab('p'); for (let i = 0; i < 40 && !$('#pb-me .vsl'); i++) await new Promise(r => setTimeout(r, 150)); const x = $('#pb-me'); if (x && TAB() === 'p') x.scrollIntoView({ block: 'start' }); return; }
+  NX.busy = true; NX.bad = ''; drawNext(); const j = await api('/api/swaps?op=otdvsbest&id=all_i1'); NX.busy = false; if (j.steps) NX.j = VS.r.all_i1 = j; else NX.bad = j.scan === 'missing' ? 'Scan your passes first.' : j.error || "That didn't load. Try again."; drawNext(); });
 
 /* ---------- Signed out (2026-12-22) ---------- */
 // Breakdown: the loadout picked, else the last one made here, else the combined prebuilt one.

@@ -1505,7 +1505,7 @@ $('#invgo').addEventListener('click', async () => {
 $('#sport').addEventListener('change', drawInv);
 
 /* Read my passes breakdown: passes per sport and season, teams, and pass rarities. */
-const SEAS = (sp, se) => ['ncaam', 'nba', 'nhl', 'soccer'].includes(sp) ? `${Number(se) - 1}-${String(se).slice(2)}` : String(se);
+const SEAS = (sp, se) => ['ncaam', 'nba'].includes(sp) ? `${Number(se) - 1}-${String(se).slice(2)}` : ['nfl', 'ncaaf', 'nhl', 'soccer'].includes(sp) ? `${se}-${String(Number(se) + 1).slice(2)}` : String(se);
 const RLBL = { R1: 'Common', R2: 'Uncommon', R3: 'Rare', R4: 'Epic', R5: 'Legendary', R6: 'Mystic', R7: 'Iconic' };
 function drawPassSum(p){
   const list = (p && p.passSummary) || [];

@@ -11970,10 +11970,14 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
     const u = await db.prepare('SELECT passes, scannedAt FROM swap_users WHERE key=?').bind(acc.who).first().catch(() => null), passes = parse(u && u.passes, []);
     if (!u || !Number(u.scannedAt) || !passes.length) return json({ scan: 'missing' });
     const K = `otdvs_v2_${String(acc.who).toLowerCase()}_${id}_${claims}`, sig = `${u.scannedAt}|${doc.at}|${globalThis.OTDCalc ? globalThis.OTDCalc.today() : ''}`;
-    try { const c = JSON.parse((await env.RATEBOARD_KV.get(K)) || 'null'); if (c && c.sig === sig && Date.now() - c.at < 6 * 3600000) return json(c.r); } catch (e) {}
+    const peek = url.searchParams.get('peek') === '1';
+    try { const c = JSON.parse((await env.RATEBOARD_KV.get(K)) || 'null'); if (c && c.sig === sig && Date.now() - c.at < 6 * 3600000) return json(c.r);
+      // /otd's "What to do next" asks with peek=1 on every open: the saved answer for this scan, however old, and never a new one worked out.
+      if (peek && c && c.r && Number(c.r.scannedAt) === Number(u.scannedAt)) return json({ ...c.r, old: true }); } catch (e) {}
+    if (peek) return json({ saved: false });
     try { const { otdVsBest } = await import('../../lib/otdvs.js'), want = doc.players.map(p => ({ key: `${p.sport}:${p.season}:${p.id}`, sport: p.sport, season: p.season, id: p.id, kind: 'player' }));
       const r = { ...(await otdVsBest(doc, passes, await otdGamesLite(env, db, passes.concat(want)), { claims })), scannedAt: Number(u.scannedAt) };
-      try { await env.RATEBOARD_KV.put(K, JSON.stringify({ at: Date.now(), sig, r }), { expirationTtl: 86400 }); } catch (e) {} return json(r); }
+      try { await env.RATEBOARD_KV.put(K, JSON.stringify({ at: Date.now(), sig, r }), { expirationTtl: 7 * 86400 }); } catch (e) {} return json(r); }
     catch (e) { return json({ error: 'That hit an error - try again in a bit.' }, 500); }
   }
   if (op === 'otdprebuilt') {

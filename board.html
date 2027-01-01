@@ -3532,8 +3532,11 @@ const offSeason = o => o.season || curSeason(o.sport);
 function seasonLblOf(sp, se){ se = Number(se); if(!se || sp === 'UFC') return ''; if(['CFB', 'NFL', 'MLB', 'WNBA', 'GOLF'].includes(sp)) return String(se);
   const a = sp === 'NBA' || sp === 'CBB' ? se - 1 : se; return `${a}-${String(a + 1).slice(2)}`; }
 function seasonKeyOf(sp, lbl){ const m = String(lbl || '').match(/^(\d{4})(?:-(\d{2}))?$/); if(!m) return null; const y = +m[1]; return m[2] && (sp === 'NBA' || sp === 'CBB') ? y + 1 : y; }
+/* How a season reads on screen (member request: every two-year season as 2025-26). Offers, saved picks and every match keep
+   "2025" for NFL and CFB, so this is only ever used for words on the page, never to compare or save. */
+const seaTxt = (sp, l) => (sp === 'NFL' || sp === 'CFB') && /^\d{4}$/.test(l) ? `${l}-${String(+l + 1).slice(2)}` : String(l || '');
 function updatePlayerPlaceholder(){}
-const seasonTag = o => { const l = offSeason(o); return ` <span class="seas">${esc(spLbl(o.sport))}${l ? ' · ' + esc(l) : ''}</span>`; };
+const seasonTag = o => { const l = seaTxt(o.sport, offSeason(o)); return ` <span class="seas">${esc(spLbl(o.sport))}${l ? ' · ' + esc(l) : ''}</span>`; };
 // Which sports are shown (none picked = all). Narrows the player search and the offers list.
 const SPF_KEY = 'ratebrd_spf_v1';
 let spSel = new Set(); try{ spSel = new Set((JSON.parse(localStorage.getItem(SPF_KEY) || '[]') || []).filter(s => SP_ORDER.includes(s))); }catch(e){}
@@ -3595,7 +3598,7 @@ function renderSuggest(items, note){
   suggestActive = -1;
   const firstOther = items.findIndex(it => !it.own);
   const rows = items.map((it,i) => (i === 0 && it.own ? '<li class="shd">Your passes</li>' : '') + (i === firstOther && firstOther > 0 ? '<li class="shd">Everyone</li>' : '')
-    + `<li role="option" data-i="${i}" class="it2${it.own ? ' own' : ''}"><div class="l1"><span class="nm">${esc(it.name)}</span><span class="meta">• ${esc(spLbl(it.sport))}${it.season ? ' • ' + esc(it.season) : ''}</span><span class="team">${esc(it.team || '')}</span></div>`
+    + `<li role="option" data-i="${i}" class="it2${it.own ? ' own' : ''}"><div class="l1"><span class="nm">${esc(it.name)}</span><span class="meta">• ${esc(spLbl(it.sport))}${it.season ? ' • ' + esc(seaTxt(it.sport, it.season)) : ''}</span><span class="team">${esc(it.team || '')}</span></div>`
     + (it.own ? `<div class="l2"><b>${Number(it.own.r).toLocaleString(undefined, { maximumFractionDigits: 1 })}</b> rating${it.own.lv ? ' • ' + esc(it.own.lv) : ''}</div>`
       : it.rax != null ? `<div class="l2"><b>${Math.round(it.rax).toLocaleString()}</b> rax that season${it.owners ? ` • ${Number(it.owners).toLocaleString()} owners` : ''}</div>`
       : it.sport === 'UFC' ? ufcDetailChips(it.name) : '') + '</li>').join('');
@@ -3637,7 +3640,7 @@ function setPicked(p){
   pk.innerHTML = `<b>${esc(picked.name)}</b> • ${esc(SPORTS[picked.sport] || picked.sport)}${picked.team ? ' • ' + esc(picked.team) : ''}${picked.own ? ` • you're at <b>${Number(picked.own.r).toLocaleString(undefined, { maximumFractionDigits: 1 })}</b>${picked.own.lv ? ' (' + esc(picked.own.lv) + ')' : ''}` : ''}`;
   pk.classList.remove('hide');
   const SL = BSEAS[picked.sport] || [];
-  if(SL.length){ $('#b-season').innerHTML = SL.map((s, i) => `<option value="${s}">${s}${i === 0 ? ' (this season)' : ''}${picked.sport === 'FC' && s === '2025-26' ? ' (incl. MLS sprint)' : ''}</option>`).join('');
+  if(SL.length){ $('#b-season').innerHTML = SL.map((s, i) => `<option value="${s}">${seaTxt(picked.sport, s)}${i === 0 ? ' (this season)' : ''}${picked.sport === 'FC' && s === '2025-26' ? ' (incl. MLS sprint)' : ''}</option>`).join('');
     $('#b-season').value = SL.includes(picked.season) ? picked.season : SL[0]; w.classList.remove('hide'); }
   else w.classList.add('hide');
 }
@@ -3874,7 +3877,7 @@ $('#b-post').addEventListener('click', async () => {
   $('#b-player').value=''; $('#b-link').value=''; setPicked(null);
   closeSuggest();
   renderBuyInstructions();
-  toast(`Posted ${player} (${sport}${pSeason ? ' ' + pSeason : ''}) at ${rate}/1`);
+  toast(`Posted ${player} (${sport}${pSeason ? ' ' + seaTxt(sport, pSeason) : ''}) at ${rate}/1`);
   render();
 });
 
@@ -4180,7 +4183,7 @@ async function showTopPlayers(){
       key: k,
       buyers: buyers.map(o => ({
         rate: o.rate,
-        who: (market.users[o.user]?.name || o.user) + (o.season ? ' (' + o.season + ')' : ''),
+        who: (market.users[o.user]?.name || o.user) + (o.season ? ' (' + seaTxt(o.sport, o.season) + ')' : ''),
         link: o.link || ''
       }))
     };
@@ -4403,7 +4406,7 @@ function excludeManager(){
     const l = P.filter(p => !ex.some(x => samePlayer(x, p.n)) && (!q || norm(p.n).includes(q))).slice(0, q ? 15 : 20);
     box.querySelector('#ex-sugg').innerHTML = !P.length ? '<p class="note">Pull your cards (or tap Scan at the top) to see your players here.</p>'
       : `<p class="note" style="margin:8px 0 4px">${q ? 'Matching your players' : 'Your top players'} - tap to exclude</p>` + (l.map(p => `<div class="hit" style="grid-template-columns:1fr auto;align-items:center">
-        <span><span class="player">${esc(p.n)}</span> <span class="seas">${esc(spLbl(p.sp))}${p.se ? ' · ' + esc(p.se) : ''}</span>${p.r ? `<br><span class="who">${Number(p.r).toLocaleString(undefined, { maximumFractionDigits: 1 })} rating${p.lv ? ' • ' + esc(p.lv) : ''}</span>` : ''}</span>
+        <span><span class="player">${esc(p.n)}</span> <span class="seas">${esc(spLbl(p.sp))}${p.se ? ' · ' + esc(seaTxt(p.sp, p.se)) : ''}</span>${p.r ? `<br><span class="who">${Number(p.r).toLocaleString(undefined, { maximumFractionDigits: 1 })} rating${p.lv ? ' • ' + esc(p.lv) : ''}</span>` : ''}</span>
         <button class="btn-ghost" data-exadd="${esc(p.n)}">Exclude</button></div>`).join('') || '<p class="nohit">None of your players match - tap Add to exclude that name anyway.</p>');
   };
   const renderList = () => {
@@ -4578,7 +4581,7 @@ async function showMatches(raw){
     <div id="sm-list">${rows.map((h,i)=>`
       <div class="hit" data-i="${i}" data-pname="${esc(norm(h.player))}" style="display:block">
         <div class="bidder-hd">
-          <span class="player">${esc(h.player)}<span class="sptag">${esc(h.sport)}${h.season ? ' · ' + esc(h.season) : ''}</span></span>
+          <span class="player">${esc(h.player)}<span class="sptag">${esc(h.sport)}${h.season ? ' · ' + esc(seaTxt(h.sport, h.season)) : ''}</span></span>
           ${h.value != null ? `<span class="who">rating ${fmtVal(h.value)}</span>` : ''}
           <span class="who">${h.buyers.length} buyer${h.buyers.length===1?'':'s'}</span>
         </div>
@@ -4586,7 +4589,7 @@ async function showMatches(raw){
           <div class="bidder">
             <span class="rate num">${b.rate}<small>/1</small></span>
             <span>
-              <span class="who">${esc(b.buyer)}${b.season && b.season !== h.season ? ` <span class="seas">${esc(b.season)}</span>` : ""}</span>
+              <span class="who">${esc(b.buyer)}${b.season && b.season !== h.season ? ` <span class="seas">${esc(seaTxt(h.sport, b.season))}</span>` : ""}</span>
               <div class="note" data-msg="${i}-${j}" style="margin-top:4px"></div>
             </span>
             <span class="hitacts">
@@ -4646,7 +4649,7 @@ async function showMatches(raw){
         </div>
         ${e.cards.map(c => `<div class="bidder">
           <span class="rate num">${c.rate}<small>/1</small></span>
-          <span><span class="player">${esc(c.player)}<span class="sptag">${esc(c.sp)}${c.se ? ' · ' + esc(c.se) : ''}</span></span>
+          <span><span class="player">${esc(c.player)}<span class="sptag">${esc(c.sp)}${c.se ? ' · ' + esc(seaTxt(c.sp, c.se)) : ''}</span></span>
             <div class="note">${c.owed != null ? `${c.value} × ${c.rate}/1 = ${c.owed.toLocaleString()}`
                                                 : 'no rating read for this card'}</div></span>
           <span></span></div>`).join('')}
@@ -5204,8 +5207,8 @@ function seasonLabel(sport, season){
   const y = Number(season);
   if(!y) return String(season ?? '');
   const span = CB_SEASON_SPAN[sport];
-  if(span === 'start') return `${y}-${y + 1}`;
-  if(span === 'end')   return `${y - 1}-${y}`;
+  if(span === 'start') return `${y}-${String(y + 1).slice(2)}`;
+  if(span === 'end')   return `${y - 1}-${String(y).slice(2)}`;
   return String(y);
 }
 // The season each sport is running right now. Preset bests leave it out: it is
@@ -5803,7 +5806,7 @@ function drawSellCfg(){ const box = $('#sellcfg'); if(!box) return; const c = se
     if(!live.length){ none.push(spLbl(s)); continue; }
     const on = !!c[s] && (!SL.length || live.some(se => c[s].includes(se)));   // a saved season nobody is buying any more doesn't count as on
     rows.push(`<div class="sellrow${on ? '' : ' off'}"><label class="sw"><input type="checkbox" data-sellsp="${s}"${on ? ' checked' : ''}><span class="tg"></span>${spLbl(s)}</label><div class="ss">`
-      + live.map(se => { const n = hasBuyer(B, s, se); return se ? `<button type="button" data-sellse="${s}|${se}" aria-pressed="${on && c[s].includes(se)}" aria-label="${spLbl(s)} ${se}, ${n} buyer${n === 1 ? '' : 's'}">${se}<span class="bc">${n}</span></button>` : `<span class="note" style="margin:0">${n} buyer${n === 1 ? '' : 's'}</span>`; }).join('')
+      + live.map(se => { const n = hasBuyer(B, s, se); return se ? `<button type="button" data-sellse="${s}|${se}" aria-pressed="${on && c[s].includes(se)}" aria-label="${spLbl(s)} ${seaTxt(s, se)}, ${n} buyer${n === 1 ? '' : 's'}">${seaTxt(s, se)}<span class="bc">${n}</span></button>` : `<span class="note" style="margin:0">${n} buyer${n === 1 ? '' : 's'}</span>`; }).join('')
       + '</div></div>'); }
   tidyCscans();
   const n = sellCount(c), at = box.contains(document.activeElement) ? document.activeElement.dataset : null;   // redrawn on every tap: keep the keyboard where it was
@@ -5838,7 +5841,7 @@ const liveCfg = c => { const B = buyerMap(), o = {}; if(!(market && market.offer
     const l = SL.length ? c[s].filter(se => hasBuyer(B, s, se)) : (hasBuyer(B, s, '') ? [''] : []); if(l.length) o[s] = l; }
   return o; };
 const cfgName = c => { const ks = SP_ORDER.filter(s => c[s] && c[s].length); if(!ks.length) return '';
-  return ks.map(s => { const l = c[s].filter(Boolean); return spLbl(s) + (l.length > 1 ? ` (${l.length} seasons)` : (l.length === 1 && l[0] !== curSeason(s) ? ' ' + l[0] : '')); }).join(' + '); };
+  return ks.map(s => { const l = c[s].filter(Boolean); return spLbl(s) + (l.length > 1 ? ` (${l.length} seasons)` : (l.length === 1 && l[0] !== curSeason(s) ? ' ' + seaTxt(s, l[0]) : '')); }).join(' + '); };
 const cfgKey = c => SP_ORDER.filter(s => c[s] && c[s].length).map(s => s + ':' + c[s].join('/')).join(';');
 /* Tidy older saves: names that were the long auto text get the short name, and repeats of the same picks are dropped. */
 let cscTidied = false;
@@ -5890,8 +5893,8 @@ $('#rs-go').addEventListener('click', async () => {
   try{
     for(let i = 0; i < jobs.length; i++){
       const [sp, se] = jobs[i];
-      try{ raw.push(...await pullOne(sp, se, (ch, note) => { btn.innerHTML = `<span class="spin"></span> ${esc(note || `${sp}${se ? ' ' + se : ''}${ch > 1 ? ' (' + ch + ')' : ''}`)} · ${i + 1} of ${jobs.length}`; })); }
-      catch(e){ if(e.cd){ cdMsg = e.message; break; } failed.push(`${sp}${se ? ' ' + se : ''}`); if(/Real is busy/.test(e.message)) realBusy = true; }
+      try{ raw.push(...await pullOne(sp, se, (ch, note) => { btn.innerHTML = `<span class="spin"></span> ${esc(note || `${sp}${se ? ' ' + seaTxt(sp, se) : ''}${ch > 1 ? ' (' + ch + ')' : ''}`)} · ${i + 1} of ${jobs.length}`; })); }
+      catch(e){ if(e.cd){ cdMsg = e.message; break; } failed.push(`${sp}${se ? ' ' + seaTxt(sp, se) : ''}`); if(/Real is busy/.test(e.message)) realBusy = true; }
     }
     if(cdMsg && !raw.length){ rsMsg(cdMsg, true); return; }
     const why = realBusy ? ' Real is busy and is limiting how fast cards can be read - try again in 10-15 minutes.' : ' Try again in a minute.';
