@@ -97,6 +97,11 @@
   .xset{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
   .xtgl[aria-pressed="true"]{border-color:var(--accent);color:var(--accent);font-weight:700}
   .hidep{margin-left:6px;padding:1px 7px;font-size:12px;line-height:1.4;border-radius:999px;background:none;border:1px solid var(--line);color:var(--mute);cursor:pointer;vertical-align:middle}
+  /* Star (2026-12-31): a 40px target that doesn't make the row taller. */
+  .starp{display:inline-grid;place-items:center;width:40px;height:40px;margin:-10px 0 -10px 2px;padding:0;border:0;background:none;color:var(--mute);font-size:20px;line-height:1;vertical-align:middle;cursor:pointer} .starp[aria-pressed="true"]{color:var(--accent)}
+  .alwp{min-height:40px;margin:-4px 0;padding:0 12px;font:inherit;font-size:12.5px;font-weight:700;border-radius:999px;background:none;border:1px solid var(--line);color:var(--mute);cursor:pointer;white-space:nowrap} .alwp[aria-pressed="true"]{border-color:var(--accent);color:var(--accent)} td .alwp{margin:2px 0 2px 6px}
+  .stars{margin:0 0 10px;border:1px solid var(--line);border-radius:12px;background:var(--panel2)} .stars>summary{min-height:44px;box-sizing:border-box;display:flex;align-items:center;gap:8px;padding:8px 12px;font-size:14px;font-weight:700;cursor:pointer;list-style:none} .stars>summary::-webkit-details-marker{display:none} .stars>summary i{font-style:normal;color:var(--accent);font-size:17px} .stars>summary::after{content:'▾';margin-left:auto;color:var(--mute)} .stars[open]>summary::after{content:'▴'}
+  .stars>p{margin:0;padding:0 12px 10px} .stars .st1{display:flex;align-items:center;gap:8px;padding:6px 12px;border-top:1px solid var(--line)} .stars .st1>span{flex:1;min-width:0;overflow-wrap:anywhere;font-weight:600} .stars .st1 .alwp{margin:0} .stars .st1 .stx{width:40px;height:40px;padding:0;border:0;background:none;color:var(--mute);font-size:16px;cursor:pointer}
   .hidlist{margin-top:10px;font-size:13px;color:var(--mute);line-height:1.8}
   .hidlist button{margin:0 4px 4px 0;padding:2px 9px;font-size:12px;border-radius:999px;background:none;border:1px solid var(--line);color:var(--ink,inherit);cursor:pointer}
   /* Who isn't on the list, and why (2026-12-30). */
@@ -349,6 +354,7 @@
       <p class="note modenote" id="modenote"></p>
       <!-- More booster settings (Dennis, 2026-12-21: survey requests). Both off unless turned on; kept with the account. -->
       <div class="xset" id="xset"><button class="sm xtgl" type="button" id="surplusbtn" aria-pressed="false" title="Among boosters that are about as good, use the types you hold the most of, to bring those piles down">Use up what I have most of: off</button><button class="sm xtgl" type="button" id="fcepicbtn" aria-pressed="false" hidden title="FC: Epic boosters from a lower projection, and an Epic instead of a Rare once your Rares run out">FC: use Epic boosters more readily: off</button></div>
+      <details class="stars" id="stars"></details>
       <div class="allctl" id="allctl" hidden><span class="note">Sports in All - tap to hide</span><div class="chips" id="allshow"></div></div>
       <button class="go big" id="run">Show my boosts</button>
     </section>
@@ -1047,7 +1053,7 @@ async function run(){
     const nm = u ? `<a href="${u}" target="_blank" rel="noopener">${esc(r.name)}</a>` : esc(r.name);
     const one = o => esc(o.label) + (o.avg != null ? ` <span class="note">${o.avg}/${o.gain}</span>` : '');
     return cutRow + `<tr class="${r.skip ? 'skip' : ''}${r.belowCut ? ' below' : ''}${r.boost && r.best && doneSet.has(doneKey(r)) ? ' boosted' : ''}" data-pid="${Number(r.id) || ''}" data-sp="${sp}"${u ? ` data-href="${esc(u)}"` : ''}><td data-l="Rarity">${r.boost ? `<span class="b ${r.boost}">${LBL[r.boost]}</span>` : '<span class="b none">None</span>'}</td>
-      <td data-l="Player" class="pc">${nm}${outBtn(sp, r)}${hideBtn(sp, r)}${r.noData ? ' <span class="note">*not enough data*</span>' : ''}<span class="sub">${esc([r.pos, r.team].filter(Boolean).join(' · '))}${r.basis ? ' · ' + esc(r.basis) : ''}</span>${(r.flags || []).map(f => flagTag(f)).join('')}</td>
+      <td data-l="Player" class="pc">${nm}${starBtn(sp, r)}${outBtn(sp, r)}${hideBtn(sp, r)}${alwBtn(sp, r.id)}${r.noData ? ' <span class="note">*not enough data*</span>' : ''}<span class="sub">${esc([r.pos, r.team].filter(Boolean).join(' · '))}${r.basis ? ' · ' + esc(r.basis) : ''}</span>${(r.flags || []).map(f => flagTag(f)).join('')}</td>
       <td data-l="Boost" class="${r.boost && r.best ? 'bcell' : ''}" style="text-align:left;white-space:normal">${r.boost && r.best ? `<b>${one(r.best)}</b>${r.alt ? `<span class="sub">or ${one(r.alt)}</span>` : ''}<button class="bdone${doneSet.has(doneKey(r)) ? ' on' : ''}" data-done="${esc(doneKey(r))}" aria-label="Boosted" title="Mark as boosted"></button>` : '<span class="note">–</span>'}</td>
       <td data-l="${golf ? 'Event' : 'Game'}" style="text-align:left">${golf ? esc(r.opp) : `${r.home ? 'vs' : '@'} ${esc(r.opp)}`}<span class="sub">${golf && r.at ? 'Starts ' + new Date(r.at).toLocaleDateString('en-US', { timeZone: 'America/New_York', weekday: 'short', month: 'short', day: 'numeric' }) : tm(r.at)}${fc && FC_LG[r.lg] ? ' · ' + FC_LG[r.lg] : ''}</span>${fc ? luChip(r) : ''}</td>
       <td data-l="${golf ? 'Form' : 'Avg rax'}">${r.avg != null ? r.avg + `<span class="sub">${r.games} ${golf ? 'event' : 'game'}${r.games === 1 ? '' : 's'}${r.avgLast != null ? (golf ? ' · here ' : ' · last yr ') + r.avgLast : ''}</span>` : r.avgLast != null ? `–<span class="sub">${golf ? 'here' : 'last yr'} ${r.avgLast}</span>` : '–'}</td>
@@ -1067,7 +1073,7 @@ async function run(){
   $('#simple').innerHTML = boosted.length ? boosted.map(r => {
     const u = r.passId ? 'https://www.realapp.com/' + hashidsEncode('routing', 11, [18, 0, 0, Number(r.passId)]) : realPlayerUrl(sp, r.id, r.season || j.season);
     const on = doneSet.has(doneKey(r));
-    return `<div class="srow${on ? ' boosted' : ''}" data-pid="${Number(r.id) || ''}" data-sp="${sp}"${u ? ` data-href="${esc(u)}"` : ''}><span class="snm">${u ? `<a href="${u}" target="_blank" rel="noopener">${esc(r.name)}</a>` : esc(r.name)}</span><span class="smeta"><span class="b ${r.boost}">${LBL[r.boost]}</span><b class="sat">${esc(r.best.label)}</b></span><button class="bdone${on ? ' on' : ''}" data-done="${esc(doneKey(r))}" aria-label="Boosted" title="Mark as boosted"></button></div>`;
+    return `<div class="srow${on ? ' boosted' : ''}" data-pid="${Number(r.id) || ''}" data-sp="${sp}"${u ? ` data-href="${esc(u)}"` : ''}><span class="snm">${u ? `<a href="${u}" target="_blank" rel="noopener">${esc(r.name)}</a>` : esc(r.name)}${starBtn(sp, r)}</span><span class="smeta"><span class="b ${r.boost}">${LBL[r.boost]}</span><b class="sat">${esc(r.best.label)}</b>${alwBtn(sp, r.id)}</span><button class="bdone${on ? ' on' : ''}" data-done="${esc(doneKey(r))}" aria-label="Boosted" title="Mark as boosted"></button></div>`;
   }).join('') : '<p class="note">No boosters recommended for this day.</p>';
   if(fc){ $('#foot').textContent = 'FC: the slate is every game Real scores - the Premier League, Championship, La Liga, Serie A, Bundesliga, Ligue 1, Liga MX, Champions League, Europa League and Nations League (no cups or friendlies). Projected rax is what he makes in a start (55+ minutes), from every start he has made this season and last: recent starts count most (a start 5 games back counts half as much as the latest), mixed half and half with his average pulled toward a typical starter at his position, so a hot or cold patch doesn\'t swing him too far. Then home x1.05 / away x0.95, how much rax the opponent gives up and how many goals they concede. Backtested on 14,000 starts this season, it picks better than a plain last-5 average (top 10% of picks: 10.4 rax a start against 9.8). Starting lineups come from ESPN, read every few minutes from about 85 minutes before kickoff (they are usually out an hour before): starting = boost, on the bench or not in the squad = no booster. Before the lineup is out, a regular starter keeps his starting number and anyone rotated in and out is marked down; check back once the lineup is in. The game log is updated from Real after every game. Players out (Boosts\' injury list) or with no game in three weeks get no booster.' + (j.notPlaying ? ` ${j.notPlaying} of your players don't play that day.` : ''); scheduleFcRefresh(rows); return; }
   if(sp === 'golf'){ $('#foot').textContent = 'Golf: a tournament counts as one game. Projected rax is his average over his last 8 events (this season and last), mixed with his average at this event and course from every season on the site - the more times he has played it, the more it counts (up to half). Only golfers in ESPN\'s field for the event are shown once the field is out.' + (j.notPlaying ? ` ${j.notPlaying} of your golfers aren't in the field.` : ''); return; }
@@ -1224,7 +1230,7 @@ async function runAll(reuse){
     + listRows.map(([sp, r, j, x]) => { const [dk, done] = dOf(sp, x), u = passUrl(sp, r, j), k = doneKey(r), rc = isRec(r), on = rc && done.has(k), golf = sp === 'golf';
       const one = o => esc(o.label) + (o.avg != null ? ` <span class="note">${o.avg}/${o.gain}</span>` : '');
       return `<tr class="${on ? 'boosted' : ''}${r.skip ? ' skip' : ''}"${u ? ` data-href="${esc(u)}"` : ''}><td data-l="Rarity">${rc ? `<span class="b ${r.boost}">${LBL[r.boost]}</span>` : '<span class="b none">None</span>'}</td>
-        <td data-l="Player" class="pc">${u ? `<a href="${u}" target="_blank" rel="noopener">${esc(r.name)}</a>` : esc(r.name)} <span class="spl">${x.lbl}</span>${hideBtn(sp, r)}<span class="sub">${esc([r.pos, r.team].filter(Boolean).join(' · '))}${r.basis ? ' · ' + esc(r.basis) : ''}</span>${(r.flags || []).map(f => flagTag(f)).join('')}</td>
+        <td data-l="Player" class="pc">${u ? `<a href="${u}" target="_blank" rel="noopener">${esc(r.name)}</a>` : esc(r.name)}${starBtn(sp, r)} <span class="spl">${x.lbl}</span>${hideBtn(sp, r)}${alwBtn(sp, r.id)}<span class="sub">${esc([r.pos, r.team].filter(Boolean).join(' · '))}${r.basis ? ' · ' + esc(r.basis) : ''}</span>${(r.flags || []).map(f => flagTag(f)).join('')}</td>
         <td data-l="Boost" class="${rc ? 'bcell' : ''}" style="text-align:left;white-space:normal">${rc ? `<b>${one(r.best)}</b>${r.alt ? `<span class="sub">or ${one(r.alt)}</span>` : ''}<button class="bdone${on ? ' on' : ''}" data-alldone="${esc(dk)}" data-done="${esc(k)}" aria-label="Boosted" title="Mark as boosted"></button>` : `<span class="note">– ${esc(whyNo(r))}</span>`}</td>
         <td data-l="${golf ? 'Event' : 'Game'}" style="text-align:left">${golf ? esc(r.opp) : `${r.home ? 'vs' : '@'} ${esc(r.opp || '')}`}<span class="sub">${golf ? '' : tm(r.at)}${sp === 'soccer' && FC_LG[r.lg] ? ' · ' + FC_LG[r.lg] : ''}</span>${sp === 'soccer' ? luChip(r) : ''}</td>
         <td data-l="${golf ? 'Form' : 'Avg rax'}">${r.avg != null ? r.avg + `<span class="sub">${r.games} ${golf ? 'event' : 'game'}${r.games === 1 ? '' : 's'}${r.avgLast != null ? (golf ? ' · here ' : ' · last yr ') + r.avgLast : ''}</span>` : r.avgLast != null ? `–<span class="sub">${golf ? 'here' : 'last yr'} ${r.avgLast}</span>` : '–'}</td>
@@ -1235,8 +1241,8 @@ async function runAll(reuse){
   const leftAll = leftHtml(res.filter(x => x.j && !x.j.error).map(x => [x.sp, x.j]), !everyone && restRows.length ? { n: restRows.length, k: 'all', why: 'Show everyone playing is off under View, so only players getting a booster are listed.' } : null);
   $('#alllist').innerHTML = full ? full + hidHtml + leftAll + (quiet.length ? `<div class="allnone">${quiet.map(esc).join('<br>')}</div>` : '') : (listRows.length ? '<div class="allsp">' + listRows.map(([sp, r, j, x]) => {
       const [dk, done] = dOf(sp, x), u = passUrl(sp, r, j), k = doneKey(r), rc = isRec(r), on = rc && done.has(k);
-      if(!rc) return `<div class="srow nob"${u ? ` data-href="${esc(u)}"` : ''}><span class="snm">${u ? `<a href="${u}" target="_blank" rel="noopener">${esc(r.name)}</a>` : esc(r.name)}${hideBtn(sp, r)}</span><span class="smeta"><span class="spl">${x.lbl}</span><span class="b none">No booster</span><span class="note">${r.proj != null ? projC(r) + ' proj · ' : ''}${esc(whyNo(r))}</span></span></div>`;
-      return `<div class="srow${on ? ' boosted' : ''}"${u ? ` data-href="${esc(u)}"` : ''}><span class="snm">${u ? `<a href="${u}" target="_blank" rel="noopener">${esc(r.name)}</a>` : esc(r.name)}${hideBtn(sp, r)}</span><span class="smeta"><span class="spl">${x.lbl}</span><span class="b ${r.boost}">${LBL[r.boost]}</span><b class="sat">${esc(r.best.label)}</b>${r.proj != null ? `<span class="note">${projC(r)} proj${r.withBoost != null ? ` · ${Math.round(wbC(r))} w/ boost` : ''}</span>` : ''}${(r.flags || []).length ? flagTag(r.flags[0], true) : ''}</span>${outBtn(sp, r)}<button class="bdone${on ? ' on' : ''}" data-alldone="${esc(dk)}" data-done="${esc(k)}" aria-label="Boosted" title="Mark as boosted"></button></div>`; }).join('') + '</div>' : '')
+      if(!rc) return `<div class="srow nob"${u ? ` data-href="${esc(u)}"` : ''}><span class="snm">${u ? `<a href="${u}" target="_blank" rel="noopener">${esc(r.name)}</a>` : esc(r.name)}${starBtn(sp, r)}${hideBtn(sp, r)}</span><span class="smeta"><span class="spl">${x.lbl}</span><span class="b none">No booster</span><span class="note">${r.proj != null ? projC(r) + ' proj · ' : ''}${esc(whyNo(r))}</span>${alwBtn(sp, r.id)}</span></div>`;
+      return `<div class="srow${on ? ' boosted' : ''}"${u ? ` data-href="${esc(u)}"` : ''}><span class="snm">${u ? `<a href="${u}" target="_blank" rel="noopener">${esc(r.name)}</a>` : esc(r.name)}${starBtn(sp, r)}${hideBtn(sp, r)}</span><span class="smeta"><span class="spl">${x.lbl}</span><span class="b ${r.boost}">${LBL[r.boost]}</span><b class="sat">${esc(r.best.label)}</b>${r.proj != null ? `<span class="note">${projC(r)} proj${r.withBoost != null ? ` · ${Math.round(wbC(r))} w/ boost` : ''}</span>` : ''}${(r.flags || []).length ? flagTag(r.flags[0], true) : ''}${alwBtn(sp, r.id)}</span>${outBtn(sp, r)}<button class="bdone${on ? ' on' : ''}" data-alldone="${esc(dk)}" data-done="${esc(k)}" aria-label="Boosted" title="Mark as boosted"></button></div>`; }).join('') + '</div>' : '')
     + (full ? '' : hidHtml + leftAll) + (!full && quiet.length ? `<div class="allnone">${quiet.map(esc).join('<br>')}</div>` : '');
   allCum = res; drawCum();
   paintHide(res.reduce((t, x) => t + ((x.j && x.j.started) || 0), 0));
@@ -1285,7 +1291,23 @@ const surplusOn = () => lsOn('boosts_surplus_v1'), fcEpicOn = () => lsOn('boosts
 const showAllOn = () => { try{ return localStorage.getItem('boosts_showall_v1') !== '0'; }catch(e){ return true; } };
 const hidP = () => lsj('boosts_hideplayers_v1', {}) || {};
 const hideQ = sp => { const ids = Object.keys(hidP()[sp] || {}).filter(x => /^\d+$/.test(x)); return ids.length ? '&hide=' + ids.join(',') : ''; };
-const xq = sp => (surplusOn() ? '&surplus=1' : '') + (sp === 'soccer' && fcEpicOn() ? '&fcepic=1' : '') + hideQ(sp);
+const xq = sp => (surplusOn() ? '&surplus=1' : '') + (sp === 'soccer' && fcEpicOn() ? '&fcepic=1' : '') + hideQ(sp) + starQ(sp);
+/* Starred players (member request, 2026-12-31): { sport: { id: { n: name, a: 1 = always give him a booster } } }, kept with the
+   account like the filtered-out players. The server hands them boosters first. */
+const starP = () => lsj('boosts_stars_v1', {}) || {}, starOf = (sp, id) => (starP()[sp] || {})[id] || null;
+const starQ = sp => { const m = GUEST ? {} : starP()[sp] || {}, ids = Object.keys(m).filter(x => /^\d+$/.test(x)), al = ids.filter(x => m[x].a); return (ids.length ? '&star=' + ids.join(',') : '') + (al.length ? '&always=' + al.join(',') : ''); };
+const starBtn = (sp, r) => { if(!(r && Number(r.id) > 0) || GUEST) return ''; const on = !!starOf(sp, r.id), t = `${on ? 'Unstar' : 'Star'} ${esc(r.name || '')}${on ? '' : ': he gets a booster first'}`;
+  return `<button type="button" class="starp" data-starp="${esc(sp)}" data-id="${Number(r.id)}" data-nm="${esc(r.name || '')}" aria-pressed="${on}" aria-label="${t}" title="${t}">${on ? '★' : '☆'}</button>`; };
+const alwBtn = (sp, id) => { const x = GUEST ? null : starOf(sp, id); return x ? `<button type="button" class="alwp" data-alwp="${esc(sp)}" data-id="${Number(id)}" aria-pressed="${!!x.a}" title="Give him a booster even when his projection is low">Always boost: ${x.a ? 'on' : 'off'}</button>` : ''; };
+function drawStars(){ const el = $('#stars'); el.hidden = !!GUEST; const all = starP(), l = SPORTS.flatMap(([sp, lbl]) => Object.entries(all[sp] || {}).map(([id, x]) => [sp, lbl, id, x]));
+  el.innerHTML = `<summary><i>★</i>Starred players: ${l.length || 'none yet'}</summary><p class="note">Tap the star by a player in your boosts. Starred players get a booster first when there aren't enough, the best one their projection earns. Always boost gives him one even on a low projection, usually a Rare. Players who are out never get one. Starring a weaker player can lower the day's total rax.</p>`
+    + l.map(([sp, lbl, id, x]) => `<div class="st1"><span>${esc(x.n || 'Player')} <span class="note">${esc(lbl)}</span></span>${alwBtn(sp, id)}<button type="button" class="stx" data-starp="${esc(sp)}" data-id="${Number(id)}" aria-label="Unstar ${esc(x.n || 'player')}">✕</button></div>`).join(''); }
+document.addEventListener('click', e => { const b = e.target.closest('[data-starp], [data-alwp]'); if(!b) return; e.preventDefault(); e.stopPropagation();
+  const sp = b.dataset.starp || b.dataset.alwp, id = String(Number(b.dataset.id) || ''); if(!sp || !id) return; const all = starP(), m = all[sp] = all[sp] || {};
+  if(b.dataset.alwp){ if(!m[id]) return; if(m[id].a) delete m[id].a; else m[id].a = 1; } else if(m[id]) delete m[id]; else m[id] = { n: String(b.dataset.nm || '').slice(0, 60) };
+  if(!Object.keys(m).length) delete all[sp];
+  lsput('boosts_stars_v1', all); drawStars(); prefSoon(); if(shown()) run(); }, true);
+setTimeout(drawStars, 0);
 const hideBtn = (sp, r) => r && Number(r.id) > 0 && !GUEST ? `<button type="button" class="hidep" data-hidep="${esc(sp)}" data-id="${Number(r.id)}" data-nm="${esc(r.name || '')}" title="Filter ${esc(r.name || '')} out - not boosting him (his booster goes to the next player)">Hide</button>` : '';
 /* Everyone who isn't on the list and why (2026-12-30, a member: "days where it'll show me I have 4 players when I really have
    30"). list: [[sport, plan]]; off: how many are playing but left off by a View setting, with the button that shows them. */
@@ -1336,7 +1358,7 @@ document.addEventListener('click', e => { const b = e.target.closest('[data-hide
    kept per browser, so a sport hidden on the phone, "Hide games that already started" on one device, a different
    setting or Custom bars gave each device its own list. They're saved with the account now and loaded on every device;
    view-only choices (layout, sort) stay per device. */
-const SYNC_KEYS = ['boosts_modes_v1', 'boosts_custom_v1', 'boosts_allhide_v1', 'boosts_hidestart_v1', 'boosts_spread_v1', 'boosts_cardmult_v1', 'boosts_surplus_v1', 'boosts_fcepic_v1', 'boosts_showall_v1', 'boosts_hideplayers_v1'];
+const SYNC_KEYS = ['boosts_modes_v1', 'boosts_custom_v1', 'boosts_allhide_v1', 'boosts_hidestart_v1', 'boosts_spread_v1', 'boosts_cardmult_v1', 'boosts_surplus_v1', 'boosts_fcepic_v1', 'boosts_showall_v1', 'boosts_hideplayers_v1', 'boosts_stars_v1'];
 const prefSnap = () => { const o = {}; for(const k of SYNC_KEYS){ try{ const v = localStorage.getItem(k); if(v != null) o[k] = v; }catch(e){} } return o; };
 let prefLast = null, prefT = null, prefOn = false;
 async function prefPush(){ if(!prefOn) return; const snap = prefSnap(), js = JSON.stringify(snap); if(js === prefLast) return; prefLast = js;
@@ -1350,12 +1372,12 @@ async function prefLoad(acct){
   if(j.prefs && typeof j.prefs === 'object'){
     for(const k of SYNC_KEYS){ try{ const v = j.prefs[k]; if(v == null) localStorage.removeItem(k); else localStorage.setItem(k, String(v)); }catch(e){} }
   } else if(owner && owner !== acct){
-    // A new account on this device: nothing saved for it yet, so the last account's filtered-out players don't carry over.
-    try{ localStorage.removeItem('boosts_hideplayers_v1'); }catch(e){}
+    // A new account on this device: nothing saved for it yet, so the last account's filtered-out and starred players don't carry over.
+    try{ localStorage.removeItem('boosts_hideplayers_v1'); localStorage.removeItem('boosts_stars_v1'); }catch(e){}
   }
   try{ localStorage.setItem('boosts_prefs_owner', acct); }catch(e){}
   prefOn = true; if(!j.prefs) prefPush(); else prefLast = JSON.stringify(prefSnap());
-  try{ loadSet(); drawShow(); paintHide(); paintSpread(); paintX(); }catch(e){}
+  try{ loadSet(); drawShow(); paintHide(); paintSpread(); paintX(); drawStars(); }catch(e){}
 }
 /* A page left open overnight (Dennis, 2026-12-21: survey - "depending on the day and device"): a phone brings back
    yesterday's page with yesterday's day still picked as "Today". When the Eastern date has moved on, the day lists are

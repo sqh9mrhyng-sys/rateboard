@@ -4662,7 +4662,7 @@ export async function boostOutTick(env) {
     st = st || { rec: {}, told: [] };
     for (const sp of ['nba', 'ncaam', 'nhl', 'nfl', 'ncaaf', 'soccer']) {
       let j = null;
-      try { const req = new Request(`https://raxacademy.app/api/swaps?op=boostplan&page=boosts&sport=${sp}&date=${day}&mode=balanced`); INTERNAL_AS.set(req, who);
+      try { const req = new Request(`https://raxacademy.app/api/swaps?op=boostplan&page=boosts&sport=${sp}&date=${day}&mode=balanced&star=saved`); INTERNAL_AS.set(req, who);
         const r = await onRequest({ request: req, env, waitUntil: () => {} }); j = await r.json(); } catch (e) { continue; }
       const rows = (j && j.rows) || []; if (!rows.length) continue;
       const now = rows.filter(r => r.boost && r.best && !r.skip && !r.belowCut).map(r => r.name);
@@ -13565,6 +13565,10 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
     const hideIds = new Set(String(url.searchParams.get('hide') || '').split(',').map(Number).filter(n => Number.isFinite(n) && n > 0).slice(0, 300));
     let hiddenRows = [];
     if (hideIds.size) { hiddenRows = rows.filter(r => hideIds.has(Number(r.id))).map(r => ({ id: r.id, name: r.name, team: r.team || null })); rows = rows.filter(r => !hideIds.has(Number(r.id))); }
+    /* star=saved (Your account and the "ruled out" alerts, which don't have Boosts' own settings at hand): the stars kept with
+       the account, so every place hands boosters out the same way. */
+    if (url.searchParams.get('star') === 'saved') { let st = {}; try { st = JSON.parse((JSON.parse((acc.who && !GUEST && (await env.RATEBOARD_KV.get('boostprefs_v1_' + String(acc.who).toLowerCase()))) || '{}').prefs || {}).boosts_stars_v1 || '{}') || {}; } catch (e) {}
+      const of = st[sp] || {}; url.searchParams.set('star', Object.keys(of).join()); url.searchParams.set('always', Object.keys(of).filter(k => of[k] && of[k].a).join()); }
     const pinOf = r => sp === 'ncaam' && CBB_PIN[r.id] && !r.skip ? CBB_PIN[r.id] : null;
     rows.sort((a, b) => (a.skip - b.skip) || (((pinOf(a) || [99])[0]) - ((pinOf(b) || [99])[0]))
       || ((a.noData ? 1 : 0) - (b.noData ? 1 : 0)) || ((b.proj ?? -1) - (a.proj ?? -1)));
@@ -13656,17 +13660,26 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
       for (const a of (b.attrs || [])) { const e = r.exp[a.stat]; if (e == null) continue; const g = e * a.boost; if (!best || g > best.g) best = { g, a, e }; }
       return best;
     };
+    /* Starred players (member request, 2026-12-31): star=ids go first, so they get a booster when there aren't enough, the best
+       one their projection earns. always=ids (starred too) get one even on a low projection: the lowest rarity there is one of,
+       never a rarity that's switched off. Nobody held out gets one. No stars: the order and the result are as before. */
+    const idSet = k => new Set(String(url.searchParams.get(k) || '').split(',').map(Number).filter(n => Number.isFinite(n) && n > 0).slice(0, 300));
+    const ALWAYS = idSet('always'), STAR = new Set([...idSet('star'), ...ALWAYS]), isStar = r => STAR.has(Number(r.id)), isAlways = r => ALWAYS.has(Number(r.id));
+    const waves = STAR.size ? [rows.filter(isStar), rows.filter(r => !isStar(r))] : [rows];
+    const order = STAR.size ? [...waves[0].filter(isAlways), ...waves[0].filter(r => !isAlways(r)), ...waves[1]] : rows;
+    const openR = [[3, rareFloor], [4, epicBar], [5, legBar]].filter(x => Number.isFinite(x[1])).map(x => x[0]);
     // 1. Rarity for each player.
-    for (const r of rows) {
+    for (const r of order) {
       let want = null;
       if (!r.skip && r.proj != null) {
         want = r.proj >= legBar ? 5 : r.proj >= epicBar ? 4 : r.proj >= rareFloor ? 3 : null;
         // Pinned players keep their spot in line, and outside Boost saver their minimum rarity too.
         const pin = pinOf(r); if (pin && mode !== 'saver' && !CUS && (!want || want < pin[1])) want = pin[1];
       }
-      const want0 = want;
+      const alw = isAlways(r) && !r.skip && openR.length > 0, want0 = want || (alw ? openR[0] : null);
       if (fcEpic && want === 3 && (left || capped) && own(3) <= 0 && own(4) > 0) want = 4;   // FC Epic option: no Rares left, an Epic instead
       while (want && (left || capped) && own(want) <= 0) want = want > 3 ? want - 1 : null;
+      if (alw && !want) want = openR.find(q => !(left || capped) || own(q) > 0) || null;
       // Good enough for a booster but none left to give him (2026-12-15: said on the row).
       if (want0 && !want) r.noInv = 1;
       r.boost = want ? NR[want] : null;
@@ -13680,8 +13693,8 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
        steals or blocks booster goes to the player who'll actually use it,
        even if he'd have made a little more with points, because the points
        booster earns more on someone else. */
-    if (left) for (const rr of [5, 4, 3]) {
-      const ps = rows.filter(r => r._r === rr);
+    if (left) for (const rr of [5, 4, 3]) for (const wave of waves) {   // starred players pick their type first
+      const ps = wave.filter(r => r._r === rr);
       const groups = left.filter(b => b.rarity === rr && b.count > 0);
       if (!ps.length || !groups.length) continue;
       const g0 = (r, b) => { const x = gainOf(r, b); return x ? x.g : 0; };
