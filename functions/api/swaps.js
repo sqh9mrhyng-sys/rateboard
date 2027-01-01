@@ -13196,6 +13196,21 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
   }
   if (op === 'projections') {
     // Open to everyone (2026-11-27; signed in only from 2026-11-08). Signed out: no "my passes".
+    /* Two to four passes side by side (2026-12-31, a member): cmp=nfl:23200,nba:15. Reads each player's games by index and nothing else;
+       never builds. Signed in, a pass they hold also gets its cost from the rating it has. */
+    if (url.searchParams.get('cmp')) {
+      if (!(await allow(url.origin, 'projcmp:' + (acc.who || request.headers.get('cf-connecting-ip') || ''), 30, 60))) return json({ error: 'Too many loads - wait a minute.' }, 429);
+      const { compareOne, playedRax, LEG_SPORTS } = await import('../../lib/passcompare.js');
+      const ks = [...new Set(String(url.searchParams.get('cmp')).split(','))].map(k => k.split(':')).filter(([s0, id]) => LEG_SPORTS.includes(s0) && Number(id) > 0).slice(0, 4);
+      let have = []; if (acc.who) { const u = await db.prepare('SELECT passes, scannedAt FROM swap_users WHERE key=?').bind(acc.who).first(); have = parse(u && u.passes, []); }
+      const out = [], S0 = {}; let at = null;
+      for (const [s0, id0] of ks) { const id = Number(id0), [se] = PROJ_SEASON[s0], m = await projKept(env, s0), row = m && m.byId.get(id); if (!row) { out.push({ sp: s0, id, gone: true }); continue; }
+        if (!S0[s0]) { let sched = null; try { sched = JSON.parse((await env.RATEBOARD_KV.get(`projsched_v2_${s0}`)) || 'null'); } catch (e) {} S0[s0] = { sched, info: await packInfo(env, db, s0, se) || {}, avg: bestAvg(s0) }; }
+        const X = S0[s0], c = X.info[id], own = have.find(p => p.sport === s0 && Number(p.season) === se && p.kind !== 'team' && Number(p.id) === id);
+        at = Math.min(at || m.c.at, m.c.at);
+        out.push({ sp: s0, id, u: realPlayerUrl(s0, id, se), ...compareOne({ row, games: (await projDetail(env, s0, row, m.c, X.sched)).games, card: c && [c[0], X.avg(id) || c[1]], past: await playedRax(db, s0, se, id), rating: own ? Math.max(0, Number(own.rating) || 0) : null }) }); }
+      return json({ at, rows: out });
+    }
     const sp = PROJ_SEASON[url.searchParams.get('sport')] ? url.searchParams.get('sport') : 'ncaaf';
     /* Kept in memory per worker, with the list already turned into text, and
        the saved copy re-read from KV at most once a minute: a crowd opening the

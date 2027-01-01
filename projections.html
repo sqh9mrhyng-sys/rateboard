@@ -61,7 +61,24 @@
   /* The list the server writes into the page, until the live one draws. */
   #preproj table tr{display:table-row} #preproj table{display:table} #preproj thead{display:table-header-group} #preproj tbody{display:table-row-group} #preproj td,#preproj th{display:table-cell;padding:8px 6px;text-align:right!important;white-space:normal;grid-row:auto;grid-column:auto} #preproj td:nth-child(2),#preproj th:nth-child(2){text-align:left!important}
   [hidden]{display:none !important}
+  /* Pass comparison (2026-12-31, a member): pick two to four, see them side by side. */
+  #cmpon{margin-top:10px;width:100%;font-weight:700;min-height:44px} #cmpon[aria-pressed="true"]{border-color:var(--accent);color:var(--accent)}
+  .pk{width:40px;height:40px;min-height:40px;padding:0;border-radius:50%;font-weight:800;color:var(--mute)} .pk[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#141925}
+  .picking td.rk{width:48px;padding-right:8px}
+  #cbar{position:fixed;left:0;right:0;bottom:0;z-index:60;background:var(--panel);border-top:1px solid var(--line);padding:10px 14px calc(10px + env(safe-area-inset-bottom));box-shadow:0 -8px 24px rgba(0,0,0,.3)}
+  #cbar .in{max-width:952px;margin:0 auto;display:flex;flex-wrap:wrap;gap:8px;align-items:center} #cpicks{display:flex;flex-wrap:wrap;gap:6px;flex:1 1 220px}
+  #cpicks button{padding:4px 10px;min-height:40px;font-size:13px;border-radius:999px} .go{background:var(--accent);border-color:var(--accent);color:#141925;font-weight:800;min-height:44px} .go:disabled{opacity:.5}
+  body.rbtab-on #cbar{bottom:calc(80px + env(safe-area-inset-bottom));left:10px;right:10px;padding:10px;border:1px solid var(--line);border-radius:16px}
+  #cmp,#listsec{scroll-margin-top:84px}
+  .cmph{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:6px} .cmph h2{font-size:17px;margin:0} .cmph button{min-height:40px}
+  .cg{display:grid;grid-template-columns:150px repeat(var(--n),minmax(0,1fr));font-size:14px} .cg>*{padding:9px 6px;border-bottom:1px solid var(--line);min-width:0;overflow-wrap:break-word}
+  .cg .l{color:var(--mute);font-size:12.5px;padding-left:0} .cg .v{font-variant-numeric:tabular-nums;font-weight:700} .cg .v small,.cg .h small{display:block;font-weight:400;color:var(--mute);font-size:12px;line-height:1.35}
+  .cg .h{font-weight:800;line-height:1.25} .cg .h a{color:var(--ink);text-decoration:none;border-bottom:1px dotted var(--mute)} .cg .best{color:var(--ok)}
+  .tag{display:inline-block;border-radius:6px;padding:2px 7px;font-size:12.5px;font-weight:800;border:1px solid currentColor} .tag.s{color:var(--ok)} .tag.k{color:var(--bad)}
+  .why{list-style:none;margin:10px 0 0;padding:0;font-size:13.5px} .why li{padding:3px 0}
   .up{color:var(--ok)} .dn{color:var(--bad)}
+  @media (min-width:821px){body.rbtab-on #cbar{bottom:0;left:0;right:0;border-width:1px 0 0;border-radius:0}}
+  body.cmpbar .wrap{padding-bottom:190px!important}
   @media (max-width:680px){
     .wrap{padding:12px 14px 28px}
     select,button,input{min-height:44px}
@@ -76,6 +93,9 @@
     td.pcc{grid-column:3;grid-row:2;text-align:right!important}
     td.now{grid-column:2 / 3}
     td.left{grid-column:2 / -1}
+    .cg{grid-template-columns:repeat(var(--n),minmax(0,1fr));font-size:13.5px} .cg>*{padding:2px 4px 9px 0} .cg .l{grid-column:1 / -1;border:0;padding:8px 0 0;font-size:12px} .cg .l.e{display:none} .cg .h{padding-top:4px}
+    .picking td.rk{width:auto;padding:0!important}
+    #cpicks{flex:1 1 100%} #ccancel,#cgo{flex:1 1 0}
     td[data-l]::before{content:attr(data-l) " ";color:var(--mute);font-size:11px;text-transform:uppercase;letter-spacing:.04em}
     td.nm::before{content:none}
     tr.open{background:var(--panel2);border-radius:10px 10px 0 0;border-bottom:0}
@@ -108,6 +128,7 @@
       <select id="pos" aria-label="Position"><option value="">Every position</option></select>
       <input id="q" placeholder="Find a player or team" autocomplete="off">
     </div>
+ <button type="button" id="cmpon" aria-pressed="false">Compare passes</button>
     <p class="note" id="head" style="margin:10px 0 0">NFL, NBA, NHL, college and FC players, highest projected final total first.</p>
     <p class="rso">PROJECTIONS REGULAR SEASON ONLY</p>
     <p class="rso early" id="early" hidden>TOO EARLY IN THE SEASON FOR PROJECTIONS TO HAVE ACCURATE NUMBERS</p>
@@ -119,7 +140,8 @@
       <p class="note">Worked out again after new games land in the game log (at most every 30 minutes), with the latest schedules and injury reports at that time.</p>
     </details>
   </section>
-  <section style="padding:6px 14px 14px">
+  <section id="cmp" hidden aria-live="polite"></section>
+  <section style="padding:6px 14px 14px" id="listsec">
     <details class="key"><summary>What the numbers mean</summary>
       <p class="note"><b>So far</b> (actual) - rax he has earned this regular season · games he's played · rax a game.</p>
       <p class="note"><b>Games left</b> - his team's regular-season games left · projected rax a team game · next opponent · team's games in all.</p>
@@ -134,6 +156,7 @@
     <button class="more" id="more" hidden>Show more</button>
   </section>
 </div>
+<div id="cbar" hidden><div class="in"><div id="cpicks"></div><button type="button" id="ccancel">Cancel</button><button type="button" class="go" id="cgo" disabled>Compare</button></div></div>
 <!--PRE_PROJTOP-->
 <script>
 const pubFetch = window.fetch.bind(window);   // without the sign-in: the public list is the same for everyone
@@ -247,7 +270,7 @@ function realPlayerUrl(sport, playerId, season){
 
 const SEASON_LBL = { ncaaf: 'CFB 2026', nfl: 'NFL 2026', ncaam: 'CBB 2026-27', nba: 'NBA 2026-27', nhl: 'NHL 2026-27', soccer: 'FC 2026-27' };
 let cardOf = new Map(), openId = null;
-let sp = 'nfl', data = null, mine = new Set(), shown = 100;   // NFL first: college football's regular season is over (2026-12-22)
+let sp = 'nfl', data = null, mine = new Set(), shown = 100, picking = false;   // NFL first: college football's regular season is over (2026-12-22)
 const TOKEN = () => { try{ return localStorage.getItem('ratebrd_token_v1') || ''; }catch(e){ return ''; } };
 let TOP = {}; try{ TOP = JSON.parse((document.getElementById('projtop') || {}).textContent || '{}') || {}; }catch(e){}
 try{ const v = JSON.parse(localStorage.getItem('proj_pick_v1') || '{}'); if(v.sp && SEASON_LBL[v.sp]) sp = v.sp; if(v.who) $('#who').value = v.who; if(v.sort) $('#sort').value = v.sort; }catch(e){}
@@ -306,8 +329,8 @@ function draw(){
     const card = cardOf.get(r.i), u = card ? 'https://www.realapp.com/' + hashidsEncode('routing', 11, [18, 0, 0, card]) : realPlayerUrl(data.sport, r.i, data.season);
     const nm = u ? `<a href="${u}" target="_blank" rel="noopener" title="${card ? 'Your card' : 'Player page'}">${esc(r.n)}</a>` : esc(r.n);
     const d = r.pc != null ? r.pr - r.pc : null;
-    return `<tr class="row${mine.has(r.i) ? ' mine' : ''}${openId === r.i ? ' open' : ''}" data-i="${r.i}"><td class="rk">${i + 1}</td>`
-      + `<td class="nm"><b>${nm}</b><span class="sub">${esc([r.p, r.t].filter(Boolean).join(' · '))}${mine.has(r.i) ? ' · <span style="color:var(--accent)">your pass</span>' : ''}<span class="chev">${openId === r.i ? '▴ hide' : '▾ how'}</span></span>${(r.f || []).map(f => `<span class="flag">⚠ ${esc(f)}</span>`).join('')}</td>`
+    return `<tr class="row${mine.has(r.i) ? ' mine' : ''}${openId === r.i ? ' open' : ''}" data-i="${r.i}"><td class="rk">${!picking ? i + 1 : data.sport === 'soccer' ? '' : `<button type="button" class="pk" aria-pressed="${picked(r.i)}" aria-label="Compare ${esc(r.n)}">${picked(r.i) ? '✓' : '+'}</button>`}</td>`
+      + `<td class="nm"><b>${nm}</b><span class="sub">${esc([r.p, r.t].filter(Boolean).join(' · '))}${mine.has(r.i) ? ' · <span style="color:var(--accent)">your pass</span>' : ''}${picking ? '' : `<span class="chev">${openId === r.i ? '▴ hide' : '▾ how'}</span>`}</span>${(r.f || []).map(f => `<span class="flag">⚠ ${esc(f)}</span>`).join('')}</td>`
       + `<td class="now" data-l="So far">${r.r.toLocaleString()}<span class="sub">${r.gp} gm · ${r.a}/gm</span></td>`
       + `<td class="left" data-l="Left">${r.l} game${r.l === 1 ? '' : 's'}<span class="sub">${r.pg}/gm proj${r.nx ? ' · next ' + esc(r.nx) : ''}${r.tg ? ' · ' + r.tg + ' total' : ''}</span></td>`
       + `<td class="prc" data-l="Proj. final"><span class="pr">${r.pr.toLocaleString()}</span></td>`
@@ -322,6 +345,51 @@ document.querySelectorAll('#sportseg button').forEach(b => b.addEventListener('c
 ['#who', '#sort', '#pos'].forEach(id => $(id).addEventListener('change', () => { shown = 100; savePick(); draw(); }));
 let qt = null; $('#q').addEventListener('input', () => { clearTimeout(qt); qt = setTimeout(() => { shown = 100; draw(); }, 150); });
 $('#more').addEventListener('click', () => { shown += 200; draw(); });
+/* ---- Pass comparison (2026-12-31, a member: which pass to buy). Pick two to four players, from any sport but FC (no packs there). The
+   figures come worked out from the server (lib/passcompare.js), on the same projection and pack math as this list and Best to pack. */
+let picks = [], cmpTok = 0;
+const CMAX = 4, SPL = { ncaaf: 'CFB', nfl: 'NFL', ncaam: 'CBB', nba: 'NBA', nhl: 'NHL' }, pKey = p => p.sp + ':' + p.i;
+function picked(i){ return picks.some(p => p.sp === data.sport && p.i === i); }
+function setPicking(on){ picking = on; openId = null; $('#cmpon').setAttribute('aria-pressed', String(on)); $('#cmpon').textContent = on ? 'Tap two to four players, from any sport' : 'Compare passes'; $('#listsec').classList.toggle('picking', on); drawPicks(); draw(); }
+function drawPicks(){ $('#cbar').hidden = !picking; document.body.classList.toggle('cmpbar', picking);
+  $('#cpicks').innerHTML = picks.length ? picks.map(p => `<button type="button" data-rm="${pKey(p)}" aria-label="Remove ${esc(p.n)}">${esc(p.n)} ×</button>`).join('') : '<span class="note">Nobody picked yet.</span>'; $('#cgo').disabled = picks.length < 2; }
+function pickTap(i){ const r = (data.rows || []).find(x => x.i === i); if(!r) return;
+  if(data.sport === 'soccer'){ $('#cpicks').innerHTML = '<span class="note">FC players have no packs, so there is no cost or profit to compare.</span>'; return; }
+  if(picked(i)) picks = picks.filter(p => pKey(p) !== data.sport + ':' + i); else if(picks.length < CMAX) picks.push({ sp: data.sport, i, n: r.n }); else { $('#cpicks').insertAdjacentHTML('beforeend', '<span class="note" role="status">Four is the most - remove one first.</span>'); return; }
+  drawPicks(); draw(); }
+const cn = v => Math.round(v).toLocaleString(), cm = v => v == null ? '–' : `${v > 0 ? '+' : ''}${cn(v)}`, c1 = v => (Math.round(v * 10) / 10).toLocaleString(), pl = (n, w) => `${cn(n)} ${w}${n === 1 ? '' : 's'}`;
+function cmpHtml(j){
+  const R = j.rows.filter(x => !x.gone), top = k => { const v = R.map(x => x[k]).filter(x => x != null); return v.length > 1 ? Math.max(...v) : null; }, bp = top('profit'), bb = top('bad');
+  const line = (l, f, cls) => `<div class="l${l ? '' : ' e'}">${l}</div>` + R.map(x => `<div class="${cls || 'v'}">${f(x)}</div>`).join('');
+  const money = (k, b) => x => x[k] == null ? '–' : `<span class="${x[k] < 0 ? 'dn' : b != null && x[k] === b ? 'best' : ''}">${cm(x[k])}</span>`;
+  const sched = x => { if(!x.sched) return x.l ? '–' : '<small>none left</small>'; const p = x.sched.pct; return `${p >= 5 ? 'Easier' : p >= 1 ? 'A bit easier' : p <= -5 ? 'Harder' : p <= -1 ? 'A bit harder' : 'Average'}<small>${p > 0 ? '+' : ''}${p}% rax</small>`; };
+  const same = k => { const b = top(k); return b == null ? null : R.find(x => x[k] === b); }, A = same('profit'), B = same('bad');
+  return `<div class="cmph"><h2>Pass comparison</h2><button type="button" id="cx">Close</button></div>`
+    + `<p class="note" style="margin:0 0 8px">Regular season only - playoff rax isn't counted. Costs are for a new pass.</p>`
+    + (A && A.profit > 0 ? `<p style="margin:0 0 6px">Highest likely profit: <b>${esc(A.n)}</b>${B && B.bad != null ? (B === A ? ', who also does best in a bad case' : `. Best in a bad case: <b>${esc(B.n)}</b>`) : ''}.</p>` : A ? '<p style="margin:0 0 6px"><b>None of these is projected to earn its packs back this season.</b></p>' : '')
+    + `<div class="cg" style="--n:${R.length}">`
+    + line('', x => `${x.u ? `<a href="${x.u}" target="_blank" rel="noopener">${esc(x.n)}</a>` : esc(x.n)}<small>${esc([SPL[x.sp], x.t].filter(Boolean).join(' · '))}</small>`, 'h')
+    + line('Safer or riskier', x => x.risk ? `<span class="tag ${x.risk.risky ? 'k' : 's'}">${x.risk.risky ? 'Riskier' : 'Safer'}</span>` : '–')
+    + line('Rax so far', x => `${cn(x.r)}<small>${pl(x.gp, 'game')}</small>`)
+    + line('Games left', x => `${cn(x.l)}${x.l ? `<small>${c1(x.pg)} rax each</small>` : ''}`)
+    + line('How hard those games are', sched)
+    + line('Cost to Legendary', x => x.cost == null ? '–<small>no player pack yet</small>' : `${cn(x.cost)}<small>${pl(x.packs, 'pack')}</small>`)
+    + line('Likely profit', money('profit', bp)) + line('Good case', money('good')) + line('Bad case', money('bad', bb))
+    + (R.some(x => x.mine) ? line('From the pass you have', x => !x.mine ? '–' : x.mine.done ? '<small>already Legendary</small>' : x.mine.profit == null ? '–' : `${cm(x.mine.profit)}<small>${pl(x.mine.packs, 'pack')}, ${cn(x.mine.cost)} rax</small>`) : '')
+    + `</div><ul class="why">${R.map(x => `<li><b>${esc(x.n)}:</b> ${x.risk ? esc((x.risk.risky ? 'riskier. ' : 'safer. ') + x.risk.why) : 'no player pack yet, so no cost or profit.'}${x.past ? ` <span class="note">Best quarter of his games: ${c1(x.past.high)} rax each. Worst quarter: ${c1(x.past.low)}.</span>` : ''}</li>`).join('')}</ul>`
+    + `<details class="how"><summary>How this is worked out</summary><p class="note"><b>Likely profit</b> = projected rax a game x games left x 25 (a Legendary booster on every game), minus the packs to Legendary 1 at one pack a day. The same numbers as Season profit in <a href="/packs#best">Best to pack</a>. Packs are random, so the cost uses his average card.</p>`
+    + `<p class="note"><b>Good and bad case</b>: the same sum if every game left goes like the best quarter of his games this season, or like the worst quarter. He needs 8 games played.</p>`
+    + `<p class="note"><b>How hard his games are</b>: how much rax the teams he has left give up, with home and away. +3% means 3% more rax than usual.</p>`
+    + `<p class="note"><b>Safer</b>: the bad case still earns the packs back and nothing says he'll miss games. Anything else is <b>riskier</b>.</p></details>`
+    + `<button type="button" class="more" id="cmore">Change players</button>`; }
+async function runCmp(){ const t = ++cmpTok, box = $('#cmp'), ks = picks.map(pKey); box.hidden = false; box.innerHTML = '<p class="note">Comparing…</p>'; setPicking(false); box.scrollIntoView({ block: 'start' });
+  const j = await api('/api/swaps?op=projections&cmp=' + ks.join(',')); if(t !== cmpTok) return;
+  box.innerHTML = j.error || !(j.rows || []).some(x => !x.gone) ? `<p class="note">${esc(j.error || 'No projections for these players right now.')}</p><button type="button" class="more" id="cmore">Change players</button>` : cmpHtml(j); }
+$('#cmpon').addEventListener('click', () => setPicking(!picking));
+$('#ccancel').addEventListener('click', () => { picks = []; setPicking(false); });
+$('#cgo').addEventListener('click', runCmp);
+$('#cpicks').addEventListener('click', e => { const b = e.target.closest('[data-rm]'); if(!b) return; picks = picks.filter(p => pKey(p) !== b.dataset.rm); drawPicks(); draw(); });
+$('#cmp').addEventListener('click', e => { if(e.target.id === 'cx'){ cmpTok++; $('#cmp').hidden = true; picks = []; } if(e.target.id === 'cmore'){ setPicking(true); $('#listsec').scrollIntoView({ block: 'start' }); } });
 /* Tapping a line opens how his projection was put together. */
 const bdCache = new Map();
 function bdHtml(sp, j){
@@ -346,6 +414,7 @@ function bdHtml(sp, j){
   return lines.join('') + gl;
 }
 $('#rows').addEventListener('click', async e => {
+  if(picking){ const tr = e.target.closest('tr.row'); if(tr){ e.preventDefault(); pickTap(Number(tr.dataset.i)); } return; }
   if(e.target.closest('a')) return;
   const tr = e.target.closest('tr.row'); if(!tr) return;
   const id = Number(tr.dataset.i), sp0 = data && data.sport;
