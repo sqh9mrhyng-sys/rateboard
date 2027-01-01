@@ -280,7 +280,8 @@ const $ = s => document.querySelector(s);
   const tok = () => { try{ return localStorage.getItem('ratebrd_token_v1') || ''; }catch(e){ return ''; } }; if (!tok()) return;
   const H = { 'x-rb-token': tok() }, E = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const seas = (sp, se) => { se = Number(se); return ['nba', 'ncaam'].includes(sp) ? `${se - 1}-${String(se).slice(2)}` : ['nfl', 'ncaaf', 'nhl', 'soccer'].includes(sp) ? `${se}-${String(se + 1).slice(2)}` : String(se); };
-  const wCall = async body => (await fetch('/api/swaps?op=bulkwatch', body ? { method: 'POST', headers: { ...H, 'content-type': 'application/json' }, body: JSON.stringify(body) } : { headers: H })).json();
+  // 2027-01-01: a reply that isn't JSON (a gateway error page) or a dropped connection threw "The string did not match the expected pattern" on iPhones; hand back an error like call() above does.
+  const wCall = async body => { try { return await (await fetch('/api/swaps?op=bulkwatch', body ? { method: 'POST', headers: { ...H, 'content-type': 'application/json' }, body: JSON.stringify(body) } : { headers: H })).json(); } catch (e) { return { error: 'Could not reach the site.' }; } };
   const pwDraw = j => { const l = j.watches || []; document.getElementById('pwn').textContent = l.length ? `(${l.length})` : '';
     // (2026-12-21) Rarity, any season and an "under N rax" price too; either price box can be left empty.
     document.getElementById('pwlist').innerHTML = l.map(w => `<div class="pw" data-id="${E(w.id)}"><b>${E(w.name)} <span class="note">${E(w.sp)} ${Number(w.season) > 0 ? E(seas(w.sport, w.season)) : 'any season'}${w.rarity ? ' · ' + E(w.rarity[0].toUpperCase() + w.rarity.slice(1)) + ' only' : ''}</span></b>
@@ -306,12 +307,13 @@ const $ = s => document.querySelector(s);
     if (e.target.id === 'pwgo' && PICK) { const mx = Number($i('pwrate').value) || 0, mp = Number($i('pwprice').value) || 0; if (!(mx > 0) && !(mp > 0)) { $i('pwmsg').textContent = 'Type a price in rax, or the most rax per rating you\'d pay.'; return; }
       const { sport, playerId, name } = PICK, season = Number($i('pwse').value), j = await wCall({ add: { sport, season, playerId, name, maxRpr: mx || null, maxPrice: mp || null, rarity: $i('pwrar').value, minN: 1 } }); $i('pwmsg').textContent = j.error || `✓ Alert set for ${name}`;
       if (!j.error) { pwDraw(j); PICK = null; $i('pwpick').hidden = true; $i('pwq').value = ''; } return; }
-    const d = e.target.closest('[data-pdel]'); if (d) { pwDraw(await wCall({ del: d.dataset.pdel })); } });
+    const d = e.target.closest('[data-pdel]'); if (d) { const j = await wCall({ del: d.dataset.pdel }); if (j.error) $i('pwmsg').textContent = j.error; else pwDraw(j); } });
   document.addEventListener('change', async e => { const f = e.target.dataset && e.target.dataset.pf; if (!f) return; const id = e.target.closest('.pw').dataset.id;
     const j = await wCall({ set: { id, [f]: e.target.value === '' ? null : Number(e.target.value) } }); document.getElementById('pwmsg').textContent = j.error || '✓ Saved'; if (!j.error) pwDraw(j); });
   // Predictions EV: the same config as Predictions > Alerts (op=predalerts).
   const DEF = { enabled: false, mode: 'simple', cap: 10, ev: { on: true, minEv: 0.10, minFair: 0.30 }, add: { on: true, minEv: 0.05 }, sell: { on: false, pts: 5 }, start: { on: false }, steady: { on: true, minEv: 0.06 } };
-  const eCall = async body => (await fetch('/api/swaps?op=predalerts', body ? { method: 'POST', headers: { ...H, 'content-type': 'application/json' }, body: JSON.stringify(body) } : { headers: H })).json();
+  // 2027-01-01: same guard as wCall.
+  const eCall = async body => { try { return await (await fetch('/api/swaps?op=predalerts', body ? { method: 'POST', headers: { ...H, 'content-type': 'application/json' }, body: JSON.stringify(body) } : { headers: H })).json(); } catch (e) { return { error: 'Could not reach the site.' }; } };
   let C = null, sT = 0;
   const pct = k => ['ev.minEv', 'ev.minFair', 'steady.minEv', 'add.minEv'].includes(k);
   const get = k => k.split('.').reduce((o, p) => o && o[p], C), set = (k, v) => { const ps = k.split('.'); let o = C; while (ps.length > 1) o = o[ps.shift()]; o[ps[0]] = v; };
