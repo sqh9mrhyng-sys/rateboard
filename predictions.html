@@ -245,6 +245,11 @@
   .g.bet .gh{padding:11px 12px 8px} .g.bet .nm{font-size:15.5px} .g.bet .meta .tag{max-width:none}
   .bgrid{padding:8px 12px!important;gap:6px!important} .bgrid .c{font-size:10.5px!important} .bgrid .c b{font-size:14px!important}
   .bline{display:grid;grid-template-columns:1fr 1fr auto auto;gap:8px;align-items:end;padding:8px 12px 10px;border-top:1px solid var(--line)}
+  .bgrid label.c{display:block;cursor:text} .bgrid label.c input,.leg .lat input{display:block;width:100%;height:40px;box-sizing:border-box;margin-top:3px;padding:4px 8px;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;font:inherit;font-size:16px;font-weight:700;letter-spacing:0} .g.bet .bgrid{align-items:start}
+  .moreb{display:block;width:calc(100% - 24px);min-height:40px;margin:0 12px 12px;background:none;border:1px solid var(--good);border-radius:10px;color:var(--good);font:inherit;font-size:13.5px;font-weight:800;cursor:pointer} .moref .bfx{padding:0} .g.bet .bgrid{grid-template-columns:1.35fr 1fr 1fr 1fr} .bgrid label.c,.leg .lat{white-space:nowrap}
+  /* Both sides of a game: name and buttons on one row, the three boxes under it. */
+  .leg.open{display:flex;flex-wrap:wrap} .leg.open .ln{flex:1 1 calc(100% - 170px)} .leg.open .lact{order:1} .leg.open>label{order:2;flex:1 1 26%;min-width:0} .leg.open>label input{height:40px;box-sizing:border-box;margin-top:3px} .leg.open .moreb{order:3;flex:1 1 100%;margin:2px 0 4px} .leg.open .moref{order:3;flex:1 1 100%;padding:0}
+  @media(min-width:800px){.moreb{max-width:300px}}
   .bline label{display:flex;flex-direction:column;gap:3px;font-size:10.5px;font-weight:800;color:var(--mute);text-transform:uppercase;letter-spacing:.04em;min-width:0}
   .bline input{width:100%;min-width:0;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:6px 8px;font:inherit;font-size:15px;font-weight:700;text-transform:none;letter-spacing:0}
   .bprof{display:flex;flex-direction:column;align-items:flex-end;padding-bottom:3px} .bprof b{font-size:15px} .bprof small{font-size:11px;color:var(--mute)} .bprof a{color:var(--accent)}
@@ -651,7 +656,7 @@ function paint(){
   const nOn = !!(J && !J.error && isApp()); $('#tabs [data-t="n"]').hidden = !nOn; $('#tabs').classList.toggle('t5', nOn);
   if(!J.keySet && !J.public){ $('#list').innerHTML = '<div class="empty">The Odds API key isn\'t on the server yet.</div>'; return; }
   { const ae = document.activeElement; if (!(ae && ae.closest && ae.closest('#vr form'))) drawArb(); }
-  AUTO = true; try { draw(); } finally { AUTO = false; } focusGo(); if (!$('#vb').hidden && !(document.activeElement && document.activeElement.dataset && (document.activeElement.dataset.amt || document.activeElement.dataset.pay))) drawBets(); else $('#bn').textContent = BETS.filter(b => !b.res).length ? `(${BETS.filter(b => !b.res).length})` : '';
+  AUTO = true; try { draw(); } finally { AUTO = false; } focusGo(); if (!$('#vb').hidden && !typingBet()) drawBets(); else $('#bn').textContent = BETS.filter(b => !b.res).length ? `(${BETS.filter(b => !b.res).length})` : '';
 }
 /* How old the prices on screen are, by the server's clock: the older of Real's and the books', for the live games when there
    are any (else every open market). Amber when a live price is over 45 s old, or a pregame one over 2.5 minutes. */
@@ -944,6 +949,7 @@ document.addEventListener('click', async e => { if (e.target.id !== 'psync') ret
 async function betsCall(body){ const t = ls.get('ratebrd_token_v1') || ''; let ok = false;
   try { const j = await (await fetch('/api/swaps?op=predbets', body ? { method: 'POST', headers: { 'content-type': 'application/json', ...(t ? { 'x-rb-token': t } : {}) }, body: JSON.stringify(body) } : { headers: t ? { 'x-rb-token': t } : {} })).json(); if (j.bets) { BETS = j.bets; ok = true; if (body && body.add) { betForm = null; HOLD.delete(Number(body.add.gid)); holdSave(); } } } catch (e) {}
   if (J && J.games) { draw(); drawBets(); drawArb(); } return ok; }
+const typingBet = () => { const a = document.activeElement; return !!(a && a.closest && a.closest('#blist') && a.matches('input')); };
 let betForm = null;   // { gid, si, q, tap, pct, amt, pay, own } while the entry box is open; own: the payout was typed
 /* Back from Real (2026-12-31, member reports: "leave the game on markets after clicking predict ... so we have time to add
    'bet placed' before the game disappears"): a game opened on Real with Predict stays where it is, whatever the filters
@@ -1038,6 +1044,15 @@ function drawArb(){
       ${arbLine(b)}${a.legs.length === 1 ? `<form class="bf" data-hedge="${esc(b.id)}" data-g="${b.gid}" data-s="${a.legs[0].i}"><label>Real %<input name="pct" type="number" inputmode="numeric" min="1" max="99" step="1" value="${Math.round(a.legs[0].now * 100)}"></label><label>Rax bet<input name="amt" type="number" inputmode="numeric" min="1" step="1" value="${Math.round(a.legs[0].stake)}"></label><button type="submit" class="place">Hedge placed</button></form>` : ''}`}</div>`).join('')
     : '<div class="empty">No open bets to hedge. Place a bet first - it shows here with the price the other side has to reach.</div>';
 }
+/* More bought, or the percent put right, on an open bet (member request, 2026-12-31). It goes in the way a second "Bet placed" on
+   the side does; MORE: the box that's open, { id, q, pct, amt, pay, own } like betForm. */
+let MORE = null; const atVal = b => b.price > 0 ? Math.round(b.price * 1000) / 10 : '';
+const atBox = b => `<input type="number" inputmode="decimal" min="1" max="99" step="0.1" value="${atVal(b)}" data-at="${esc(b.id)}">`;
+const moreSide = b => { const g0 = ((J && J.games) || []).find(x => x.id === b.gid), g = g0 && derive(g0); return { g, sd: g ? g.sides[b.side] : null }; };
+const moreEst = () => { const a = Number(MORE.amt), b = BETS.find(x => x.id === MORE.id), f = b && fillOf(moreSide(b).g, MORE.q, MORE.pct, false, a); return f && a > 0 ? Math.round(a / f) : ''; };
+function moreHtml(b){ if (!MORE || MORE.id !== b.id) return `<button type="button" class="moreb" data-more="${esc(b.id)}">I bought more</button>`;
+  return `<form class="bf bfg moref" data-g="${esc(b.id)}" data-s="more"><label>Bought at %<input name="pct" type="number" inputmode="decimal" min="1" max="99" step="0.1" value="${esc(MORE.pct)}" required></label><label>Rax added<input name="amt" type="number" inputmode="numeric" min="1" step="1" value="${esc(MORE.amt)}" required></label><label>Payout<input name="pay" type="number" inputmode="numeric" min="1" step="1" value="${esc(MORE.pay)}"></label><p class="bfn" aria-live="polite">${moreNote()}</p><div class="bfa"><button type="submit" class="place">Add to this bet</button><button type="button" class="bfx" aria-label="Cancel">✕</button></div></form>`; }
+const moreNote = () => Number(MORE.amt) > 0 ? payNote(Number(MORE.amt), Number(MORE.pay), !MORE.own) : 'Only the new rax and what you paid for it. The bet\'s percent becomes the average.';
 // The crest on a bet: the market's own while it's listed, else the one saved with it (ESPN's 132 is Bayern Munich, once saved for Manchester United).
 const betLogo = (b, sd) => ({ logo: sd ? sd.logo : /soccer\/500\/132\.png/.test(b.logo || '') && !/bayern/i.test(b.name) ? '' : b.logo, key: sd ? sd.key : '', color: sd ? sd.color : '', name: (b.name || '').replace(/[^A-Za-z]/g, '').slice(0, 3).toUpperCase() });
 function drawBets(){
@@ -1063,12 +1078,12 @@ function drawBets(){
   const row = b => { const g = now.get(b.gid), sd = g && g.sides[b.side], auto = b.price > 0 ? (b.amt || 0) / (b.fill || b.price) : 0, pay = b.pay != null ? b.pay : auto;
     const st = b.res ? `<span class="tag ${b.res === 'won' ? 'won' : 'lost'}"${b.fixed ? ' title="Worked out again from the final score and your spread"' : ''}>${b.res === 'won' ? 'Won' : 'Lost'}${b.fixed ? ' · corrected' : b.auto ? ' · auto' : ''}</span>${b.sc ? `<span class="tag">Final ${esc(b.sc)}</span>` : ''}` : b.push ? `<span class="tag">Final ${esc(b.sc || '')}</span><span class="tag">On the line: set W or L</span>` : !g || g.ended ? `<span class="tag">${b.stuck ? 'Result not found - set Won or Lost' : b.custom && ((b.teams || []).length < 2 || /^(soccer|other)$/.test(b.sport)) ? 'Set Won or Lost yourself' : 'Waiting for result'}</span>` : g.live ? '<span class="tag live">● LIVE</span>' : when(g);
     return `<div class="g bet"><div class="gh"><span style="margin-right:10px;display:inline-flex">${logo(betLogo(b, sd))}</span><div style="min-width:0;flex:1"><span class="nm">${esc(b.name)}</span><div class="meta"><span class="tag">${esc(SPN[b.sport] || b.sport)}</span>${st}${b.res ? '' : b.notOnReal ? '<span class="tag nreal">not on Real</span>' : b.real ? '<span class="tag oreal">✓ matches Real</span>' : ''}<span class="tag">${esc(b.game)}</span></div></div>${b.link ? `<a class="go" href="${esc(b.link)}" target="_blank" rel="noopener">Open ↗</a>` : ''}</div>
-      ${b.res ? '' : `      <div class="bgrid"><span class="c">Bought at<b>${pw(b.price)}</b></span><span class="c">Real now<b>${sd ? pw(sd.price) : '-'}</b></span><span class="c">Fair now<b>${sd ? pc(sd.fair) : '-'}</b></span>${b.custom ? '<span class="c">EV then<b>-</b></span>' : `<span class="c">EV then<b class="${b.ev > 0 ? 'pos' : 'neg'}">${b.ev > 0 ? '+' : ''}${pc(b.ev)}</b></span>`}</div>`}
+      ${b.res ? '' : `      <div class="bgrid"><label class="c">Bought at %${atBox(b)}</label><span class="c">Real now<b>${sd ? pw(sd.price) : '-'}</b></span><span class="c">Fair now<b>${sd ? pc(sd.fair) : '-'}</b></span>${b.custom ? '<span class="c">EV then<b>-</b></span>' : `<span class="c">EV then<b class="${b.ev > 0 ? 'pos' : 'neg'}">${b.ev > 0 ? '+' : ''}${pc(b.ev)}</b></span>`}</div>`}
       <div class="bline"><label>Placed<input type="number" inputmode="numeric" min="0" step="1" value="${b.amt || ''}" placeholder="rax" data-amt="${esc(b.id)}"></label>
         <label>${b.res === 'won' ? 'Paid out' : 'Pays'}<input type="number" inputmode="numeric" min="0" step="1" value="${Math.round(pay)}" data-pay="${esc(b.id)}"></label>
         <span class="bprof"><b class="${b.res === 'lost' ? 'neg' : 'pos'}">${b.res === 'lost' ? `-${Math.round(b.amt || 0).toLocaleString()}` : `+${Math.round(pay - (b.amt || 0)).toLocaleString()}`}</b><small>${b.pay != null ? `<a href="#" data-payauto="${esc(b.id)}" title="Back to the automatic payout (${Math.round(auto).toLocaleString()})">auto</a>` : 'profit'}</small></span>${expOf(b) != null ? `<span class="bprof"><b class="${expOf(b) >= 0 ? 'pos' : 'neg'}">${sgn(expOf(b))}</b><small>expected</small></span>` : ''}
         <span class="lact">${b.res ? `<button data-res="${esc(b.id)}" data-v="" title="Undo result">↺</button>` : `<button data-res="${esc(b.id)}" data-v="won" title="Mark won">W</button><button data-res="${esc(b.id)}" data-v="lost" title="Mark lost">L</button>`}<button data-del="${esc(b.id)}" class="del" title="Remove">✕</button></span></div>
-      ${b.res ? '' : arbLine(b)}</div>`; };
+      ${b.res ? '' : moreHtml(b)}${b.res ? '' : arbLine(b)}</div>`; };
   /* Two or more bets on one game (both sides): one "Arbitrage bet" block with totals (Dennis, 2026-11-16). */
   const groupRow = l => { const b0 = l[0], g = now.get(b0.gid), placed = l.reduce((a, b) => a + (b.amt || 0), 0), settled = l.every(b => b.res);
     const paid = l.filter(b => b.res === 'won').reduce((a, b) => a + payOf(b), 0), pays = l.map(b => payOf(b)), lo = Math.min(...pays), hi = Math.max(...pays);
@@ -1076,9 +1091,9 @@ function drawBets(){
     const money = v => `${v >= 0 ? '+' : ''}${Math.round(v).toLocaleString()}`;
     return `<div class="g bet arbg"><div class="gh"><div style="min-width:0;flex:1"><span class="nm">${esc(b0.game)}</span><div class="meta"><span class="tag">${esc(SPN[b0.sport] || b0.sport)}</span><span class="tag arbt">Arbitrage bet</span>${st}</div></div>${b0.link ? `<a class="go" href="${esc(b0.link)}" target="_blank" rel="noopener">Open ↗</a>` : ''}</div>
       <div class="atot"><span class="c">Total placed<b>${Math.round(placed).toLocaleString()}</b></span><span class="c">${settled ? 'Paid out' : 'Pays'}<b class="pos">${settled ? Math.round(paid).toLocaleString() : lo === hi ? Math.round(lo).toLocaleString() : `${Math.round(lo).toLocaleString()}-${Math.round(hi).toLocaleString()}`}</b></span><span class="c">Profit<b class="${(settled ? paid - placed : lo - placed) >= 0 ? 'pos' : 'neg'}">${settled ? money(paid - placed) : lo === hi ? money(lo - placed) : `${money(lo - placed)} to ${money(hi - placed)}`}</b></span></div>
-      ${l.map(b => `<div class="leg">${logo(betLogo(b, g && g.sides[b.side]), 'sm')}<span class="ln"><b>${esc(b.name)}</b>${b.res ? ` <span class="tag ${b.res}">${b.res === 'won' ? 'Won' : 'Lost'}</span>` : ''}<small>at ${pw(b.price)}</small></span>
+      ${l.map(b => `<div class="leg${b.res ? '' : ' open'}">${logo(betLogo(b, g && g.sides[b.side]), 'sm')}<span class="ln"><b>${esc(b.name)}</b>${b.res ? ` <span class="tag ${b.res}">${b.res === 'won' ? 'Won' : 'Lost'}</span>` : ''}${b.res ? `<small>at ${pw(b.price)}</small>` : ''}</span>
         <label>Placed<input type="number" inputmode="numeric" min="0" step="1" value="${b.amt || ''}" data-amt="${esc(b.id)}"></label><label>Pays<input type="number" inputmode="numeric" min="0" step="1" value="${Math.round(payOf(b))}" data-pay="${esc(b.id)}"></label>
-        <span class="lact">${b.res ? `<button data-res="${esc(b.id)}" data-v="" title="Undo result">↺</button>` : `<button data-res="${esc(b.id)}" data-v="won">W</button><button data-res="${esc(b.id)}" data-v="lost">L</button>`}<button data-del="${esc(b.id)}" class="del" title="Remove">✕</button></span></div>`).join('')}</div>`; };
+        <span class="lact">${b.res ? `<button data-res="${esc(b.id)}" data-v="" title="Undo result">↺</button>` : `<button data-res="${esc(b.id)}" data-v="won">W</button><button data-res="${esc(b.id)}" data-v="lost">L</button>`}<button data-del="${esc(b.id)}" class="del" title="Remove">✕</button></span>${b.res ? '' : `<label class="lat">Bought at %${atBox(b)}</label>${moreHtml(b)}`}</div>`).join('')}</div>`; };
   const blocks = list => { const by = new Map(), out = []; for (const b of list) { const k = b.gid > 0 ? 'g' + b.gid : 'i' + b.id; if (!by.has(k)) { by.set(k, []); out.push(k); } by.get(k).push(b); }
     const amtOf = l => l.reduce((a, b) => a + (b.amt || 0), 0), evOf = l => { const w = l.filter(b => !b.custom && Number.isFinite(b.ev)), t = w.reduce((a, b) => a + (b.amt || 0), 0); return w.length ? (t ? w.reduce((a, b) => a + b.ev * (b.amt || 0), 0) / t : w.reduce((a, b) => a + b.ev, 0) / w.length) : -9; };
     if (BSORT === 'amt') out.sort((a, c) => amtOf(by.get(c)) - amtOf(by.get(a))); else if (BSORT === 'ev') out.sort((a, c) => evOf(by.get(c)) - evOf(by.get(a)));
@@ -1247,6 +1262,20 @@ $('#blist').addEventListener('input', e => { const i = e.target.closest('[data-a
 let payT = 0;
 $('#blist').addEventListener('input', e => { const i = e.target.closest('[data-pay]'); if (!i) return; clearTimeout(payT);
   payT = setTimeout(() => betsCall({ set: { id: i.dataset.pay, pay: i.value === '' ? null : Number(i.value) || 0 } }), 800); });
+/* Bought at: saved when you're done with the box, not on each key - half a number would be a real percent. */
+$('#blist').addEventListener('change', async e => { const i = e.target.closest('[data-at]'); if (!i) return; const b = BETS.find(x => x.id === i.dataset.at), v = Number(i.value); if (!b) return;
+  if (!(v >= 1 && v <= 99)) { i.value = atVal(b); return; } if (v === atVal(b)) return;
+  if (!(await betsCall({ set: { id: b.id, price: Math.round(v * 10) / 1000 } }))) i.value = atVal(b); });
+$('#blist').addEventListener('input', e => { const f = e.target.closest('.moref'); if (!f || !MORE) return; const k = e.target.name; MORE[k] = e.target.value;
+  if (k === 'pay') MORE.own = Number(e.target.value) > 0; else if (!MORE.own) f.pay.value = MORE.pay = moreEst(); f.querySelector('.bfn').innerHTML = moreNote(); });
+$('#blist').addEventListener('click', e => { const m = e.target.closest('[data-more]'), x = e.target.closest('.moref .bfx'); if (x) { MORE = null; drawBets(); return; } if (!m) return;
+  const b = BETS.find(y => y.id === m.dataset.more); if (!b) return; const { sd } = moreSide(b), q = sd && sd.price > 0 ? sd.price : 0;
+  MORE = { id: b.id, q, pct: q > 0 ? Math.min(99, Math.max(1, Math.round(q * 100))) : '', amt: '', pay: '', own: false }; drawBets(); const f = document.querySelector('.moref'); if (f) (q > 0 ? f.amt : f.pct).focus(); });
+$('#blist').addEventListener('submit', async e => { const f = e.target.closest('.moref'); if (!f) return; e.preventDefault(); const b = MORE && BETS.find(x => x.id === MORE.id), pct = Number(f.pct.value), amt = Number(f.amt.value);
+  if (!b || !(pct >= 1 && pct <= 99) || !(amt > 0)) return; const btn = f.querySelector('[type=submit]'); btn.disabled = true; btn.textContent = 'Saving…';
+  const { g, sd } = moreSide(b), fair = sd ? sd.fair : null, fill = fillOf(g, MORE.q, pct, false, amt), pay = Number(f.pay.value), was = MORE; MORE = null;
+  const ok = await betsCall({ more: { id: b.id, price: pct / 100, amt, fair, u: fair > 0 ? unitsAt(fair, pct / 100) || 0 : 0, ...(was.own && pay > 0 ? { pay } : fill ? { fill } : {}) } });
+  if (!ok) { MORE = was; drawBets(); const n = document.querySelector('.moref [type=submit]'); if (n) { n.disabled = false; n.textContent = 'Not saved - try again'; } } });
 $('#blist').addEventListener('click', e => { const pa = e.target.closest('[data-payauto]'); if (pa) { e.preventDefault(); betsCall({ set: { id: pa.dataset.payauto, pay: null } }); return; }
   const r = e.target.closest('[data-res]'), d = e.target.closest('[data-del]');
   if (r) betsCall({ set: { id: r.dataset.res, res: r.dataset.v } }); if (d) betsCall({ del: d.dataset.del }); });
@@ -1319,7 +1348,7 @@ $('#rfr').addEventListener('click', async () => { const b = $('#rfr'); if (b.cla
   setTimeout(() => b.classList.remove('on'), 400); });
 betsCall(); beat();   // not while the tab is hidden (2026-12-22); coming back loads at once, below
 // Back on the page (2026-11-27): phones pause a page in the background, so read fresh prices the moment it shows again.
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') beat(); }); addEventListener('pageshow', e => { if (e.persisted) beat(); }); setInterval(() => { const a = document.activeElement; if (!(a && a.dataset && (a.dataset.amt || a.dataset.pay))) betsCall(); }, 60000); setInterval(tick, 1000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') beat(); }); addEventListener('pageshow', e => { if (e.persisted) beat(); }); setInterval(() => { if (!typingBet()) betsCall(); }, 60000); setInterval(tick, 1000);
 </script>
 </body>
 </html>

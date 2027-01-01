@@ -9921,27 +9921,41 @@ async function handle({ request, env, waitUntil }) {
          instead of 1,908, and a payout typed in came back as another number. `fill` is the price the whole bet is
          expected to have got (the payout shown is rax / fill); `pay` is a payout the member typed, kept as it is. */
       const pr = v => { const n = Number(v); return Number.isFinite(n) && n > 0 && n < 1 ? Math.round(n * 1e4) / 1e4 : 0; };
+      const stack = (prev, a) => {
+        // The separate buys only while they still add up to the rax shown (the member may have changed it since).
+        const had = betPays(prev), own = prev.legs && Math.abs(prev.legs.reduce((t, x) => t + (x.amt || 0), 0) - (prev.amt || 0)) < 1, legs = own ? prev.legs : [{ amt: prev.amt || 0, price: prev.price || 0, ...(prev.fill ? { fill: prev.fill } : {}), at: prev.at || 0 }];
+        legs.push({ amt: num(a.amt), price: pr(a.price), ...(pr(a.fill) ? { fill: pr(a.fill) } : {}), at: Date.now() });
+        const amt = legs.reduce((t, x) => t + (x.amt || 0), 0), pays = legs.reduce((t, x) => t + (x.price > 0 ? x.amt / x.price : 0), 0);
+        const w = (k, v) => ((prev[k] || 0) * (prev.amt || 0) + (Number(v) || 0) * num(a.amt)) / Math.max(1, amt);
+        prev.fair = Math.round(w('fair', a.fair) * 1e4) / 1e4; prev.ev = Math.round(w('ev', a.ev) * 1e4) / 1e4;
+        prev.u = Math.round(((prev.u || 0) + num(a.u)) * 100) / 100; prev.amt = Math.round(amt * 100) / 100; prev.price = pays > 0 ? Math.round(amt / pays * 1e4) / 1e4 : prev.price;
+        if (prev.pay != null || num(a.pay) > 0) prev.pay = Math.round((had + (num(a.pay) || num(a.amt) / (pr(a.fill) || pr(a.price)))) * 100) / 100;
+        if (legs.some(x => x.fill)) { const est = legs.reduce((t, x) => t + (x.price > 0 ? x.amt / (x.fill || x.price) : 0), 0); if (est > 0) prev.fill = Math.round(amt / est * 1e4) / 1e4; }
+        prev.legs = legs.slice(-40);
+      };
+      /* "I bought more" in My bets (member request, 2026-12-31): the same stacking, on the bet by its id, so it also works once
+         the game has left the list and on bets typed in. No fair % to be had now: the one saved with the bet. */
+      if (b.more && typeof b.more === 'object') { const m = b.more, x = l.find(y => y.id === String(m.id) && !y.res);
+        if (!x) return json({ error: 'That bet is settled or gone.' }, 400);
+        if (!(num(m.amt) > 0 && num(m.amt) <= 1e9) || !(pr(m.price) >= 0.01 && pr(m.price) <= 0.99)) return json({ error: 'Enter the rax and a percent from 1 to 99.' }, 400);
+        const fair = x.custom ? 0 : pr(m.fair) || x.fair || 0; stack(x, { ...m, fair: x.fair > 0 ? fair : 0, ev: fair > 0 ? fair / pr(m.price) - 1 : x.ev || 0 }); }
       if (b.add && typeof b.add === 'object') { const a = b.add;
         /* Stack, don't replace (Dennis, 2026-11-17): a second Bet placed on the same side adds to the open bet.
            Price becomes the one that pays the same total (amount / sum of each buy's amount / price). */
         const prev = Number(a.gid) > 0 ? l.find(x => x.gid === Number(a.gid) && x.side === Number(a.side) && !x.res) : null;
         if (prev && num(a.amt) > 0 && pr(a.price) > 0) {
-          const had = betPays(prev), legs = prev.legs || [{ amt: prev.amt || 0, price: prev.price || 0, ...(prev.fill ? { fill: prev.fill } : {}), at: prev.at || 0 }];
-          legs.push({ amt: num(a.amt), price: pr(a.price), ...(pr(a.fill) ? { fill: pr(a.fill) } : {}), at: Date.now() });
-          const amt = legs.reduce((t, x) => t + (x.amt || 0), 0), pays = legs.reduce((t, x) => t + (x.price > 0 ? x.amt / x.price : 0), 0);
-          const w = (k, v) => ((prev[k] || 0) * (prev.amt || 0) + (Number(v) || 0) * num(a.amt)) / Math.max(1, amt);
-          prev.fair = Math.round(w('fair', a.fair) * 1e4) / 1e4; prev.ev = Math.round(w('ev', a.ev) * 1e4) / 1e4;
-          prev.u = Math.round(((prev.u || 0) + num(a.u)) * 100) / 100; prev.amt = Math.round(amt * 100) / 100; prev.price = pays > 0 ? Math.round(amt / pays * 1e4) / 1e4 : prev.price;
-          if (prev.pay != null || num(a.pay) > 0) prev.pay = Math.round((had + (num(a.pay) || num(a.amt) / (pr(a.fill) || pr(a.price)))) * 100) / 100;
-          if (legs.some(x => x.fill)) { const est = legs.reduce((t, x) => t + (x.price > 0 ? x.amt / (x.fill || x.price) : 0), 0); if (est > 0) prev.fill = Math.round(amt / est * 1e4) / 1e4; }
-          prev.legs = legs.slice(-40);
+          stack(prev, a);
           await env.RATEBOARD_KV.put(K, JSON.stringify(l.slice(0, 300)));
           return json({ bets: l.slice(0, 300), stacked: true });
         }
         if (Number(a.gid) > 0) l = l.filter(x => !(x.gid === Number(a.gid) && x.side === Number(a.side)));
         l.unshift({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), gid: Number(a.gid) || 0, side: Number(a.side) || 0, sport: str(a.sport), game: str(a.game), name: str(a.name),
           price: pr(a.price), ...(pr(a.fill) ? { fill: pr(a.fill) } : {}), ...(num(a.pay) > 0 ? { pay: num(a.pay) } : {}), ...(a.lb ? { lb: str(a.lb) } : {}), fair: pr(a.fair), ev: Number(a.ev) || 0, u: num(a.u), amt: num(a.amt), teams: Array.isArray(a.teams) ? a.teams.slice(0, 3).map(str) : [], start: str(a.start), custom: !!a.custom, logo: /^https:\/\/a\.espncdn\.com\//.test(String(a.logo || '')) ? String(a.logo).slice(0, 300) : '', link: /^https:\/\/www\.realapp\.com\//.test(String(a.link || '')) ? str(a.link) : '', at: Date.now() }); }
-      if (b.set && typeof b.set === 'object') { const x = l.find(y => y.id === b.set.id); if (x) { if (b.set.pay !== undefined) { if (b.set.pay === null || b.set.pay === '') delete x.pay; else x.pay = num(b.set.pay); } if (b.set.res != null) { x.auto = false; delete x.push; delete x.fixed; } if (b.set.amt != null) x.amt = num(b.set.amt); if (b.set.price != null) x.price = pr(b.set.price); if (b.set.res != null) x.res = ['won', 'lost', ''].includes(b.set.res) ? b.set.res : ''; } }
+      if (b.set && typeof b.set === 'object') { const x = l.find(y => y.id === b.set.id); if (x) { if (b.set.pay !== undefined) { if (b.set.pay === null || b.set.pay === '') delete x.pay; else x.pay = num(b.set.pay); } if (b.set.res != null) { x.auto = false; delete x.push; delete x.fixed; } if (b.set.amt != null) x.amt = num(b.set.amt);
+        /* "Bought at" corrected (member request, 2026-12-31): payout and EV follow the new percent, a typed payout gives way. */
+        if (b.set.price != null) { const q = pr(b.set.price); if (!(q >= 0.01 && q <= 0.99) || x.res) return json({ error: x.res ? 'That bet is settled.' : 'Enter a percent from 1 to 99.' }, 400);
+          if (q !== x.price) { x.price = q; delete x.fill; delete x.pay; delete x.legs; if (!x.custom && x.fair > 0) x.ev = Math.round((x.fair / q - 1) * 1e4) / 1e4; } }
+        if (b.set.res != null) x.res = ['won', 'lost', ''].includes(b.set.res) ? b.set.res : ''; } }
       if (b.del) l = l.filter(x => x.id !== String(b.del));
       l = l.slice(0, 300); await env.RATEBOARD_KV.put(K, JSON.stringify(l));
     }

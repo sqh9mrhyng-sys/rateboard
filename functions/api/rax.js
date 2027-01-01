@@ -2180,7 +2180,7 @@ async function predLiveRes(env, request, url) {
     if (!x) return out('{"none":true}'); PRED_PAGE.v = x.v || ''; PRED_PAGE.text = JSON.stringify(x.games || []); }
   return out(JSON.stringify({ ...head, v: PRED_PAGE.v }).slice(0, -1) + ',"games":' + PRED_PAGE.text + '}');
 }
-export const predLive = { PS, publish: predPublish, crest: predCrest, tick: predTick, pace: predPace, budget: PRED_DAY_BUDGET };   // for server/tests/pred-live.mjs
+export const predLive = { PS, memberAlerts: predMemberAlerts, ownerAlerts: predBuildTick, publish: predPublish, crest: predCrest, tick: predTick, pace: predPace, budget: PRED_DAY_BUDGET };   // for server/tests/pred-live.mjs
 
 /* One-off (2026-11-13): Real's own web app code, searched for how its
    Auctions "Bulk rating" view asks for listings. Only short snippets kept. */
