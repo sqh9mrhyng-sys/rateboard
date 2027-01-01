@@ -1297,7 +1297,9 @@ const VIEW_PARTS = [['fair', 'Fair %'], ['real', "Real's price"], ['poly', 'Poly
 /* Clean (Dennis, 2026-11-17): fair %, Real's price, units & rax, the Bet placed button and the sport/time/volume
    tags stay; Polymarket, the ladder, books and the chart go. */
 const CLEAN_HIDE = ['poly', 'lad', 'books', 'chart', 'avg', 'evup'];   // 3h average: Full and Custom only (Dennis, 2026-11-23)
-let VIEW = { mode: 'clean', hide: ['evup'] };   // Clean unless the member picked another (Dennis, 2026-11-17) try { VIEW = Object.assign(VIEW, JSON.parse(ls.get('pred_view_v1') || '{}') || {}); } catch (e) {}
+let VIEW = { mode: 'clean', hide: ['evup'] };   // Clean unless the member picked another (Dennis, 2026-11-17)
+// Was swallowed by the comment above until 2026-12-31: the picked view was forgotten on every visit.
+try { VIEW = Object.assign(VIEW, JSON.parse(ls.get('pred_view_v1') || '{}') || {}); } catch (e) {}
 VIEW.hide = (VIEW.hide || []).filter(k => k !== 'units');   // units & rax always show (Dennis, 2026-11-17)
 function applyView(){
   const hide = VIEW.mode === 'clean' ? CLEAN_HIDE : VIEW.mode === 'custom' ? VIEW.hide : [];
