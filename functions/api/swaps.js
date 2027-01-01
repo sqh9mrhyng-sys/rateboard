@@ -3423,8 +3423,11 @@ async function autoRescan(env, db, auth) {
   const full = await fullRescan(env, db, auth);
   if (full) return full;
   const day = Date.now() - 86400000;
-  const u = await db.prepare(`SELECT key, hashId, passes FROM swap_users WHERE active=1 AND hashId IS NOT NULL AND passes IS NOT NULL
-      AND ((wants IS NOT NULL AND wants <> '[]') OR autoAt = 0) AND COALESCE(autoAt, scannedAt, 0) < ? AND COALESCE(scannedAt, 0) < ? ORDER BY COALESCE(autoAt, scannedAt, 0) LIMIT 1`).bind(day, day).first();
+  /* Who's next from the small columns alone (index swap_users_rescan), then only that member's passes: asking for both at once read
+     every active member's whole pass list, 4 to 9 seconds of every minute (2026-12-31). */
+  const line = (await db.prepare(`SELECT key FROM swap_users WHERE active=1 AND hashId IS NOT NULL
+      AND ((wants IS NOT NULL AND wants <> '[]') OR autoAt = 0) AND COALESCE(autoAt, scannedAt, 0) < ? AND COALESCE(scannedAt, 0) < ? ORDER BY COALESCE(autoAt, scannedAt, 0), key`).bind(day, day).all()).results || [];
+  let u = null; for (const x of line) { u = await db.prepare('SELECT key, hashId, passes FROM swap_users WHERE key=? AND passes IS NOT NULL').bind(x.key).first(); if (u) break; }
   if (!u) return null;
   await db.prepare('UPDATE swap_users SET autoAt=? WHERE key=?').bind(Date.now(), u.key).run();   // claimed, even if it fails
   const prev = parse(u.passes, []);
