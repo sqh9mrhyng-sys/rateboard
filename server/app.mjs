@@ -22,7 +22,7 @@ const PORT = ROLE === 'jobs' ? JOBS_PORT : ROLE === 'heavy' ? HEAVY_PORT : Numbe
    plans) go to a 'heavy' process (2026-11-13): each runs for seconds and holds
    its process, so on the web processes they froze every page behind them. */
 const HEAVY_RAX = /[?&](gamelog|plays|tags|tagview|golf|market)=/;
-const HEAVY_OPS = new Set(['g16', 'otdpool', 'games', 'boosttop', 'boostplan', 'boostdays', 'projections', 'tagview', 'packstoday', 'legboosts', 'search', 'passcounts', 'wantcounts', 'census', 'checkup', 'whynot']);   // checkup and whynot (2026-12-29): 8-13 seconds of reading that stopped a web process
+const HEAVY_OPS = new Set(['g16', 'otdpool', 'games', 'boosttop', 'boostplan', 'boostdays', 'projections', 'tagview', 'packstoday', 'legboosts', 'search', 'passcounts', 'wantcounts', 'census', 'checkup', 'whynot', 'late']);   // checkup and whynot (2026-12-29): 8-13 seconds of reading that stopped a web process; late (2027-01-01): a whole matching run, 14-27 seconds, its lock is in the database
 /* The projections list is only a saved copy read from memory, so every web process answers it itself (2026-12-22: it
    queued behind the heavy process's big reads and the page sat blank). One player's breakdown and the rebuild stay heavy. */
 const isHeavy = u => { if (/[?&]op=projections(&|$)/.test(u) && !/[?&](pid|refresh|kick)=/.test(u)) return false; if (u.startsWith('/api/rax')) return HEAVY_RAX.test(u) && !/[?&]market=(me|post|offer)/.test(u);
