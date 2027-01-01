@@ -4669,7 +4669,7 @@ export async function boostOutTick(env) {
     st = st || { rec: {}, told: [] };
     for (const sp of ['nba', 'ncaam', 'nhl', 'nfl', 'ncaaf', 'soccer']) {
       let j = null;
-      try { const req = new Request(`https://raxacademy.app/api/swaps?op=boostplan&page=boosts&sport=${sp}&date=${day}&mode=balanced`); INTERNAL_AS.set(req, who);
+      try { const req = new Request(`https://raxacademy.app/api/swaps?op=boostplan&page=boosts&sport=${sp}&date=${day}&mode=balanced&star=saved`); INTERNAL_AS.set(req, who);
         const r = await onRequest({ request: req, env, waitUntil: () => {} }); j = await r.json(); } catch (e) { continue; }
       const rows = (j && j.rows) || []; if (!rows.length) continue;
       const now = rows.filter(r => r.boost && r.best && !r.skip && !r.belowCut).map(r => r.name);
@@ -9930,27 +9930,41 @@ async function handle({ request, env, waitUntil }) {
          instead of 1,908, and a payout typed in came back as another number. `fill` is the price the whole bet is
          expected to have got (the payout shown is rax / fill); `pay` is a payout the member typed, kept as it is. */
       const pr = v => { const n = Number(v); return Number.isFinite(n) && n > 0 && n < 1 ? Math.round(n * 1e4) / 1e4 : 0; };
+      const stack = (prev, a) => {
+        // The separate buys only while they still add up to the rax shown (the member may have changed it since).
+        const had = betPays(prev), own = prev.legs && Math.abs(prev.legs.reduce((t, x) => t + (x.amt || 0), 0) - (prev.amt || 0)) < 1, legs = own ? prev.legs : [{ amt: prev.amt || 0, price: prev.price || 0, ...(prev.fill ? { fill: prev.fill } : {}), at: prev.at || 0 }];
+        legs.push({ amt: num(a.amt), price: pr(a.price), ...(pr(a.fill) ? { fill: pr(a.fill) } : {}), at: Date.now() });
+        const amt = legs.reduce((t, x) => t + (x.amt || 0), 0), pays = legs.reduce((t, x) => t + (x.price > 0 ? x.amt / x.price : 0), 0);
+        const w = (k, v) => ((prev[k] || 0) * (prev.amt || 0) + (Number(v) || 0) * num(a.amt)) / Math.max(1, amt);
+        prev.fair = Math.round(w('fair', a.fair) * 1e4) / 1e4; prev.ev = Math.round(w('ev', a.ev) * 1e4) / 1e4;
+        prev.u = Math.round(((prev.u || 0) + num(a.u)) * 100) / 100; prev.amt = Math.round(amt * 100) / 100; prev.price = pays > 0 ? Math.round(amt / pays * 1e4) / 1e4 : prev.price;
+        if (prev.pay != null || num(a.pay) > 0) prev.pay = Math.round((had + (num(a.pay) || num(a.amt) / (pr(a.fill) || pr(a.price)))) * 100) / 100;
+        if (legs.some(x => x.fill)) { const est = legs.reduce((t, x) => t + (x.price > 0 ? x.amt / (x.fill || x.price) : 0), 0); if (est > 0) prev.fill = Math.round(amt / est * 1e4) / 1e4; }
+        prev.legs = legs.slice(-40);
+      };
+      /* "I bought more" in My bets (member request, 2026-12-31): the same stacking, on the bet by its id, so it also works once
+         the game has left the list and on bets typed in. No fair % to be had now: the one saved with the bet. */
+      if (b.more && typeof b.more === 'object') { const m = b.more, x = l.find(y => y.id === String(m.id) && !y.res);
+        if (!x) return json({ error: 'That bet is settled or gone.' }, 400);
+        if (!(num(m.amt) > 0 && num(m.amt) <= 1e9) || !(pr(m.price) >= 0.01 && pr(m.price) <= 0.99)) return json({ error: 'Enter the rax and a percent from 1 to 99.' }, 400);
+        const fair = x.custom ? 0 : pr(m.fair) || x.fair || 0; stack(x, { ...m, fair: x.fair > 0 ? fair : 0, ev: fair > 0 ? fair / pr(m.price) - 1 : x.ev || 0 }); }
       if (b.add && typeof b.add === 'object') { const a = b.add;
         /* Stack, don't replace (Dennis, 2026-11-17): a second Bet placed on the same side adds to the open bet.
            Price becomes the one that pays the same total (amount / sum of each buy's amount / price). */
         const prev = Number(a.gid) > 0 ? l.find(x => x.gid === Number(a.gid) && x.side === Number(a.side) && !x.res) : null;
         if (prev && num(a.amt) > 0 && pr(a.price) > 0) {
-          const had = betPays(prev), legs = prev.legs || [{ amt: prev.amt || 0, price: prev.price || 0, ...(prev.fill ? { fill: prev.fill } : {}), at: prev.at || 0 }];
-          legs.push({ amt: num(a.amt), price: pr(a.price), ...(pr(a.fill) ? { fill: pr(a.fill) } : {}), at: Date.now() });
-          const amt = legs.reduce((t, x) => t + (x.amt || 0), 0), pays = legs.reduce((t, x) => t + (x.price > 0 ? x.amt / x.price : 0), 0);
-          const w = (k, v) => ((prev[k] || 0) * (prev.amt || 0) + (Number(v) || 0) * num(a.amt)) / Math.max(1, amt);
-          prev.fair = Math.round(w('fair', a.fair) * 1e4) / 1e4; prev.ev = Math.round(w('ev', a.ev) * 1e4) / 1e4;
-          prev.u = Math.round(((prev.u || 0) + num(a.u)) * 100) / 100; prev.amt = Math.round(amt * 100) / 100; prev.price = pays > 0 ? Math.round(amt / pays * 1e4) / 1e4 : prev.price;
-          if (prev.pay != null || num(a.pay) > 0) prev.pay = Math.round((had + (num(a.pay) || num(a.amt) / (pr(a.fill) || pr(a.price)))) * 100) / 100;
-          if (legs.some(x => x.fill)) { const est = legs.reduce((t, x) => t + (x.price > 0 ? x.amt / (x.fill || x.price) : 0), 0); if (est > 0) prev.fill = Math.round(amt / est * 1e4) / 1e4; }
-          prev.legs = legs.slice(-40);
+          stack(prev, a);
           await env.RATEBOARD_KV.put(K, JSON.stringify(l.slice(0, 300)));
           return json({ bets: l.slice(0, 300), stacked: true });
         }
         if (Number(a.gid) > 0) l = l.filter(x => !(x.gid === Number(a.gid) && x.side === Number(a.side)));
         l.unshift({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), gid: Number(a.gid) || 0, side: Number(a.side) || 0, sport: str(a.sport), game: str(a.game), name: str(a.name),
           price: pr(a.price), ...(pr(a.fill) ? { fill: pr(a.fill) } : {}), ...(num(a.pay) > 0 ? { pay: num(a.pay) } : {}), ...(a.lb ? { lb: str(a.lb) } : {}), fair: pr(a.fair), ev: Number(a.ev) || 0, u: num(a.u), amt: num(a.amt), teams: Array.isArray(a.teams) ? a.teams.slice(0, 3).map(str) : [], start: str(a.start), custom: !!a.custom, logo: /^https:\/\/a\.espncdn\.com\//.test(String(a.logo || '')) ? String(a.logo).slice(0, 300) : '', link: /^https:\/\/www\.realapp\.com\//.test(String(a.link || '')) ? str(a.link) : '', at: Date.now() }); }
-      if (b.set && typeof b.set === 'object') { const x = l.find(y => y.id === b.set.id); if (x) { if (b.set.pay !== undefined) { if (b.set.pay === null || b.set.pay === '') delete x.pay; else x.pay = num(b.set.pay); } if (b.set.res != null) { x.auto = false; delete x.push; delete x.fixed; } if (b.set.amt != null) x.amt = num(b.set.amt); if (b.set.price != null) x.price = pr(b.set.price); if (b.set.res != null) x.res = ['won', 'lost', ''].includes(b.set.res) ? b.set.res : ''; } }
+      if (b.set && typeof b.set === 'object') { const x = l.find(y => y.id === b.set.id); if (x) { if (b.set.pay !== undefined) { if (b.set.pay === null || b.set.pay === '') delete x.pay; else x.pay = num(b.set.pay); } if (b.set.res != null) { x.auto = false; delete x.push; delete x.fixed; } if (b.set.amt != null) x.amt = num(b.set.amt);
+        /* "Bought at" corrected (member request, 2026-12-31): payout and EV follow the new percent, a typed payout gives way. */
+        if (b.set.price != null) { const q = pr(b.set.price); if (!(q >= 0.01 && q <= 0.99) || x.res) return json({ error: x.res ? 'That bet is settled.' : 'Enter a percent from 1 to 99.' }, 400);
+          if (q !== x.price) { x.price = q; delete x.fill; delete x.pay; delete x.legs; if (!x.custom && x.fair > 0) x.ev = Math.round((x.fair / q - 1) * 1e4) / 1e4; } }
+        if (b.set.res != null) x.res = ['won', 'lost', ''].includes(b.set.res) ? b.set.res : ''; } }
       if (b.del) l = l.filter(x => x.id !== String(b.del));
       l = l.slice(0, 300); await env.RATEBOARD_KV.put(K, JSON.stringify(l));
     }
@@ -13300,7 +13314,7 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
     const cards = { at: u.scannedAt || null, players: parse(u.passes, [])
       .filter(p => p.sport === sp && (Number(p.season) === se || (sp === 'soccer' && Number(p.season) === FC_MLS_SEASON)) && p.kind !== 'team')   // FC: 2025 cards for MLS
       .map(p => ({ id: Number(p.id), name: p.name || '', passId: p.passId || null, season: Number(p.season),
-        mult: cardMultOf(p), levelLabel: p.levelLabel || null })) };   // the card's own rarity multiplier, for "Include my card rarities" (2026-11-09)
+        mult: cardMultOf(p), levelLabel: p.levelLabel || null, rating: p.rating, earned: p.earned })) };   // the card's own rarity multiplier, for "Include my card rarities" (2026-11-09)
     let sched = null, depth = null, inv = null, rows = [], idle = [], invAt = null, binvMsg = null; const idleWhy = { noTeam: 0, noGame: 0 };
     /* Everyone the list leaves out, and why (2026-12-30: "it's not showing every card that's playing" - players could drop off
        with only a count in the small print). Sent when the page asks (away=1): [name, team, 0 no game that day | 1 team not
@@ -13552,6 +13566,9 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
         }
       }
     } catch (e) {}
+    /* Each pass's rating and the rax it has earned, from the last scan, for the Sort menu (member request, 2026-12-31). */
+    { const by = new Map(); for (const p of cards.players) { if (p.passId) by.set('p' + p.passId, p); by.set(p.id + ':' + p.season, p); }
+      for (const r of rows) { const p = (r.passId && by.get('p' + r.passId)) || by.get(r.id + ':' + (r.season || se)); if (!p) continue; if (p.rating != null) r.rt = Math.round(Number(p.rating) * 10) / 10; if (p.earned != null) r.er = Math.round(Number(p.earned) * 10) / 10; } }
     // "Hide games that already started", every sport (Dennis, 2026-11-09; FC had it already, above):
     // those players come off before boosters are handed out, so they go to games still to come.
     if (sp !== 'soccer' && url.searchParams.get('upcoming') === '1') { const now = Date.now(), on = r => !!(r.at && Date.parse(r.at) <= now), gone = rows.filter(on); rows = rows.filter(r => !on(r)); if (sched) sched.started = outOf(gone); }
@@ -13560,6 +13577,10 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
     const hideIds = new Set(String(url.searchParams.get('hide') || '').split(',').map(Number).filter(n => Number.isFinite(n) && n > 0).slice(0, 300));
     let hiddenRows = [];
     if (hideIds.size) { hiddenRows = rows.filter(r => hideIds.has(Number(r.id))).map(r => ({ id: r.id, name: r.name, team: r.team || null })); rows = rows.filter(r => !hideIds.has(Number(r.id))); }
+    /* star=saved (Your account and the "ruled out" alerts, which don't have Boosts' own settings at hand): the stars kept with
+       the account, so every place hands boosters out the same way. */
+    if (url.searchParams.get('star') === 'saved') { let st = {}; try { st = JSON.parse((JSON.parse((acc.who && !GUEST && (await env.RATEBOARD_KV.get('boostprefs_v1_' + String(acc.who).toLowerCase()))) || '{}').prefs || {}).boosts_stars_v1 || '{}') || {}; } catch (e) {}
+      const of = st[sp] || {}; url.searchParams.set('star', Object.keys(of).join()); url.searchParams.set('always', Object.keys(of).filter(k => of[k] && of[k].a).join()); }
     const pinOf = r => sp === 'ncaam' && CBB_PIN[r.id] && !r.skip ? CBB_PIN[r.id] : null;
     rows.sort((a, b) => (a.skip - b.skip) || (((pinOf(a) || [99])[0]) - ((pinOf(b) || [99])[0]))
       || ((a.noData ? 1 : 0) - (b.noData ? 1 : 0)) || ((b.proj ?? -1) - (a.proj ?? -1)));
@@ -13651,17 +13672,26 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
       for (const a of (b.attrs || [])) { const e = r.exp[a.stat]; if (e == null) continue; const g = e * a.boost; if (!best || g > best.g) best = { g, a, e }; }
       return best;
     };
+    /* Starred players (member request, 2026-12-31): star=ids go first, so they get a booster when there aren't enough, the best
+       one their projection earns. always=ids (starred too) get one even on a low projection: the lowest rarity there is one of,
+       never a rarity that's switched off. Nobody held out gets one. No stars: the order and the result are as before. */
+    const idSet = k => new Set(String(url.searchParams.get(k) || '').split(',').map(Number).filter(n => Number.isFinite(n) && n > 0).slice(0, 300));
+    const ALWAYS = idSet('always'), STAR = new Set([...idSet('star'), ...ALWAYS]), isStar = r => STAR.has(Number(r.id)), isAlways = r => ALWAYS.has(Number(r.id));
+    const waves = STAR.size ? [rows.filter(isStar), rows.filter(r => !isStar(r))] : [rows];
+    const order = STAR.size ? [...waves[0].filter(isAlways), ...waves[0].filter(r => !isAlways(r)), ...waves[1]] : rows;
+    const openR = [[3, rareFloor], [4, epicBar], [5, legBar]].filter(x => Number.isFinite(x[1])).map(x => x[0]);
     // 1. Rarity for each player.
-    for (const r of rows) {
+    for (const r of order) {
       let want = null;
       if (!r.skip && r.proj != null) {
         want = r.proj >= legBar ? 5 : r.proj >= epicBar ? 4 : r.proj >= rareFloor ? 3 : null;
         // Pinned players keep their spot in line, and outside Boost saver their minimum rarity too.
         const pin = pinOf(r); if (pin && mode !== 'saver' && !CUS && (!want || want < pin[1])) want = pin[1];
       }
-      const want0 = want;
+      const alw = isAlways(r) && !r.skip && openR.length > 0, want0 = want || (alw ? openR[0] : null);
       if (fcEpic && want === 3 && (left || capped) && own(3) <= 0 && own(4) > 0) want = 4;   // FC Epic option: no Rares left, an Epic instead
       while (want && (left || capped) && own(want) <= 0) want = want > 3 ? want - 1 : null;
+      if (alw && !want) want = openR.find(q => !(left || capped) || own(q) > 0) || null;
       // Good enough for a booster but none left to give him (2026-12-15: said on the row).
       if (want0 && !want) r.noInv = 1;
       r.boost = want ? NR[want] : null;
@@ -13675,8 +13705,8 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
        steals or blocks booster goes to the player who'll actually use it,
        even if he'd have made a little more with points, because the points
        booster earns more on someone else. */
-    if (left) for (const rr of [5, 4, 3]) {
-      const ps = rows.filter(r => r._r === rr);
+    if (left) for (const rr of [5, 4, 3]) for (const wave of waves) {   // starred players pick their type first
+      const ps = wave.filter(r => r._r === rr);
       const groups = left.filter(b => b.rarity === rr && b.count > 0);
       if (!ps.length || !groups.length) continue;
       const g0 = (r, b) => { const x = gainOf(r, b); return x ? x.g : 0; };

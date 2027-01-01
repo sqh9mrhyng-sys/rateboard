@@ -725,7 +725,7 @@ async function boostsLoad(w){
     let date = day;
     if (sp === 'golf') { const g = await api('/api/swaps?op=boostdays&page=boosts&sport=golf'); const ev = ((g && g.days) || []).find(d => d.day <= day && (Date.parse(day) - Date.parse(d.day)) / 86400000 <= 3); if (!ev) return { sp, rows: [] }; date = ev.day; }
     // "Busy" means the server's queue of big reads is full for a moment - wait and ask again rather than show it.
-    let j = null; for (let t = 0; t < 5; t++) { j = await api(`/api/swaps?op=boostplan&page=boosts&sport=${sp}&date=${date}&mode=${modeOf(sp)}`);
+    let j = null; for (let t = 0; t < 5; t++) { j = await api(`/api/swaps?op=boostplan&page=boosts&sport=${sp}&date=${date}&mode=${modeOf(sp)}&star=saved`);
       if (!(j && /^Busy/.test(j.error || ''))) break; if (ask !== BST.ask) return { sp, rows: [] }; await new Promise(r => setTimeout(r, 2500 + t * 1500)); }
     return { sp, j, date, rows: (j && j.rows) || [], err: j && j.error };
   });

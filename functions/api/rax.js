@@ -1481,7 +1481,7 @@ async function predBuildTick(env, out) {
     // Holding one side of a game, never suggest another side of it (Dennis, 2026-11-17).
     const heldSides = new Set([...bets.filter(b => b.gid === g.id && !b.res && (b.amt || 0) > 0).map(b => b.side), ...(port.pos || []).filter(x => x.marketId === g.id && x.cost > 0).map(x => x.si)]);
     for (let si = 0; si < g.sides.length; si++) {
-      if (heldSides.size && !heldSides.has(si)) continue;
+      if (heldSides.size && (!heldSides.has(si) || heldSides.size > 1)) continue;   // both sides held: more of either undoes the other
       const sd = g.sides[si], fair = d.fair(si), q = Number(sd.price); if (!(fair > 0.07) || !(q > 0 && q < 1)) continue;
       const u = pbUnits(fair, q); if (!u || Math.round(q * 100) > Math.floor(fair / (1 + PB_MIN_EV) * 100)) continue;
       const H = pbHeld(bets, port, g.id, si), held = H ? H.cost : 0, rate = (slipRateOf(PB_FIT, g.sport, g.live, g.vn, cfg.unit) ?? PB_SLIP[g.sport] ?? PB_DEF) * SLIP_SAFE;
@@ -1771,7 +1771,7 @@ async function predMemberAlerts(env, out) {
     for (const g of games) {
       const d = der(g); if (d.n < 2) continue;
       if (g.kind === 'spread' && (g.sources || []).flatMap(x => x.bk || []).filter(b => b.x).length < 2) continue;
-      const hs = g.sides.map((_, si) => held(g.id, si)), holdAny = hs.some(Boolean);
+      const hs = g.sides.map((_, si) => held(g.id, si)), holdAny = hs.some(Boolean), holdTwo = hs.filter(Boolean).length > 1;   // both sides held: no buy more on either
       for (let si = 0; si < g.sides.length; si++) {
         const sd = g.sides[si], fair = d.fair(si), q = Number(sd.price); if (!(fair > 0.05) || !(q > 0 && q < 1)) continue;
         const stk = unit > 0 ? unit : 1000, rate = (slipRateOf(PB_FIT, g.sport, g.live, g.vn, stk) ?? PB_SLIP[g.sport] ?? PB_DEF) * SLIP_SAFE, evp = fair / (q + rate * stk / 1000 / 100) - 1, nm = sd.name || sd.label, h = hs[si];
@@ -1784,7 +1784,7 @@ async function predMemberAlerts(env, out) {
         const evNeed = c.ev.tier ? puSimpleMinEv(fair) : c.ev.minEv;
         if (c.ev.on && !holdAny && evNeed != null && evp >= evNeed && (c.ev.tier || fair >= c.ev.minFair))
           await fire('ev:' + g.id + ':' + si, evp, { title: `Big value · ${nm} +${(evp * 100).toFixed(1)}%`, body: `${g.game}: Real ${Math.round(q * 100)}%, fair ${pct(fair)}.${unit > 0 ? ` 1u = ${Math.round(unit).toLocaleString()} rax.` : ''}`, url: U('ev', unit), tag: tag('ev') });
-        if (c.add.on && h) { const N = pbAddNeed(fair, q, unit, rate, h.pays, c.add.minEv);
+        if (c.add.on && h && !holdTwo) { const N = pbAddNeed(fair, q, unit, rate, h.pays, c.add.minEv);
           if (N) await fire('add:' + g.id + ':' + si, N.ev, { ...pbHoldLines(h, nm, q, fair, N.more, N.ev), url: U('add', N.more), tag: tag('add') }, { more: N.more, cost: h.cost, unit }); }
         if (c.sell.on && h && q - fair >= c.sell.pts / 100 && (!h.avg || q > h.avg))
           await fire('sell:' + g.id + ':' + si, q - fair, { title: `Over fair · ${nm}`, body: `Real ${Math.round(q * 100)}% is ${Math.round((q - fair) * 100)} pts over fair ${pct(fair)}${h.avg ? ` (you paid ${Math.round(h.avg * 100)}%)` : ''}. Selling may be worth it.`, url: U('sell', 0), tag: tag('sell') });
@@ -1794,7 +1794,7 @@ async function predMemberAlerts(env, out) {
         if (c.steady.on && !holdAny && a3 && a3[2] >= 150 && a3[1] / a3[0] - 1 >= c.steady.minEv && evp >= 0.02 && fair >= c.ev.minFair && !(st[sk] && now - st[sk].at < A3_MS))
           await fire(sk, a3[1] / a3[0] - 1, { title: `Steady value · ${nm} +${((a3[1] / a3[0] - 1) * 100).toFixed(1)}% for ${Math.round(a3[2] / 60 * 10) / 10}h`, body: `${g.game}: over the last ${Math.round(a3[2] / 60 * 10) / 10} hours Real averaged ${pct(a3[0])}, fair ${pct(a3[1])}. Now Real ${Math.round(q * 100)}%, EV +${(evp * 100).toFixed(1)}%.`, url: U('ev', unit), tag: tag('steady') });
         const t0 = Date.parse(g.start || 0);
-        if (c.start.on && h && t0 && t0 - now < 15 * 60000 && !st['start:' + g.id + ':' + si]) { const N = pbAddNeed(fair, q, unit, rate, h.pays, 0.02);
+        if (c.start.on && h && !holdTwo && t0 && t0 - now < 15 * 60000 && !st['start:' + g.id + ':' + si]) { const N = pbAddNeed(fair, q, unit, rate, h.pays, 0.02);
           if (N) await fire('start:' + g.id + ':' + si, N.ev, { title: `Starting soon · buy ${N.more.toLocaleString()} more • ${nm} +${(N.ev * 100).toFixed(1)}%`, body: `${g.game} starts in ${Math.max(1, Math.round((t0 - now) / 60000))} min.\n${pbHoldLines(h, nm, q, fair, N.more, N.ev).body}`, url: U('add', N.more), tag: tag('start') }, { more: N.more, cost: h.cost, unit }); }
       }
     }
@@ -2186,7 +2186,7 @@ async function predLiveRes(env, request, url) {
     if (!x) return out('{"none":true}'); PRED_PAGE.v = x.v || ''; PRED_PAGE.text = JSON.stringify(x.games || []); }
   return out(JSON.stringify({ ...head, v: PRED_PAGE.v }).slice(0, -1) + ',"games":' + PRED_PAGE.text + '}');
 }
-export const predLive = { PS, publish: predPublish, crest: predCrest, tick: predTick, pace: predPace, budget: PRED_DAY_BUDGET };   // for server/tests/pred-live.mjs
+export const predLive = { PS, memberAlerts: predMemberAlerts, ownerAlerts: predBuildTick, publish: predPublish, crest: predCrest, tick: predTick, pace: predPace, budget: PRED_DAY_BUDGET };   // for server/tests/pred-live.mjs
 
 /* One-off (2026-11-13): Real's own web app code, searched for how its
    Auctions "Bulk rating" view asks for listings. Only short snippets kept. */
