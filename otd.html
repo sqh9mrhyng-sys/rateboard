@@ -1149,13 +1149,13 @@ let qT = null, qN = 0, EDY = null, EDK = '';
    they're left out of suggestions and search. Remembered. */
 const HIDE = new Set((() => { try { return JSON.parse(ls.get('otd_hide_sp_v1') || '[]') || []; } catch (e) { return []; } })());
 /* Season filter (member idea, 2026-12-16: "filter by year when adding players"): a year covers every season that
-   touches it - 2026 shows 2026, 2025-26 and 2026-27. */
+   touches it - 2026 shows 2026, 2025-26 and 2026-27, and the list says so. What's saved is still the one year. */
 const CURSE = { nba: 2027, ncaam: 2027, nfl: 2026, ncaaf: 2026, nhl: 2026, mlb: 2026, wnba: 2026, soccer: 2026, golf: 2026, ufc: 2023 };
 let SEF = ls.get('otd_se_v1') || '';
 const seYears = (sp, se) => { const m = String(seasonLbl(sp, se)).match(/^(\d{4})(?:-(\d{2}))?$/); if (!m) return []; const a = Number(m[1]); return m[2] ? [a, a + 1] : [a]; };
 const seOk = r => !SEF || (SEF === 'cur' ? Number(CURSE[r.sport]) === Number(r.season) : seYears(r.sport, r.season).includes(Number(SEF)));
 const shown = r => !HIDE.has(r.sport) && seOk(r);
-$('#ed-se').innerHTML = `<option value="">All seasons</option><option value="cur">Current seasons</option>` + Array.from({ length: 14 }, (_, i) => 2027 - i).map(y => `<option value="${y}">${y}</option>`).join('');
+$('#ed-se').innerHTML = `<option value="">All seasons</option><option value="cur">Current seasons</option>` + Array.from({ length: 14 }, (_, i) => 2027 - i).map(y => `<option value="${y}">${[y, `${y - 1}-${String(y).slice(2)}`, y < 2027 ? `${y}-${String(y + 1).slice(2)}` : ''].filter(Boolean).join(', ')}</option>`).join('');
 $('#ed-se').value = SEF; $('#ed-se').addEventListener('change', e => { SEF = e.target.value; ls.set('otd_se_v1', SEF); runSearch($('#ed-q').value.trim()); });
 /* Sport filter (Dennis, 2026-11-25: "add filter for each sport"): each sport on or off for suggestions and search,
    remembered. All turns every one back on. */

@@ -332,8 +332,8 @@ const injNote = r => { const st = injOf(r); return st ? `<span class="injt">${es
 const nameCell = (r, extra = '') => `<span class="nm">${r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.name || 'Player ' + r.playerId)}</a>` : esc(r.name || 'Player ' + r.playerId)}</span>${r.rarity || r.label ? `<span class="rar${rarCls(r.rarity || r.label)}">${esc(r.rarity || r.label)}</span>` : ''}${bell(r)}${extra}${injNote(r)}`;
 function out(html, n){ $('#list').innerHTML = html || '<div class="empty">Nothing here yet.</div>'; $('#more').hidden = n <= shown; }
 // Seasons the way Real shows them (Dennis, 2026-11-15): 2025-26, or one year where a season sits in one year.
-const seasonLbl = (sp, se) => { se = Number(se); if(!se) return ''; if(['mlb', 'golf', 'wnba'].includes(sp)) return String(se);
-  return ['nba', 'ncaam'].includes(sp) ? `${se - 1}-${se}` : `${se}-${se + 1}`; };
+const seasonLbl = (sp, se) => { se = Number(se); if(!se) return ''; if(['mlb', 'golf', 'wnba', 'ufc'].includes(sp)) return String(se);
+  return ['nba', 'ncaam'].includes(sp) ? `${se - 1}-${String(se).slice(2)}` : `${se}-${String(se + 1).slice(2)}`; };
 const plainName = r => `<span class="nm">${r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.name || 'Player ' + r.playerId)}</a>` : esc(r.name || 'Player ' + r.playerId)}</span>${bell(r)}`;
 // The rating where each rarity starts: Rare and Epic from the listings seen, the rest from Real's ladder.
 function rarThresholds(){

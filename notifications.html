@@ -279,10 +279,11 @@ const $ = s => document.querySelector(s);
 (() => {
   const tok = () => { try{ return localStorage.getItem('ratebrd_token_v1') || ''; }catch(e){ return ''; } }; if (!tok()) return;
   const H = { 'x-rb-token': tok() }, E = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const seas = (sp, se) => { se = Number(se); return ['nba', 'ncaam'].includes(sp) ? `${se - 1}-${String(se).slice(2)}` : ['nfl', 'ncaaf', 'nhl', 'soccer'].includes(sp) ? `${se}-${String(se + 1).slice(2)}` : String(se); };
   const wCall = async body => (await fetch('/api/swaps?op=bulkwatch', body ? { method: 'POST', headers: { ...H, 'content-type': 'application/json' }, body: JSON.stringify(body) } : { headers: H })).json();
   const pwDraw = j => { const l = j.watches || []; document.getElementById('pwn').textContent = l.length ? `(${l.length})` : '';
     // (2026-12-21) Rarity, any season and an "under N rax" price too; either price box can be left empty.
-    document.getElementById('pwlist').innerHTML = l.map(w => `<div class="pw" data-id="${E(w.id)}"><b>${E(w.name)} <span class="note">${E(w.sp)} ${Number(w.season) > 0 ? E(w.season) : 'any season'}${w.rarity ? ' · ' + E(w.rarity[0].toUpperCase() + w.rarity.slice(1)) + ' only' : ''}</span></b>
+    document.getElementById('pwlist').innerHTML = l.map(w => `<div class="pw" data-id="${E(w.id)}"><b>${E(w.name)} <span class="note">${E(w.sp)} ${Number(w.season) > 0 ? E(seas(w.sport, w.season)) : 'any season'}${w.rarity ? ' · ' + E(w.rarity[0].toUpperCase() + w.rarity.slice(1)) + ' only' : ''}</span></b>
       <span>Under <input type="number" min="1" step="1" inputmode="numeric" value="${w.maxPrice ? Math.round(w.maxPrice) : ''}" placeholder="any" data-pf="maxPrice" style="width:90px"> rax</span>
       <span>Max <input type="number" min="0.01" step="0.01" inputmode="decimal" value="${w.maxRpr || ''}" placeholder="any" data-pf="maxRpr"> rax/rating</span>
       <span class="note">${w.now ? `${w.now} listed now · cheapest ${w.cheapest.price.toLocaleString()} (${w.cheapest.rpr}/rating${w.cheapest.rarity ? ', ' + E(w.cheapest.rarity) : ''})` : 'none listed at that price now'}</span><button class="x" data-pdel="${E(w.id)}">Remove</button></div>`).join('') || '<p class="note" style="margin:0">No player alerts yet.</p>'; };
@@ -294,12 +295,12 @@ const $ = s => document.querySelector(s);
   let qT = 0; document.getElementById('pwq').addEventListener('input', e => { clearTimeout(qT); const q = e.target.value.trim(); PICK = null; document.getElementById('pwpick').hidden = true; qT = setTimeout(async () => {
     if (q.length < 2) { document.getElementById('pwres').innerHTML = ''; return; }
     const j = await (await fetch('/api/swaps?op=bulkplayers&q=' + encodeURIComponent(q), { headers: H })).json().catch(() => ({}));
-    document.getElementById('pwres').innerHTML = (j.players || []).map(p => `<button data-padd="${E(JSON.stringify({ sport: p.sport, season: p.season, playerId: p.playerId, name: p.name, sp: p.sp, rate: p.rate, live: p.live }))}">${E(p.name)} <span class="note">${E(p.sp)} ${E(p.season)}${p.rate ? ` · usually sells ~${p.rate}/rating` : ''}${p.live ? ` · ${p.live} listed now` : ''}</span></button>`).join('') || '<p class="note">No one by that name on Bulk in the last 60 days.</p>'; }, 300); });
+    document.getElementById('pwres').innerHTML = (j.players || []).map(p => `<button data-padd="${E(JSON.stringify({ sport: p.sport, season: p.season, playerId: p.playerId, name: p.name, sp: p.sp, rate: p.rate, live: p.live }))}">${E(p.name)} <span class="note">${E(p.sp)} ${E(seas(p.sport, p.season))}${p.rate ? ` · usually sells ~${p.rate}/rating` : ''}${p.live ? ` · ${p.live} listed now` : ''}</span></button>`).join('') || '<p class="note">No one by that name on Bulk in the last 60 days.</p>'; }, 300); });
   document.addEventListener('click', async e => {
     const $i = id => document.getElementById(id);
     const a = e.target.closest('[data-padd]'); if (a) { PICK = JSON.parse(a.dataset.padd); $i('pwres').innerHTML = ''; $i('pwq').value = PICK.name; $i('pwpick').hidden = false;
-      $i('pwpn').textContent = `${PICK.name} · ${PICK.sp} ${PICK.season}`; $i('pwph').textContent = PICK.rate ? `Usually sells around ${PICK.rate} rax/rating.` : '';
-      $i('pwse').innerHTML = `<option value="${E(PICK.season)}">${E(PICK.season)} only</option><option value="0">Any season</option>`; $i('pwrar').value = '';
+      $i('pwpn').textContent = `${PICK.name} · ${PICK.sp} ${seas(PICK.sport, PICK.season)}`; $i('pwph').textContent = PICK.rate ? `Usually sells around ${PICK.rate} rax/rating.` : '';
+      $i('pwse').innerHTML = `<option value="${E(PICK.season)}">${E(seas(PICK.sport, PICK.season))} only</option><option value="0">Any season</option>`; $i('pwrar').value = '';
       $i('pwrate').value = ''; $i('pwprice').value = ''; $i('pwprice').focus(); return; }
     if (e.target.id === 'pwcancel') { PICK = null; $i('pwpick').hidden = true; $i('pwq').value = ''; return; }
     if (e.target.id === 'pwgo' && PICK) { const mx = Number($i('pwrate').value) || 0, mp = Number($i('pwprice').value) || 0; if (!(mx > 0) && !(mp > 0)) { $i('pwmsg').textContent = 'Type a price in rax, or the most rax per rating you\'d pay.'; return; }

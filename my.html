@@ -230,7 +230,8 @@ const SP = { nfl: 'NFL', ncaaf: 'CFB', nba: 'NBA', ncaam: 'CBB', nhl: 'NHL', mlb
 // Rarity colors used across the site: general grey, common blue, uncommon green, rare orange, epic red, legendary purple, mystic gold, iconic pink.
 const RN = { 0: 'General', 1: 'Common', 2: 'Uncommon', 3: 'Rare', 4: 'Epic', 5: 'Legendary', 6: 'Mystic', 7: 'Iconic' };
 const RC = { 0: '#8a94a8', 1: '#5AA9FF', 2: '#3ccf6e', 3: '#f0923a', 4: '#ef4b4b', 5: '#a06bff', 6: '#e8c547', 7: '#ff5fb3' };
-const seasonLabel = (sp, se) => /^(nfl|nhl)$/.test(sp) ? `${se}-${String(se + 1).slice(2)}` : /^(nba|ncaam)$/.test(sp) ? `${se - 1}-${String(se).slice(2)}` : String(se);
+const seasonLabel = (sp, se) => /^(nfl|ncaaf|nhl|soccer)$/.test(sp) ? `${se}-${String(se + 1).slice(2)}` : /^(nba|ncaam)$/.test(sp) ? `${se - 1}-${String(se).slice(2)}` : String(se);
+const seaShort = s => String(s ?? '').replace(/^(\d{4})-\d\d(\d\d)$/, '$1-$2');   // 2025-2026 -> 2025-26
 const n1 = v => v == null ? '-' : (Math.round(v * 10) / 10).toLocaleString('en-US');
 const ago = t => { if (!t) return 'never'; const m = Math.round((Date.now() - t) / 60000); return m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' days ago'; };
 const when = t => new Date(t).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
@@ -1197,19 +1198,19 @@ function drawCheckup(j){
   // 2. Closest to the next rarity.
   const nx = j.next;
   if (nx && nx.error) sec('Closest to the next rarity', err(nx));
-  else if (nx && nx.length) sec('Closest to the next rarity', nx.map(x => sw('#', esc(x.name), `${esc(x.sport)} ${esc(x.seasonName)} · ${esc(x.now)} ${n1(x.rating)} → ${esc(x.next)} (${n1(x.need)} to go)`,
+  else if (nx && nx.length) sec('Closest to the next rarity', nx.map(x => sw('#', esc(x.name), `${esc(x.sport)} ${esc(seaShort(x.seasonName))} · ${esc(x.now)} ${n1(x.rating)} → ${esc(x.next)} (${n1(x.need)} to go)`,
     x.packs != null ? `${ckN(x.packs)} pack${x.packs === 1 ? '' : 's'}` : 'no pack data', x.rax != null ? `${ckN(x.rax)} rax` : '', ` data-ckp="${esc(x.name)}"`)).join(''));
   // 3. Consider selling.
   const sl = j.sell;
   if (sl && sl.error) sec('Consider selling', err(sl));
-  else if (sl && sl.rows) sec('Consider selling', sl.rows.length ? sl.rows.map(x => sw('/bulk#view=mine', esc(x.name), `${esc(x.sport)} ${esc(x.seasonName)} · ${esc(x.level || '')} · ${x.why === 'cap' ? 'at its OTD cap - no more OTD until leveled up' : x.why === 'never' ? 'never wins an OTD claim' : `${ckN(x.claimed)} rax a year from OTD`}${x.thin ? ' · few sales, rough price' : ''}`,
+  else if (sl && sl.rows) sec('Consider selling', sl.rows.length ? sl.rows.map(x => sw('/bulk#view=mine', esc(x.name), `${esc(x.sport)} ${esc(seaShort(x.seasonName))} · ${esc(x.level || '')} · ${x.why === 'cap' ? 'at its OTD cap - no more OTD until leveled up' : x.why === 'never' ? 'never wins an OTD claim' : `${ckN(x.claimed)} rax a year from OTD`}${x.thin ? ' · few sales, rough price' : ''}`,
       `~${ckN(x.worth)}`, `quick sale ~${ckN(x.quickSale)}`)).join('')
       + `<p class="note" style="margin:4px 2px 0">Past-season passes whose OTD claims would take 10+ years to match a quick sale. Something to think about, not a must - Bulk prices are before Real's 10% cut${j.pro === false ? ', and selling on Bulk needs Real Pro' : ''}.</p>`
     : `<p class="empty">None of your passes valued on Bulk (${ckN(sl.valued)} of ${ckN(sl.checked)} Rare and up) earns too little for its price. Nice.</p>`);
   // 4. Next adds to pack for OTD.
   const ad = j.adds;
   if (ad && ad.error) sec('Next OTD adds to pack', err(ad));
-  else if (ad && ad.rows) sec('Next OTD adds to pack', ad.rows.length ? ad.rows.map(x => sw('/otd-breakdown#add', esc(x.name), `${esc(x.sport)} ${esc(x.seasonName)}${x.team ? ' · ' + esc(x.team) : ''} · ${x.upgrade ? 'your pass ' : ''}to Legendary: ${x.packs != null ? ckN(x.packs) + ' packs' : 'no pack data'}${x.rax != null ? ' · ' + ckN(x.rax) + ' rax' : ''}`,
+  else if (ad && ad.rows) sec('Next OTD adds to pack', ad.rows.length ? ad.rows.map(x => sw('/otd-breakdown#add', esc(x.name), `${esc(x.sport)} ${esc(seaShort(x.seasonName))}${x.team ? ' · ' + esc(x.team) : ''} · ${x.upgrade ? 'your pass ' : ''}to Legendary: ${x.packs != null ? ckN(x.packs) + ' packs' : 'no pack data'}${x.rax != null ? ' · ' + ckN(x.rax) + ' rax' : ''}`,
       `+${ckN(x.addsPerYear)}`, 'rax a year')).join('')
       + `<p class="note" style="margin:4px 2px 0">Picked together, on top of your passes, at Legendary. FC and UFC are left out - they have no player packs. Packs at 200 rax, 1 a day.</p>` : '<p class="empty">No player would add OTD rax to your calendar right now.</p>');
   const scoreNote = sc && sc.pct == null ? `<p class="note" style="margin:12px 2px 0">An account score shows once ${sc.need}+ members have run a check-up in the last ${sc.days} days (${sc.others} so far) - it ranks your OTD rax a year against theirs, counts only.</p>` : '';
