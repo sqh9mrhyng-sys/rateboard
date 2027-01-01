@@ -3449,6 +3449,16 @@ async function autoRescan(env, db, auth) {
   return { key: u.key, passes: merged.length };
 }
 
+/* The newest day owner counts were saved. Asking the whole table read all of it, 6 to 8 seconds with everything stopped; this takes one
+   step per sport and season on the index it already has (2026-12-31). */
+export async function ownersLastDay(db) {
+  let sp = '', se = -1, d = null;
+  for (let i = 0; i < 400; i++) {
+    const n = await db.prepare('SELECT sport, season FROM owners WHERE (sport, season) > (?, ?) ORDER BY sport, season LIMIT 1').bind(sp, se).first(); if (!n) break; sp = n.sport; se = n.season;
+    const x = await db.prepare('SELECT MAX(day) AS d FROM owners WHERE sport=? AND season=?').bind(sp, se).first(); if (x && x.d && (!d || x.d > d)) d = x.d;
+  }
+  return d;
+}
 /* Every player sold in the last 60 days with his sold rate, most sold first, kept 15 minutes. The search used to read the whole sales table on
    each letter typed: 3 to 8 seconds with the page server stopped (2026-12-31). One sport at a time, other work goes on in between. */
 const SOLD_MEMO = { at: 0, rows: null, building: null };
@@ -5453,7 +5463,7 @@ export async function feedWatch(env) {
   if (bm && bm.at && now - bm.at > 6 * 3600000) bad.games = `Game data collector last finished a job ${Math.round((now - bm.at) / 3600000)} hours ago.`;
   const od = await j('pred_odds_v2'); if (od && Number(od.credits) > 0 && Number(od.credits) < 300000) bad.odds = `The Odds API has ${Math.round(Number(od.credits)).toLocaleString('en-US')} credits left.`;
   try { const st = await realSchedStatus(env); const off = Object.entries(st || {}).filter(([, v]) => v && v.teams && v.schedules < v.teams * 0.6).map(([k]) => k); if (off.length) bad.sched = `Real schedules are incomplete for ${off.join(', ')}.`; } catch (e) {}
-  try { const r = await db.prepare("SELECT MAX(day) AS d FROM owners").first(); if (r && r.d && now - Date.parse(r.d + 'T12:00:00Z') > 3 * 86400000) bad.owners = `Owner counts last saved ${r.d}.`; } catch (e) {}
+  try { const r = { d: await ownersLastDay(db) }; if (r && r.d && now - Date.parse(r.d + 'T12:00:00Z') > 3 * 86400000) bad.owners = `Owner counts last saved ${r.d}.`; } catch (e) {}
   if (Date.now() > Date.parse('2027-01-12T00:00:00Z') && Date.now() < Date.parse('2027-01-16T00:00:00Z')) bad.af = 'API-Football Pro renews or ends on Jan 15 - FC lineups stop without it.';
   const st = (await j('feedwatch_state')) || {};
   for (const [k, msg] of Object.entries(bad)) { if (st[k] && now - st[k] < 6 * 3600000) continue; st[k] = now;
@@ -10946,7 +10956,7 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
     const K = 'movers_v3'; let c = null; try { c = JSON.parse((await env.RATEBOARD_KV.get(K)) || 'null'); } catch (e) {}
     if (c && Date.now() - c.at < 3 * 3600000) return json(c);
     const CUR = { nba: 2027, ncaam: 2027, nfl: 2026, ncaaf: 2026, nhl: 2026, mlb: 2026, wnba: 2026, soccer: 2026, golf: 2026 };
-    const last = await db.prepare('SELECT MAX(day) AS d FROM owners').first(); const d1 = last && last.d; if (!d1) return json({ at: Date.now(), items: [] });
+    const d1 = await ownersLastDay(db); if (!d1) return json({ at: Date.now(), items: [] });
     const d0 = new Date(Date.parse(d1 + 'T12:00:00Z') - 7 * 86400000).toISOString().slice(0, 10), dm = new Date(Date.parse(d1 + 'T12:00:00Z') - 14 * 86400000).toISOString().slice(0, 10);
     const items = [], spans = {};
     for (const [sp, se] of Object.entries(CUR)) {
