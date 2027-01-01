@@ -417,6 +417,7 @@
   <div id="t-b" hidden>
     <div id="b-state"></div>
     <div id="b-main" class="grid" hidden>
+      <div class="pnl" id="b-next" hidden></div>
       <div class="pnl partial" id="b-part" role="status" hidden></div>
       <div class="pnl"><div class="stats">
         <div><div class="k" id="h-k">Claimable, next 12 months</div><div class="v"><span id="h-total">-</span><small>rax</small></div><div class="s" id="h-sub"></div></div>
@@ -719,7 +720,7 @@ const baseSum = gs => (gs || []).reduce((t, g) => t + g[1], 0);
 const share = (v, t, mx) => `<span class="shb"><i style="width:${mx > 0 ? (v / mx * 100).toFixed(0) : 0}%"></i></span>${t > 0 ? (v / t * 100).toFixed(1) : '0.0'}%`;
 
 function compute() { Y = scanYear(S.claims); draw(); }
-function draw() { drawHero(); drawSports(); drawFill(); drawChips(); drawCal(); drawPasses(); drawCtx(); tall(); }
+function draw() { drawNext(); drawHero(); drawSports(); drawFill(); drawChips(); drawCal(); drawPasses(); drawCtx(); tall(); }
 // Beside a long list of sports the chart grows to fill its box instead of leaving a gap under it.
 function tall() { const y = $('#h-spark .yr'); if (!y || !y.offsetWidth) return; y.style.removeProperty('--h'); if (!WIDE.matches) return; const b = y.closest('.pnl'), gap = b.getBoundingClientRect().bottom - y.getBoundingClientRect().bottom - 2; if (gap > 8) y.style.setProperty('--h', Math.min(460, 210 + Math.floor(gap)) + 'px'); }
 let tallT = 0; addEventListener('resize', () => { clearTimeout(tallT); tallT = setTimeout(tall, 120); });
@@ -1551,7 +1552,7 @@ let LOADS_OK = false;   // the account's own list has been read: only then is an
 async function loadLoads() { const j = await api('/api/swaps?op=otdloadouts'); if (!j.error) { LOADS = j.loadouts || []; LOADS_OK = true; ls.set('otd_loads_v1', JSON.stringify(LOADS)); if (!$('#t-l').hidden) openTabL(); drawLoSel(); const lo = activeLo(); if (lo && ACCT.length) { await ensureGames(lo.adds); applyActive(); } } }
 $('#b-state').addEventListener('click', e => { if (e.target.closest('#again')) return location.reload(); if (e.target.closest('#gnew')) { goTab('l'); return newLo(); } if (e.target.closest('#b-pre')) return goTab('p'); if (e.target.closest('#retry')) loadAll(); if (e.target.closest('#scanbtn') && window.rbScan) window.rbScan(); });
 // The Scan button beside the menu (nav.js): when a scan finishes, everything here is worked out again.
-window.rbAfterScan = async () => { VS.r = {}; if (!$('#t-p').hidden && PB.docs[PB.drawn]) pbMine(PB.docs[PB.drawn]); await loadAll(true); };
+window.rbAfterScan = async () => { VS.r = {}; NX.j = null; NX.asked = false; if (!$('#t-p').hidden && PB.docs[PB.drawn]) pbMine(PB.docs[PB.drawn]); await loadAll(true); };
 
 /* ---------- Prebuilt (2026-12-22) ----------
    The best loadouts found for each pack sport and across all of them, at Iconic 1 and Legendary 1. Built once a day on the
@@ -1752,6 +1753,26 @@ function drawNy() { const R = NY.r, j = R && R.by[NY.sp], el = $('#op-ny'); if (
       <div class="m" style="margin-top:4px">${x.light ? `Fills ${pl(x.light, 'light day')}: ${x.dates.slice(0, 4).map(d).join(', ')}${x.dates.length > 4 ? ` and ${x.dates.length - 4} more` : ''}` : 'None of his days are light for you'}</div></div>`; }).join('')}</div>${L.length > show.length ? `<button type="button" class="more" data-nyall>Show all ${L.length}</button>` : ''}` : `<div class="state"><b>Nobody would add a claim</b><span class="note">What you have already fills every date they've earned on.</span></div>`}
     <p class="note" style="margin:0;padding:11px 14px">Rax is at Legendary 1, after the claim limits, with each player added on his own. A Legendary pass stops for good at ${fmt(CAP['Legendary 1'])} OTD rax once its season is finished, and that is counted. "Already covered" are dates where your other passes claim more, or where he claims for you now. Packs are his own, at his average play.</p></div>`; }
 $('#op-ny').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.nysp != null) { NY.sp = b.dataset.nysp; NY.all = false; drawNy(); const f = $(`#op-ny [data-nysp="${NY.sp}"]`); if (f) f.focus({ preventScroll: true }); } if (b.dataset.nyall != null) { NY.all = true; drawNy(); } if (b.dataset.nyagain != null) nextYear(); });
+
+/* ---------- What to do next (member request, 2026-12-31) ----------
+   The top of your own Breakdown. The weakest month and sport are read from the year already worked out for this page. The next
+   upgrade and the next add are the first steps of Prebuilt's "Best order to level them": only the saved answer is read when
+   the page opens (peek=1), and it's worked out when asked for. */
+const NX = { j: null, asked: false, busy: false };
+function drawNext() { const el = $('#b-next'), on = !GUEST && ACTIVE === 'acct' && ACCT.length > 0 && Y && Y.total > 0; el.hidden = !on; if (!on) return;
+  if (!NX.asked) { NX.asked = true; if (VS.r.all_i1) NX.j = VS.r.all_i1; else api('/api/swaps?op=otdvsbest&id=all_i1&peek=1').then(j => { if (j.steps) { NX.j = j; if (!j.old) VS.r.all_i1 = j; } drawNext(); }); }
+  const M = new Map(), sp = {}; for (const D of Y.days) { const k = mkOf(D), m = M.get(k) || { k, rax: 0, nd: 0 }; m.rax += D.earned; m.nd++; M.set(k, m); for (const s in D.by) sp[s] = (sp[s] || 0) + D.by[s]; }
+  const low = [...M.values()].filter(m => m.nd >= 28).sort((a, b) => a.rax - b.rax)[0], sl = [...new Set(P.map(p => p.sport))].map(s => [s, sp[s] || 0]).sort((a, b) => a[1] - b[1])[0];
+  const mv = (k, s, none, go) => `<div><span class="k">${k}</span>${s ? `<span class="n">${esc(s.name)}</span><span class="m">${esc(SPORT[s.sport] || s.sport)} ${esc(seasonLbl(s.sport, s.season))}, <b>${s.own ? `${esc(s.from)} to ` : 'new at '}${esc(s.to)}</b><br><span class="pos">+${fmt(s.adds)}</span> a year${s.cost == null ? ', no pack price' : `, costs ${fmt(s.cost)} in ${pl(s.packs, 'pack')}`}</span>` : `<span class="m">${none}</span>`}${go}</div>`, j = NX.j;
+  const B = (d, t) => `<button type="button" class="nxl" data-nx="${d}">${t}</button>`;
+  el.innerHTML = `<div class="ph"><h2>What to do next</h2></div><div class="nx">${j ? mv('Next upgrade', j.steps.find(s => s.own), 'None of your passes is one of the 24 in the best loadout with room to grow. Optimized weighs every pass you have.', B('o', 'More upgrades')) : ''}
+    <div><span class="k">Weakest stretch</span><span class="n">${low ? esc(monName(low.k)) : '-'}</span><span class="m">${low ? `<b>${fmt(low.rax)}</b> rax to claim all month` : ''}${sl && Object.keys(sp).length > 1 ? `<br>Smallest sport: <b>${esc(SPORT[sl[0]] || sl[0])}</b>, ${fmt(sl[1])} a year` : ''}</span>${low ? B('w', 'Fix weak days') : ''}</div>
+    ${j ? mv('Next player to add', j.steps.find(s => !s.own), 'You have everyone in the best loadout.', B('p', 'Full order')) : `<div class="two"><span class="k">Next upgrade and next add</span><span class="m">${NX.bad ? esc(NX.bad) : 'Your passes set against the best loadout: which to level first, and who to add.'}</span><button type="button" class="btn" data-nx="go" style="justify-self:start;margin-top:6px"${NX.busy ? ' disabled' : ''}>${NX.busy ? 'Working it out\u2026' : 'Work it out'}</button></div>`}</div>`; }
+$('#b-next').addEventListener('click', async e => { const b = e.target.closest('[data-nx]'); if (!b) return; const k = b.dataset.nx;
+  if (k === 'o') { goTab('o'); opMode(false); return toY(0); }
+  if (k === 'w') { const m = new Map(); for (const D of Y.days) { const q = mkOf(D), x = m.get(q) || { k: q, r: 0, n: 0 }; x.r += D.earned; x.n++; m.set(q, x); } const low = [...m.values()].filter(x => x.n >= 28).sort((a, c) => a.r - c.r)[0]; S.sport = null; S.view = 'worst'; setMonth(low.k); return $('#calsec').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+  if (k === 'p') { PB.id = 'all_i1'; goTab('p'); for (let i = 0; i < 40 && !$('#pb-me .vsl'); i++) await new Promise(r => setTimeout(r, 150)); const x = $('#pb-me'); if (x && TAB() === 'p') x.scrollIntoView({ block: 'start' }); return; }
+  NX.busy = true; NX.bad = ''; drawNext(); const j = await api('/api/swaps?op=otdvsbest&id=all_i1'); NX.busy = false; if (j.steps) NX.j = VS.r.all_i1 = j; else NX.bad = j.scan === 'missing' ? 'Scan your passes first.' : j.error || "That didn't load. Try again."; drawNext(); });
 
 /* ---------- Signed out (2026-12-22) ---------- */
 // Breakdown: the loadout picked, else the last one made here, else the combined prebuilt one.
