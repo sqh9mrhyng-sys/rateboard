@@ -3449,6 +3449,25 @@ async function autoRescan(env, db, auth) {
   return { key: u.key, passes: merged.length };
 }
 
+/* Every player sold in the last 60 days with his sold rate, most sold first, kept 15 minutes. The search used to read the whole sales table on
+   each letter typed: 3 to 8 seconds with the page server stopped (2026-12-31). One sport at a time, other work goes on in between. */
+const SOLD_MEMO = { at: 0, rows: null, building: null };
+export async function bulkSoldList(db, now = Date.now()) {
+  if (SOLD_MEMO.rows && now - SOLD_MEMO.at < 15 * 60000) return SOLD_MEMO.rows;
+  if (!SOLD_MEMO.building) SOLD_MEMO.building = (async () => {
+    const rows = [], since = now - 60 * 86400000;
+    for (let sp = ''; ;) {
+      const nx = await db.prepare('SELECT sport FROM bulk_results WHERE sport > ? ORDER BY sport LIMIT 1').bind(sp).first(); if (!nx || !nx.sport) break; sp = nx.sport;
+      rows.push(...(((await db.prepare(`SELECT sport, season, playerId, MAX(name) AS name, COUNT(*) AS n, AVG(price / rating) AS rate FROM bulk_results
+          WHERE sport = ? AND endsAt > ? AND price IS NOT NULL AND rating > 0 GROUP BY season, playerId`).bind(sp, since).all()).results) || []));
+      await new Promise(r => setTimeout(r, 20));
+    }
+    rows.sort((a, b) => b.n - a.n); SOLD_MEMO.rows = rows; SOLD_MEMO.at = now;
+  })().catch(() => {}).finally(() => { SOLD_MEMO.building = null; });
+  if (!SOLD_MEMO.rows) await SOLD_MEMO.building;   // an older list is answered at once while the new one is made
+  return SOLD_MEMO.rows || [];
+}
+
 /* One-off message campaigns from the bot, each member once. Day-1 feedback
    (2026-11-03): everyone who got a swap DM since launch. Replies land in the
    bot's DMs, where Dennis reads them. */
@@ -10262,8 +10281,8 @@ async function handle({ request, env, waitUntil }) {
     if (!acc.who) return json({ error: 'Sign in first.' }, 401);
     const q = String(url.searchParams.get('q') || '').trim().toLowerCase().replace(/[%_]/g, '').slice(0, 40); if (q.length < 2) return json({ players: [] });
     // Auction alerts (2026-11-27): anyone sold in 60 days or listed now, with the usual sold rate to help pick one.
-    const like = '%' + q + '%', since = Date.now() - 60 * 86400000;
-    const sold = ((await db.prepare("SELECT sport, season, playerId, MAX(name) AS name, COUNT(*) AS n, AVG(price / rating) AS rate FROM bulk_results WHERE LOWER(name) LIKE ? AND endsAt > ? AND price IS NOT NULL AND rating > 0 GROUP BY sport, season, playerId ORDER BY n DESC LIMIT 20").bind(like, since).all().catch(() => ({ results: [] }))).results) || [];
+    const like = '%' + q + '%';
+    const sold = (await bulkSoldList(db)).filter(r => r.name && String(r.name).toLowerCase().includes(q)).slice(0, 20);
     const live = ((await db.prepare("SELECT sport, season, playerId, MAX(name) AS name, COUNT(*) AS live FROM bulk_listings WHERE LOWER(name) LIKE ? AND endsAt > ? AND missAt IS NULL GROUP BY sport, season, playerId LIMIT 20").bind(like, Date.now()).all().catch(() => ({ results: [] }))).results) || [];
     const M = new Map(); for (const r of sold) M.set(`${r.sport}:${r.season}:${r.playerId}`, { ...r, live: 0 });
     for (const r of live) { const k = `${r.sport}:${r.season}:${r.playerId}`; if (M.has(k)) M.get(k).live = r.live; else M.set(k, { ...r, n: 0, rate: null }); }
