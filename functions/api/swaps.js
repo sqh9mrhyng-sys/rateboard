@@ -582,7 +582,10 @@ const seasonOf = k => String(k || '').split(':').slice(0, 2).join(':');
    sched = { mode, tz, week: { '0'..'6': [local hours] }, date: 'YYYY-MM-DD', hours: [local hours] }.
    For weekly/date, slots also holds every UTC hour they use, for the counts
    and quick filters. Each list is in tap order: the first is the primary. */
-const localAt = (ms, tz) => { try { const o = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: tz || 'UTC', hourCycle: 'h23', weekday: 'short', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit' }).formatToParts(new Date(ms)).map(x => [x.type, x.value]));
+const LOCAL_MEMO = new Map();   // same answer within a quarter hour; the matcher asks for the same few thousands of times
+const localAt = (ms, tz) => { const k = Math.floor(ms / 900000) + '|' + (tz || ''), had = LOCAL_MEMO.get(k); if (had !== undefined) return had && { ...had };
+  const v = localAt0(ms, tz); if (LOCAL_MEMO.size > 20000) LOCAL_MEMO.clear(); LOCAL_MEMO.set(k, v); return v && { ...v }; };
+const localAt0 = (ms, tz) => { try { const o = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: tz || 'UTC', hourCycle: 'h23', weekday: 'short', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit' }).formatToParts(new Date(ms)).map(x => [x.type, x.value]));
   return { wd: { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 }[o.weekday], hour: Number(o.hour) % 24, date: `${o.year}-${o.month}-${o.day}` }; } catch (e) { return null; } };
 // Their rank for a swap at this moment (0 = primary), or -1 if they don't swap then.
 function rankAt(u, due) {
@@ -3119,7 +3122,9 @@ const swapDay = ms => etDay(ms - 7 * 3600000);
    packs reset then and the swap day turns over, so a swap at that hour
    could land before the new pack. Checked in ET so it follows the clocks. */
 const NO_SWAP_FROM = Date.UTC(2026, 10, 7, 9);   // Sat Nov 7, 00:00 Alaska
-const etHour = ms => Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', hourCycle: 'h23' }).format(new Date(ms)));
+const ET_HOURS = new Map();
+const etHour = ms => { const k = Math.floor(ms / 3600000); let h = ET_HOURS.get(k); if (h === undefined) { if (ET_HOURS.size > 5000) ET_HOURS.clear(); ET_HOURS.set(k, h = etHour0(ms)); } return h; };
+const etHour0 = ms => Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', hourCycle: 'h23' }).format(new Date(ms)));
 const noSwapHour = ms => ms >= NO_SWAP_FROM && etHour(ms) === 7;
 /* Names and comment links of other members, from a small index (made at night, see server/app.mjs): `comment` sits behind the pass list in
    the row, so reading it pulled every partner's whole list off the disk - 1 to 3 seconds per My swaps visit (2027-01-01). */
@@ -4401,7 +4406,8 @@ async function confirmPrompts(env, db, auth) {
 /* Safety net: the same swap twice (same two members, same cards, same swap
    day) - the later copies are called off, every minute, before warnings. */
 async function dedupeSweep(db) {
-  const ms = ((await db.prepare(`SELECT id, a, b, aGets, bGets, slot, createdAt, dueAt FROM swap_matches WHERE status IN ('pending','warned') AND dueAt > ? AND createdAt > ? ORDER BY id`).bind(Date.now(), Date.now() - 2 * 86400000).all()).results) || [];
+  // The + signs keep it on the due-time index: sorting by id it read every swap ever made, each minute (2027-01-01).
+  const ms = ((await db.prepare(`SELECT id, a, b, aGets, bGets, slot, createdAt, dueAt FROM swap_matches WHERE status IN ('pending','warned') AND dueAt > ? AND +createdAt > ? ORDER BY +id`).bind(Date.now(), Date.now() - 2 * 86400000).all()).results) || [];
   const first = new Map();
   for (const m of ms) {
     const k = (m.a < m.b ? [m.a, m.b, m.aGets, m.bGets] : [m.b, m.a, m.bGets, m.aGets]).join('|') + '|' + swapDay(sideDue(m));
