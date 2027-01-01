@@ -3454,7 +3454,9 @@ async function autoRescan(env, db, auth) {
 export async function ownersLastDay(db) {
   let sp = '', se = -1, d = null;
   for (let i = 0; i < 400; i++) {
-    const n = await db.prepare('SELECT sport, season FROM owners WHERE (sport, season) > (?, ?) ORDER BY sport, season LIMIT 1').bind(sp, se).first(); if (!n) break; sp = n.sport; se = n.season;
+    // Two plain steps: "(sport, season) > (?, ?)" walks every row of the season it stands on (7.4 s for 45 steps live).
+    const n = (sp && await db.prepare('SELECT sport, season FROM owners WHERE sport=? AND season>? ORDER BY season LIMIT 1').bind(sp, se).first())
+      || await db.prepare('SELECT sport, season FROM owners WHERE sport>? ORDER BY sport, season LIMIT 1').bind(sp).first(); if (!n) break; sp = n.sport; se = n.season;
     const x = await db.prepare('SELECT MAX(day) AS d FROM owners WHERE sport=? AND season=?').bind(sp, se).first(); if (x && x.d && (!d || x.d > d)) d = x.d;
   }
   return d;
