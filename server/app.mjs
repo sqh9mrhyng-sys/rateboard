@@ -447,10 +447,14 @@ if (ROLE === 'jobs' || ROLE === 'all') setTimeout(() => { const say = t => { try
 /* The swap tables had no index at all: every warning, DM and Swaps page read all 95,000+ swaps to find a few (2026-12-31). One at a
    time with pauses, so nobody waits on all of them. */
 if (ROLE === 'jobs' || ROLE === 'all') { const IX = [['swap_matches', 'swap_matches_due', 'dueAt'], ['swap_matches', 'swap_matches_a', 'a, dueAt'], ['swap_matches', 'swap_matches_b', 'b, dueAt'], ['swap_160', 'swap_160_due', 'dueAt'], ['bulk_results', 'bulk_results_sold', 'sport, season, playerId, endsAt, price, rating, name'], ['bulk_results', 'bulk_results_ends', 'endsAt'], ['bulk_results', 'bulk_results_unsold', 'endsAt, sport, season, playerId, price', 'price IS NULL'],
-    ['swap_users', 'swap_users_rescan', 'active, autoAt, scannedAt, key, hashId, wants'], ['swap_users', 'swap_users_full', 'fullPart, key', 'fullPart IS NOT NULL']];
+    ['swap_users', 'swap_users_rescan', 'active, autoAt, scannedAt, key, hashId, wants'], ['swap_users', 'swap_users_full', 'fullPart, key', 'fullPart IS NOT NULL'], ['swap_matches', 'swap_matches_made', 'createdAt']];
+  // Ones that read every member's whole row: nobody can save anything for about 20 s, so only between 11pm and 2am Alaska, a few minutes past the hour.
+  const NIGHT = [['swap_users', 'swap_users_who', 'key, rsUser, hashId, comment']];
   const say = t => { try { fs.appendFileSync(path.join(DATA, 'server-events.log'), `${new Date().toISOString()} ${ROLE} ${t}\n`); } catch (e) {} };
-  IX.forEach(([t, n, c, w], i) => setTimeout(() => { try { const R = env.RATEBOARD_DB.raw, has = (k, x) => R.prepare('SELECT 1 FROM sqlite_master WHERE type=? AND name=?').get(k, x); if (!has('table', t) || has('index', n)) return;
-    const t0 = Date.now(); R.exec(`CREATE INDEX IF NOT EXISTS ${n} ON ${t} (${c})${w ? ` WHERE ${w}` : ''}`); say(`made ${n} in ${Date.now() - t0}ms`); } catch (e) { say(`${n} not made: ` + String(e.message).slice(0, 80)); } }, Number(process.env.IX_AT) || 12000 + i * 4000).unref()); }
+  const make = ([t, n, c, w]) => { try { const R = env.RATEBOARD_DB.raw, has = (k, x) => R.prepare('SELECT 1 FROM sqlite_master WHERE type=? AND name=?').get(k, x); if (!has('table', t) || has('index', n)) return;
+    const t0 = Date.now(); R.exec(`CREATE INDEX IF NOT EXISTS ${n} ON ${t} (${c})${w ? ` WHERE ${w}` : ''}`); say(`made ${n} in ${Date.now() - t0}ms`); } catch (e) { say(`${n} not made: ` + String(e.message).slice(0, 80)); } };
+  IX.forEach((x, i) => setTimeout(() => make(x), Number(process.env.IX_AT) || 12000 + i * 4000).unref());
+  setInterval(() => { const d = new Date(), h = d.getUTCHours(), m = d.getUTCMinutes(); if (h >= 8 && h < 11 && m >= 4 && m <= 12) NIGHT.forEach(make); }, 240000).unref(); }
 server.listen(PORT, '127.0.0.1', () => console.log(`Rax Academy (${ROLE}) on http://127.0.0.1:${PORT}`));
 /* The heavy process restarts itself once it holds over 1.5GB (2026-11-13: it
    grew to 3GB of the droplet's 4GB). It waits for a quiet moment, up to 2GB. */

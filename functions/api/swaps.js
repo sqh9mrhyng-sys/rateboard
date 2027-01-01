@@ -3121,6 +3121,17 @@ const swapDay = ms => etDay(ms - 7 * 3600000);
 const NO_SWAP_FROM = Date.UTC(2026, 10, 7, 9);   // Sat Nov 7, 00:00 Alaska
 const etHour = ms => Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', hourCycle: 'h23' }).format(new Date(ms)));
 const noSwapHour = ms => ms >= NO_SWAP_FROM && etHour(ms) === 7;
+/* Names and comment links of other members, from a small index (made at night, see server/app.mjs): `comment` sits behind the pass list in
+   the row, so reading it pulled every partner's whole list off the disk - 1 to 3 seconds per My swaps visit (2027-01-01). */
+let WHO_IX = true;
+const CLUB_LAST = new Map();   // FC: each club's latest game, by day asked
+async function whoRows(db, keys) {
+  const q = ix => db.prepare(`SELECT key, rsUser, hashId, comment FROM swap_users ${ix ? 'INDEXED BY swap_users_who ' : ''}WHERE key IN (${keys.map(() => '?').join(',')})`).bind(...keys).all();
+  if (WHO_IX === true || Date.now() > WHO_IX) { try { const r = await q(true); WHO_IX = true; return r.results || []; } catch (e) { WHO_IX = Date.now() + 1800000; } }   // not made yet: look again in half an hour
+  return (await q(false)).results || [];
+}
+// A partner's card link, by member and pass: it doesn't change, and finding it reads his whole pass list.
+const CARD_MEMO = new Map();
 const sideDue = m => Number(m.dueAt) || dueFor(m.slot, Number(m.createdAt) || Date.now());
 
 /* Runs every minute. Groups the open matches by member and sends whatever
@@ -8049,8 +8060,11 @@ async function fcRows(env, db, cards, day, inv) {
      the log holds rows with no rax for games not played yet, which made every MLS club look like it had played Nov 7
      (min blank, rax 0) - so a game counts only with minutes or rax, keepers' rows included the same way. */
   const clubLast = new Map();
-  try { for (const x of ((await db.prepare("SELECT team, season, MAX(day) AS d FROM gamelog WHERE sport='soccer' AND season IN (?, ?) AND day < ? AND rax IS NOT NULL AND (min > 0 OR rax <> 0) GROUP BY team, season").bind(FC_SEASON[0], FC_MLS_SEASON, day).all()).results || []))
-    clubLast.set(`${x.season}|${x.team}`, x.d); } catch (e) {}
+  // Same for everyone, and it reads two whole seasons: kept 20 minutes per day asked (2027-01-01: about 2 s each time, several a minute).
+  try { const c = CLUB_LAST.get(day); let rows = c && Date.now() - c.at < 20 * 60000 ? c.rows : null;
+    if (!rows) { rows = (await db.prepare("SELECT team, season, MAX(day) AS d FROM gamelog WHERE sport='soccer' AND season IN (?, ?) AND day < ? AND rax IS NOT NULL AND (min > 0 OR rax <> 0) GROUP BY team, season").bind(FC_SEASON[0], FC_MLS_SEASON, day).all()).results || [];
+      if (CLUB_LAST.size > 20) CLUB_LAST.clear(); CLUB_LAST.set(day, { at: Date.now(), rows }); }
+    for (const x of rows) clubLast.set(`${x.season}|${x.team}`, x.d); } catch (e) {}
   /* Each player's last game with minutes, rax read yet or not (2026-12-02, Dennis: Rodri played Nov 29 but showed
      "No game since 2026-11-03" - that game's rax wasn't in yet, so it didn't count as played). */
   const anyLast = new Map();
@@ -11577,8 +11591,8 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
     if (!(await allow(url.origin, 'myswaps:' + me, 40, 600))) return json({ error: 'Wait a few minutes and try again.' }, 429);
     await matchCols(db);
     const rows = ((await db.prepare(`SELECT id, a, b, aGets, bGets, slot, createdAt, dueAt, status, note, warnA, warnB, doneA, doneB FROM swap_matches
-      WHERE (a=? OR b=?) AND createdAt > ? AND status <> 'cleared' ORDER BY COALESCE(dueAt, createdAt) DESC LIMIT 150`)
-      .bind(me, me, Date.now() - 14 * 86400000).all()).results) || [];
+      WHERE ((a=?1 AND dueAt > ?2) OR (b=?1 AND dueAt > ?2) OR (a=?1 AND dueAt IS NULL) OR (b=?1 AND dueAt IS NULL)) AND createdAt > ?2 AND status <> 'cleared' ORDER BY COALESCE(dueAt, createdAt) DESC LIMIT 150`)   // a swap is never due before it's made: older ones needn't be read
+      .bind(me, Date.now() - 14 * 86400000).all()).results) || [];
     /* Partners: only their name and comment link (not their whole pass list -
        that made this call take seconds). Their card links come straight out
        of the saved list in the database, for the swaps still to come. */
@@ -11586,18 +11600,18 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
     const pk = [...new Set(rows.map(m => (m.a === me ? m.b : m.a)))], who = new Map();
     for (let i = 0; i < pk.length; i += 90) {
       const part = pk.slice(i, i + 90);
-      const r = ((await db.prepare(`SELECT key, rsUser, hashId, comment FROM swap_users WHERE key IN (${part.map(() => '?').join(',')})`).bind(...part).all()).results) || [];
-      for (const x of r) who.set(x.key, x);
+      for (const x of await whoRows(db, part)) who.set(x.key, x);
     }
     const isUp = m => !['cancelled', 'cancelling'].includes(m.status) && ['pending', 'sending', 'warned'].includes(m.status);
     const want = [...new Set(rows.filter(m => isUp(m) || now - (sideDue(m) || 0) < 86400000).slice(0, 60)
       .map(m => { const side = m.a === me ? 'A' : 'B'; return `${side === 'A' ? m.b : m.a}|${side === 'A' ? m.aGets : m.bGets}`; }))];
     const cardOf = new Map();
     try {
-      const res = want.length ? await db.batch(want.map(x => { const [k, key] = x.split('|');
+      const ask = want.filter(x => { const c = CARD_MEMO.get(x); if (c && now - c.at < 12 * 3600000) { cardOf.set(x, c.url); return false; } return true; });
+      const res = ask.length ? await db.batch(ask.map(x => { const [k, key] = x.split('|');
         return db.prepare(`SELECT json_extract(j.value, '$.passId') AS passId FROM swap_users u, json_each(u.passes) j
           WHERE u.key=? AND json_extract(j.value, '$.key')=? LIMIT 1`).bind(k, key); })) : [];
-      res.forEach((r, i) => { const p = r && r.results && r.results[0]; if (p && p.passId) cardOf.set(want[i], `https://www.realapp.com/${routeId([18, 0, 0, Number(p.passId)])}`); });
+      res.forEach((r, i) => { const p = r && r.results && r.results[0]; if (p && p.passId) { const url = `https://www.realapp.com/${routeId([18, 0, 0, Number(p.passId)])}`; cardOf.set(ask[i], url); if (CARD_MEMO.size > 40000) CARD_MEMO.clear(); CARD_MEMO.set(ask[i], { at: now, url }); } });
     } catch (e) {}
     /* Swaps called off because someone ELSE didn't confirm are noise in a
        member's history (member request 2026-11-18): drop them. Ones called
@@ -11629,7 +11643,7 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
         .bind(me, me, Date.now() - 14 * 86400000).all()).results) || [];
       const ok2 = [...new Set(r1.map(r => r.buyer === me ? r.seller : r.buyer).filter(k => !who.has(k)))];
       for (let i = 0; i < ok2.length; i += 90) { const part = ok2.slice(i, i + 90);
-        for (const x of (((await db.prepare(`SELECT key, rsUser, hashId, comment FROM swap_users WHERE key IN (${part.map(() => '?').join(',')})`).bind(...part).all()).results) || [])) who.set(x.key, x); }
+        for (const x of await whoRows(db, part)) who.set(x.key, x); }
       const nameOf = new Map();
       for (const r of r1) {
         if (otherNoConf(r.status, r.note)) continue;

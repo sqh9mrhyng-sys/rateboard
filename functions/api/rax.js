@@ -784,7 +784,9 @@ async function bulkTick(env) {
     if (!stop && !full) {
       const vc = st.verify || { p: 1e12, id: 1e15, checked: 0, pulled: 0 };
       if (!vc.done) {
-        const rows = ((await db.prepare("SELECT id, price FROM bulk_results WHERE how IN ('buy now', 'sold') AND price IS NOT NULL AND (bids IS NULL OR bids = 0) AND (price < ? OR (price = ? AND id < ?)) ORDER BY price DESC, id DESC LIMIT 4").bind(vc.p, vc.p, vc.id).all()).results) || [];
+        // Taken 400 at a time and kept with the run's notes: finding the next 4 read and sorted every sale, 4 to 7 seconds each run (2027-01-01).
+        if (!(vc.next && vc.next.length)) vc.next = ((await db.prepare("SELECT id, price FROM bulk_results WHERE how IN ('buy now', 'sold') AND price IS NOT NULL AND (bids IS NULL OR bids = 0) AND (price < ? OR (price = ? AND id < ?)) ORDER BY price DESC, id DESC LIMIT 400").bind(vc.p, vc.p, vc.id).all()).results || []).map(x => [x.id, x.price]);
+        const rows = vc.next.slice(0, 4).map(([id, price]) => ({ id, price }));
         if (!rows.length) vc.done = Date.now();
         for (const x of rows) { if (stop) break;
           await sleep(BULK_GAP); let res = null, L = null;
@@ -792,7 +794,7 @@ async function bulkTick(env) {
           if (res && res.status === 429) { st.pauseUntil = Date.now() + 30 * 60000; stop = true; break; }
           if (L && L.purchasedUserId == null && !Number(L.numBids) && /closed|cancel|expire/i.test(String(L.status || ''))) {
             await db.prepare("UPDATE bulk_results SET price = NULL, how = 'pulled' WHERE id=?").bind(x.id).run(); vc.pulled++; }
-          vc.checked++; vc.p = x.price; vc.id = x.id; vc.lastPrice = x.price; }
+          vc.checked++; vc.p = x.price; vc.id = x.id; vc.lastPrice = x.price; vc.next.shift(); }
       }
       st.verify = vc;
     }
@@ -1389,10 +1391,21 @@ export function slipRateOf(f, sp, live, vol, stake) {
   for (const k of [`${sp}|${L}|${vb}`, `${sp}|${L}`]) if (f.b[k] != null) return f.b[k];
   return null;
 }
+/* The last days of the slippage log, oldest first. Rows are only ever added, in time order, so the first one wanted is found by halving and
+   the rest read in steps. One plain read went over the whole log: 43 seconds with every job stopped, each hour (2027-01-01). */
+export async function slipLogSince(R, from, step = 8000) {
+  const at = R.prepare('SELECT rowid AS r, at FROM pred_slip_log WHERE rowid >= ? ORDER BY rowid LIMIT 1'), end = R.prepare('SELECT MAX(rowid) AS m FROM pred_slip_log').get().m;
+  if (end == null) return [];
+  let lo = R.prepare('SELECT MIN(rowid) AS m FROM pred_slip_log').get().m, hi = end + 1;
+  while (lo < hi) { const mid = Math.floor((lo + hi) / 2), x = at.get(mid); if (!x || x.at > from - 600000) hi = mid; else lo = x.r + 1; }   // 10 minutes early: a round's rows can be slightly out of order
+  const q = R.prepare('SELECT sport, live, vol, dv, ABS(dp) * 100 AS m, at FROM pred_slip_log WHERE rowid >= ? AND rowid < ? AND at > ? AND dv > 0 AND dv <= 20000 AND gap <= 120000 AND dp <> 0 ORDER BY rowid'), out = [];
+  for (let r = lo; r <= end; r += step) { for (const x of q.all(r, r + step, from)) out.push(x); await new Promise(f => setTimeout(f, 15)); }
+  return out;
+}
 async function predSlipFit(env) {
   const K = 'pred_slipfit_v1'; let f = null; try { f = JSON.parse((await env.RATEBOARD_KV.get(K)) || 'null'); } catch (e) {}
   if (f && f.v === 2 && Date.now() - f.at < 3600000) return;
-  const now = Date.now(), rows = env.RATEBOARD_DB.raw.prepare("SELECT sport, live, vol, dv, ABS(dp) * 100 AS m, at FROM pred_slip_log WHERE at > ? AND dv > 0 AND dv <= 20000 AND gap <= 120000 AND dp <> 0").all(now - 7 * 86400000);
+  const now = Date.now(), rows = await slipLogSince(env.RATEBOARD_DB.raw, now - 7 * 86400000);
   for (const x of rows) x.r = x.m / (x.dv / 1000);
   const med = l => { if (!l.length) return null; const a = l.slice().sort((p, q2) => p - q2); return a[Math.floor(a.length / 2)]; };
   const q = (l, t0) => { const a = l.slice().sort((p, q2) => p - q2); return a[Math.min(a.length - 1, Math.floor(t0 * a.length))]; };
