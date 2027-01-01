@@ -13305,7 +13305,7 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
     const cards = { at: u.scannedAt || null, players: parse(u.passes, [])
       .filter(p => p.sport === sp && (Number(p.season) === se || (sp === 'soccer' && Number(p.season) === FC_MLS_SEASON)) && p.kind !== 'team')   // FC: 2025 cards for MLS
       .map(p => ({ id: Number(p.id), name: p.name || '', passId: p.passId || null, season: Number(p.season),
-        mult: cardMultOf(p), levelLabel: p.levelLabel || null })) };   // the card's own rarity multiplier, for "Include my card rarities" (2026-11-09)
+        mult: cardMultOf(p), levelLabel: p.levelLabel || null, rating: p.rating, earned: p.earned })) };   // the card's own rarity multiplier, for "Include my card rarities" (2026-11-09)
     let sched = null, depth = null, inv = null, rows = [], idle = [], invAt = null, binvMsg = null; const idleWhy = { noTeam: 0, noGame: 0 };
     /* Everyone the list leaves out, and why (2026-12-30: "it's not showing every card that's playing" - players could drop off
        with only a count in the small print). Sent when the page asks (away=1): [name, team, 0 no game that day | 1 team not
@@ -13557,6 +13557,9 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
         }
       }
     } catch (e) {}
+    /* Each pass's rating and the rax it has earned, from the last scan, for the Sort menu (member request, 2026-12-31). */
+    { const by = new Map(); for (const p of cards.players) { if (p.passId) by.set('p' + p.passId, p); by.set(p.id + ':' + p.season, p); }
+      for (const r of rows) { const p = (r.passId && by.get('p' + r.passId)) || by.get(r.id + ':' + (r.season || se)); if (!p) continue; if (p.rating != null) r.rt = Math.round(Number(p.rating) * 10) / 10; if (p.earned != null) r.er = Math.round(Number(p.earned) * 10) / 10; } }
     // "Hide games that already started", every sport (Dennis, 2026-11-09; FC had it already, above):
     // those players come off before boosters are handed out, so they go to games still to come.
     if (sp !== 'soccer' && url.searchParams.get('upcoming') === '1') { const now = Date.now(), on = r => !!(r.at && Date.parse(r.at) <= now), gone = rows.filter(on); rows = rows.filter(r => !on(r)); if (sched) sched.started = outOf(gone); }
