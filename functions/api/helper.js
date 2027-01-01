@@ -68,6 +68,20 @@ export async function submitForm(env, db, answers) {
   await log(db, 'form submitted', null, `${out.do} do it, ${out.decline} declined, ${out.more} ask for more`);
   return out;
 }
+/* Once (Dennis, 2026-12-31: "Other 15 I didn't answer just delete quietly"): the requests he left blank on the form. Nobody is told. Each is
+   copied to features_removed first, so one can be put back. One he has answered since is left alone. */
+const BLANK_1231 = ['feature:mwtknzqzt5yz5', 'feature:mwtn7v42qh1p4', 'feature:mxbt6u2id0d42', 'feature:mxooz2gh945v7', 'pred:mxq6yg5lt6nx', 'feature:mxrs28dhu8x9z', 'feature:mxseiybz940tc', 'feature:mxueu9hgtd3xj', 'feature:mxwd6kh16k5k5', 'feature:mxwl1nb6kmyf8', 'feature:mxxab2hbjb68n', 'feature:mxxfqhsuqipxk', 'feature:mmyb94kk1620d3f', 'feature:my4o6po26qf8j', 'feature:mmyb94kfb82247f'];
+export async function dropBlank1231(env, refs = BLANK_1231) {
+  const kv = env.RATEBOARD_KV, db = env.RATEBOARD_DB, K1 = 'feat_blank_1231'; if (!db || await kv.get(K1)) return null;
+  await ready(db); await db.prepare('CREATE TABLE IF NOT EXISTS features_removed (ref TEXT PRIMARY KEY, at INTEGER, item TEXT, form TEXT, msgs TEXT)').run();
+  const list = new Map((await items(env, db)).map(x => [x.ref, x])); let n = 0;
+  for (const ref of refs) { const x = list.get(ref), f = await db.prepare('SELECT * FROM feature_form WHERE ref=?').bind(ref).first(); if (!x || x.status !== 'open' || (f && f.choice)) continue;
+    const row = x.src === 'feature' ? await db.prepare('SELECT * FROM features WHERE id=?').bind(x.id).first() : (parse(await kv.get('pred_fb_v1'), []) || []).find(y => String(y.id) === String(x.id));
+    if (!row) continue;
+    await db.prepare('INSERT OR REPLACE INTO features_removed (ref, at, item, form, msgs) VALUES (?,?,?,?,?)').bind(ref, Date.now(), JSON.stringify(row), JSON.stringify(f || null), JSON.stringify(await all(db, 'SELECT * FROM report_msgs WHERE ref=?', ref))).run();
+    await K.closeItem(env, db, x, 'delete'); await db.prepare('DELETE FROM feature_form WHERE ref=?').bind(ref).run(); n++; }
+  await kv.put(K1, JSON.stringify({ at: Date.now(), n })); await log(db, 'requests left blank removed', null, `${n} removed quietly, as Dennis asked; copies kept`); return n;
+}
 /* 10:00 Alaska time, once a day, only when something waits: the notification that opens the form. */
 export async function dailyPing(env, now = Date.now()) {
   const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Anchorage', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(now)).map(x => [x.type, x.value]));

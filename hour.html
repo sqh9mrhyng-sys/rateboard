@@ -65,6 +65,14 @@
   #pklist .hm-i{align-items:center}
   .tbtn{font:inherit;font-weight:800;color:var(--accent);background:none;border:0;padding:0;cursor:pointer;text-align:left}
   .tbtn .car{font-size:.7em;vertical-align:middle}
+  .hnav{display:flex;gap:8px;margin:10px 0 0}
+  .hnav a,.hnav span.nx{flex:1;min-width:0;min-height:44px;display:flex;align-items:center;gap:8px;padding:6px 12px;border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--ink);text-decoration:none;font-weight:700;font-size:14px;line-height:1.25}
+  .hnav .r{justify-content:flex-end;text-align:right}
+  .hnav small{display:block;font-weight:500;color:var(--mute);font-size:12.5px}
+  .hnav .ar{color:var(--accent);font-size:20px;line-height:1}
+  .hnav span.nx{color:var(--mute);font-weight:500;opacity:.7}
+  .hopen{margin:8px 0 0;display:flex;align-items:center;min-height:44px;gap:8px;padding:6px 12px;border-radius:12px;border:1px solid var(--accent);color:var(--ink);text-decoration:none;font-size:14px}
+  .hopen b{color:var(--accent)}
   .hmenu{margin-top:10px;background:var(--panel);border:1px solid var(--accent);border-radius:12px;padding:8px 12px;max-height:60vh;overflow:auto}
   .hm-t{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:var(--mute);margin:8px 0 2px}
   .hm-i{display:flex;justify-content:space-between;gap:10px;padding:10px 4px;border-top:1px solid var(--line);color:var(--ink);text-decoration:none}
@@ -163,6 +171,9 @@
 <div class="wrap">
   <h1 id="h">Your swaps</h1>
   <div class="topbtns" id="topbtns"><a class="btn" href="/swaps">← Swaps page</a><a class="btn" id="picksbtn" href="#">Your players &amp; hours</a></div>
+  <!-- Earlier / later swap times, and the last one with swaps not ticked done (2026-12-31, member request). -->
+  <nav class="hnav" id="hnav" aria-label="Swap times" hidden></nav>
+  <a class="hopen" id="hopen" href="#" hidden></a>
   <div class="hmenu" id="hmenu" hidden><div class="hm-t"><span>Today</span></div><div id="hm-up"></div><div class="hm-t"><span>Previous</span></div><div id="hm-past"></div></div>
   <div id="pkview" hidden>
     <section id="mystats"><h2>Your stats</h2><div id="stbox" class="note">Loading…</div></section>
@@ -259,7 +270,7 @@ const lnk = (t, u) => u ? `<a href="${esc(u)}" target="_blank" rel="noopener">${
   const when = new Date(Number(j.due)).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
   const live = j.swaps.filter(x => !x.off), sell160 = j.sell160 || [], buy160 = j.buy160 || [], n160 = sell160.length + buy160.length, nW = n160 + (j.nicheBuy || []).length + (j.nicheGet || []).length;
   $('#h').innerHTML = `@${esc(j.user)} · <button class="tbtn" id="tbtn" aria-expanded="false">${esc(when)} <span class="car">▾</span></button>`;
-  $('#tbtn').addEventListener('click', openMenu);
+  $('#tbtn').addEventListener('click', openMenu); if(!q.get('v')) paintNav();
   isAdm = !!j.admin; rateOff = !!j.ratingsOff;
   if(rateOff){ $('#con').classList.add('norate'); $('#s160').classList.add('norate'); document.querySelectorAll('#showrate, #showrate160').forEach(x => { const l = x.closest('.showrate'); if(l) l.hidden = true; }); }
   const views = { ratings: ['#rateview', 'Rating leaderboard ', loadRatings], top: ['#topview', 'Most picked ', loadTop], picks: ['#pickview', 'Your players & hours ', loadPicks] };
@@ -551,15 +562,28 @@ $('#bygo').addEventListener('click', () => { const v = $('#byat').value; if(v) b
 $('#byq').addEventListener('input', byPaint);
 /* Tap the time: every swap time you've had (14 days) and have coming up. */
 let menuDone = false;
+let HL = null;
+function hourList(){ return HL = HL || (async () => { let j; try{ const r = await fetch(`/api/swaps?op=hourlist&u=${encodeURIComponent(q.get('u') || '')}&d=${encodeURIComponent(q.get('d') || '')}&t=${encodeURIComponent(q.get('t') || '')}`); j = await r.json(); }catch(e){ j = { error: 'Could not reach the board.' }; } if(j.error) HL = null; return j; })(); }
+/* Arrows to the swap times either side of this one, and a way back to the last time (2 days) with swaps nobody ticked done. */
+async function paintNav(){
+  const j = await hourList(); if(j.error || !(j.hours || []).length) return;
+  const cur = Number(q.get('d')), L = j.hours.slice().sort((a, b) => a.due - b.due), prev = L.filter(h => h.due < cur).pop(), next = L.find(h => h.due > cur);
+  const day = t => new Date(t).toDateString(), lbl = h => new Date(h.due).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + (day(h.due) === day(cur) ? '' : ' ' + new Date(h.due).toLocaleDateString([], { weekday: 'short' }));
+  const sub = h => h.open ? `${h.open} not done` : [h.swaps ? `${h.swaps} swap${h.swaps === 1 ? '' : 's'}` : '', h.s160 ? `${h.s160} 160${h.s160 === 1 ? '' : 's'}` : ''].filter(Boolean).join(', ');
+  const cell = (h, r) => h ? `<a class="${r ? 'r' : ''}" href="${esc(h.url)}" aria-label="${r ? 'Next' : 'Earlier'} swap time, ${esc(lbl(h))}">${r ? '' : '<span class="ar" aria-hidden="true">‹</span>'}<span>${esc(lbl(h))}<small>${esc(sub(h))}</small></span>${r ? '<span class="ar" aria-hidden="true">›</span>' : ''}</a>` : `<span class="nx${r ? ' r' : ''}">${r ? 'Nothing later' : 'Nothing earlier'}</span>`;
+  if(prev || next){ $('#hnav').innerHTML = cell(prev, 0) + cell(next, 1); $('#hnav').hidden = false; }
+  const un = L.filter(h => h.open && h.due !== cur && h !== prev && h.due > (j.now || Date.now()) - 2 * 86400000 && h.due < (j.now || Date.now()) - 1800000).pop();
+  if(un){ $('#hopen').href = un.url; $('#hopen').innerHTML = `<span><b>Not finished:</b> ${esc(lbl(un))} has ${un.open} swap${un.open === 1 ? '' : 's'} not ticked done</span>`; $('#hopen').hidden = false; }
+}
 async function openMenu(){
   const m = $('#hmenu'), open = m.hidden; m.hidden = !open; $('#tbtn').setAttribute('aria-expanded', String(open));
   if(!open || menuDone) return;
   $('#hm-up').innerHTML = '<p class="note" style="margin:6px 0">Loading…</p>'; $('#hm-past').innerHTML = '';
-  let j; try{ const r = await fetch(`/api/swaps?op=hourlist&u=${encodeURIComponent(q.get('u') || '')}&d=${encodeURIComponent(q.get('d') || '')}&t=${encodeURIComponent(q.get('t') || '')}`); j = await r.json(); }catch(e){ j = { error: 'Could not reach the board.' }; }
+  const j = await hourList();
   if(j.error){ $('#hm-up').innerHTML = `<p class="note">${esc(j.error)}</p>`; return; }
   menuDone = true;
   const cur = Number(q.get('d')), nowMs = j.now || Date.now();
-  const item = h => `<a class="hm-i${h.due === cur ? ' on' : ''}" href="${esc(h.url)}"><span>${esc(new Date(h.due).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }))}</span><span class="note">${[h.swaps ? `${h.swaps} swap${h.swaps === 1 ? '' : 's'}` : '', h.s160 ? `${h.s160} 160${h.s160 === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ') || '0 swaps'}</span></a>`;
+  const item = h => `<a class="hm-i${h.due === cur ? ' on' : ''}" href="${esc(h.url)}"><span>${esc(new Date(h.due).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }))}</span><span class="note">${[h.swaps ? `${h.swaps} swap${h.swaps === 1 ? '' : 's'}` : '', h.s160 ? `${h.s160} 160${h.s160 === 1 ? '' : 's'}` : ''].filter(Boolean).join(' · ') || '0 swaps'}${h.open ? ` · <b style="color:var(--accent)">${h.open} not done</b>` : ''}</span></a>`;
   const up = j.hours.filter(h => h.due > nowMs - 3600000).sort((a, b) => a.due - b.due), past = j.hours.filter(h => h.due <= nowMs - 3600000);
   const pq = new URLSearchParams(location.search); pq.set('v', 'packs'); pq.delete('at');
   const bq = new URLSearchParams(location.search); bq.set('v', 'byhour'); bq.delete('at');

@@ -2530,7 +2530,7 @@ const BW_SPN = { nba: 'NBA', ncaam: 'CBB', nfl: 'NFL', ncaaf: 'CFB', nhl: 'NHL',
 const BW_RAR = ['common', 'uncommon', 'rare', 'epic', 'legendary', 'mystic', 'iconic'];
 async function bwTable(db) {
   await db.prepare(BW_DDL).run();
-  for (const sql of ['ALTER TABLE bulk_watch ADD COLUMN rarity TEXT', 'ALTER TABLE bulk_watch ADD COLUMN maxPrice REAL']) { try { await alterOnce(db, sql); } catch (e) {} }
+  for (const sql of ['ALTER TABLE bulk_watch ADD COLUMN rarity TEXT', 'ALTER TABLE bulk_watch ADD COLUMN maxPrice REAL', 'ALTER TABLE bulk_listings ADD COLUMN firstAt INTEGER']) { try { await alterOnce(db, sql); } catch (e) {} }
   // One player's live listings are looked up per alert: an index keeps that off a full read of the table.
   try { await alterOnce(db, 'CREATE INDEX IF NOT EXISTS bulk_listings_pid ON bulk_listings(playerId)'); } catch (e) {}
 }
@@ -2541,7 +2541,7 @@ const bwHit = (w, x) => x.price && Number(x.rating) > 0 && bwRarOk(w, x)
   && (!(Number(w.maxRpr) > 0) || x.rpr <= Number(w.maxRpr) + 1e-9) && (!(Number(w.maxPrice) > 0) || x.price <= Number(w.maxPrice) + 1e-9);
 async function bwMatches(db, w) {
   const any = !(Number(w.season) > 0);
-  const rows = ((await db.prepare(`SELECT id, endsAt, season, rarity, rating, buyNow, minBid, curBid, seenAt FROM bulk_listings WHERE playerId=? AND sport=?${any ? '' : ' AND season=?'} AND endsAt > ? AND missAt IS NULL LIMIT 500`)
+  const rows = ((await db.prepare(`SELECT id, endsAt, season, rarity, rating, buyNow, minBid, curBid, seenAt, firstAt FROM bulk_listings WHERE playerId=? AND sport=?${any ? '' : ' AND season=?'} AND endsAt > ? AND missAt IS NULL LIMIT 500`)
     .bind(...(any ? [w.playerId, w.sport, Date.now()] : [w.playerId, w.sport, w.season, Date.now()])).all().catch(() => ({ results: [] }))).results) || [];
   return rows.map(x => ({ ...x, price: bwPrice(x) })).filter(x => x.price && Number(x.rating) > 0).map(x => ({ ...x, rpr: x.price / Number(x.rating) }))
     .filter(x => bwHit(w, x)).sort((a, b) => a.price - b.price || a.rpr - b.rpr);
@@ -2583,6 +2583,10 @@ async function bwLive(env, id) {
     const db = env.RATEBOARD_DB; if (db) await bwSettle(env, db, id, L).catch(() => {});
     await bulkGoneNote(env, [id]); return 'gone'; } catch (e) { return null; }
 }
+/* How long ago it went up. Real's listings run 12, 24, 48 or 72 hours and their start isn't saved, so it's only said when the Bulk watch saw it
+   new (bulk_listings.firstAt). */
+export const bwAge = (x, now = Date.now()) => { const m = Number(x.firstAt) ? Math.max(0, Math.round((now - Number(x.firstAt)) / 60000)) : null;
+  return m == null ? '' : m < 2 ? ', just listed' : m < 90 ? `, listed ${m} minutes ago` : m < 2880 ? `, listed ${Math.round(m / 60)} hours ago` : `, listed ${Math.round(m / 1440)} days ago`; };
 const bwWhat = w => `${w.rarity ? w.rarity[0].toUpperCase() + w.rarity.slice(1) + ' ' : ''}${Number(w.maxPrice) > 0 ? 'under ' + Math.round(w.maxPrice).toLocaleString() + ' rax' : ''}${Number(w.maxPrice) > 0 && Number(w.maxRpr) > 0 ? ', ' : ''}${Number(w.maxRpr) > 0 ? Number(w.maxRpr).toFixed(2) + ' rax/rating or less' : ''}`;
 /* One alert: its matches now; new ones not seen in the last 3 minutes are read live first (at most 8, 700ms apart) so
    a bought one isn't announced; then one push for what's new. */
@@ -2595,15 +2599,18 @@ async function bwRun(env, db, w, onlyIds) {
      ago"): the market table only notices a buy-now on its next sweep, hours later. Each new match is read on its own
      from Real (at most 8 per alert); one that's gone is dropped from the market and from this alert. Ones the Bulk
      watch read in the last 3 minutes (just listed) skip the read (2026-12-21) - fewer calls and no wait. */
-  const goneIds = new Set();
-  for (const x of (onlyIds ? [] : fresh.filter(x => !(x.seenAt && Date.now() - x.seenAt < 3 * 60000)).slice(0, 8))) { const st = await bwLive(env, x.id); if (st === 'gone') goneIds.add(String(x.id)); await sleep(700); }
-  if (goneIds.size) { hit = hit.filter(x => !goneIds.has(String(x.id))); fresh = fresh.filter(x => !goneIds.has(String(x.id))); }
+  /* Only ones known to be up go in the alert (2026-12-31): past the 8 reads, or when Real couldn't be asked, a listing last seen hours ago was
+     still announced. Those wait for the next check, unannounced and not marked as told. */
+  const goneIds = new Set(), justSeen = x => x.seenAt && Date.now() - x.seenAt < 3 * 60000, unsure = new Set();
+  if (!onlyIds) { const ask = fresh.filter(x => !justSeen(x)); for (const x of ask.slice(8)) unsure.add(String(x.id));
+    for (const x of ask.slice(0, 8)) { const st = await bwLive(env, x.id); if (st === 'gone') goneIds.add(String(x.id)); else if (st !== 'live') unsure.add(String(x.id)); await sleep(700); } }
+  if (goneIds.size || unsure.size) { hit = hit.filter(x => !goneIds.has(String(x.id))); fresh = fresh.filter(x => !goneIds.has(String(x.id)) && !unsure.has(String(x.id))); }
   if (!fresh.length || hit.length < need) { for (const id of goneIds) told.add(id); await db.prepare('UPDATE bulk_watch SET told=? WHERE id=?').bind(JSON.stringify([...told].slice(-300)), w.id).run(); return false; }
   const c = fresh[0], se = Number(w.season) > 0 ? w.season : c.season, nm = `${w.name} ${BW_SPN[w.sport] || w.sport} ${se}`;
   await pushTo(env, db, w.who, { title: fresh.length > 1 ? `🔔 ${w.name}: ${fresh.length} new listed ${bwWhat(w)}` : `🔔 ${w.name} listed for ${Math.round(c.price).toLocaleString()} rax`,
-    body: `${fresh.length > 1 ? 'Cheapest new: ' : ''}${c.rarity || ''} ${Math.round(c.rating)} for ${Math.round(c.price).toLocaleString()} rax (${c.rpr.toFixed(2)}/rating)${Number(c.buyNow) > 0 ? ' buy now' : ' bid'} · ${nm}`,
+    body: `${fresh.length > 1 ? 'Cheapest new: ' : ''}${c.rarity || ''} ${Math.round(c.rating)} for ${Math.round(c.price).toLocaleString()} rax (${c.rpr.toFixed(2)}/rating)${Number(c.buyNow) > 0 ? ' buy now' : ' bid'}${bwAge(c)} · ${nm}`,
     url: '/bulk#watch=' + encodeURIComponent(`${w.sport}:${c.season || se}:${w.playerId}`), tag: 'bw-' + w.id });
-  for (const x of (onlyIds ? fresh : hit)) told.add(String(x.id));
+  for (const x of (onlyIds ? fresh : hit)) if (!unsure.has(String(x.id))) told.add(String(x.id));
   await db.prepare('UPDATE bulk_watch SET lastAt=?, told=? WHERE id=?').bind(Date.now(), JSON.stringify([...told].slice(-300)), w.id).run();
   return true;
 }
@@ -9234,12 +9241,14 @@ async function handle({ request, env, waitUntil }) {
     const u = await db.prepare('SELECT key FROM swap_users WHERE LOWER(key)=?').bind(key.toLowerCase()).first();
     if (!u) return json({ hours: [] });
     await matchCols(db);
-    const rows = ((await db.prepare(`SELECT dueAt AS d, COUNT(*) AS n, SUM(CASE WHEN status IN ('cancelled','cancelling') THEN 1 ELSE 0 END) AS off FROM swap_matches
+    const rows = ((await db.prepare(`SELECT dueAt AS d, COUNT(*) AS n, SUM(CASE WHEN status IN ('cancelled','cancelling') THEN 1 ELSE 0 END) AS off,
+      SUM(CASE WHEN status NOT IN ('cancelled','cancelling') AND mDoneA IS NULL AND mDoneB IS NULL THEN 1 ELSE 0 END) AS open FROM swap_matches
       WHERE (a=? OR b=?) AND dueAt > ? AND status <> 'cleared' GROUP BY dueAt ORDER BY dueAt DESC LIMIT 200`).bind(u.key, u.key, Date.now() - 14 * 86400000).all()).results) || [];
     const hours = [], n160 = new Map();
     try { for (const r of (((await db.prepare("SELECT dueAt AS d, COUNT(*) AS n FROM swap_160 WHERE (buyer=? OR seller=?) AND dueAt > ? AND status <> 'cancelled' GROUP BY dueAt").bind(u.key, u.key, Date.now() - 14 * 86400000).all()).results) || [])) n160.set(Number(r.d), Number(r.n)); } catch (e) {}
     for (const r of rows) { const d = Number(r.d), live = Number(r.n) - Number(r.off || 0); if (live <= 0 && !n160.has(d)) continue;
-      hours.push({ due: d, swaps: live, s160: n160.get(d) || 0, url: `/hour?u=${encodeURIComponent(u.key)}&d=${d}&t=${await hourSig(env, u.key, d)}` }); n160.delete(d); }
+      // open: not ticked done by either side, for hours already past.
+      hours.push({ due: d, swaps: live, open: d <= Date.now() ? Number(r.open) || 0 : 0, s160: n160.get(d) || 0, url: `/hour?u=${encodeURIComponent(u.key)}&d=${d}&t=${await hourSig(env, u.key, d)}` }); n160.delete(d); }
     for (const [d, n] of n160) hours.push({ due: d, swaps: 0, s160: n, url: `/hour?u=${encodeURIComponent(u.key)}&d=${d}&t=${await hourSig(env, u.key, d)}` });
     hours.sort((a, b) => b.due - a.due);
     return json({ hours, now: Date.now() });

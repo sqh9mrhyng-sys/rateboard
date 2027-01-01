@@ -616,6 +616,7 @@ async function bulkTick(env) {
   st.lock = Date.now(); st.beat = 0; await env.RATEBOARD_KV.put(SK, JSON.stringify(st));
   await db.prepare(BULK_DDL).run(); await db.prepare(BULK_RES_DDL).run();
   try { await alterOnce(db, 'ALTER TABLE bulk_listings ADD COLUMN missAt INTEGER'); } catch (e) {}
+  try { await alterOnce(db, 'ALTER TABLE bulk_listings ADD COLUMN firstAt INTEGER'); } catch (e) {}
   const base = 'cohort=all&listingType=userpassfull&prestige=all&rarity=all';
   const num = v => { const n = parseFloat(v); return Number.isFinite(n) ? n : null; };
   let n = 0, stop = false;
@@ -636,13 +637,18 @@ async function bulkTick(env) {
     let known = null;
     if (st.fullDone && L.length) { try { const ids = L.map(x => Number(x.id)).filter(Boolean), q = ids.map(() => '?').join(',');
       known = new Set(((await db.prepare(`SELECT id FROM bulk_listings WHERE id IN (${q}) UNION SELECT id FROM bulk_results WHERE id IN (${q})`).bind(...ids, ...ids).all()).results || []).map(r => Number(r.id))); } catch (e) { known = null; } }
+    // Saving replaces the row, so the time it went up is carried over.
+    const firstOf = new Map(); if (L.length) { try { const ids = L.map(x => Number(x.id)).filter(Boolean); for (const r of ((await db.prepare(`SELECT id, firstAt FROM bulk_listings WHERE id IN (${ids.map(() => '?').join(',')})`).bind(...ids).all()).results || [])) firstOf.set(Number(r.id), r.firstAt); } catch (e) {} }
+    const upAt = ends => { const h = BULK_HOURS.find(h => { const d = h * 3600000 - (ends - now); return d >= -2 * 60000 && d <= (BULK_EVERY + 5) * 60000; }); return h ? Math.min(now, ends - h * 3600000) : null; };
     const fresh = [];
     for (const x of L) { const c = x.card || {}, e = c.entity || {}, b = c.boostInfo || {};
-      stmts.push(db.prepare(`INSERT OR REPLACE INTO bulk_listings (id, endsAt, sport, season, playerId, name, rarity, rating, mult, buyNow, minBid, curBid, bids, value, cards, serial, seller, seenAt) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+      stmts.push(db.prepare(`INSERT OR REPLACE INTO bulk_listings (id, endsAt, sport, season, playerId, name, rarity, rating, mult, buyNow, minBid, curBid, bids, value, cards, serial, seller, seenAt, firstAt) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
         .bind(Number(x.id), Date.parse(x.endsAt) || null, x.sport || c.sport || null, Number(x.season || c.season) || null, Number(x.playerId || x.entityId) || null,
           String((e.firstName && e.lastName ? e.firstName + ' ' + e.lastName : '') || c.label || e.displayName || '').slice(0, 80),
           b.rarityLabel || x.rarity || null, num(c.boostValue), b.multiplier != null ? String(b.multiplier) : null, num(x.buyNowPrice), num(x.minBidPrice), num(x.currentBidAmount),
-          Number(x.numBids) || 0, num(x.value), Array.isArray(x.linkedCardIds) ? x.linkedCardIds.length : null, c.serialNumber != null ? String(c.serialNumber) : null, x.userId != null ? String(x.userId) : null, now));
+          Number(x.numBids) || 0, num(x.value), Array.isArray(x.linkedCardIds) ? x.linkedCardIds.length : null, c.serialNumber != null ? String(c.serialNumber) : null, x.userId != null ? String(x.userId) : null, now,
+          // When it went up, as close as the site knows: only for one seen new that started in the last minutes.
+          firstOf.has(Number(x.id)) ? firstOf.get(Number(x.id)) : known && !known.has(Number(x.id)) ? upAt(Date.parse(x.endsAt)) : null));
       if (known && !known.has(Number(x.id))) fresh.push({ id: Number(x.id), endsAt: Date.parse(x.endsAt) || null, sport: x.sport || c.sport || null, season: Number(x.season || c.season) || null, playerId: Number(x.playerId || x.entityId) || null,
         name: String((e.firstName && e.lastName ? e.firstName + ' ' + e.lastName : '') || c.label || e.displayName || '').slice(0, 80), rarity: b.rarityLabel || x.rarity || null, rating: num(c.boostValue),
         buyNow: num(x.buyNowPrice), bid: num(x.currentBidAmount) ?? num(x.minBidPrice) }); }
@@ -10786,6 +10792,7 @@ export async function onRequestGet(ctx) {
     __wu('aiCheck1218k', aiCheck1218k(env).catch(() => {}));
     __wu('aiCheck1218l', aiCheck1218l(env).catch(() => {}));
     __wu('aiCheck1218m', aiCheck1218m(env).catch(() => {}));
+    __wu('dropBlank1231', (async () => (await import('./helper.js')).dropBlank1231(env))().catch(() => {}));
     __wu('aiSplitCheck1229', aiSplitCheck1229(env).catch(() => {}));
     __wu('aiCheck1218n', aiCheck1218n(env).catch(() => {}));
     __wu('aiCostDiag1218', aiCostDiag1218(env).catch(() => {}));
