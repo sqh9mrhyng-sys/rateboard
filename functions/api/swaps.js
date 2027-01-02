@@ -7136,9 +7136,17 @@ async function boostOutList(env) {
   if (!kv) { kv = {}; for (const [sp, rows] of Object.entries(BOOST_OUT_SEED)) { kv[sp] = {}; for (const [name, status, note, until] of rows) kv[sp][boostName(name)] = { name, status, note, until, at: Date.parse('2026-11-07T06:00:00Z') }; } }
   return kv;
 }
+/* Who sits out a day's bowls (2027-01-02: Ty Benefield and Marcus Stokes were near the top of Top players after leaving their teams;
+   the injury reports don't carry opt-outs). From the published bowl trackers, by day; the hand list wins over it. */
+const BOWL_OUT = { '2027-01-02': {
+  'NFL Draft opt-out': "Ty Benefield|TJ Dottery|Jackson Harris|Trey'Dez Green|Princewill Umanmielen|Whit Weeks|Eli Finley|Peyton Bowen|David Stone|Sebastian Cheeks",
+  'Transfer portal': "Braden Smith|Isaac Terrell|Zaimir Hawk|Jhase Thomas|Jayce Brown|Landen Clark|Harlem Berry|Raycine Guillory|Michael Turner Jr.|Marcus Stokes|Dylan Smith|Xavier Allen|Stonka Burnside|JJ Clayton|Brady Kluse|Philippe LaForge|Blake Baker|Trey Kuku|Jackson Bradley|Hayden Christman|Troy Smith|Jordan McCrae|Jordan Mcrae|Roy Brackins|Janard Lockhardt|Zheric Hill|Jalen Mickens|Alonzo Jackson Jr.|Marcus Calwise Jr.|Sam Fongang|Talyn Shettron|Kaleb Coleman|Kam Franklin|Lane Condry|Rayshun Hurt|Lexington Matthews|Ty Jones|Tazio Rosso|Jeremiah Smith|Harrison Williams|Matt Vezza|DJ Walker|Riley Neer|Jarian Shelby|Donovan Woolen|Marion Moore|Matthew Stenbroten|Keenan Wilson|Reis Kessel|Tory Blaylock|Trent Wilson|Jacobe Johnson|Xavier Robinson|Darius Afalava|Gabe Sawchuk|Jett Niu|Ace Hodges|Dillan Johnson|Jon Jon Kamara|Deuce Adams|Danny O'Neil|Carter Smith",
+  'Injured': "Cody Jackson|Dom Overby|Winston Watkins|Dashawn Spears|Ahmere Foster|Hunter Tipton|Aaron Karas|Nick Poulos|Michael Molnar|DJ Scott|Jaylin Crumby|E'Marion Harris|Reggie Powers III|Trell Harris|Matthew Jung|Javan Robinson|Kevin Heywood|Ty Clark III|Ty Clark|Rushaun Tongue|Devin Cook|Isaac Nelson|Hollywood Smothers|Hero Kanu",
+  'Unlikely to play': "Isaiah Sategna III|Courtland Guillory|Owen Heinecke|Kip Lewis" } };
+export const bowlOut = (sp, day) => { const m = {}; if (sp === 'ncaaf') for (const [note, l] of Object.entries(BOWL_OUT[day] || {})) for (const n of l.split('|')) m[boostName(n)] = { status: note === 'Unlikely to play' ? 'Doubtful' : 'Out', note, until: day, manual: true }; return m; };
 // The hand list for one sport as an injury map, today's entries only.
 async function boostManualOut(env, sp, day) {
-  const all = await boostOutList(env), today = day || etDay(Date.now()), m = {};
+  const all = await boostOutList(env), today = day || etDay(Date.now()), m = bowlOut(sp, today);
   if (sp === 'soccer') { try { Object.assign(m, await fplInjuries(env)); } catch (e) {} }   // the hand list below wins over FPL
   for (const [k, v] of Object.entries(all[sp] || {})) if (!v.until || v.until >= today) m[k] = { status: v.status, note: v.note || '', until: v.until || '', manual: true };
   return m;
