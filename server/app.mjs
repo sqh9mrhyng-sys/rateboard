@@ -333,6 +333,8 @@ const SEC_HEADERS = { 'x-frame-options': 'SAMEORIGIN', 'content-security-policy'
 let inflight = 0;
 const topReady = async u => { try { const age = await (await import('../functions/api/swaps.js')).boostTopAge(env, u); return age != null && age < 30 * 60000; } catch (e) { return false; } };
 const { heavyTurn, heavyDone } = heavyLine(4, 24, 25000);
+/* OTD pass lists are built in minutes when nothing is saved yet: two at a time at most, so they never hold every place (2027-01-02). */
+const otdLine = heavyLine(2, 12, 60000), isOtdGames = u => /^\/api\/swaps\b.*[?&]op=games(&|$)/.test(u);
 /* A process that died left no reason in the log (2026-12-26: jobs, heavy and web ended with code 1 within minutes of each
    other while the disk was busy). The reason is written now - the message and where in our code, never member details.
    "database is locked" from a write nobody was waiting for used to end the whole process and every request in it; that one
@@ -392,9 +394,11 @@ const server = http.createServer(async (req, res) => {
   /* At most 4 big reads at once per web process (2026-11-13): a pile-up of them is what filled the droplet's memory. The next ones wait in line
      up to 25 seconds (2027-01-02: they were turned away with "Busy" at once, a page that needed one got nothing). */
   const toHeavy = ROLE === 'web' && isHeavy(req.url) && !(/[?&]op=boosttop(&|$)/.test(req.url) && await topReady(req.url));
-  if (toHeavy && !(await heavyTurn(res))) { if (!res.writableEnded && !res.destroyed) { res.writeHead(503, { 'content-type': 'application/json', 'retry-after': '5' }); res.end('{"error":"Busy - try again in a few seconds."}'); } inflight--; return; }
+  const otdTurn = toHeavy && isOtdGames(req.url); let got = !otdTurn || await otdLine.heavyTurn(res);
+  if (got && toHeavy && !(await heavyTurn(res))) { if (otdTurn) otdLine.heavyDone(); got = false; }
+  if (!got) { if (!res.writableEnded && !res.destroyed) { res.writeHead(503, { 'content-type': 'application/json', 'retry-after': '5' }); res.end('{"error":"Busy - try again in a few seconds."}'); } inflight--; return; }
   if (toHeavy) {
-    let doneH = false; const endH = () => { if (!doneH) { doneH = true; heavyDone(); } };
+    let doneH = false; const endH = () => { if (!doneH) { doneH = true; heavyDone(); if (otdTurn) otdLine.heavyDone(); } };
     res.on('close', endH);
     if (res.destroyed) { endH(); inflight--; return; }
     // Passed through as-is; the heavy process answers with this request's own host.

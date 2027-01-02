@@ -6274,7 +6274,12 @@ async function otdGamesFor(env, db, me, passes, extra, fresh) {
   const teams = passes.filter(p => p.kind === 'team');
   const sig = (() => { let h = 5381; const t = Object.entries(groups).map(([g, ids]) => g + ':' + ids.slice().sort((a, b) => a - b).join(',')).sort().join('|') + '#' + teams.map(p => p.key).sort().join(','); for (let i = 0; i < t.length; i++) h = ((h << 5) + h + t.charCodeAt(i)) | 0; return h + ':' + t.length; })();
   const gKey = 'otd_games_u2_' + String(me).toLowerCase();
-  if (!fresh) { try { const c = JSON.parse((await env.RATEBOARD_KV.get(gKey)) || 'null'); if (c && c.sig === sig && Date.now() - c.at < (c.pending ? 3 * 60000 : 6 * 3600000)) return c; } catch (e) {} }
+  if (!fresh) { try { const c = JSON.parse((await env.RATEBOARD_KV.get(gKey)) || 'null'); if (c && c.sig === sig && Date.now() - c.at < 36 * 3600000) return c; } catch (e) {} }   // same passes: the saved copy opens at once, the background brings it up to date within minutes (2027-01-02: one over 6 hours old was built while they waited, over two minutes right after a restart)
+  const bk = [gKey, sig, extra || ''].join('|'); if (OTD_BUILDING.has(bk)) return OTD_BUILDING.get(bk);   // the same page opened again shares the build already running
+  const run = otdGamesBuild(env, db, me, { groups, teams, sig, gKey, extra }); OTD_BUILDING.set(bk, run); try { return await run; } finally { OTD_BUILDING.delete(bk); }
+}
+const OTD_BUILDING = new Map();
+async function otdGamesBuild(env, db, me, { groups, teams, sig, gKey, extra }) {
   const out = {}; let pending = 0;
   if (teams.length) {
     await db.prepare(OTD_TEAM_DDL).run();
