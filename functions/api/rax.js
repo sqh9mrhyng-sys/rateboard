@@ -10664,6 +10664,7 @@ async function collectorHealth(env, url) {
     slowCalls: (await readSlow(env)).slice(0, 30).map(c => ({ at: c.at, ms: c.ms, sql: String(c.sql || '').replace(/'[^']*'/g, "'?'").slice(0, 110),
       where: String(c.where || '').replace(/([?&](op|collector|queue|page)=[a-z0-9_]+)|[?&][^&]*/gi, '$1').slice(0, 60), err: c.err ? String(c.err).slice(0, 80) : undefined })),
     fcReal: await fcRealCheck(env).catch(e => String(e && e.message)),
+    rsDiag: await kvj('rs_diag_0102'),
     realSched: await realSchedStatus(env).catch(e => String(e && e.message)),
     navDiag: await kvj('navdiag'), aiResell: await kvj('ai_resell_check_0101b'), boosterTypes: await kvj('booster_types_v1'), giveSweep: await kvj('give_sweep_v1'),
     raxGap: await raxGapStatus(env).catch(e => String(e && e.message)),

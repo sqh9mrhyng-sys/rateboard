@@ -6580,7 +6580,26 @@ async function addLines(env, sp, sched) {
     t.tot = g.tot; t.spr = home ? g.hs : -g.hs; t.pts = Math.round((home ? (g.tot - g.hs) : (g.tot + g.hs)) / 2 * 10) / 10; t.lineSrc = 'odds'; }
   return sched;
 }
-async function boostSchedule(env, sp, day, force) { return addLines(env, sp, await boostSchedule0(env, sp, day, force)); }
+/* Games Real itself lists in Predictions, by day (2027-01-02, Dennis: "No Texas game players why, fix it": the Rose Bowl was in Predictions
+   but in neither team's saved schedule, so no Texas or Wake Forest player showed on Boosts). Any game the day's schedule lacks is added. */
+let RL_MEMO = null;
+async function realListGames(env) {
+  if (RL_MEMO && Date.now() - RL_MEMO.at < 60000) return RL_MEMO.by;
+  const by = {}; let R = {}; try { R = JSON.parse((await env.RATEBOARD_KV.get('pred_recent_v1')) || '{}') || {}; } catch (e) {}
+  for (const g of Object.values(R)) { const m = /^(\S+) @ (\S+)$/.exec(String((g && g.game) || '').trim()), t = Date.parse(g && g.start); if (!m || !Number.isFinite(t) || !g.sport) continue;
+    (by[g.sport + '|' + ET_DAY_FMT.format(new Date(t))] = by[g.sport + '|' + ET_DAY_FMT.format(new Date(t))] || []).push({ id: g.id, away: m[1], home: m[2], at: new Date(t).toISOString() }); }
+  RL_MEMO = { at: Date.now(), by }; return by;
+}
+export async function addRealListed(env, sp, day, sched) {
+  if (!RS_SPORTS[sp]) return sched; let L = []; try { L = (await realListGames(env))[sp + '|' + day] || []; } catch (e) {} if (!L.length) return sched;
+  const out = sched && !sched.error && sched.teams ? sched : null; if (!out) return sched;
+  const T = out.teams, has = k => T[k] || T[boostAlias(sp, k)];
+  for (const g of L) { if (has(g.away) || has(g.home)) continue;   // either one already plays: the schedule knows the game (maybe under another code)
+    T[g.home] = { id: null, opp: g.away, oppAb: g.away, home: true, at: g.at, gid: g.id || null }; T[g.away] = { id: null, opp: g.home, oppAb: g.home, home: false, at: g.at, gid: g.id || null };
+    out.games = (Number(out.games) || 0) + 1; out.added = (out.added || []).concat(g.away + ' @ ' + g.home); }
+  return out.added ? boostSchedAlias(sp, out) : out;
+}
+async function boostSchedule(env, sp, day, force) { return addLines(env, sp, await addRealListed(env, sp, day, await boostSchedule0(env, sp, day, force))); }
 async function boostSchedule0(env, sp, day, force) {
   const key = `boostsched_v2_${sp}_${day}`;
   /* Kept an hour, not for good (2026-11-25: CBB holiday tournaments fill in their later rounds once the first ones
@@ -8367,18 +8386,28 @@ export async function ufcFighterTick(env) {
   c = fin ? { at: Date.now(), done: true, list, qAt: 0 } : { at: (c && c.at) || 0, done: false, part: { before: part.before, list } };
   try { await env.RATEBOARD_KV.put(K, JSON.stringify(c)); await env.RATEBOARD_KV.delete('ufc_fighters_lock'); } catch (e) {}
 }
+// One look at why two schedules lacked the Rose Bowl: the saved copy's last games and the newest rows Real sends (schedule facts only).
+async function rsDiag0102(env) {
+  const K = 'rs_diag_0102'; if (await env.RATEBOARD_KV.get(K)) return; await env.RATEBOARD_KV.put(K, '{}');
+  const c = await realTeamsFor(env, 'ncaaf', 0), o = {};
+  for (const t of Object.values(c.t).filter(t => t.k === 'TEX' || t.k === 'WAKE')) { const old = JSON.parse((await env.RATEBOARD_KV.get(`real_sched_v1_ncaaf_${t.id}`)) || 'null');
+    const r = o[t.k + ' ' + t.id] = { savedAt: old && old.at, n: old && old.g.length, last: old && old.g.slice(-3) };
+    try { const d = await rsGetJson(`https://web.realapp.com/teams/${t.id}/sport/ncaaf/schedule`, fcrTok(env)), S = (d && d.schedule) || {}; r.season = S.season; r.secs = (S.sections || []).map(x => [x.title, (x.items || []).length]);
+      r.now = (S.sections || []).flatMap(x => (x.items || []).map(i => [x.title, i.type, i.gameId || null, i.dateTime || null, i.dateLabel || null, i.status || null, (i.opponent || {}).key || null])).slice(-4); } catch (e) { r.err = String(e.message).slice(0, 120); } }
+  await env.RATEBOARD_KV.put(K, JSON.stringify(o));
+}
 export async function realSchedTick(env) {
   const now = Date.now(); let last = 0; try { last = Number(await env.RATEBOARD_KV.get('real_sched_tick')) || 0; } catch (e) {}
   if (now - last < 60000) return null; try { await env.RATEBOARD_KV.put('real_sched_tick', String(now), { expirationTtl: 3600 }); } catch (e) {}
   if (typeof realBusy === 'function') { try { if (await realBusy(env)) return null; } catch (e) {} }
-  const out = [];
+  const out = []; await rsDiag0102(env).catch(() => {});
   for (const [sp, cfg] of Object.entries(RS_SPORTS)) {
     const c = await realTeamsFor(env, sp, 0), n = Object.keys(c.t).length;
     // Team ids first (every team in the game log), then schedules; new teams are looked for again once a day.
     if (!c.complete || now - c.at > 86400000) { const c2 = await realTeamsFor(env, sp, 3); if (!c2.complete) { out.push(sp + ' teams ' + n); continue; } }
     let idx = {}; try { idx = JSON.parse((await env.RATEBOARD_KV.get('real_sched_idx_' + sp)) || '{}') || {}; } catch (e) {}
     const due = Object.values(c.t).filter(t => now - (idx[t.id] || 0) > cfg.age).slice(0, 3);
-    for (const t of due) { const r = await realTeamSched(env, sp, t, true); if (r) idx[t.id] = now; }
+    for (const t of due) { const r = await realTeamSched(env, sp, t, true); if (r && r.at >= now) idx[t.id] = now; else if (r) idx[t.id] = now - cfg.age + 3600000; }   // a failed read keeps the old copy and is tried again in an hour (it used to count as read)
     if (due.length) { try { await env.RATEBOARD_KV.put('real_sched_idx_' + sp, JSON.stringify(idx)); } catch (e) {} out.push(sp + ' sched ' + due.length); }
   }
   return out.join(', ') || null;
