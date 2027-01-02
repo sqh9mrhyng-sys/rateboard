@@ -546,6 +546,7 @@
   </section>
   <!-- What they're here for (Dennis, 2026-11-17): swaps, or only selling 160s - the 160 path hides the swap-only steps. Buying only since 2026-12-25. -->
   <div class="seg herefor" id="herefor" role="radiogroup" aria-label="What you're here for"><button type="button" data-hf="swaps">Swap packs</button><button type="button" data-hf="buy">Just buy 160s</button><button type="button" data-hf="160">Just sell 160s</button></div>
+  <p class="note" id="bothnote" hidden style="margin:10px 0 0"><b>Selling 160s is on too</b>, so members will also be matched to buy your packs. <button type="button" class="ghost" id="selloff" style="display:block;min-height:40px;margin-top:8px">Turn selling off</button></p>
   <h2 class="gh">Needed to swap <span id="gcount"></span></h2>
   <section class="grp" id="gmain">
     <!-- How swap alerts come: DMs from @raxacademy.app, notifications, or both (Dennis, 2026-12-28) - dmpick.js. -->
@@ -998,7 +999,7 @@ function drawHours(){
 async function loadHourCounts(){ const j = await api('/api/swaps?op=hourcounts'); if(j && Array.isArray(j.n)){ hourCounts = j.n; drawHours(); } }
 // Saved straight away, so the server never matches an hour that's unticked here.
 function saveHours(){
-  const sc = schedOf(), body = { slots: prof.slots, sched: sc.mode === 'daily' ? { mode: 'daily', tz: TZ } : { ...sc, tz: TZ } };
+  const sc = schedOf(), body = { slots: prof.slots, sched: { ...sc, tz: TZ } };
   api('/api/swaps?op=saveslots', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then(j => {
     if(!j || j.error){ $('#savemsg').textContent = (j && j.error) || 'Could not save your hours - try again.'; return; }
     if(Array.isArray(j.slots)) prof.slots = j.slots;
@@ -1020,7 +1021,10 @@ $('#hmode').addEventListener('click', e => { const b = e.target.closest('[data-m
   // Starting a new way from what they had: every day's hours fill each day of the week.
   if(b.dataset.m === 'weekly' && !sc.week){ const base = was === 'date' ? (sc.hours || []) : prof.slots.map(toLocal); sc.week = {}; for(let d = 0; d < 7; d++) sc.week[d] = base.slice(); }
   if(b.dataset.m === 'date' && !(sc.hours || []).length) sc.hours = was === 'weekly' ? ((sc.week || {})[new Date().getDay()] || []).slice() : prof.slots.map(toLocal);
-  if(b.dataset.m === 'daily' && was !== 'daily'){ const base = was === 'weekly' ? ((sc.week || {})[new Date().getDay()] || []) : (sc.hours || []); if(!prof.slots.length) prof.slots = base.map(h => Math.round(toUtc(h))); }
+  // The Every day hours wait in the schedule while another way is on: the saved list holds that way's hours meanwhile.
+  if(was === 'daily') sc.every = prof.slots.slice();
+  if(b.dataset.m === 'daily' && (sc.every || []).length) prof.slots = sc.every.map(Number);
+  else if(b.dataset.m === 'daily' && was !== 'daily'){ const base = was === 'weekly' ? ((sc.week || {})[new Date().getDay()] || []) : (sc.hours || []); if(!prof.slots.length) prof.slots = base.map(h => Math.round(toUtc(h))); }
   sc.mode = b.dataset.m; drawHours(); saveHours(); });
 $('#daypick').addEventListener('click', e => { const b = e.target.closest('button'); if(!b) return; const sc = schedOf();
   if(b.dataset.day != null){ hDay = Number(b.dataset.day); drawHours(); }
@@ -1458,7 +1462,11 @@ new MutationObserver(() => { MSGT = Date.now() + 6000; paintBar(); setTimeout(pa
 function startRows(){ markSaved(); const v = rowVals(), first = prof.active === true ? null : NEED().find(id => !v[id][1]); if(first) openRow('#' + first, true); }
 document.addEventListener('click', e => { const b = e.target.closest('[data-hf]'); if(!b) return;
   const to = b.dataset.hf, want = to === '160'; if((prof.only160 ? '160' : prof.buyOnly ? 'buy' : 'swaps') === to) return;
-  prof.only160 = want; prof.buyOnly = to === 'buy'; if(want) prof.s160 = true; if(prof.buyOnly) prof.b160 = true; draw160();
+  const from160 = !!prof.only160;
+  prof.only160 = want; prof.buyOnly = to === 'buy';
+  // Just sell switches selling on, so leaving it puts selling back how it was; Just buy starts with it off (2027-01-01: a member who picked Just buy got 15 buyers for his own packs).
+  if(want){ prof.s160Was = !!prof.s160; prof.s160 = true; } else if(prof.buyOnly) prof.s160 = false; else if(from160) prof.s160 = !!prof.s160Was;
+  if(prof.buyOnly) prof.b160 = true; draw160();
   if(prof.buyOnly){ $('#savemsg').textContent = 'Pick the players you want 160s of and your hours, then tap Save my swap. You won\'t be put in swaps.'; return; }
   if(want) showRow('#s160sec');
   $('#savemsg').textContent = want ? 'Pick your time(s) to sell, then tap Save my swap.' : 'Pick who you want and your hours, then tap Save my swap.'; });
@@ -1483,7 +1491,7 @@ function draw160(){
   $('#swho').hidden = only; $('#swhen').hidden = only;
   $('#b160').closest('.o160').hidden = only;
   document.querySelectorAll('[data-hf]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.hf === (only ? '160' : buyOnly ? 'buy' : 'swaps'))));
-  $('#only160on').closest('.bar').hidden = true;
+  $('#only160on').closest('.bar').hidden = true; $('#bothnote').hidden = !(buyOnly && prof.s160);
   $('#whent').textContent = buyOnly ? 'Your times to buy' : 'Your times';
   // Just selling 160s: that row is the one to fill in, so it moves up to the main card.
   if(only) $('#gmain').append($('#s160sec')); else $('#latebox').after($('#s160sec'));
@@ -1491,9 +1499,10 @@ function draw160(){
   paintRows();
   paintRows(); $('#n160').textContent = only ? 'Only here for 160s: you sell 160s at the time(s) you pick above. Buying needs players picked, so it\'s off.' : buyOnly ? 'Only here to buy 160s: you get them for the players you want at your times, and you\'re never put in a swap. Tap Save to keep it.' : 'Tap Save to keep changes. 160s use the same hours and limits as your swaps.';
 }
+$('#selloff').addEventListener('click', () => { prof.s160 = false; draw160(); $('#savemsg').textContent = 'Selling is off. Tap Save my swap to keep it.'; });
 $('#only160on').addEventListener('click', () => { prof.only160 = true; prof.s160 = true; draw160(); $('#savemsg').textContent = 'Tap Save to keep it.'; });
 $('#only160off').addEventListener('click', () => { prof.only160 = false; draw160(); $('#wq').focus(); });
-$('#s160').addEventListener('change', e => { prof.s160 = e.target.checked; drawSell(); });
+$('#s160').addEventListener('change', e => { prof.s160 = e.target.checked; drawSell(); $('#bothnote').hidden = !(prof.buyOnly && !prof.only160 && prof.s160); });
 /* Selling 160s (2026-11-08): one time a day, the same times as their swaps
    (only offered with players picked in step 4), or several times. */
 const canSwapTimes = () => !prof.only160 && (prof.wants || []).length > 0;
@@ -1556,7 +1565,7 @@ $('#save').addEventListener('click', async () => {
     if(!any && !prof.only160){ $('#savemsg').textContent = 'Pick at least one hour.'; showRow('#swhen'); return; } }
   if(!SWAP_COMMENT_RE.test($('#clink').value.trim())){ $('#savemsg').textContent = 'That link is not a comment under the swap post. Open the swap post, copy the link to your comment, and paste it under Your comment.'; showRow('#s2'); return; }
   const j = await api('/api/swaps?op=save', { method: 'POST', headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ rsUser: $('#rsuser').textContent.trim().replace(/^@/, ''), wants: prof.wants.slice(0, 10), sched: schedOf().mode === 'daily' ? { mode: 'daily', tz: TZ } : { ...schedOf(), tz: TZ }, comment: $('#clink').value.trim(), goal: '', dayCap: $('#daycap').value.trim(), caps, keep: prof.keep, slots: prof.slots, names: wantNames,
+    body: JSON.stringify({ rsUser: $('#rsuser').textContent.trim().replace(/^@/, ''), wants: prof.wants.slice(0, 10), sched: { ...schedOf(), tz: TZ }, comment: $('#clink').value.trim(), goal: '', dayCap: $('#daycap').value.trim(), caps, keep: prof.keep, slots: prof.slots, names: wantNames,
       blist: prof.blist || [], nicheIn: $('#nichein').checked, nicheLim: { h: $('#nicheh').value, d: $('#niched').value }, niche: Object.fromEntries(Object.entries(nicheReq).filter(([k, v]) => prof.wants.includes(k) && v > 0)),
       only160: !!prof.only160, buyOnly: !prof.only160 && !!prof.buyOnly, s160: !!prof.only160 || $('#s160').checked, b160: !prof.only160 && (!!prof.buyOnly || $('#b160').checked), sell160m: sellMode(), sell160h: prof.sell160h || [] }) });
   const extra = (j.late ? ' Too late to change swaps already warned - please do them at :00.' : '') + (j.calledOff ? ` ${j.calledOff} upcoming swap${j.calledOff === 1 ? '' : 's'} for a player or hour you removed ${j.calledOff === 1 ? 'is' : 'are'} called off - you'll both get a message.` : '');

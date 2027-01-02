@@ -1,0 +1,10 @@
+// One day, By weekday and Every day each keep their own hours while another is on; only the one in use is matched.
+import fs from 'node:fs'; const src = fs.readFileSync(new URL('../../functions/api/swaps.js', import.meta.url), 'utf8'), cut = (a, b) => { const i = src.indexOf(a); return src.slice(i, src.indexOf(b, i)); };
+const { cleanSched, schedUtc, rankAt } = new Function('const MAX_SLOTS = 24;' + cut('const LOCAL_MEMO', 'const MATCH_AHEAD_MS') + 'return { cleanSched, schedUtc, rankAt };')(); let bad = 0; const ok = (n, c, x) => { console.log((c ? 'PASS ' : 'FAIL ') + n); if (!c) { bad++; console.log('  ', JSON.stringify(x)); } };
+const tz = 'America/Los_Angeles', week = { 0: [9], 1: [10, 11], 2: [], 3: [12], 4: [], 5: [20], 6: [21] }, w = cleanSched({ mode: 'weekly', tz, week, every: [18, 19] }), d = cleanSched({ ...w, mode: 'date', date: '2027-01-04', hours: [15] });
+ok('weekday hours kept under One day', JSON.stringify(d.week) === JSON.stringify(week) && JSON.stringify(d.every) === '[18,19]' && d.hours[0] === 15, d);
+ok('and back again', JSON.stringify(cleanSched({ ...d, mode: 'weekly' }).week) === JSON.stringify(week)); ok('and under Every day', JSON.stringify(cleanSched({ ...d, mode: 'daily' }).week) === JSON.stringify(week));
+const mon = h => Date.parse(`2027-01-04T${h}:00:00-08:00`); ok('One day matches only its own hours', rankAt({ sched: d, slots: [] }, mon('15')) === 0 && rankAt({ sched: d, slots: [] }, mon('10')) === -1 && schedUtc(d).length === 1, schedUtc(d));
+ok('Every day reads the saved list, not the kept weekdays', schedUtc(cleanSched({ ...d, mode: 'daily' })) === null && rankAt({ sched: cleanSched({ ...d, mode: 'daily' }), slots: [18] }, Date.UTC(2027, 0, 4, 18)) === 0);
+ok('nothing kept when there was nothing', JSON.stringify(cleanSched({ mode: 'daily', tz })) === JSON.stringify({ mode: 'daily', tz }) && !('week' in cleanSched({ mode: 'date', tz, date: '2027-01-04', hours: [3] }))); ok('bad input', cleanSched(null).mode === 'daily');
+console.log(bad ? bad + ' failed' : 'sched-keep: all passed'); process.exit(bad ? 1 : 0);

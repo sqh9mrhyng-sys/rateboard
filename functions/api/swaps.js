@@ -601,8 +601,13 @@ function cleanSched(b) {
   const mode = ['daily', 'weekly', 'date'].includes(b && b.mode) ? b.mode : 'daily';
   const tz = String((b && b.tz) || 'UTC').slice(0, 60);
   try { new Intl.DateTimeFormat('en-US', { timeZone: tz }); } catch (e) { return { mode: 'daily' }; }
-  if (mode === 'weekly') { const week = {}; for (let d = 0; d < 7; d++) week[d] = hrs(b.week && b.week[d]); return { mode, tz, week }; }
-  if (mode === 'date') return { mode, tz, date: /^\d{4}-\d{2}-\d{2}$/.test(String(b.date || '')) ? String(b.date) : null, hours: hrs(b.hours) };
+  /* The ways not in use are kept beside the one that is (2027-01-01, member report: setting One day wiped the hours he had per weekday). Only
+     `mode` decides what's matched. every = the Every day hours, in UTC like slots, which hold the in-use hours in the other two ways. */
+  const week = {}; for (let d = 0; d < 7; d++) week[d] = hrs(b && b.week && b.week[d]);
+  const rest = { ...(Object.values(week).some(w => w.length) ? { week } : {}), ...(b && Array.isArray(b.every) && b.every.length ? { every: hrs(b.every) } : {}) };
+  if (mode === 'weekly') return { mode, tz, ...rest, week };
+  if (mode === 'date') return { mode, tz, ...rest, date: /^\d{4}-\d{2}-\d{2}$/.test(String(b.date || '')) ? String(b.date) : null, hours: hrs(b.hours) };
+  if (rest.week) return { mode: 'daily', tz, week };
   return { mode: 'daily', tz };   // tz kept for the 3am confirm DM's times
 }
 // The UTC hours a weekly/date schedule touches (today's offset), for counts and filters.
