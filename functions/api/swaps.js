@@ -2243,6 +2243,8 @@ export async function boostTopBuild(env, today, waitUntil = () => {}) {
   return out;
 }
 // v4: no one who sat out his team's last game; v10-11: FC; v12: attributes for the copy button; v13: CFB postseason 2x.
+/* How old the saved Top players list for a day is, in ms (null = none): a recent one needs no big read, so any page server hands it out. */
+export async function boostTopAge(env, url) { try { const d = new URL(url, 'https://x').searchParams.get('day') || '', day = /^\d{4}-\d\d-\d\d$/.test(d) ? d : ET_DAY_FMT.format(new Date()); const at = Number((/"at":(\d{12,14})/.exec((await env.RATEBOARD_KV.get(BOOSTTOP_KEY + day)) || '') || [])[1]); return at ? Date.now() - at : null; } catch (e) { return null; } }
 const BOOSTTOP_KEY = 'boosttop_v21_';   // v21: every booster type   // v20: owners per player's latest day   // v16: owners   // v14: golf
 export async function realWait(env, name, maxMs = 15 * 60000) {
   const k = 'real_last_go_' + name; let last = 0; try { last = Number(await env.RATEBOARD_KV.get(k)) || 0; } catch (e) {}
@@ -9720,7 +9722,8 @@ async function handle({ request, env, waitUntil }) {
     /* The saved copy straight away, however old (kept 12 hours); over 10 minutes old it's rebuilt in the background
        (2026-12-01, Dennis: "why does the top players tab take so damn long to load" - a rebuild was ~10s on the tap). */
     let c = null; try { c = JSON.parse((await env.RATEBOARD_KV.get(BOOSTTOP_KEY + today)) || 'null'); } catch (e) {}
-    if (c) { if (Date.now() - c.at > 10 * 60000) { const lk = 'boosttop_lock_' + today; try { if (!(await env.RATEBOARD_KV.get(lk))) { await env.RATEBOARD_KV.put(lk, '1', { expirationTtl: 120 });
+    if (c) { if (Date.now() - c.at > 10 * 60000 && process.env.ROLE !== 'web') { const lk = 'boosttop_lock_' + today;   // a page server only hands out the saved copy
+      try { if (!(await env.RATEBOARD_KV.get(lk))) { await env.RATEBOARD_KV.put(lk, '1', { expirationTtl: 120 });
       const job = boostTopBuild(env, today, waitUntil).finally(() => env.RATEBOARD_KV.delete(lk).catch(() => {})); try { waitUntil(job.catch(() => {})); } catch (e) { job.catch(() => {}); } } } catch (e) {} }
       return json(c); }
     return json(await boostTopBuild(env, today, waitUntil));
@@ -13502,10 +13505,10 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
       let teamDays = {};
       if (sp === 'ncaam') {
         const tk = `boostteamdays_v1_${sp}_${se}`;
-        try { const c = JSON.parse((await env.RATEBOARD_KV.get(tk)) || 'null'); if (c && Date.now() - c.at < 30 * 60000) teamDays = c.m; else throw 0; }
+        try { const c = JSON.parse((await env.RATEBOARD_KV.get(tk)) || 'null'); if (c && Date.now() - c.at < 2 * 3600000) teamDays = c.m; else throw 0; }
         catch (e) { try { const r = await db.prepare(`SELECT team, GROUP_CONCAT(DISTINCT day) AS ds FROM gamelog WHERE sport=? AND season=? AND team IS NOT NULL GROUP BY team`).bind(sp, se).all();
           teamDays = {}; for (const x of (r.results || [])) teamDays[x.team] = String(x.ds || '').split(',').filter(Boolean).sort();
-          await env.RATEBOARD_KV.put(tk, JSON.stringify({ at: Date.now(), m: teamDays }), { expirationTtl: 3600 }); } catch (e2) {} }
+          await env.RATEBOARD_KV.put(tk, JSON.stringify({ at: Date.now(), m: teamDays }), { expirationTtl: 3 * 3600 }); } catch (e2) {} }
       }
       let glDone = null;
       if (sp === 'ncaaf' || sp === 'nfl') { try { const o = JSON.parse((await env.RATEBOARD_KV.get(`gamelog_done_${sp}_${se}`)) || 'null'); glDone = (o && o.done) || null; } catch (e) {} }
@@ -13596,7 +13599,7 @@ Style: short and plain, like a friendly helper in a group chat. Lead with the an
         if (sp === 'ncaam' && !skip && team) {
           const td = (teamDays[team] || []).filter(d => d < day);
           const fmt = d => { try { return new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: d.slice(0, 4) !== day.slice(0, 4) ? 'numeric' : undefined, timeZone: 'UTC' }); } catch (e) { return d; } };
-          if (!cg && td.length >= 4) { skip = true; let ld = null; try { const q = await db.prepare("SELECT MAX(day) AS d FROM gamelog WHERE sport='ncaam' AND playerId=? AND day<?").bind(p.id, day).first(); ld = q && q.d; } catch (e) {}
+          if (!cg && td.length >= 4) { skip = true; let ld = null; /* seasons named so the index finds him: without them it read every CBB game, 6 s a player (2027-01-02) */ try { const q = await db.prepare(`SELECT MAX(day) AS d FROM gamelog WHERE sport='ncaam' AND season IN (${Array.from({ length: Math.max(1, Number(se) - 2013) }, (_, i) => 2014 + i).join(',')}) AND playerId=? AND day<?`).bind(p.id, day).first(); ld = q && q.d; } catch (e) {}
             flags.push(ld ? `Hasn't played since ${fmt(ld)} - likely injured` : `Hasn't played this season (team has played ${td.length}) - likely injured`); }
           else if (cg && lastG && td.length >= 3) { const after = td.filter(d => d > lastG.day); if (after.length >= 3) { skip = true; flags.push(`Hasn't played since ${fmt(lastG.day)} - likely injured`); } }
         }

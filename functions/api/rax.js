@@ -5995,7 +5995,7 @@ async function handleGet({ request, env, waitUntil }) {
       }
       const noDay = [...new Set(top.filter(r => !r.day).map(r => Number(r.gameId)).filter(Number.isFinite))];
       for (let i = 0; i < noDay.length; i += 90) {
-        const q = await db.prepare(`SELECT gameId, MIN(day) AS day FROM gamelog WHERE sport=? AND gameId IN (${noDay.slice(i, i + 90).join(',')}) GROUP BY gameId`)
+        const q = await db.prepare(`SELECT gameId, MIN(day) AS day FROM gamelog WHERE sport=? AND season IN (${Array.from({ length: new Date().getUTCFullYear() - 2012 }, (_, i) => 2014 + i).join(',')}) AND gameId IN (${noDay.slice(i, i + 90).join(',')}) GROUP BY gameId`)
           .bind(sport).all();
         for (const x of (q.results || [])) dayOf.set(Number(x.gameId), x.day);
       }

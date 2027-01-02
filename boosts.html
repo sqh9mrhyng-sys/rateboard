@@ -719,7 +719,9 @@ async function drawTop(){
   $('#tcp').hidden = true;
   $('#tophead').textContent = 'Loading…';
   const j = topCache[day] && Date.now() - topCache[day].t < 10 * 60000 ? topCache[day].j : await api('/api/swaps?op=boosttop&day=' + day);
-  if(!j || j.error){ $('#tophead').textContent = (j && j.error ? j.error : 'Could not load the list') + ' - try again in a moment.'; box.innerHTML = ''; return; }   // clear it: the last day's list stayed up under a failed one (2026-12-01)
+  if((!j || /^Busy/.test(j.error || '')) && (drawTop.n = (drawTop.n || 0) + 1) <= 4){ $('#tophead').textContent = 'Loading… the site is busy, still trying.'; clearTimeout(drawTop.t); drawTop.t = setTimeout(drawTop, 5000); return; }
+  drawTop.n = 0;
+  if(!j || j.error){ $('#tophead').textContent = j && j.error ? j.error : 'Could not load the list. Try again in a moment.'; box.innerHTML = ''; return; }   // clear it: the last day's list stayed up under a failed one (2026-12-01)
   topCache[day] = { j, t: Date.now() };
   if(sel.value !== day || $('#sport').value !== sp) return;
   // At least N owners on Real (2026-12-01, Dennis) - for the list and the copy.

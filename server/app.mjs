@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { D1, KV, caches, HTMLRewriter } from './shims.mjs';
+import { heavyLine } from './heavyline.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 /* Roles (2026-11-12: one process meant a long database job froze every page
@@ -329,7 +330,9 @@ async function route(ctx) {
    stay on HTTPS, don't guess file types, and don't send full addresses to other sites. */
 const SEC_HEADERS = { 'x-frame-options': 'SAMEORIGIN', 'content-security-policy': "frame-ancestors 'self'", 'strict-transport-security': 'max-age=15552000',
   'x-content-type-options': 'nosniff', 'referrer-policy': 'strict-origin-when-cross-origin' };
-let inflight = 0, heavyWaiting = 0;
+let inflight = 0;
+const topReady = async u => { try { const age = await (await import('../functions/api/swaps.js')).boostTopAge(env, u); return age != null && age < 30 * 60000; } catch (e) { return false; } };
+const { heavyTurn, heavyDone } = heavyLine(4, 24, 25000);
 /* A process that died left no reason in the log (2026-12-26: jobs, heavy and web ended with code 1 within minutes of each
    other while the disk was busy). The reason is written now - the message and where in our code, never member details.
    "database is locked" from a write nobody was waiting for used to end the whole process and every request in it; that one
@@ -386,12 +389,14 @@ const server = http.createServer(async (req, res) => {
       load: os.loadavg().map(x => +x.toFixed(2)), events: ev, jobsTrace: (() => { try { return JSON.parse(fs.readFileSync(path.join(DATA, 'jobs-trace.json'), 'utf8')); } catch (e) { return null; } })(), jobsProf: (() => { try { return JSON.parse(fs.readFileSync(path.join(DATA, 'jobs-prof.json'), 'utf8')); } catch (e) { return null; } })(), jobsTracePrev: (() => { try { return JSON.parse(fs.readFileSync(path.join(DATA, 'jobs-trace-prev.json'), 'utf8')); } catch (e) { return null; } })() }, null, 1));
     inflight--; return;
   }
-  /* At most 4 big reads waiting per web process (2026-11-13): a pile-up of
-     them is what filled the droplet's memory. More get "busy, try again". */
-  if (ROLE === 'web' && isHeavy(req.url) && heavyWaiting >= 4) { res.writeHead(503, { 'content-type': 'application/json', 'retry-after': '5' }); res.end('{"error":"Busy - try again in a few seconds."}'); inflight--; return; }
-  if (ROLE === 'web' && isHeavy(req.url)) {
-    heavyWaiting++; let doneH = false; const endH = () => { if (!doneH) { doneH = true; heavyWaiting--; } };
+  /* At most 4 big reads at once per web process (2026-11-13): a pile-up of them is what filled the droplet's memory. The next ones wait in line
+     up to 25 seconds (2027-01-02: they were turned away with "Busy" at once, a page that needed one got nothing). */
+  const toHeavy = ROLE === 'web' && isHeavy(req.url) && !(/[?&]op=boosttop(&|$)/.test(req.url) && await topReady(req.url));
+  if (toHeavy && !(await heavyTurn(res))) { if (!res.writableEnded && !res.destroyed) { res.writeHead(503, { 'content-type': 'application/json', 'retry-after': '5' }); res.end('{"error":"Busy - try again in a few seconds."}'); } inflight--; return; }
+  if (toHeavy) {
+    let doneH = false; const endH = () => { if (!doneH) { doneH = true; heavyDone(); } };
     res.on('close', endH);
+    if (res.destroyed) { endH(); inflight--; return; }
     // Passed through as-is; the heavy process answers with this request's own host.
     const hdr = { ...req.headers, 'x-forwarded-host': req.headers['x-forwarded-host'] || req.headers.host || '' };
     const up = http.request({ host: '127.0.0.1', port: HEAVY_PORT, method: req.method, path: req.url, headers: hdr }, r => { res.writeHead(r.statusCode, r.headers); r.pipe(res); r.on('end', () => { inflight--; }); });
