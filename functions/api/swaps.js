@@ -621,12 +621,15 @@ const MATCH_AHEAD_MS = 3 * 3600000 + 30 * 60000;   // a run fills the hours star
 const MAX_SLOTS = 24;    // hours a member can pick, per day: no limit (Dennis, 2026-11-06; was 10)
 /* Members' saved passes are big (every sport and season), and D1 won't hand
    back more than 50 MB in one answer, so wide reads go a page at a time. */
+/* Each page starts after the last key, so no member is read twice. With OFFSET every page read all the earlier ones again: 84 s for "Why haven't I
+   matched?", and part of every matching run (2027-01-01). `sql` is a swap_users read that ends in its WHERE, with no OR outside brackets. */
 async function pagedRows(db, sql, binds = [], size = 25) {
   const out = [];
-  for (let off = 0; ; off += size) {
-    const r = ((await db.prepare(`${sql} ORDER BY key LIMIT ? OFFSET ?`).bind(...binds, size, off).all()).results) || [];
+  for (let last = ''; ;) {
+    const r = ((await db.prepare(`${sql} AND key > ? ORDER BY key LIMIT ?`).bind(...binds, last, size).all()).results) || [];
     out.push(...r);
     if (r.length < size) return out;
+    last = r[r.length - 1].key;
   }
 }
 

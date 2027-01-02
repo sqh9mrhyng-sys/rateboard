@@ -41,7 +41,7 @@ with sync_playwright() as pw:
     p.click('#selloff'); ck('one tap turns selling off',J("!prof.s160&&document.querySelector('#bothnote').hidden"))
     hf('swaps'); ck('back to swaps: selling still off',J("!prof.s160")); J("prof.s160=true,draw160()"); hf('160'); hf('swaps'); ck('someone who swaps and sells keeps selling',J("prof.s160===true"))
     md=lambda k:(J(f"document.querySelector('#hmode [data-m={k}]').click()"),p.wait_for_timeout(80))
-    J("prof.slots=[18,19];prof.sched=null;drawHours()"); md('weekly'); J("prof.sched.week={0:[9],1:[10],2:[],3:[],4:[],5:[],6:[]};hDay=1;drawHours()"); md('date'); J("prof.slots=[3]"); J("setHours([15]);drawHours();saveHours()")
+    J("prof.slots=[18,19];prof.sched=null;drawHours()"); md('weekly'); J("prof.sched.week={0:[9],1:[10],2:[],3:[],4:[],5:[],6:[]};hDay=1;drawHours()"); md('date'); J("prof.slots=[3]"); J("setHours([15]);drawHours();saveHours()"); p.wait_for_timeout(250)
     b2=json.loads(st['slots']); ck('one day is sent with the weekday and every-day hours',b2['sched']['mode']=='date' and b2['sched']['week']['1']==[10] and b2['sched']['every']==[18,19] and b2['sched']['hours']==[15],b2)
     md('weekly'); ck('weekday hours still there',J("JSON.stringify(curHours())")=='[10]'); md('daily'); ck('every-day hours still there',J("JSON.stringify(prof.slots)")=='[18,19]'); c.close()
     ck('no page errors',not errs,errs); b.close()
