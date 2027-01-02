@@ -8317,7 +8317,7 @@ async function projSchedule(env, sp) {
    log; both lists fill in a few calls a minute (game-data bot account) and are kept. */
 // nfl, nhl, ncaaf added 2026-12-15: their Boosts schedules come from Real too (the Odds stand-in can't tell an empty day).
 const RS_SPORTS = { nba: { minTeams: 30, age: 24 * 3600000 }, ncaam: { minTeams: 340, age: 3 * 86400000 },
-  nfl: { minTeams: 30, age: 24 * 3600000 }, nhl: { minTeams: 30, age: 24 * 3600000 }, ncaaf: { minTeams: 120, age: 2 * 86400000 } };
+  nfl: { minTeams: 30, age: 24 * 3600000 }, nhl: { minTeams: 30, age: 24 * 3600000 }, ncaaf: { minTeams: 120, age: 86400000 } };   // CFB daily (2027-01-02): bowl times move
 async function realTeamsFor(env, sp, step) {
   const key = 'real_teams_v1_' + sp; let c = null; try { c = JSON.parse((await env.RATEBOARD_KV.get(key)) || 'null'); } catch (e) {}
   if (!c) c = { at: Date.now(), t: {}, done: [] };
@@ -8386,27 +8386,22 @@ export async function ufcFighterTick(env) {
   c = fin ? { at: Date.now(), done: true, list, qAt: 0 } : { at: (c && c.at) || 0, done: false, part: { before: part.before, list } };
   try { await env.RATEBOARD_KV.put(K, JSON.stringify(c)); await env.RATEBOARD_KV.delete('ufc_fighters_lock'); } catch (e) {}
 }
-// One look at why two schedules lacked the Rose Bowl: the saved copy's last games and the newest rows Real sends (schedule facts only).
-async function rsDiag0102(env) {
-  const K = 'rs_diag_0102'; if (await env.RATEBOARD_KV.get(K)) return; await env.RATEBOARD_KV.put(K, '{}');
-  const c = await realTeamsFor(env, 'ncaaf', 0), o = {};
-  for (const t of Object.values(c.t).filter(t => t.k === 'TEX' || t.k === 'WAKE')) { const old = JSON.parse((await env.RATEBOARD_KV.get(`real_sched_v1_ncaaf_${t.id}`)) || 'null');
-    const r = o[t.k + ' ' + t.id] = { savedAt: old && old.at, n: old && old.g.length, last: old && old.g.slice(-3) };
-    try { const d = await rsGetJson(`https://web.realapp.com/teams/${t.id}/sport/ncaaf/schedule`, fcrTok(env)), S = (d && d.schedule) || {}; r.season = S.season; r.secs = (S.sections || []).map(x => [x.title, (x.items || []).length]);
-      r.now = (S.sections || []).flatMap(x => (x.items || []).map(i => [x.title, i.type, i.gameId || null, i.dateTime || null, i.dateLabel || null, i.status || null, (i.opponent || {}).key || null])).slice(-4); } catch (e) { r.err = String(e.message).slice(0, 120); } }
-  await env.RATEBOARD_KV.put(K, JSON.stringify(o));
-}
+export async function trueReadTimes(env, sp, t) { const o = {}; for (const x of Object.values(t)) { let r = null; try { r = JSON.parse((await env.RATEBOARD_KV.get(`real_sched_v1_${sp}_${x.id}`)) || 'null'); } catch (e) {} o[x.id] = (r && Number(r.at)) || 0; } return o; }
+// Three a minute per sport, the oldest copy first.
+export const schedDue = (t, idx, now, age) => Object.values(t).filter(x => now - (idx[x.id] || 0) > age).sort((a, b) => (idx[a.id] || 0) - (idx[b.id] || 0)).slice(0, 3);
 export async function realSchedTick(env) {
   const now = Date.now(); let last = 0; try { last = Number(await env.RATEBOARD_KV.get('real_sched_tick')) || 0; } catch (e) {}
   if (now - last < 60000) return null; try { await env.RATEBOARD_KV.put('real_sched_tick', String(now), { expirationTtl: 3600 }); } catch (e) {}
   if (typeof realBusy === 'function') { try { if (await realBusy(env)) return null; } catch (e) {} }
-  const out = []; await rsDiag0102(env).catch(() => {});
+  const out = [];
   for (const [sp, cfg] of Object.entries(RS_SPORTS)) {
     const c = await realTeamsFor(env, sp, 0), n = Object.keys(c.t).length;
     // Team ids first (every team in the game log), then schedules; new teams are looked for again once a day.
     if (!c.complete || now - c.at > 86400000) { const c2 = await realTeamsFor(env, sp, 3); if (!c2.complete) { out.push(sp + ' teams ' + n); continue; } }
     let idx = {}; try { idx = JSON.parse((await env.RATEBOARD_KV.get('real_sched_idx_' + sp)) || '{}') || {}; } catch (e) {}
-    const due = Object.values(c.t).filter(t => now - (idx[t.id] || 0) > cfg.age).slice(0, 3);
+    /* Once per sport (2027-01-02): the list of read times said "read" for failed reads too, so it's set to each saved copy's real age. */
+    { const K = 'rs_idx_true_0102_' + sp; if (!(await env.RATEBOARD_KV.get(K))) { idx = await trueReadTimes(env, sp, c.t); await env.RATEBOARD_KV.put('real_sched_idx_' + sp, JSON.stringify(idx)); await env.RATEBOARD_KV.put(K, String(now)); } }
+    const due = schedDue(c.t, idx, now, cfg.age);
     for (const t of due) { const r = await realTeamSched(env, sp, t, true); if (r && r.at >= now) idx[t.id] = now; else if (r) idx[t.id] = now - cfg.age + 3600000; }   // a failed read keeps the old copy and is tried again in an hour (it used to count as read)
     if (due.length) { try { await env.RATEBOARD_KV.put('real_sched_idx_' + sp, JSON.stringify(idx)); } catch (e) {} out.push(sp + ' sched ' + due.length); }
   }
@@ -8423,7 +8418,7 @@ async function realSeasonEspnShape(env, sp) {
   return { at: Date.now(), teams, ids: {}, pages: got, of: T.length, src: 'real', schedAt: oldest };
 }
 export async function realSchedStatus(env) { const o = {}; for (const sp of Object.keys(RS_SPORTS)) { const c = await realTeamsFor(env, sp, 0); let idx = {}; try { idx = JSON.parse((await env.RATEBOARD_KV.get('real_sched_idx_' + sp)) || '{}') || {}; } catch (e) {}
-  o[sp] = { teams: Object.keys(c.t).length, complete: !!c.complete, schedules: Object.keys(idx).length, keys: Object.values(c.t).map(t => t.k).sort().join(' ') }; } return o; }
+  o[sp] = { teams: Object.keys(c.t).length, complete: !!c.complete, schedules: Object.keys(idx).length, late: Object.values(c.t).filter(t => Date.now() - (idx[t.id] || 0) > RS_SPORTS[sp].age + 7200000).length, keys: Object.values(c.t).map(t => t.k).sort().join(' ') }; } return o; }
 /* NHL's own codes are the ones Real uses (LAK, NJD, UTA...), so they're kept as they are. */
 const nhlAb = a => a;
 async function nhlSeasonEspnShape(env) {

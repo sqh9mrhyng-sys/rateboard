@@ -331,7 +331,11 @@ async function route(ctx) {
 const SEC_HEADERS = { 'x-frame-options': 'SAMEORIGIN', 'content-security-policy': "frame-ancestors 'self'", 'strict-transport-security': 'max-age=15552000',
   'x-content-type-options': 'nosniff', 'referrer-policy': 'strict-origin-when-cross-origin' };
 let inflight = 0;
-const topReady = async u => { try { const age = await (await import('../functions/api/swaps.js')).boostTopAge(env, u); return age != null && age < 30 * 60000; } catch (e) { return false; } };
+// Over 10 minutes old, the heavy process is asked once (not waited for) to build a new one; over an hour old or missing, the visitor waits for heavy.
+let topPoke = 0;
+const topReady = async u => { try { const age = await (await import('../functions/api/swaps.js')).boostTopAge(env, u); if (age == null || age > 3600000) return false;
+  if (age > 600000 && Date.now() - topPoke > 60000) { topPoke = Date.now(); const q = http.get({ host: '127.0.0.1', port: HEAVY_PORT, path: u, timeout: 60000 }, r => r.resume()); q.on('error', () => {}); q.on('timeout', () => q.destroy()); }
+  return true; } catch (e) { return false; } };
 const { heavyTurn, heavyDone } = heavyLine(4, 24, 25000);
 /* OTD pass lists are built in minutes when nothing is saved yet: two at a time at most, so they never hold every place (2027-01-02). */
 const otdLine = heavyLine(2, 12, 60000), isOtdGames = u => /^\/api\/swaps\b.*[?&]op=games(&|$)/.test(u);
