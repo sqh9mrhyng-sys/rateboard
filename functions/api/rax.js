@@ -882,7 +882,10 @@ const PRED_W_SOC = { betfair_ex_uk: 3, pinnacle: 2, matchbook: 1.5, smarkets: 1.
 const PRED_W_US = { pinnacle: 2, betfair_ex_uk: 1.5, prophetx: 1.25, lowvig: 1.25, betonlineag: 1.25 };
 const predW = (k, bk) => ((/^soccer_/.test(k) ? PRED_W_SOC : PRED_W_US)[bk] || 1);
 const PRED_REF = { polymarket: 1 };
-const normTeam = t => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+/* Each name is worked out once (2027-01-02: every price check cleaned the same few hundred names again for every game, 11 of the jobs process's 92 seconds). */
+const NORM_MEMO = new Map();
+export const normTeam = t => { const k = String(t || ''); let v = NORM_MEMO.get(k); if (v === undefined) { v = normTeamRaw(k); if (NORM_MEMO.size > 20000) NORM_MEMO.clear(); NORM_MEMO.set(k, v); } return v; };
+export const normTeamRaw = t => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
 const ESPN_PATH_PRED = { nhl: 'hockey/nhl', nba: 'basketball/nba', nfl: 'football/nfl', ncaaf: 'football/college-football', ncaam: 'basketball/mens-college-basketball' };
 const decOf = ml => { const m = Number(String(ml == null ? '' : ml).replace(/^EVEN$/i, '100')); return !Number.isFinite(m) || m === 0 ? null : m > 0 ? 1 + m / 100 : 1 + 100 / -m; };
 // How long a game runs, for knowing when it's live (hours).
@@ -891,7 +894,7 @@ const predLen = k => PRED_LEN[k] || (/^soccer/.test(k) ? 2.25 : 3);
 // A side's price with the margin taken out: {name: chance}.
 const devig = pairs => { const t = pairs.reduce((a, [, d]) => a + 1 / d, 0); const o = {}; for (const [n, d] of pairs) o[n] = (1 / d) / t; return o; };
 /* Does a Real side (its code, label and known full names) mean this sportsbook name? */
-function sideHits(aliases, name) {
+export function sideHits(aliases, name) {
   const n = normTeam(name); if (!n) return false;
   for (const a0 of aliases) { const a = normTeam(a0); if (!a) continue;
     if (a === n || n.endsWith(' ' + a) || a.endsWith(' ' + n) || (a.length >= 5 && (n.includes(a) || a.includes(n)))) return true; }
@@ -1205,7 +1208,7 @@ async function predPublish(env) {
     const mk = PS.sp[sp].mk; if (mk.length) out.ra[sp] = PS.sp[sp].at;
     out.oa[sp] = sp === 'soccer' ? Math.max(0, ...(odds.keys || []).filter(k => /^soccer_/.test(k)).map(k => ((odds.api || {})[k] || {}).at || 0)) : (((odds.api || {})[ODDS_SPORT[sp]] || {}).at || null);
     const names = ODDS_TEAMS[sp] || {}, abbr = odds.abbr || {};
-    const aliasOf = oc => [oc.key, oc.label, names[oc.key], ...((ODDS_ALT[sp] || {})[names[oc.key]] || []), ...(abbr[`${sp}:${oc.key}`] || [])].filter(Boolean);
+    const AL = new Map(), aliasOf = oc => { let a = AL.get(oc); if (!a) AL.set(oc, a = [oc.key, oc.label, names[oc.key], ...((ODDS_ALT[sp] || {})[names[oc.key]] || []), ...(abbr[`${sp}:${oc.key}`] || [])].filter(Boolean)); return a; };   // one list a side per run
     open[sp] = (mk || []).filter(m => !m.isLocked && !isSpreadMk(m)).map(m => ({ id: m.id, sides: m.outcomes.map(oc => ({ label: oc.label, al: aliasOf(oc) })) }));
     open._spread = open._spread || {}; open._spread[sp] = (mk || []).some(m => !m.isLocked && isSpreadMk(m));
     const ssrcs = sp === 'soccer' ? (odds.keys || []).filter(k => /^soccer_/.test(k)).flatMap(k => ((odds.api || {})[k] || {}).spreads || []) : (((odds.api || {})[ODDS_SPORT[sp]] || {}).spreads || []);
